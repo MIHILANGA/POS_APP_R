@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   SafeAreaView,
   FlatList,
+  Alert,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
@@ -14,7 +15,7 @@ import FreeIssueModal from '../components/FreeIssueModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../store/store';
-import { setCurrentItems } from '../store/orderSlice';
+import { setCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 
 interface FreeIssueItem {
@@ -66,6 +67,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     updates: [],
     deletes: []
   });
+
+  // Get session info from Redux
+  const { register, sessionId } = useSelector(selectSessionInfo);
+
+  // Helper to get login/session info from AsyncStorage
+  const getSessionInfo = async () => {
+    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+    const session_id = await AsyncStorage.getItem('session_id');
+    if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+    return { serverAddress, session_id };
+  };
 
   // Initialize and sync with Redux store
   useEffect(() => {
@@ -217,10 +229,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const handlePayment = async () => {
     // Clear saved data when proceeding to payment
     await clearSavedData();
-    // Navigate to validation screen with total amount
+    
+    // Ensure we have register and sessionId
+    if (!register || !sessionId) {
+      Alert.alert('Error', 'Missing register or session information');
+      return;
+    }
+
+    // Navigate to validation screen with total amount and session info
     navigation.navigate('Validation', {
-      totalAmount: totalAmount,
-      selectedCustomer: selectedCustomer
+      totalAmount,
+      items: orderItems,
+      cashierName: route.params.cashierName,
+      register,
+      sessionId
     });
   };
 

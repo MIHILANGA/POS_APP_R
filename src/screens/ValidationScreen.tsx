@@ -12,7 +12,21 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../store/store';
 
 interface ValidationScreenProps {
-  route: any;
+  route: {
+    params: {
+      totalAmount: number;
+      items: Array<{
+        id: number;
+        name: string;
+        quantity: number;
+        price: number;
+        total: number;
+      }>;
+      cashierName: string;
+      register: any;
+      sessionId: number;
+    };
+  };
   navigation: any;
 }
 
@@ -27,12 +41,35 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const bankInputRef = useRef<TextInput>(null);
   const customerInputRef = useRef<TextInput>(null);
   
-  const totalAmount = route.params?.totalAmount || 75520;
+  // Get required data from route params
+  const totalAmount = route.params?.totalAmount || 0;
+  const items = route.params?.items || [];
+  const cashierName = route.params?.cashierName || 'Unknown';
+  const register = route.params?.register;
+  const sessionId = route.params?.sessionId;
+
+  // Calculate remaining amount
   const remainingAmount = totalAmount - (
     parseFloat(cashAmount.replace(/[^0-9.]/g, '') || '0') + 
     parseFloat(bankAmount.replace(/[^0-9.]/g, '') || '0') + 
     parseFloat(customerAccountAmount.replace(/[^0-9.]/g, '') || '0')
   );
+
+  // Validate required data when component mounts
+  React.useEffect(() => {
+    if (!register || !sessionId) {
+      Alert.alert(
+        'Error',
+        'Missing register or session information',
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack()
+          }
+        ]
+      );
+    }
+  }, [register, sessionId, navigation]);
 
   const formatAmount = (value: string) => {
     // Remove any non-numeric characters except decimal point
@@ -126,8 +163,28 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           {
             text: 'Confirm',
             onPress: () => {
-              // Process payment here
-              navigation.navigate('Dashboard');
+              // Create order details with validated data
+              const orderDetails = {
+                orderId: `ORDER-${Date.now()}`,
+                total: totalAmount,
+                items: items.map(item => ({
+                  id: item.id,
+                  name: item.name,
+                  quantity: item.quantity,
+                  price: item.price,
+                  total: item.total
+                })),
+                cashierName,
+                timestamp: new Date().toISOString()
+              };
+
+              // Navigate to Receipt screen
+              navigation.replace('Receipt', {
+                orderDetails,
+                paymentAmount: totalAmount,
+                register,
+                sessionId
+              });
             }
           }
         ]

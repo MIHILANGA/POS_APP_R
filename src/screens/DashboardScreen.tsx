@@ -8,6 +8,26 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
+// Add these interfaces near the top of the file, after the imports
+interface POSSession {
+  id: number;
+  name: string;
+  state: 'opening_control' | 'opened' | 'closing_control' | 'closed';
+  config_id: [number, string];
+  start_at: string;
+  stop_at: string;
+  user_id: [number, string];
+}
+
+interface POSRegister {
+  id: number;
+  name: string;
+  current_session_id: [number, string] | false;
+  current_session_state: 'opening_control' | 'opened' | 'closing_control' | 'closed' | false;
+  last_session_closing_cash: number;
+  cash_control: boolean;
+}
+
 const formatDate = (date: Date) => {
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -86,36 +106,96 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) throw new Error('Missing server or session info');
-      const payload = {
+
+      // First fetch registers to get their current state
+      const registerPayload = {
         jsonrpc: '2.0',
         method: 'call',
         params: {
           model: 'pos.config',
           method: 'search_read',
           args: [],
-          kwargs: { fields: ODOO_CONFIG_FIELDS },
+          kwargs: {
+            fields: ['id', 'name', 'current_session_id', 'current_session_state', 'pos_session_username', 'last_session_closing_cash', 'cash_control']
+          },
         },
         id: new Date().getTime(),
       };
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.config/search_read`, {
+
+      const registerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.config/search_read`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Cookie': `session_id=${session_id}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(registerPayload),
         credentials: 'include',
       });
-      const data = await response.json();
-      if (data.result) {
-        setRegisters(data.result);
+
+      const registerData = await registerResponse.json();
+      console.log('Register Data:', registerData.result);
+
+      if (registerData.result) {
+        // For each register that has a current_session_id, fetch the session details
+        const registersWithSessions = await Promise.all(registerData.result.map(async (register: POSRegister) => {
+          if (register.current_session_id) {
+            const sessionPayload = {
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'pos.session',
+                method: 'search_read',
+                args: [[['id', '=', register.current_session_id[0]]]],
+                kwargs: {
+                  fields: ['id', 'name', 'state', 'config_id', 'start_at', 'stop_at', 'user_id']
+                },
+              },
+              id: new Date().getTime(),
+            };
+
+            try {
+              const sessionResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/search_read`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Cookie': `session_id=${session_id}`,
+                },
+                body: JSON.stringify(sessionPayload),
+                credentials: 'include',
+              });
+
+              const sessionData = await sessionResponse.json();
+              console.log('Session Data for register', register.name, ':', sessionData.result);
+
+              if (sessionData.result && sessionData.result[0]) {
+                const session = sessionData.result[0];
+                // Only consider the session active if it's in 'opened' or 'opening_control' state
+                if (session.state === 'opened' || session.state === 'opening_control') {
+                  return {
+                    ...register,
+                    current_session_id: [session.id, session.name],
+                    current_session_state: session.state
+                  };
+                }
+              }
+            } catch (e) {
+              console.error('Error fetching session details:', e);
+            }
+          }
+          return register;
+        }));
+
+        console.log('Final registers with sessions:', registersWithSessions);
+        setRegisters(registersWithSessions);
       } else {
         setRegisters([]);
       }
     } catch (e) {
+      console.error('Error in fetchRegisters:', e);
       setRegisters([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -414,30 +494,48 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  const renderRegisterCard = (register: any) => {
-    const hasActiveSession = register.current_session_state === 'opened';
+  const renderRegisterCard = (register: POSRegister) => {
+    const hasActiveSession = register.current_session_id && 
+                           (register.current_session_state === 'opened' || 
+                            register.current_session_state === 'opening_control');
+    
+    console.log('Register card render:', {
+      name: register.name,
+      hasActiveSession,
+      sessionId: register.current_session_id,
+      sessionState: register.current_session_state
+    });
+
     const lastBalance = register.last_session_closing_cash !== undefined 
       ? `Last balance: ${register.last_session_closing_cash}`
       : 'No previous session';
 
     return (
       <View style={styles.registerCard} key={register.id}>
-        <View style={styles.registerHeader}>
-          <View style={styles.registerInfo}>
-            <Icon name="point-of-sale" size={24} color="#666" />
-            <Text style={styles.registerName}>{register.name}</Text>
-          </View>
+        <View style={styles.registerInfo}>
+          <Text style={styles.cashierText}>
+            Cashier [{register.name}]
+          </Text>
           <Text style={styles.balanceText}>{lastBalance}</Text>
         </View>
         <TouchableOpacity
-          style={[
-            styles.sessionButton,
-            hasActiveSession ? styles.resumeButton : styles.newSessionButton
-          ]}
-          onPress={() => handleRegisterAction(register)}
+          style={[styles.sessionButton, hasActiveSession ? styles.continueSessionButton : styles.newSessionButton]}
+          onPress={() => {
+            if (hasActiveSession && register.current_session_id) {
+              console.log('Continuing session:', register.current_session_id[0]);
+              navigation.navigate('Product', {
+                register,
+                sessionId: register.current_session_id[0]
+              });
+            } else {
+              console.log('Creating new session');
+              handleRegisterAction(register);
+            }
+          }}
+          disabled={loading}
         >
           <Text style={styles.sessionButtonText}>
-            {hasActiveSession ? 'Resume Session' : 'New Session'}
+            {hasActiveSession ? 'Continue Session' : 'New Session'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -727,6 +825,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',
+    marginTop: 12,
   },
   newSessionButton: {
     backgroundColor: '#28a745',
@@ -809,11 +908,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  resumeButton: {
+  continueSessionButton: {
     backgroundColor: '#875A7B',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',
+    marginTop: 12,
   },
   menuButton: {
     padding: 8,

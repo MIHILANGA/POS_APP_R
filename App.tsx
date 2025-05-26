@@ -12,8 +12,49 @@ import { login } from './src/store/authSlice';
 import ProductScreen from './src/screens/ProductScreen';
 import OrderLineScreen from './src/screens/OrderLineScreen';
 import ValidationScreen from './src/screens/ValidationScreen';
+import ReceiptScreen from './src/screens/ReceiptScreen';
 
-const Stack = createStackNavigator();
+// Define the navigation param list types
+export type RootStackParamList = {
+  Login: undefined;
+  Dashboard: undefined;
+  Product: {
+    register: any;
+    sessionId: number;
+  };
+  OrderLine: {
+    orderItems: any[];
+    totalAmount: number;
+    cashierName: string;
+  };
+  Validation: {
+    totalAmount: number;
+    items: any[];
+    cashierName: string;
+    register: any;
+    sessionId: number;
+  };
+  Receipt: {
+    orderDetails: {
+      orderId: string;
+      total: number;
+      items: Array<{
+        id: number;
+        name: string;
+        quantity: number;
+        price: number;
+        total: number;
+      }>;
+      cashierName: string;
+      timestamp: string;
+    };
+    paymentAmount: number;
+    register: any;
+    sessionId: number;
+  };
+};
+
+const Stack = createStackNavigator<RootStackParamList>();
 
 const MainNavigator = () => {
   const username = useSelector((state: RootState) => state.auth.username);
@@ -73,6 +114,14 @@ const MainNavigator = () => {
             component={ValidationScreen}
             options={{
               presentation: 'modal'
+            }}
+          />
+          <Stack.Screen 
+            name="Receipt" 
+            component={ReceiptScreen}
+            options={{
+              presentation: 'modal',
+              gestureEnabled: false
             }}
           />
         </>
