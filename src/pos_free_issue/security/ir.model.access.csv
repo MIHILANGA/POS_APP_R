@@ -1,3 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-pos_free_issue.access_free_issue,access_free_issue,pos_free_issue.model_free_issue,base.group_user,1,1,1,1
-pos_free_issue.access_free_issue_line,access_free_issue_line,pos_free_issue.model_free_issue_line,base.group_user,1,1,1,1
