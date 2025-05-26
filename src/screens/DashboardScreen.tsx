@@ -448,13 +448,17 @@ const DashboardScreen = ({ navigation }: any) => {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.menuButton}>
-          <Icon name="menu" size={24} color="#fff" />
-        </TouchableOpacity>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity style={styles.menuButton}>
+            <Text style={styles.chineseText}>苑</Text>
+          </TouchableOpacity>
+        </View>
         <Text style={styles.headerTitle}>hi, {username}</Text>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-          <Icon name="logout" size={24} color="#fff" />
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
+            <Icon name="logout" size={24} color="#fff" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -494,12 +498,12 @@ const DashboardScreen = ({ navigation }: any) => {
 
           <View style={styles.dailyStats}>
             <View style={styles.statBox}>
-              <Icon name="shopping-cart" size={24} color="#666" style={styles.statIcon} />
+              <Text style={styles.chineseText}>壹</Text>
               <Text style={styles.statLabel}>Today's Orders</Text>
               <Text style={styles.statValue}>{salesStats.todaysOrders}</Text>
             </View>
             <View style={styles.statBox}>
-              <Icon name="attach-money" size={24} color="#666" style={styles.statIcon} />
+              <Text style={styles.chineseText}>清</Text>
               <Text style={styles.statLabel}>Today's Sales</Text>
               <Text style={styles.statValue}>
                 Rs. {salesStats.todaysSales.toLocaleString()}
@@ -508,38 +512,18 @@ const DashboardScreen = ({ navigation }: any) => {
           </View>
         </View>
 
-        {/* Registers Section */}
-        <View style={styles.registersContainer}>
-          {loading ? (
-            <ActivityIndicator size="large" color="#875A7B" />
-          ) : (
-            registers.map(register => renderRegisterCard(register))
-          )}
-        </View>
-      </ScrollView>
-
-      {/* Bottom Section */}
-      <View style={styles.bottomContainer}>
-        {activeRegister ? (
-          <>
-            <View style={styles.registerInfo}>
-              <Text style={styles.cashierText}>
-                Cashier [{activeRegister.name}]
-              </Text>
-              <Text style={styles.balanceText}>
-                Last balance: {activeRegister.last_session_closing_cash || 0}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.resumeButton}
-              onPress={() => handleRegisterAction(activeRegister)}
-            >
-              <Text style={styles.buttonText}>Resume Session</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <TouchableOpacity 
-            style={styles.openButton}
+        {/* Register Card */}
+        <View style={styles.registerCard}>
+          <View style={styles.registerInfo}>
+            <Text style={styles.cashierText}>
+              Cashier [{registers[0]?.name || 'RF-009'}]
+            </Text>
+            <Text style={styles.balanceText}>
+              Last balance: {registers[0]?.last_session_closing_cash || 0}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.newSessionButton}
             onPress={() => {
               const availableRegister = registers.find(r => !r.current_session_id);
               if (availableRegister) {
@@ -549,10 +533,10 @@ const DashboardScreen = ({ navigation }: any) => {
               }
             }}
           >
-            <Text style={styles.buttonText}>Open Register</Text>
+            <Text style={styles.buttonText}>New Session</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      </ScrollView>
 
       {/* Opening Cash Modal */}
       <Modal
@@ -618,10 +602,28 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingVertical: 16,
     paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  headerLeft: {
+    width: 60,
+    alignItems: 'flex-start',
+  },
+  headerRight: {
+    width: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 18,
+    color: '#fff',
+    fontWeight: '500',
+    textAlign: 'center',
+    flex: 1,
+  },
+  chineseText: {
+    fontSize: 24,
     color: '#fff',
     fontWeight: '500',
   },
@@ -692,33 +694,30 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
   },
-  registersContainer: {
-    padding: 16,
-  },
   registerCard: {
     backgroundColor: '#fff',
-    borderRadius: 8,
-    marginBottom: 16,
+    margin: 16,
     padding: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   registerHeader: {
     marginBottom: 16,
   },
   registerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   registerName: {
     fontSize: 18,
     fontWeight: '500',
     color: '#444',
     marginLeft: 8,
+  },
+  cashierText: {
+    fontSize: 16,
+    color: '#444',
+    marginBottom: 4,
   },
   balanceText: {
     fontSize: 14,
@@ -731,6 +730,9 @@ const styles = StyleSheet.create({
   },
   newSessionButton: {
     backgroundColor: '#28a745',
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
   },
   sessionButtonText: {
     color: '#fff',
@@ -782,21 +784,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
-  openRegisterButton: {
-    backgroundColor: '#28a745',
-    margin: 16,
-    padding: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  openRegisterButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  statIcon: {
-    marginBottom: 8,
-  },
   continueButton: {
     position: 'absolute',
     bottom: 16,
@@ -821,23 +808,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
-  },
-  bottomContainer: {
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
-    padding: 16,
-  },
-  cashierText: {
-    fontSize: 16,
-    color: '#444',
-    marginBottom: 4,
-  },
-  openButton: {
-    backgroundColor: '#28a745',
-    padding: 16,
-    borderRadius: 8,
-    alignItems: 'center',
   },
   resumeButton: {
     backgroundColor: '#875A7B',
