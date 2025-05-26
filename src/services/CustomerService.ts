@@ -1,0 +1,295 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
+
+export interface Customer {
+  id: number;
+  name: string;
+  street?: string;
+  street2?: string;
+  city?: string;
+  phone?: string;
+  email?: string;
+  credit?: number;
+  total_due?: number;
+  customer_rank: number;
+}
+
+interface PendingCustomer extends Omit<Customer, 'id'> {
+  tempId: string;
+  status: 'pending' | 'syncing' | 'error';
+  error?: string;
+  createdAt: string;
+}
+
+class CustomerService {
+  private static instance: CustomerService;
+  private lastSyncTimestamp: string | null = null;
+
+  private constructor() {}
+
+  static getInstance(): CustomerService {
+    if (!CustomerService.instance) {
+      CustomerService.instance = new CustomerService();
+    }
+    return CustomerService.instance;
+  }
+
+  private async getSessionInfo(): Promise<{ serverAddress: string; session_id: string }> {
+    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+    const session_id = await AsyncStorage.getItem('session_id');
+    if (!serverAddress || !session_id) {
+      throw new Error('Missing server address or session ID');
+    }
+    return { serverAddress, session_id };
+  }
+
+  async loadLocalData(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+    try {
+      const localCustomers = await AsyncStorage.getItem('localCustomers');
+      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+      return {
+        customers: localCustomers ? JSON.parse(localCustomers) : [],
+        pendingCustomers: pendingCustomers ? JSON.parse(pendingCustomers) : []
+      };
+    } catch (error) {
+      console.error('Error loading local customer data:', error);
+      return { customers: [], pendingCustomers: [] };
+    }
+  }
+
+  private async saveLocalData(customers: Customer[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
+      this.lastSyncTimestamp = new Date().toISOString();
+      await AsyncStorage.setItem('lastCustomerSync', this.lastSyncTimestamp);
+    } catch (error) {
+      console.error('Error saving local customer data:', error);
+    }
+  }
+
+  async fetchCustomers(): Promise<Customer[]> {
+    const { serverAddress, session_id } = await this.getSessionInfo();
+    
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'res.partner',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          fields: [
+            'id',
+            'name',
+            'street',
+            'street2',
+            'city',
+            'phone',
+            'email',
+            'credit',
+            'total_due',
+            'customer_rank'
+          ],
+          domain: [['customer_rank', '>', 0]],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/search_read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': `session_id=${session_id}`,
+      },
+      body: JSON.stringify(payload),
+      credentials: 'include',
+    });
+
+    const data = await response.json();
+    return data.result || [];
+  }
+
+  async createCustomer(customerData: Omit<Customer, 'id'>): Promise<Customer | null> {
+    try {
+      const isConnected = (await NetInfo.fetch()).isConnected;
+      
+      if (!isConnected) {
+        // Store customer locally with a temporary ID
+        const pendingCustomer: PendingCustomer = {
+          ...customerData,
+          tempId: `temp_${Date.now()}`,
+          status: 'pending',
+          createdAt: new Date().toISOString()
+        };
+
+        const pendingCustomers = await this.getPendingCustomers();
+        pendingCustomers.push(pendingCustomer);
+        await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+        
+        return {
+          ...customerData,
+          id: parseInt(pendingCustomer.tempId.replace('temp_', '')),
+        };
+      }
+
+      // If online, create customer on server
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'create',
+          args: [customerData],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error.data.message || 'Failed to create customer');
+      }
+
+      if (data.result) {
+        // Fetch the created customer details
+        const customerPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'res.partner',
+            method: 'read',
+            args: [data.result],
+            kwargs: {
+              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank'],
+            },
+          },
+          id: new Date().getTime(),
+        };
+
+        const customerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(customerPayload),
+          credentials: 'include',
+        });
+
+        const customerData = await customerResponse.json();
+        if (customerData.result && customerData.result[0]) {
+          return customerData.result[0];
+        }
+      }
+    } catch (error) {
+      console.error('Error creating customer:', error);
+      throw error;
+    }
+    return null;
+  }
+
+  private async getPendingCustomers(): Promise<PendingCustomer[]> {
+    try {
+      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+      return pendingCustomers ? JSON.parse(pendingCustomers) : [];
+    } catch (error) {
+      console.error('Error getting pending customers:', error);
+      return [];
+    }
+  }
+
+  async syncPendingCustomers(): Promise<void> {
+    const pendingCustomers = await this.getPendingCustomers();
+    if (pendingCustomers.length === 0) return;
+
+    const isConnected = (await NetInfo.fetch()).isConnected;
+    if (!isConnected) return;
+
+    const updatedPendingCustomers = [...pendingCustomers];
+    
+    for (let i = 0; i < pendingCustomers.length; i++) {
+      const customer = pendingCustomers[i];
+      if (customer.status === 'pending') {
+        try {
+          updatedPendingCustomers[i] = { ...customer, status: 'syncing' };
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedPendingCustomers));
+
+          const { tempId, status, createdAt, error, ...customerData } = customer;
+          await this.createCustomer(customerData);
+
+          // Remove synced customer from pending list
+          updatedPendingCustomers.splice(i, 1);
+          i--;
+        } catch (error: any) {
+          updatedPendingCustomers[i] = {
+            ...customer,
+            status: 'error',
+            error: error?.message || 'Unknown error occurred'
+          };
+        }
+      }
+    }
+
+    await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedPendingCustomers));
+  }
+
+  async syncWithServer(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+    try {
+      const isConnected = (await NetInfo.fetch()).isConnected;
+      if (!isConnected) {
+        return this.loadLocalData();
+      }
+
+      // First sync any pending customers
+      await this.syncPendingCustomers();
+
+      // Then fetch all customers
+      const customers = await this.fetchCustomers();
+      if (customers.length > 0) {
+        await this.saveLocalData(customers);
+      }
+
+      const pendingCustomers = await this.getPendingCustomers();
+      return { customers, pendingCustomers };
+    } catch (error) {
+      console.error('Error syncing with server:', error);
+      return this.loadLocalData();
+    }
+  }
+
+  async initialize(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+    // First load local data
+    const localData = await this.loadLocalData();
+    
+    // Then try to sync with server in background
+    this.syncWithServer().then(({ customers }) => {
+      if (customers.length > 0) {
+        this.saveLocalData(customers);
+      }
+    });
+
+    return localData;
+  }
+
+  async getLastSyncTimestamp(): Promise<string | null> {
+    if (!this.lastSyncTimestamp) {
+      this.lastSyncTimestamp = await AsyncStorage.getItem('lastCustomerSync');
+    }
+    return this.lastSyncTimestamp;
+  }
+}
+
+export default CustomerService.getInstance(); 

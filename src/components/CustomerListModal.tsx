@@ -13,13 +13,8 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
-
-interface Customer {
-  id: number;
-  name: string;
-  address: string;
-  outstanding: number;
-}
+import CustomerService, { Customer } from '../services/CustomerService';
+import NetInfo from '@react-native-community/netinfo';
 
 interface CustomerListModalProps {
   visible: boolean;
@@ -30,118 +25,121 @@ interface CustomerListModalProps {
 const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListModalProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [pendingCustomers, setPendingCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
-  // Helper to get session info from AsyncStorage
-  const getSessionInfo = async () => {
-    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-    const session_id = await AsyncStorage.getItem('session_id');
-    return { serverAddress, session_id };
-  };
+  // Load customers when modal becomes visible
+  useEffect(() => {
+    if (visible) {
+      loadData();
+    }
+  }, [visible]);
 
-  // Fetch customers from Odoo
-  const fetchCustomers = async () => {
+  // Monitor network status
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener(state => {
+      const online = state.isConnected ?? false;
+      setIsOnline(online);
+      if (online) {
+        syncWithServer();
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const loadData = async () => {
     setLoading(true);
     try {
-      const { serverAddress, session_id } = await getSessionInfo();
+      // First load local data
+      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.initialize();
+      setCustomers(localCustomers);
+      setPendingCustomers(localPending.map(p => ({
+        ...p,
+        id: parseInt(p.tempId.replace('temp_', '')),
+      })));
       
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'res.partner',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: [
-              'id',
-              'name',
-              'street',
-              'street2',
-              'city',
-              'credit',
-              'total_due'
-            ],
-            domain: [['customer_rank', '>', 0]],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        const formattedCustomers = data.result.map((customer: any) => {
-          // Format full address
-          const addressParts = [
-            customer.street,
-            customer.street2,
-            customer.city
-          ].filter(Boolean);
-          
-          return {
-            id: customer.id,
-            name: customer.name,
-            address: addressParts.join(', '),
-            outstanding: customer.total_due || customer.credit || 0,
-          };
-        });
-        setCustomers(formattedCustomers);
-      }
+      // Get last sync time
+      const lastSync = await CustomerService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
     } catch (error) {
-      console.error('Error fetching customers:', error);
+      console.error('Error loading customers:', error);
+      Alert.alert('Error', 'Failed to load customers');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (visible) {
-      fetchCustomers();
+  const syncWithServer = async () => {
+    if (!isOnline) return;
+    
+    setLoading(true);
+    try {
+      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
+      setCustomers(serverCustomers);
+      setPendingCustomers(serverPending.map(p => ({
+        ...p,
+        id: parseInt(p.tempId.replace('temp_', '')),
+      })));
+      
+      const lastSync = await CustomerService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
+    } catch (error) {
+      console.error('Error syncing customers:', error);
+    } finally {
+      setLoading(false);
     }
-  }, [visible]);
+  };
 
-  const filteredCustomers = customers.filter(customer =>
+  const handleCustomerCreated = async (newCustomer: Omit<Customer, 'id'>) => {
+    try {
+      const createdCustomer = await CustomerService.createCustomer(newCustomer);
+      if (createdCustomer) {
+        setCustomers(prev => [createdCustomer, ...prev]);
+        onSelectCustomer(createdCustomer);
+      }
+    } catch (error) {
+      console.error('Error creating customer:', error);
+      Alert.alert('Error', 'Failed to create customer');
+    }
+    setShowCreateModal(false);
+  };
+
+  const filteredCustomers = [...customers, ...pendingCustomers].filter(customer =>
     customer.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const renderCustomerItem = ({ item }: { item: Customer }) => (
-    <TouchableOpacity
-      style={styles.customerItem}
-      onPress={() => onSelectCustomer(item)}
-    >
-      <Text style={styles.customerName}>{item.name}</Text>
-      {item.address && (
-        <Text style={styles.customerAddress}>{item.address}</Text>
-      )}
-      {item.outstanding > 0 && (
-        <View style={styles.outstandingContainer}>
-          <Text style={styles.outstandingLabel}>Outstanding :</Text>
-          <Text style={styles.outstandingAmount}>Rs. {item.outstanding.toFixed(2)}</Text>
+  const renderCustomerItem = ({ item }: { item: Customer }) => {
+    const isPending = pendingCustomers.some(p => p.id === item.id);
+    const addressParts = [item.street, item.street2, item.city].filter(Boolean);
+    
+    return (
+      <TouchableOpacity
+        style={[styles.customerItem, isPending && styles.pendingCustomerItem]}
+        onPress={() => onSelectCustomer(item)}
+      >
+        <View style={styles.customerHeader}>
+          <Text style={styles.customerName}>{item.name}</Text>
+          {isPending && (
+            <View style={styles.pendingBadge}>
+              <Text style={styles.pendingText}>Pending</Text>
+            </View>
+          )}
         </View>
-      )}
-    </TouchableOpacity>
-  );
-
-  const handleCustomerCreated = (newCustomer: any) => {
-    const formattedCustomer = {
-      id: newCustomer.id,
-      name: newCustomer.name,
-      address: [newCustomer.street, newCustomer.street2, newCustomer.city].filter(Boolean).join(', '),
-      outstanding: newCustomer.credit || 0,
-    };
-    setCustomers(prev => [formattedCustomer, ...prev]);
-    onSelectCustomer(formattedCustomer);
+        {addressParts.length > 0 && (
+          <Text style={styles.customerAddress}>{addressParts.join(', ')}</Text>
+        )}
+        {(item.total_due || 0) > 0 && (
+          <View style={styles.outstandingContainer}>
+            <Text style={styles.outstandingLabel}>Outstanding:</Text>
+            <Text style={styles.outstandingAmount}>Rs. {item.total_due?.toFixed(2)}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
   };
 
   return (
@@ -175,9 +173,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               onChangeText={setSearchQuery}
               autoFocus
             />
-            <TouchableOpacity style={styles.gridViewButton}>
-              <Icon name="grid-view" size={24} color="#666" />
-            </TouchableOpacity>
+            {!isOnline && (
+              <View style={styles.offlineIndicator}>
+                <Icon name="cloud-off" size={16} color="#fff" />
+                <Text style={styles.offlineText}>Offline</Text>
+              </View>
+            )}
+            {lastSyncTime && (
+              <Text style={styles.lastSyncText}>
+                Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
+              </Text>
+            )}
           </View>
 
           {loading ? (
@@ -259,10 +265,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 16,
   },
-  gridViewButton: {
-    padding: 8,
-    marginLeft: 8,
-  },
   listContainer: {
     paddingTop: 8,
   },
@@ -298,6 +300,44 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginTop: 20,
+  },
+  pendingCustomerItem: {
+    backgroundColor: '#fff9e6',
+  },
+  customerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  pendingBadge: {
+    backgroundColor: '#ffd700',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  pendingText: {
+    color: '#856404',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  offlineIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dc3545',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  offlineText: {
+    color: '#fff',
+    fontSize: 12,
+    marginLeft: 4,
+  },
+  lastSyncText: {
+    fontSize: 12,
+    color: '#666',
+    marginLeft: 8,
   },
 });
 

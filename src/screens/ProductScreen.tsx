@@ -7,44 +7,11 @@ import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
 import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-
-interface OdooProduct {
-  id: number;
-  name: string;
-  display_name?: string;
-  lst_price: number;
-  standard_price: number;
-  categ_id: [number, string];
-  pos_categ_ids: number[];
-  taxes_id: number[];
-  barcode?: string;
-  default_code?: string;
-  to_weight: boolean;
-  uom_id: [number, string];
-  description_sale?: string;
-  description?: string;
-  product_tmpl_id: [number, string];
-  tracking: string;
-  write_date: string;
-  available_in_pos: boolean;
-  image_128?: string;
-}
+import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
   total: number;
-}
-
-interface POSCategory {
-  id: number;
-  name: string;
-  parent_id: [number, string] | false;
-  child_ids: number[];
-  write_date: string;
-  has_image: boolean;
-  color: number;
-  sequence: number;
-  image_128?: string;
 }
 
 const ProductScreen = ({ route, navigation }: any) => {
@@ -67,7 +34,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [quantityInput, setQuantityInput] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
-  const [syncPending, setSyncPending] = useState(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -103,176 +70,62 @@ const ProductScreen = ({ route, navigation }: any) => {
     return orderItems.reduce((sum, item) => sum + item.total, 0);
   }, [orderItems]);
 
-  // Helper to get login/session info from AsyncStorage
-  const getSessionInfo = async (): Promise<{ serverAddress: string; session_id: string }> => {
-    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-    const session_id = await AsyncStorage.getItem('session_id');
-    if (!serverAddress || !session_id) {
-      throw new Error('Missing server address or session ID');
-    }
-    return { serverAddress, session_id };
-  };
-
-  // Check network status
+  // Network status monitoring
   useEffect(() => {
-    const checkConnectivity = async () => {
-      const state = await NetInfo.fetch();
-      setIsOnline(state.isConnected ?? false);
-    };
-
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
-      if (online && syncPending) {
+      if (online) {
         syncWithServer();
       }
     });
 
-    checkConnectivity();
     return () => unsubscribe();
-  }, [syncPending]);
+  }, []);
 
-  const loadLocalData = async () => {
+  const loadData = async () => {
+    setLoadingProducts(true);
     try {
-      const localProducts = await AsyncStorage.getItem('localProducts');
-      const localCategories = await AsyncStorage.getItem('localCategories');
-      if (localProducts) {
-        setProducts(JSON.parse(localProducts));
-      }
-      if (localCategories) {
-        setCategories(JSON.parse(localCategories));
-      }
+      // First load local data
+      const { products: localProducts, categories: localCategories } = await ProductService.initialize();
+      setProducts(localProducts);
+      setCategories(localCategories);
+      
+      // Get last sync time
+      const lastSync = await ProductService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
     } catch (error) {
-      console.error('Error loading local data:', error);
-    }
-  };
-
-  const saveLocalData = async (products: OdooProduct[], categories: POSCategory[]) => {
-    try {
-      await AsyncStorage.setItem('localProducts', JSON.stringify(products));
-      await AsyncStorage.setItem('localCategories', JSON.stringify(categories));
-      await AsyncStorage.setItem('lastSync', new Date().toISOString());
-    } catch (error) {
-      console.error('Error saving local data:', error);
+      console.error('Error loading data:', error);
+      Alert.alert('Error', 'Failed to load products');
+    } finally {
+      setLoadingProducts(false);
     }
   };
 
   const syncWithServer = async () => {
-    if (!isOnline) {
-      setSyncPending(true);
-      return;
-    }
-
-    setLoadingProducts(true);
+    if (!isOnline) return;
+    
+    setRefreshing(true);
     try {
-      const { serverAddress, session_id } = await getSessionInfo();
+      const { products: serverProducts, categories: serverCategories } = await ProductService.syncWithServer();
+      setProducts(serverProducts);
+      setCategories(serverCategories);
       
-      // Fetch products
-      const productData = await fetchProducts(serverAddress, session_id);
-      if (productData.length > 0) {
-        setProducts(productData);
-      }
-
-      // Fetch categories
-      const categoryData = await fetchCategories(serverAddress, session_id);
-      if (categoryData.length > 0) {
-        setCategories(categoryData);
-      }
-
-      // Save to local storage
-      await saveLocalData(productData, categoryData);
-      setSyncPending(false);
+      const lastSync = await ProductService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
     } catch (error) {
       console.error('Error syncing with server:', error);
-      Alert.alert('Sync Error', 'Failed to sync with server. Using local data.');
     } finally {
-      setLoadingProducts(false);
       setRefreshing(false);
     }
   };
 
-  const fetchProducts = async (serverAddress: string, session_id: string) => {
-    const payload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'product.product',
-        method: 'search_read',
-        args: [],
-        kwargs: {
-          domain: [
-            ['available_in_pos', '=', true],
-            ['sale_ok', '=', true],
-            ['active', '=', true]
-          ],
-          fields: [
-            'id', 'name', 'display_name', 'lst_price', 'standard_price',
-            'categ_id', 'pos_categ_ids', 'taxes_id', 'barcode',
-            'default_code', 'to_weight', 'uom_id', 'description_sale',
-            'description', 'product_tmpl_id', 'tracking', 'write_date',
-            'available_in_pos', 'image_128'
-          ],
-        },
-      },
-      id: new Date().getTime(),
-    };
-
-    const response = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': `session_id=${session_id}`,
-      },
-      body: JSON.stringify(payload),
-      credentials: 'include',
-    });
-
-    const data = await response.json();
-    return data.result || [];
-  };
-
-  const fetchCategories = async (serverAddress: string, session_id: string) => {
-    const payload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'pos.category',
-        method: 'search_read',
-        args: [],
-        kwargs: {
-          fields: ['id', 'name', 'parent_id', 'child_ids', 'write_date', 'has_image', 'color', 'sequence', 'image_128'],
-          domain: [],
-        },
-      },
-      id: new Date().getTime(),
-    };
-
-    const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.category/search_read`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': `session_id=${session_id}`,
-      },
-      body: JSON.stringify(payload),
-      credentials: 'include',
-    });
-
-    const data = await response.json();
-    return data.result || [];
-  };
-
   // Initial load
   useEffect(() => {
-    const initialize = async () => {
-      setLoadingProducts(true);
-      await loadLocalData(); // Load local data first
-      await syncWithServer(); // Then try to sync with server
-    };
-    initialize();
+    loadData();
   }, []);
 
   const onRefresh = React.useCallback(() => {
-    setRefreshing(true);
     syncWithServer();
   }, []);
 
@@ -321,6 +174,16 @@ const ProductScreen = ({ route, navigation }: any) => {
       return;
     }
     setShowReviewModal(true);
+  };
+
+  // Helper to get session info from AsyncStorage
+  const getSessionInfo = async (): Promise<{ serverAddress: string; session_id: string }> => {
+    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+    const session_id = await AsyncStorage.getItem('session_id');
+    if (!serverAddress || !session_id) {
+      throw new Error('Missing server address or session ID');
+    }
+    return { serverAddress, session_id };
   };
 
   // Handle closing register
@@ -493,6 +356,11 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Icon name="cloud-off" size={16} color="#fff" />
               <Text style={styles.offlineText}>Offline</Text>
             </View>
+          )}
+          {lastSyncTime && (
+            <Text style={styles.lastSyncText}>
+              Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
+            </Text>
           )}
         </View>
         <View style={styles.headerRight}>
@@ -1185,6 +1053,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     marginLeft: 4,
+  },
+  lastSyncText: {
+    fontSize: 12,
+    color: '#666',
+    marginLeft: 8,
   },
 });
 
