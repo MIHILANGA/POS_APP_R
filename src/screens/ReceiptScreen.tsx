@@ -8,8 +8,7 @@ import {
   ScrollView,
   Image,
   Alert,
-  ActivityIndicator,
-  BackHandler
+  ActivityIndicator
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
@@ -152,23 +151,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   // Save order when component mounts
   React.useEffect(() => {
     saveOrderToStorage();
-  }, []);
-
-  // Add back button handler after the initial useEffect
-  React.useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      // Don't allow going back from receipt screen
-      Alert.alert(
-        'Not Allowed',
-        'Please use the "New Order" button to continue.',
-        [
-          { text: 'OK', style: 'default' }
-        ]
-      );
-      return true; // Prevent default back action
-    });
-
-    return () => backHandler.remove();
   }, []);
 
   return (

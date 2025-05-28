@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 
 // Add these interfaces near the top of the file, after the imports
 interface POSSession {
@@ -459,40 +460,9 @@ const DashboardScreen = ({ navigation }: any) => {
     }, [onRefresh])
   );
 
-  // Add back button handler
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      // Don't allow going back, direct users to use logout
-      Alert.alert(
-        'Not Allowed',
-        'Please use the logout button (🚪) to exit the application.',
-        [
-          { text: 'OK', style: 'default' }
-        ]
-      );
-      return true; // Prevent default back action
-    });
-
-    return () => backHandler.remove();
-  }, []);
-
   const handleLogout = async () => {
-    // Add confirmation before logout
-    Alert.alert(
-      'Confirm Logout',
-      'Are you sure you want to logout?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Logout', 
-          style: 'destructive',
-          onPress: async () => {
-            await AsyncStorage.removeItem('username');
-            dispatch(logout());
-          }
-        }
-      ]
-    );
+    await AsyncStorage.removeItem('username');
+    dispatch(logout());
   };
 
   const handleContinueSelling = () => {
@@ -517,10 +487,10 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const getSessionStatusIcon = (state?: string) => {
     switch (state) {
-      case 'opened': return '🏪';
-      case 'opening_control': return '🔓';
-      case 'closing_control': return '🔒';
-      default: return '🏬';
+      case 'opened': return 'point-of-sale';
+      case 'opening_control': return 'lock-open';
+      case 'closing_control': return 'lock-outline';
+      default: return 'store';
     }
   };
 
@@ -578,13 +548,13 @@ const DashboardScreen = ({ navigation }: any) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.menuButton}>
-            <Text style={styles.iconText}>🏪</Text>
+            <Text style={styles.chineseText}>苑</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.headerTitle}>hi, {username}</Text>
         <View style={styles.headerRight}>
           <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <Text style={styles.iconText}>🚪</Text>
+            <Icon name="logout" size={24} color="#fff" />
           </TouchableOpacity>
         </View>
       </View>
@@ -602,7 +572,7 @@ const DashboardScreen = ({ navigation }: any) => {
       >
         {/* Date Display */}
         <View style={styles.dateContainer}>
-          <Text style={styles.iconText}>📅</Text>
+          <Icon name="event" size={20} color="#666" />
           <Text style={styles.dateText}>
             {formatDate(new Date())}
           </Text>
@@ -610,60 +580,34 @@ const DashboardScreen = ({ navigation }: any) => {
 
         {/* Sales Statistics */}
         <View style={styles.statsContainer}>
-          <View style={styles.statsHeader}>
-            <Text style={styles.statsTitle}>Monthly Sales</Text>
-            <TouchableOpacity>
-              <Text style={styles.viewAllText}>View All</Text>
-            </TouchableOpacity>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>Today's Orders</Text>
+            <Text style={styles.statValue}>{salesStats.todaysOrders}</Text>
           </View>
-
-          <View style={styles.totalRevenueCard}>
-            <Text style={styles.totalRevenueLabel}>Total Revenue</Text>
-            <Text style={styles.totalRevenueAmount}>
-              Rs. {salesStats.monthlyTotal.toLocaleString()}
-            </Text>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>Today's Sales</Text>
+            <Text style={styles.statValue}>Rs. {salesStats.todaysSales}</Text>
           </View>
-
-          <View style={styles.dailyStats}>
-            <View style={styles.statBox}>
-              <Text style={styles.iconText}>📊</Text>
-              <Text style={styles.statLabel}>Today's Orders</Text>
-              <Text style={styles.statValue}>{salesStats.todaysOrders}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.iconText}>💰</Text>
-              <Text style={styles.statLabel}>Today's Sales</Text>
-              <Text style={styles.statValue}>
-                Rs. {salesStats.todaysSales.toLocaleString()}
-              </Text>
-            </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>Monthly Total</Text>
+            <Text style={styles.statValue}>Rs. {salesStats.monthlyTotal}</Text>
           </View>
         </View>
 
-        {/* Register Card */}
-        <View style={styles.registerCard}>
-          <View style={styles.registerInfo}>
-            <Text style={styles.cashierText}>
-              Cashier [{registers[0]?.name || 'RF-009'}]
-            </Text>
-            <Text style={styles.balanceText}>
-              Last balance: {registers[0]?.last_session_closing_cash || 0}
-            </Text>
+        {/* Register Cards */}
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#875A7B" />
+            <Text style={styles.loadingText}>Loading registers...</Text>
           </View>
-          <TouchableOpacity
-            style={styles.newSessionButton}
-            onPress={() => {
-              const availableRegister = registers.find(r => !r.current_session_id);
-              if (availableRegister) {
-                handleRegisterAction(availableRegister);
-              } else {
-                Alert.alert('No Available Registers', 'All registers are currently in use.');
-              }
-            }}
-          >
-            <Text style={styles.buttonText}>New Session</Text>
-          </TouchableOpacity>
-        </View>
+        ) : registers.length > 0 ? (
+          registers.map(register => renderRegisterCard(register))
+        ) : (
+          <View style={styles.noRegistersContainer}>
+            <Icon name="point-of-sale" size={48} color="#ccc" />
+            <Text style={styles.noRegistersText}>No registers found</Text>
+          </View>
+        )}
       </ScrollView>
 
       {/* Opening Cash Modal */}
@@ -710,7 +654,7 @@ const DashboardScreen = ({ navigation }: any) => {
           style={styles.continueButton}
           onPress={handleContinueSelling}
         >
-          <Text style={styles.buttonIcon}>🛒</Text>
+          <Icon name="shopping-cart" size={24} color="#fff" style={styles.buttonIcon} />
           <Text style={styles.buttonText}>Continue Order ({currentItems.length} items)</Text>
         </TouchableOpacity>
       )}
@@ -750,8 +694,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     flex: 1,
   },
-  iconText: {
+  chineseText: {
     fontSize: 24,
+    color: '#fff',
+    fontWeight: '500',
   },
   dateContainer: {
     flexDirection: 'row',
@@ -770,43 +716,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#fff',
   },
-  statsHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  statsTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#444',
-  },
-  viewAllText: {
-    color: '#875A7B',
-    fontSize: 14,
-  },
-  totalRevenueCard: {
-    backgroundColor: '#002366',
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 16,
-  },
-  totalRevenueLabel: {
-    color: '#fff',
-    fontSize: 14,
-    opacity: 0.9,
-  },
-  totalRevenueAmount: {
-    color: '#fff',
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  dailyStats: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
-  },
-  statBox: {
+  statCard: {
     flex: 1,
     alignItems: 'center',
   },
@@ -828,17 +738,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e9ecef',
   },
-  registerHeader: {
-    marginBottom: 16,
-  },
   registerInfo: {
     marginBottom: 12,
-  },
-  registerName: {
-    fontSize: 18,
-    fontWeight: '500',
-    color: '#444',
-    marginLeft: 8,
   },
   cashierText: {
     fontSize: 16,
@@ -948,6 +849,26 @@ const styles = StyleSheet.create({
   },
   logoutButton: {
     padding: 8,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: '#875A7B',
+    fontSize: 16,
+    marginTop: 16,
+  },
+  noRegistersContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  noRegistersText: {
+    color: '#666',
+    fontSize: 16,
+    marginTop: 16,
   },
 });
 

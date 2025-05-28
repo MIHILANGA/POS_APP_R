@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -35,20 +35,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [showMenuModal, setShowMenuModal] = useState(false);
-  const [showTargetsModal, setShowTargetsModal] = useState(false);
-  const [targets, setTargets] = useState({
-    daily: {
-      target: 50000,
-      achieved: 0,
-      percentage: 0
-    },
-    monthly: {
-      target: 1500000,
-      achieved: 0,
-      percentage: 0
-    }
-  });
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -323,87 +309,51 @@ const ProductScreen = ({ route, navigation }: any) => {
     setShowQuantityModal(false);
   };
 
-  // Add function to fetch targets
-  const fetchTargets = async () => {
-    try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) throw new Error('Missing server or session info');
-
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'pos.session',
-          method: 'get_session_targets',
-          args: [sessionId],
-          kwargs: {},
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/get_session_targets`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        setTargets({
-          daily: {
-            target: data.result.daily_target || 50000,
-            achieved: data.result.daily_achieved || 0,
-            percentage: ((data.result.daily_achieved || 0) / (data.result.daily_target || 50000)) * 100
-          },
-          monthly: {
-            target: data.result.monthly_target || 1500000,
-            achieved: data.result.monthly_achieved || 0,
-            percentage: ((data.result.monthly_achieved || 0) / (data.result.monthly_target || 1500000)) * 100
-          }
-        });
-      }
-    } catch (error) {
-      console.error('Error fetching targets:', error);
-    }
-  };
-
-  // Add useEffect to fetch targets periodically
-  useEffect(() => {
-    fetchTargets();
-    const interval = setInterval(fetchTargets, 300000); // Refresh every 5 minutes
-    return () => clearInterval(interval);
-  }, []);
-
-  // Update the back button handler useEffect
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      // Don't allow going back, direct users to use close register
+  const handleBackPress = () => {
+    // If there are items in the cart, show confirmation
+    if (currentItems.length > 0) {
       Alert.alert(
-        'Not Allowed',
-        'Please use the gear icon (⚙️) and select "Close Register" to exit.',
+        'Unsaved Changes',
+        'You have items in your cart. Are you sure you want to leave?',
         [
-          { text: 'OK', style: 'default' }
+          { text: 'Cancel', style: 'cancel' },
+          { 
+            text: 'Leave', 
+            style: 'destructive',
+            onPress: () => {
+              dispatch(clearOrder());
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Dashboard' }],
+              });
+            }
+          },
         ]
       );
-      return true; // Prevent default back action
-    });
-
-    return () => backHandler.remove();
-  }, []);
+    } else {
+      dispatch(clearOrder());
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Dashboard' }],
+      });
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       {/* Header Section */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
+          <TouchableOpacity 
+            style={styles.backButton} 
+            onPress={handleBackPress}
+          >
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
           <Text style={styles.cashierName}>hi, {register.name.split(' ')[1]}</Text>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
-              <Text style={styles.iconText}>☁️</Text>
+              <Icon name="cloud-off" size={16} color="#fff" />
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -416,12 +366,17 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.headerRight}>
           <TouchableOpacity 
             style={styles.orderSummaryButton} 
-            onPress={() => setShowTargetsModal(true)}
+            onPress={() => setShowReviewModal(true)}
           >
             <Text style={styles.orderSummaryText}>T</Text>
+            {orderItems.length > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{orderItems.length}</Text>
+              </View>
+            )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowMenuModal(true)}>
-            <Text style={styles.iconText}>⚙️</Text>
+          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowCloseModal(true)}>
+            <Icon name="menu" size={24} color="#875A7B" />
           </TouchableOpacity>
         </View>
       </View>
@@ -485,10 +440,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       ) : !products || products.length === 0 ? (
         <View style={styles.noProductsContainer}>
-          <Text style={styles.largeIcon}>📦</Text>
+          <Icon name="inventory" size={48} color="#ccc" />
           <Text style={styles.noProductsText}>No products found</Text>
           <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-            <Text style={styles.iconText}>🔄</Text>
+            <Icon name="refresh" size={20} color="#875A7B" />
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -665,87 +620,6 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
       </Modal>
-
-      {/* Menu Modal */}
-      <Modal
-        visible={showMenuModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowMenuModal(false)}
-      >
-        <TouchableOpacity 
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowMenuModal(false)}
-        >
-          <View style={styles.menuModalContent}>
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setShowMenuModal(false);
-                setShowCloseModal(true);
-              }}
-            >
-              <Text style={styles.menuItemText}>🔒 Close Register</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setShowMenuModal(false);
-                // Navigate to orders screen or show orders modal
-                navigation.navigate('Orders');
-              }}
-            >
-              <Text style={styles.menuItemText}>📋 Orders</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Targets Modal */}
-      <Modal
-        visible={showTargetsModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowTargetsModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.targetsModalContent}>
-            <Text style={styles.modalTitle}>Daily & Monthly Targets</Text>
-            
-            <View style={styles.targetSection}>
-              <Text style={styles.targetTitle}>Daily Target</Text>
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${Math.min(targets.daily.percentage, 100)}%` }]} />
-              </View>
-              <View style={styles.targetStats}>
-                <Text style={styles.targetAmount}>Rs. {targets.daily.achieved.toLocaleString()}</Text>
-                <Text style={styles.targetPercentage}>{targets.daily.percentage.toFixed(1)}%</Text>
-                <Text style={styles.targetGoal}>Goal: Rs. {targets.daily.target.toLocaleString()}</Text>
-              </View>
-            </View>
-
-            <View style={styles.targetSection}>
-              <Text style={styles.targetTitle}>Monthly Target</Text>
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${Math.min(targets.monthly.percentage, 100)}%` }]} />
-              </View>
-              <View style={styles.targetStats}>
-                <Text style={styles.targetAmount}>Rs. {targets.monthly.achieved.toLocaleString()}</Text>
-                <Text style={styles.targetPercentage}>{targets.monthly.percentage.toFixed(1)}%</Text>
-                <Text style={styles.targetGoal}>Goal: Rs. {targets.monthly.target.toLocaleString()}</Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={() => setShowTargetsModal(false)}
-            >
-              <Text style={styles.closeButtonText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 };
@@ -784,7 +658,6 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e9ecef',
   },
   headerLeft: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -802,9 +675,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   cashierName: {
-    fontSize: 16,
-    color: '#333',
-    fontWeight: '500',
+    fontSize: 14,
+    color: '#6c757d',
+    marginLeft: 12,
   },
   menuIcon: {
     padding: 8,
@@ -873,7 +746,7 @@ const styles = StyleSheet.create({
   },
   orderSummaryText: {
     color: '#fff',
-    fontSize: 24,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   badge: {
@@ -1185,83 +1058,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     marginLeft: 8,
-  },
-  iconText: {
-    fontSize: 24,
-  },
-  largeIcon: {
-    fontSize: 48,
-    marginBottom: 8,
-  },
-  menuModalContent: {
-    position: 'absolute',
-    top: 60,
-    right: 16,
-    backgroundColor: 'white',
-    borderRadius: 8,
-    padding: 8,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    minWidth: 200,
-  },
-  menuItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  menuItemText: {
-    fontSize: 16,
-    color: '#333',
-  },
-  targetsModalContent: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 20,
-    width: '90%',
-    maxWidth: 400,
-  },
-  targetSection: {
-    marginBottom: 24,
-  },
-  targetTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  progressBar: {
-    height: 8,
-    backgroundColor: '#e9ecef',
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: '#875A7B',
-    borderRadius: 4,
-  },
-  targetStats: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  targetAmount: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#875A7B',
-  },
-  targetPercentage: {
-    fontSize: 14,
-    color: '#666',
-  },
-  targetGoal: {
-    fontSize: 14,
-    color: '#666',
   },
 });
 
