@@ -35,6 +35,20 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const [showMenuModal, setShowMenuModal] = useState(false);
+  const [showTargetsModal, setShowTargetsModal] = useState(false);
+  const [targets, setTargets] = useState({
+    daily: {
+      target: 50000,
+      achieved: 0,
+      percentage: 0
+    },
+    monthly: {
+      target: 1500000,
+      achieved: 0,
+      percentage: 0
+    }
+  });
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -339,17 +353,66 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
+  // Add function to fetch targets
+  const fetchTargets = async () => {
+    try {
+      const { serverAddress, session_id } = await getSessionInfo();
+      if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.session',
+          method: 'get_session_targets',
+          args: [sessionId],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/get_session_targets`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      if (data.result) {
+        setTargets({
+          daily: {
+            target: data.result.daily_target || 50000,
+            achieved: data.result.daily_achieved || 0,
+            percentage: ((data.result.daily_achieved || 0) / (data.result.daily_target || 50000)) * 100
+          },
+          monthly: {
+            target: data.result.monthly_target || 1500000,
+            achieved: data.result.monthly_achieved || 0,
+            percentage: ((data.result.monthly_achieved || 0) / (data.result.monthly_target || 1500000)) * 100
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching targets:', error);
+    }
+  };
+
+  // Add useEffect to fetch targets periodically
+  useEffect(() => {
+    fetchTargets();
+    const interval = setInterval(fetchTargets, 300000); // Refresh every 5 minutes
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header Section */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity 
-            style={styles.backButton} 
-            onPress={handleBackPress}
-          >
-            <Text style={styles.backButtonText}>⬅️ Back</Text>
-          </TouchableOpacity>
           <Text style={styles.cashierName}>hi, {register.name.split(' ')[1]}</Text>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
@@ -366,16 +429,11 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.headerRight}>
           <TouchableOpacity 
             style={styles.orderSummaryButton} 
-            onPress={() => setShowReviewModal(true)}
+            onPress={() => setShowTargetsModal(true)}
           >
-            <Text style={styles.orderSummaryText}>🛒</Text>
-            {orderItems.length > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{orderItems.length}</Text>
-              </View>
-            )}
+            <Text style={styles.orderSummaryText}>T</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowCloseModal(true)}>
+          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowMenuModal(true)}>
             <Text style={styles.iconText}>⚙️</Text>
           </TouchableOpacity>
         </View>
@@ -620,6 +678,87 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
       </Modal>
+
+      {/* Menu Modal */}
+      <Modal
+        visible={showMenuModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowMenuModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowMenuModal(false)}
+        >
+          <View style={styles.menuModalContent}>
+            <TouchableOpacity 
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenuModal(false);
+                setShowCloseModal(true);
+              }}
+            >
+              <Text style={styles.menuItemText}>🔒 Close Register</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenuModal(false);
+                // Navigate to orders screen or show orders modal
+                navigation.navigate('Orders');
+              }}
+            >
+              <Text style={styles.menuItemText}>📋 Orders</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Targets Modal */}
+      <Modal
+        visible={showTargetsModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowTargetsModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.targetsModalContent}>
+            <Text style={styles.modalTitle}>Daily & Monthly Targets</Text>
+            
+            <View style={styles.targetSection}>
+              <Text style={styles.targetTitle}>Daily Target</Text>
+              <View style={styles.progressBar}>
+                <View style={[styles.progressFill, { width: `${Math.min(targets.daily.percentage, 100)}%` }]} />
+              </View>
+              <View style={styles.targetStats}>
+                <Text style={styles.targetAmount}>Rs. {targets.daily.achieved.toLocaleString()}</Text>
+                <Text style={styles.targetPercentage}>{targets.daily.percentage.toFixed(1)}%</Text>
+                <Text style={styles.targetGoal}>Goal: Rs. {targets.daily.target.toLocaleString()}</Text>
+              </View>
+            </View>
+
+            <View style={styles.targetSection}>
+              <Text style={styles.targetTitle}>Monthly Target</Text>
+              <View style={styles.progressBar}>
+                <View style={[styles.progressFill, { width: `${Math.min(targets.monthly.percentage, 100)}%` }]} />
+              </View>
+              <View style={styles.targetStats}>
+                <Text style={styles.targetAmount}>Rs. {targets.monthly.achieved.toLocaleString()}</Text>
+                <Text style={styles.targetPercentage}>{targets.monthly.percentage.toFixed(1)}%</Text>
+                <Text style={styles.targetGoal}>Goal: Rs. {targets.monthly.target.toLocaleString()}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setShowTargetsModal(false)}
+            >
+              <Text style={styles.closeButtonText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -658,6 +797,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e9ecef',
   },
   headerLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -675,9 +815,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   cashierName: {
-    fontSize: 14,
-    color: '#6c757d',
-    marginLeft: 12,
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
   },
   menuIcon: {
     padding: 8,
@@ -1065,6 +1205,76 @@ const styles = StyleSheet.create({
   largeIcon: {
     fontSize: 48,
     marginBottom: 8,
+  },
+  menuModalContent: {
+    position: 'absolute',
+    top: 60,
+    right: 16,
+    backgroundColor: 'white',
+    borderRadius: 8,
+    padding: 8,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    minWidth: 200,
+  },
+  menuItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  menuItemText: {
+    fontSize: 16,
+    color: '#333',
+  },
+  targetsModalContent: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 20,
+    width: '90%',
+    maxWidth: 400,
+  },
+  targetSection: {
+    marginBottom: 24,
+  },
+  targetTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  progressBar: {
+    height: 8,
+    backgroundColor: '#e9ecef',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#875A7B',
+    borderRadius: 4,
+  },
+  targetStats: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  targetAmount: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#875A7B',
+  },
+  targetPercentage: {
+    fontSize: 14,
+    color: '#666',
+  },
+  targetGoal: {
+    fontSize: 14,
+    color: '#666',
   },
 });
 
