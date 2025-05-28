@@ -348,12 +348,12 @@ const ProductScreen = ({ route, navigation }: any) => {
             style={styles.backButton} 
             onPress={handleBackPress}
           >
-            <Text style={styles.backButtonText}>← Back</Text>
+            <Text style={styles.backButtonText}>⬅️ Back</Text>
           </TouchableOpacity>
           <Text style={styles.cashierName}>hi, {register.name.split(' ')[1]}</Text>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
-              <Icon name="cloud-off" size={16} color="#fff" />
+              <Text style={styles.iconText}>☁️</Text>
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -368,7 +368,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             style={styles.orderSummaryButton} 
             onPress={() => setShowReviewModal(true)}
           >
-            <Text style={styles.orderSummaryText}>T</Text>
+            <Text style={styles.orderSummaryText}>🛒</Text>
             {orderItems.length > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{orderItems.length}</Text>
@@ -376,7 +376,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             )}
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuIcon} onPress={() => setShowCloseModal(true)}>
-            <Icon name="menu" size={24} color="#875A7B" />
+            <Text style={styles.iconText}>⚙️</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -440,10 +440,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       ) : !products || products.length === 0 ? (
         <View style={styles.noProductsContainer}>
-          <Icon name="inventory" size={48} color="#ccc" />
+          <Text style={styles.largeIcon}>📦</Text>
           <Text style={styles.noProductsText}>No products found</Text>
           <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-            <Icon name="refresh" size={20} color="#875A7B" />
+            <Text style={styles.iconText}>🔄</Text>
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -746,7 +746,7 @@ const styles = StyleSheet.create({
   },
   orderSummaryText: {
     color: '#fff',
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: 'bold',
   },
   badge: {
@@ -1058,6 +1058,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     marginLeft: 8,
+  },
+  iconText: {
+    fontSize: 24,
+  },
+  largeIcon: {
+    fontSize: 48,
+    marginBottom: 8,
   },
 });
 

@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
@@ -153,19 +152,19 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Icon name="close" size={24} color="#666" />
+              <Text style={styles.iconText}>❌</Text>
             </TouchableOpacity>
             <Text style={styles.title}>Customer List</Text>
             <TouchableOpacity 
               style={styles.createButton}
               onPress={() => setShowCreateModal(true)}
             >
-              <Text style={styles.createButtonText}>Create</Text>
+              <Text style={styles.createButtonText}>➕ Create</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.searchContainer}>
-            <Icon name="search" size={24} color="#666" style={styles.searchIcon} />
+            <Text style={styles.searchIcon}>🔍</Text>
             <TextInput
               style={styles.searchInput}
               placeholder="Search Customer..."
@@ -175,7 +174,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             />
             {!isOnline && (
               <View style={styles.offlineIndicator}>
-                <Icon name="cloud-off" size={16} color="#fff" />
+                <Text style={styles.iconText}>☁️</Text>
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
@@ -255,6 +254,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   searchIcon: {
+    fontSize: 20,
     marginRight: 8,
   },
   searchInput: {
@@ -338,6 +338,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     marginLeft: 8,
+  },
+  iconText: {
+    fontSize: 20,
   },
 });
 

@@ -6,7 +6,6 @@ import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 
 // Add these interfaces near the top of the file, after the imports
 interface POSSession {
@@ -487,10 +486,10 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const getSessionStatusIcon = (state?: string) => {
     switch (state) {
-      case 'opened': return 'point-of-sale';
-      case 'opening_control': return 'lock-open';
-      case 'closing_control': return 'lock-outline';
-      default: return 'store';
+      case 'opened': return '🏪';
+      case 'opening_control': return '🔓';
+      case 'closing_control': return '🔒';
+      default: return '🏬';
     }
   };
 
@@ -548,13 +547,13 @@ const DashboardScreen = ({ navigation }: any) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.menuButton}>
-            <Text style={styles.chineseText}>苑</Text>
+            <Text style={styles.iconText}>🏪</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.headerTitle}>hi, {username}</Text>
         <View style={styles.headerRight}>
           <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <Icon name="logout" size={24} color="#fff" />
+            <Text style={styles.iconText}>🚪</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -572,7 +571,7 @@ const DashboardScreen = ({ navigation }: any) => {
       >
         {/* Date Display */}
         <View style={styles.dateContainer}>
-          <Icon name="event" size={20} color="#666" />
+          <Text style={styles.iconText}>📅</Text>
           <Text style={styles.dateText}>
             {formatDate(new Date())}
           </Text>
@@ -596,12 +595,12 @@ const DashboardScreen = ({ navigation }: any) => {
 
           <View style={styles.dailyStats}>
             <View style={styles.statBox}>
-              <Text style={styles.chineseText}>壹</Text>
+              <Text style={styles.iconText}>📊</Text>
               <Text style={styles.statLabel}>Today's Orders</Text>
               <Text style={styles.statValue}>{salesStats.todaysOrders}</Text>
             </View>
             <View style={styles.statBox}>
-              <Text style={styles.chineseText}>清</Text>
+              <Text style={styles.iconText}>💰</Text>
               <Text style={styles.statLabel}>Today's Sales</Text>
               <Text style={styles.statValue}>
                 Rs. {salesStats.todaysSales.toLocaleString()}
@@ -680,7 +679,7 @@ const DashboardScreen = ({ navigation }: any) => {
           style={styles.continueButton}
           onPress={handleContinueSelling}
         >
-          <Icon name="shopping-cart" size={24} color="#fff" style={styles.buttonIcon} />
+          <Text style={styles.buttonIcon}>🛒</Text>
           <Text style={styles.buttonText}>Continue Order ({currentItems.length} items)</Text>
         </TouchableOpacity>
       )}
@@ -720,10 +719,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     flex: 1,
   },
-  chineseText: {
+  iconText: {
     fontSize: 24,
-    color: '#fff',
-    fontWeight: '500',
   },
   dateContainer: {
     flexDirection: 'row',

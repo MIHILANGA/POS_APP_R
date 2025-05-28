@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import { Customer } from '../services/CustomerService';
 
 interface CreateCustomerModalProps {
@@ -76,7 +75,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Icon name="close" size={24} color="#666" />
+              <Text style={styles.iconText}>❌</Text>
             </TouchableOpacity>
             <Text style={styles.title}>Create Customer</Text>
             <TouchableOpacity 
@@ -87,7 +86,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               {loading ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={styles.saveButtonText}>Save</Text>
+                <Text style={styles.saveButtonText}>💾 Save</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -227,6 +226,9 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     padding: 8,
     fontSize: 16,
+  },
+  iconText: {
+    fontSize: 20,
   },
 });
 
