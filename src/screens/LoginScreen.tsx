@@ -121,14 +121,6 @@ const LoginScreen = () => {
           formattedAddress = `http://${formattedAddress}`;
         }
 
-        // Debug: print the values being sent (mask password)
-        console.log('Trying to login with:', {
-          serverAddress: formattedAddress,
-          database,
-          username,
-          password: password ? '***' : ''
-        });
-
         const payload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -139,7 +131,6 @@ const LoginScreen = () => {
           },
           id: new Date().getTime(),
         };
-        console.log('Payload:', JSON.stringify(payload, null, 2));
 
         const response = await fetch(`${formattedAddress}/web/session/authenticate`, {
           method: 'POST',
@@ -161,9 +152,38 @@ const LoginScreen = () => {
         }
 
         const data = await response.json();
-        console.log('Odoo login response:', data); // Debug log
+        console.log('Odoo login response:', data);
 
         if (data.result && data.result.uid) {
+          // Get POS config for the user
+          const configPayload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.config',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                fields: ['id'],
+                limit: 1
+              },
+            },
+            id: new Date().getTime(),
+          };
+
+          const configResponse = await fetch(`${formattedAddress}/web/dataset/call_kw/pos.config/search_read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${session_id}`,
+            },
+            body: JSON.stringify(configPayload),
+            credentials: 'include',
+          });
+
+          const configData = await configResponse.json();
+          const config_id = configData.result?.[0]?.id;
+
           // Login successful
           dispatch(login(username));
           await AsyncStorage.setItem('username', username);
@@ -171,6 +191,9 @@ const LoginScreen = () => {
           await AsyncStorage.setItem('lastDatabase', database);
           if (session_id) {
             await AsyncStorage.setItem('session_id', session_id);
+          }
+          if (config_id) {
+            await AsyncStorage.setItem('config_id', config_id.toString());
           }
           saveToHistory('serverHistory', serverAddress);
           saveToHistory('usernameHistory', username);
