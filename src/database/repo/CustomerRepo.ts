@@ -12,7 +12,9 @@ export const createCustomer = async (data: {
   phone?: string;
   email?: string;
   credit?: number;
-  route_id: number;
+  route_id?: number;
+  discount_limit?: number;
+  discount_precentage?: number;
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
@@ -25,6 +27,8 @@ export const createCustomer = async (data: {
       customer.email = data.email;
       customer.credit = data.credit;
       customer.route_id = data.route_id;
+      customer.discount_limit = data.discount_limit;
+      customer.discount_precentage = data.discount_precentage;
     });
   });
 };

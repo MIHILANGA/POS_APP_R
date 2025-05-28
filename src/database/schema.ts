@@ -15,6 +15,8 @@ export default appSchema({
         { name: 'email', type: 'string', isOptional: true },
         { name: 'credit', type: 'number', isOptional: true },
         { name: 'route_id', type: 'number' },
+        { name: 'discount_limit', type: 'number'},
+        { name: 'discount_precentage', type: 'number'},
       ],
     }),
     tableSchema({
