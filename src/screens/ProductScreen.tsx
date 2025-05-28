@@ -8,6 +8,7 @@ import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice
 import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
+import OrderService from '../services/OrderService';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -35,6 +36,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const [username, setUsername] = useState('');
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -123,6 +125,18 @@ const ProductScreen = ({ route, navigation }: any) => {
   // Initial load
   useEffect(() => {
     loadData();
+    // Load username from AsyncStorage
+    const loadUsername = async () => {
+      try {
+        const savedUsername = await AsyncStorage.getItem('username');
+        if (savedUsername) {
+          setUsername(savedUsername);
+        }
+      } catch (error) {
+        console.error('Error loading username:', error);
+      }
+    };
+    loadUsername();
   }, []);
 
   const onRefresh = React.useCallback(() => {
@@ -156,11 +170,26 @@ const ProductScreen = ({ route, navigation }: any) => {
     setQuantities(q => ({ ...q, [id]: Math.max((q[id] || 0) - 1, 0) }));
   };
 
-  const handlePayment = () => {
+  const handlePayment = async () => {
     if (orderItems.length === 0) {
       Alert.alert('No Items', 'Please select products before proceeding to payment.');
       return;
     }
+
+    // Save order to local storage
+    const orderService = OrderService.getInstance();
+    const order = {
+      id: Date.now(),
+      name: `Order ${Date.now()}`,
+      date_order: new Date().toISOString(),
+      amount_total: totalAmount,
+      state: 'draft',
+      config_id: [register.id, register.name] as [number, string],
+      session_id: [sessionId, register.name] as [number, string],
+      user_id: [1, username || 'Admin'] as [number, string]
+    };
+    await orderService.saveOrder(order);
+
     navigation.navigate('OrderLine', { 
       orderItems,
       totalAmount,

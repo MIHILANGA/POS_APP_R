@@ -7,6 +7,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import OrderService from '../services/OrderService';
+import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 
 // Add these interfaces near the top of the file, after the imports
 interface POSSession {
@@ -26,6 +29,17 @@ interface POSRegister {
   current_session_state: 'opening_control' | 'opened' | 'closing_control' | 'closed' | false;
   last_session_closing_cash: number;
   cash_control: boolean;
+}
+
+interface DashboardStats {
+  today: {
+    orderCount: number;
+    totalSales: number;
+  };
+  monthly: {
+    orderCount: number;
+    totalSales: number;
+  };
 }
 
 const formatDate = (date: Date) => {
@@ -56,6 +70,12 @@ const DashboardScreen = ({ navigation }: any) => {
     todaysSales: 0
   });
   const [activeRegister, setActiveRegister] = useState<any>(null);
+  const [stats, setStats] = useState<DashboardStats>({
+    today: { orderCount: 0, totalSales: 0 },
+    monthly: { orderCount: 0, totalSales: 0 }
+  });
+  const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
   
   // Use memoized selectors
   const currentItems = useSelector(selectCurrentItems);
@@ -251,6 +271,10 @@ const DashboardScreen = ({ navigation }: any) => {
       let sessionId = register.current_session_id ? register.current_session_id[0] : null;
       let sessionState = register.current_session_state;
       let cashControl = register.cash_control;
+
+      // Store the config_id for this register
+      await AsyncStorage.setItem('config_id', register.id.toString());
+
       // If no session, open one
       if (!sessionId) {
         const payload = {
@@ -429,16 +453,74 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  const onRefresh = React.useCallback(async () => {
-    setRefreshing(true);
+  const loadStats = async () => {
     try {
-      await Promise.all([
-        fetchRegisters(),
-        fetchSalesStats()
-      ]);
-    } finally {
-      setRefreshing(false);
+      const orderService = OrderService.getInstance();
+      
+      console.log('Loading stats...');
+      
+      // Try to sync with server first if online
+      const netInfo = await NetInfo.fetch();
+      if (netInfo.isConnected) {
+        console.log('Online - syncing with server...');
+        await orderService.syncWithServer();
+      } else {
+        console.log('Offline - using local data');
+      }
+      
+      // Get statistics from local data
+      const todayStats = await orderService.getTodayStats();
+      const monthlyStats = await orderService.getMonthlyStats();
+      const lastSync = await orderService.getLastSyncTimestamp();
+      
+      console.log('Final stats loaded:', { 
+        today: todayStats, 
+        monthly: monthlyStats, 
+        lastSync 
+      });
+      
+      setLastOrderSync(lastSync);
+      setStats({
+        today: {
+          orderCount: todayStats.orderCount,
+          totalSales: todayStats.totalSales
+        },
+        monthly: {
+          orderCount: monthlyStats.orderCount,
+          totalSales: monthlyStats.totalSales
+        }
+      });
+    } catch (error) {
+      console.error('Error loading stats:', error);
+      // Don't show alert for network errors, just log them
+      if (error instanceof Error && !error.message.includes('Network')) {
+        Alert.alert('Error', 'Failed to load order statistics');
+      }
     }
+  };
+
+  // Add network status monitoring
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
+      const online = state.isConnected ?? false;
+      setIsOnline(online);
+      if (online) {
+        loadStats(); // Refresh stats when coming online
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Initial load and refresh
+  useEffect(() => {
+    loadStats();
+  }, []);
+
+  // Add refresh control to the ScrollView
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    loadStats().finally(() => setRefreshing(false));
   }, []);
 
   useEffect(() => {
@@ -543,8 +625,7 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
+    <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.menuButton}>
@@ -553,6 +634,12 @@ const DashboardScreen = ({ navigation }: any) => {
         </View>
         <Text style={styles.headerTitle}>hi, {username}</Text>
         <View style={styles.headerRight}>
+          {!isOnline && (
+            <View style={styles.offlineIndicator}>
+              <Icon name="cloud-off" size={16} color="#fff" />
+              <Text style={styles.offlineText}>Offline</Text>
+            </View>
+          )}
           <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
             <Icon name="logout" size={24} color="#fff" />
           </TouchableOpacity>
@@ -570,27 +657,34 @@ const DashboardScreen = ({ navigation }: any) => {
           />
         }
       >
-        {/* Date Display */}
+        {/* Date and Sync Info */}
         <View style={styles.dateContainer}>
-          <Icon name="event" size={20} color="#666" />
-          <Text style={styles.dateText}>
-            {formatDate(new Date())}
-          </Text>
+          <View style={styles.dateLeft}>
+            <Icon name="event" size={20} color="#666" />
+            <Text style={styles.dateText}>
+              {formatDate(new Date())}
+            </Text>
+          </View>
+          {lastOrderSync && (
+            <Text style={styles.syncText}>
+              Last sync: {new Date(lastOrderSync).toLocaleTimeString()}
+            </Text>
+          )}
         </View>
 
-        {/* Sales Statistics */}
+        {/* Stats Section */}
         <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statLabel}>Today's Orders</Text>
-            <Text style={styles.statValue}>{salesStats.todaysOrders}</Text>
+          <View style={styles.statsCard}>
+            <Text style={styles.statsTitle}>Today's Orders</Text>
+            <Text style={styles.statsValue}>{stats.today.orderCount}</Text>
+            <Text style={styles.statsSubtitle}>Total Sales</Text>
+            <Text style={styles.statsAmount}>{stats.today.totalSales.toFixed(2)} Rs</Text>
           </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statLabel}>Today's Sales</Text>
-            <Text style={styles.statValue}>Rs. {salesStats.todaysSales}</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statLabel}>Monthly Total</Text>
-            <Text style={styles.statValue}>Rs. {salesStats.monthlyTotal}</Text>
+          <View style={styles.statsCard}>
+            <Text style={styles.statsTitle}>Monthly Orders</Text>
+            <Text style={styles.statsValue}>{stats.monthly.orderCount}</Text>
+            <Text style={styles.statsSubtitle}>Total Sales</Text>
+            <Text style={styles.statsAmount}>{stats.monthly.totalSales.toFixed(2)} Rs</Text>
           </View>
         </View>
 
@@ -658,7 +752,7 @@ const DashboardScreen = ({ navigation }: any) => {
           <Text style={styles.buttonText}>Continue Order ({currentItems.length} items)</Text>
         </TouchableOpacity>
       )}
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -702,33 +796,77 @@ const styles = StyleSheet.create({
   dateContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     padding: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
+  },
+  dateLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   dateText: {
     marginLeft: 8,
     fontSize: 16,
     color: '#444',
   },
-  statsContainer: {
-    padding: 16,
-    backgroundColor: '#fff',
-  },
-  statCard: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statLabel: {
+  syncText: {
+    fontSize: 12,
     color: '#666',
+  },
+  offlineIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#dc3545',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginRight: 8,
+  },
+  offlineText: {
+    color: '#fff',
+    fontSize: 12,
+    marginLeft: 4,
+  },
+  statsContainer: {
+    flexDirection: 'row',
+    padding: 16,
+    justifyContent: 'space-between',
+  },
+  statsCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 16,
+    marginHorizontal: 8,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  statsTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#875A7B',
+    marginBottom: 8,
+  },
+  statsValue: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 8,
+  },
+  statsSubtitle: {
     fontSize: 14,
+    color: '#666',
     marginBottom: 4,
   },
-  statValue: {
-    color: '#444',
+  statsAmount: {
     fontSize: 18,
     fontWeight: '600',
+    color: '#4a90e2',
   },
   registerCard: {
     backgroundColor: '#fff',

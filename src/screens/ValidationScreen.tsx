@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store/store';
+import OrderService from '../services/OrderService';
 
 interface ValidationScreenProps {
   route: {
@@ -179,17 +180,37 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               };
 
               // Navigate to Receipt screen
-              navigation.replace('Receipt', {
-                orderDetails,
-                paymentAmount: totalAmount,
-                register,
-                sessionId
-              });
+              handlePaymentComplete(totalAmount);
             }
           }
         ]
       );
     }
+  };
+
+  const handlePaymentComplete = async (paymentAmount: number) => {
+    // Update order state in local storage
+    const orderService = OrderService.getInstance();
+    const orders = await orderService.getOrders();
+    const lastOrder = orders[orders.length - 1];
+    if (lastOrder) {
+      lastOrder.state = 'paid';
+      await orderService.saveOrder(lastOrder);
+    }
+
+    // Navigate to receipt screen
+    navigation.navigate('Receipt', {
+      orderDetails: {
+        orderId: `Order ${Date.now()}`,
+        total: totalAmount,
+        items: items,
+        cashierName: cashierName,
+        timestamp: new Date().toISOString()
+      },
+      paymentAmount,
+      register,
+      sessionId
+    });
   };
 
   return (
