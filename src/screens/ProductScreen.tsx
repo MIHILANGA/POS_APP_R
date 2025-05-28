@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -323,36 +323,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     setShowQuantityModal(false);
   };
 
-  const handleBackPress = () => {
-    // If there are items in the cart, show confirmation
-    if (currentItems.length > 0) {
-      Alert.alert(
-        'Unsaved Changes',
-        'You have items in your cart. Are you sure you want to leave?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Leave', 
-            style: 'destructive',
-            onPress: () => {
-              dispatch(clearOrder());
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Dashboard' }],
-              });
-            }
-          },
-        ]
-      );
-    } else {
-      dispatch(clearOrder());
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Dashboard' }],
-      });
-    }
-  };
-
   // Add function to fetch targets
   const fetchTargets = async () => {
     try {
@@ -406,6 +376,23 @@ const ProductScreen = ({ route, navigation }: any) => {
     fetchTargets();
     const interval = setInterval(fetchTargets, 300000); // Refresh every 5 minutes
     return () => clearInterval(interval);
+  }, []);
+
+  // Update the back button handler useEffect
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Don't allow going back, direct users to use close register
+      Alert.alert(
+        'Not Allowed',
+        'Please use the gear icon (⚙️) and select "Close Register" to exit.',
+        [
+          { text: 'OK', style: 'default' }
+        ]
+      );
+      return true; // Prevent default back action
+    });
+
+    return () => backHandler.remove();
   }, []);
 
   return (
