@@ -10,7 +10,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-
+import Svg, { Path } from 'react-native-svg';
 // Add these interfaces near the top of the file, after the imports
 interface POSSession {
   id: number;
@@ -641,7 +641,9 @@ const DashboardScreen = ({ navigation }: any) => {
             </View>
           )}
           <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <Icon name="logout" size={24} color="#fff" />
+            <Svg width="30" height="30" fill="transparent" viewBox="0 0 24 24">
+              <Path stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12H4m12 0-4 4m4-4-4-4m3-4h2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-2"/>
+            </Svg>
           </TouchableOpacity>
         </View>
       </View>
@@ -660,7 +662,9 @@ const DashboardScreen = ({ navigation }: any) => {
         {/* Date and Sync Info */}
         <View style={styles.dateContainer}>
           <View style={styles.dateLeft}>
-            <Icon name="event" size={20} color="#666" />
+            <Svg width="24" height="24" viewBox="0 0 24 24" color="#666">
+              <Path d="M5 5a1 1 0 0 0 1-1 1 1 0 1 1 2 0 1 1 0 0 0 1 1h1a1 1 0 0 0 1-1 1 1 0 1 1 2 0 1 1 0 0 0 1 1h1a1 1 0 0 0 1-1 1 1 0 1 1 2 0 1 1 0 0 0 1 1 2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a2 2 0 0 1 2-2ZM3 19v-7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6.01-6a1 1 0 1 0-2 0 1 1 0 0 0 2 0Zm2 0a1 1 0 1 1 2 0 1 1 0 0 1-2 0Zm6 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0Zm-10 4a1 1 0 1 1 2 0 1 1 0 0 1-2 0Zm6 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0Zm2 0a1 1 0 1 1 2 0 1 1 0 0 1-2 0Z" fill="#666"/>
+            </Svg>
             <Text style={styles.dateText}>
               {formatDate(new Date())}
             </Text>
@@ -744,7 +748,7 @@ const DashboardScreen = ({ navigation }: any) => {
         </View>
       </Modal>
       {currentItems.length > 0 && savedSession.sessionId && (
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.continueButton}
           onPress={handleContinueSelling}
         >
@@ -986,7 +990,10 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   logoutButton: {
-    padding: 8,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: '#fff',
+    borderRadius: 10,
   },
   loadingContainer: {
     flex: 1,
