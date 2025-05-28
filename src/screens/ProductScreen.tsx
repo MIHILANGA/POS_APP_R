@@ -8,6 +8,7 @@ import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice
 import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
+import Svg, { Path } from 'react-native-svg';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -348,12 +349,18 @@ const ProductScreen = ({ route, navigation }: any) => {
             style={styles.backButton} 
             onPress={handleBackPress}
           >
-            <Text style={styles.backButtonText}>← Back</Text>
+            <Svg width="24" height="24" fill="none" viewBox="0 0 24 24">
+              <Path stroke="#875A7B" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 19-7-7 7-7"/>
+            </Svg>
+
+            <Text style={styles.backButtonText}>Back</Text>
           </TouchableOpacity>
           <Text style={styles.cashierName}>hi, {register.name.split(' ')[1]}</Text>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
-              <Icon name="cloud-off" size={16} color="#fff" />
+              <Svg width="24" height="24" fill="none" viewBox="0 0 24 24">
+                <Path stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.3333 14.6528c.7073 0 1.3856-.2101 1.8857-.7101.5-.5001.781-1.2493.781-1.9565 0-.7073-.281-1.3856-.781-1.8857-.5001-.50007-1.1784-.78102-1.8857-.78102h-.0222c.0133-.14755.0222-.296.0222-.44444-.0033-1.17924-.4328-2.31753-1.2092-3.20508-.7765-.88756-1.8476-1.46455-3.0159-1.62465-1.1683-.1601-2.3551.10749-3.34174.75344-.98658.64596-1.70644 1.62675-2.0269 2.76162-.06223-.00355-.12089-.01866-.184-.01866-.943 0-1.91009.36598-2.57689 1.03277C4.31188 9.24128 4 10.1543 4 11.0973c0 .943.3746 1.8473 1.0414 2.5141.45292.4529 1.01546.7711 1.62527.9285M12 14v3m0 0v3m0-3-2.12134-2.1212M12 17l2.1213 2.1214M12 17H9m3 0h3m-3 0-2.12134 2.1213M12 17l2.1213-2.1213M6 18h.01M18 18h.01"/>
+              </Svg>
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -376,7 +383,9 @@ const ProductScreen = ({ route, navigation }: any) => {
             )}
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuIcon} onPress={() => setShowCloseModal(true)}>
-            <Icon name="menu" size={24} color="#875A7B" />
+            <Svg width="24" height="24" fill="#875A7B" viewBox="0 0 24 24">
+              <Path fill-rule="evenodd" d="M2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10S2 17.523 2 12Zm7.707-3.707a1 1 0 0 0-1.414 1.414L10.586 12l-2.293 2.293a1 1 0 1 0 1.414 1.414L12 13.414l2.293 2.293a1 1 0 0 0 1.414-1.414L13.414 12l2.293-2.293a1 1 0 0 0-1.414-1.414L12 10.586 9.707 8.293Z" clip-rule="evenodd"/>
+            </Svg>
           </TouchableOpacity>
         </View>
       </View>
@@ -666,6 +675,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backButton: {
+    display :'flex',
+    flexDirection: 'row',
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
@@ -682,6 +693,9 @@ const styles = StyleSheet.create({
   menuIcon: {
     padding: 8,
     marginLeft: 8,
+    borderWidth: 1,
+    borderColor : '#875A7B',
+    borderRadius : 10,
   },
   title: {
     fontSize: 20,
