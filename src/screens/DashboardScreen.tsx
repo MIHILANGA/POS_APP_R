@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, BackHandler } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
@@ -459,9 +459,40 @@ const DashboardScreen = ({ navigation }: any) => {
     }, [onRefresh])
   );
 
+  // Add back button handler
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Don't allow going back, direct users to use logout
+      Alert.alert(
+        'Not Allowed',
+        'Please use the logout button (🚪) to exit the application.',
+        [
+          { text: 'OK', style: 'default' }
+        ]
+      );
+      return true; // Prevent default back action
+    });
+
+    return () => backHandler.remove();
+  }, []);
+
   const handleLogout = async () => {
-    await AsyncStorage.removeItem('username');
-    dispatch(logout());
+    // Add confirmation before logout
+    Alert.alert(
+      'Confirm Logout',
+      'Are you sure you want to logout?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Logout', 
+          style: 'destructive',
+          onPress: async () => {
+            await AsyncStorage.removeItem('username');
+            dispatch(logout());
+          }
+        }
+      ]
+    );
   };
 
   const handleContinueSelling = () => {
