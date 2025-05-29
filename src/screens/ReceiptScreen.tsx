@@ -8,7 +8,8 @@ import {
   ScrollView,
   Image,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  BackHandler
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
@@ -25,6 +26,8 @@ import {
   ReceiptIcon,
   LoaderIcon 
 } from '../components/common/SvgIcons';
+import { useFocusEffect } from '@react-navigation/native';
+import OrderService from '../services/OrderService';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -75,18 +78,25 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }
 
-  const saveOrderToStorage = async () => {
+  const saveOrderUsingService = async () => {
     try {
-      const savedOrders = await AsyncStorage.getItem('completedOrders');
-      const orders = savedOrders ? JSON.parse(savedOrders) : [];
-      orders.push({
-        ...orderDetails,
-        paymentAmount,
-        timestamp: new Date().toISOString()
-      });
-      await AsyncStorage.setItem('completedOrders', JSON.stringify(orders));
+      // Map orderDetails to POSOrder structure
+      const order: any = {
+        id: orderDetails.orderId || Date.now(),
+        name: `Order-${orderDetails.orderId || Date.now()}`,
+        date_order: orderDetails.timestamp || new Date().toISOString(),
+        amount_total: orderDetails.total || paymentAmount || 0,
+        state: 'paid',
+        user_id: [1, orderDetails.cashierName || 'Cashier'],
+        session_id: [sessionId, 'Session'],
+        config_id: [register.id, register.name],
+        amount_paid: paymentAmount || orderDetails.total || 0,
+        lines: orderDetails.items || [],
+        // Add any other fields as needed
+      };
+      await OrderService.getInstance().saveOrder(order);
     } catch (error) {
-      console.error('Error saving order:', error);
+      console.error('Error saving order with OrderService:', error);
     }
   };
 
@@ -158,8 +168,37 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Save order when component mounts
   React.useEffect(() => {
-    saveOrderToStorage();
+    saveOrderUsingService();
   }, []);
+
+  // Restrict back button
+  useFocusEffect(
+    React.useCallback(() => {
+      const onBackPress = () => {
+        Alert.alert(
+          'Action Restricted',
+          'You cannot go back. Please click New Order to continue.'
+        );
+        return true; // Prevent default behavior
+      };
+      const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+      const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+        // Allow navigation if it's not a back action
+        if (e.data.action.type !== 'GO_BACK') {
+          return;
+        }
+        e.preventDefault();
+        Alert.alert(
+          'Action Restricted',
+          'You cannot go back. Please click New Order to continue.'
+        );
+      });
+      return () => {
+        backHandler.remove();
+        unsubscribe();
+      };
+    }, [navigation])
+  );
 
   return (
     <View style={styles.container}>

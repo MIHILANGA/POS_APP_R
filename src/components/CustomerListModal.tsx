@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
+  
   ActivityIndicator,
   Alert,
 } from 'react-native';
@@ -15,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
 import NetInfo from '@react-native-community/netinfo';
+import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
 
 interface CustomerListModalProps {
   visible: boolean;
@@ -153,9 +155,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Icon name="close" size={24} color="#666" />
+            <ArrowLeftIcon width={24} height={24} color="#000" /> 
             </TouchableOpacity>
-            <Text style={styles.title}>Customer List</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <View style={{ marginRight: 8 }}>
+                <UserIcon width={24} height={24} color="#875A7B" />
+              </View>
+              <Text style={styles.title}>Customer List</Text>
+            </View>
             <TouchableOpacity 
               style={styles.createButton}
               onPress={() => setShowCreateModal(true)}
@@ -165,7 +172,9 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           </View>
 
           <View style={styles.searchContainer}>
-            <Icon name="search" size={24} color="#666" style={styles.searchIcon} />
+            <View style={styles.searchIcon}>
+              <SearchIcon width={24} height={24} color="#666" />
+            </View>
             <TextInput
               style={styles.searchInput}
               placeholder="Search Customer..."
@@ -173,6 +182,9 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               onChangeText={setSearchQuery}
               autoFocus
             />
+            <TouchableOpacity style={{ marginLeft: 8 }}>
+              <GridIcon width={32} height={32} color="#bbb" />
+            </TouchableOpacity>
             {!isOnline && (
               <View style={styles.offlineIndicator}>
                 <Icon name="cloud-off" size={16} color="#fff" />
