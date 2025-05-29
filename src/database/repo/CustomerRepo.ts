@@ -4,7 +4,7 @@ import Customer from '../models/Customer';
 const customersCollection = database.collections.get<Customer>('customers');
 
 export const createCustomer = async (data: {
-  id : number;
+  odoo_id : number;
   name: string;
   street?: string;
   street2?: string;
@@ -18,7 +18,7 @@ export const createCustomer = async (data: {
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
-      customer.oid = data.id;
+      customer.odoo_id = data.odoo_id;
       customer.name = data.name;
       customer.street = data.street;
       customer.street2 = data.street2;
@@ -32,6 +32,35 @@ export const createCustomer = async (data: {
     });
   });
 };
+
+
+export const replaceAllCustomers = async (customers: any[]) => {
+  await database.write(async () => {
+    const allCustomers = await customersCollection.query().fetch();
+
+    for (const customer of allCustomers) {
+      await customer.destroyPermanently();
+    }
+
+    for (const data of customers) {
+      await customersCollection.create(cust => {
+        cust.odoo_id = data.id;
+        cust.name = data.name;
+        cust.street = data.street || '';
+        cust.street2 = data.street2 || '';
+        cust.city = data.city || '';
+        cust.phone = data.phone || '';
+        cust.email = data.email || '';
+        cust.credit = data.credit || 0;
+        cust.route_id = data.route_id || 0;
+        cust.discount_limit = data.discount_limit || 0;
+        cust.discount_precentage = data.discount_precentage || 0;
+      });
+    }
+  });
+};
+
+
 
 export const getAllCustomers = async (): Promise<Customer[]> => {
   return customersCollection.query().fetch();

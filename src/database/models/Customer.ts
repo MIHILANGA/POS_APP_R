@@ -4,7 +4,7 @@ import { field } from '@nozbe/watermelondb/decorators';
 export default class Customer extends Model {
     static table = 'customers';
 
-    @field('oid') oid? : number;
+    @field('odoo_id') odoo_id? : number;
     @field('name') name?: string;
     @field('street') street?: string;
     @field('street2') street2?: string;

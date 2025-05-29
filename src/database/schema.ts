@@ -6,7 +6,7 @@ export default appSchema({
     tableSchema({
       name: 'customers',
       columns: [
-        { name: 'oid', type: 'number'},
+        { name: 'odoo_id', type: 'number'},
         { name: 'name', type: 'string' },
         { name: 'street', type: 'string', isOptional: true },
         { name: 'street2', type: 'string', isOptional: true },

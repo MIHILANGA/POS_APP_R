@@ -23,6 +23,10 @@ import {
   ShoppingCartIcon,
   UserIcon
 } from '../components/common/SvgIcons';
+import { replaceAllCustomers } from '../database/repo/CustomerRepo';
+
+
+
 // Add these interfaces near the top of the file, after the imports
 interface POSSession {
   id: number;
@@ -93,8 +97,58 @@ const DashboardScreen = ({ navigation }: any) => {
   const currentItems = useSelector(selectCurrentItems);
   const savedSession = useSelector(selectSessionInfo);
 
+  // get and rewrite customer list
+  const fetchAndReplaceCustomers = async () => {
+    console.log('method called');
+    try {
+      const { serverAddress, session_id } = await getSessionInfo();
+      if (!serverAddress || !session_id) { throw new Error('Missing server or session info'); }
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'search_read',
+          args: [[['category_id.name', '=', 'Customer']]],
+          kwargs: {
+            fields: [
+              'id', 'name', 'street', 'street2', 'city', 'phone', 'email',
+              'credit', 'route_id', 'credit',
+            ],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      console.log(data.result);
+      if (data.result) {
+        const mappedCustomers = data.result.map((customer: any) => ({
+          ...customer,
+          odoo_id: customer.id,
+        }));
+        await replaceAllCustomers(mappedCustomers);
+        console.log('Customers replaced in WatermelonDB');
+      }
+    } catch (e) {
+      console.error('Error fetching/replacing customers:', e);
+    }
+  };
+
   // Check for saved state when app opens
   useEffect(() => {
+    fetchAndReplaceCustomers();
     const checkSavedState = async () => {
       try {
         const savedItems = await AsyncStorage.getItem('currentOrderItems');
