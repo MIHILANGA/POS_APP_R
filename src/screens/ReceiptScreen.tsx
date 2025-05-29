@@ -8,7 +8,8 @@ import {
   ScrollView,
   Image,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
+  BackHandler
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
@@ -25,6 +26,7 @@ import {
   ReceiptIcon,
   LoaderIcon 
 } from '../components/common/SvgIcons';
+import { useFocusEffect } from '@react-navigation/native';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -160,6 +162,31 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   React.useEffect(() => {
     saveOrderToStorage();
   }, []);
+
+  // Restrict back button
+  useFocusEffect(
+    React.useCallback(() => {
+      const onBackPress = () => {
+        Alert.alert(
+          'Action Restricted',
+          'You cannot go back. Please click New Order to continue.'
+        );
+        return true; // Prevent default behavior
+      };
+      const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+      const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+        e.preventDefault();
+        Alert.alert(
+          'Action Restricted',
+          'You cannot go back. Please click New Order to continue.'
+        );
+      });
+      return () => {
+        backHandler.remove();
+        unsubscribe();
+      };
+    }, [navigation])
+  );
 
   return (
     <View style={styles.container}>

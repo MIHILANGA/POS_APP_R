@@ -512,55 +512,50 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <View style={styles.keypadGrid}>
             {/* Numbers */}
             <View style={styles.numbersSection}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, '+/-', 0, '.'].map((num, idx) => (
                 <View key={num} style={styles.keypadCell}>
                   {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
                 </View>
               ))}
-              <View style={styles.keypadCell}>
-                {renderKeypadButton('+/-', () => handleKeyPress('-'))}
-              </View>
-              <View style={styles.keypadCell}>
-                {renderKeypadButton('0', () => handleKeyPress('0'))}
-              </View>
-              <View style={styles.keypadCell}>
-                {renderKeypadButton('.', () => handleKeyPress('.'))}
-              </View>
             </View>
 
-            {/* Right Column */}
-            <View style={styles.rightColumn}>
-              {/* Mode Buttons */}
-              <View style={styles.modeButtons}>
-                <TouchableOpacity
-                  style={[styles.modeButton, inputMode === 'qty' && styles.activeModeButton]}
-                  onPress={() => handleModeChange('qty')}
-                >
-                  <TagIcon width={20} height={20} color={inputMode === 'qty' ? '#fff' : '#875A7B'} />
-                  <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
-                  onPress={() => handleModeChange('disc')}
-                >
-                  <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
-                  <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
-                  onPress={() => handleModeChange('price')}
-                >
-                  <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
-                  <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.removeButton}
-                  onPress={handleRemoveItem}
-                  disabled={!selectedItem}
-                >
-                  <TrashIcon width={20} height={20} color={selectedItem ? '#fff' : '#ccc'} />
-                </TouchableOpacity>
-              </View>
+            {/* Right Column: Mode & Action Buttons */}
+            <View style={styles.rightColumnButtons}> 
+              <TouchableOpacity
+                style={[styles.modeButton, inputMode === 'qty' && styles.activeModeButton]}
+                onPress={() => handleModeChange('qty')}
+              >
+                <TagIcon width={20} height={20} color={inputMode === 'qty' ? '#fff' : '#875A7B'} />
+                <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
+                onPress={() => handleModeChange('disc')}
+              >
+                <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
+                <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
+                onPress={() => handleModeChange('price')}
+              >
+                <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
+                <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.clearButton}
+                onPress={() => handleKeyPress('clear')}
+              >
+                <Text style={styles.clearButtonText}>Clear</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.removeButton, !selectedItem && styles.removeButtonDisabled]}
+                onPress={handleRemoveItem}
+                disabled={!selectedItem}
+              >
+                <TrashIcon width={20} height={20} color={selectedItem ? '#fff' : '#ccc'} />
+                <Text style={styles.removeButtonText}>Remove</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -727,20 +722,15 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: '#212529',
   },
-  rightColumn: {
+  rightColumnButtons: {
     flex: 1,
     marginLeft: 8,
-  },
-  modeButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    padding: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#dee2e6',
+    justifyContent: 'flex-start',
+    alignItems: 'stretch',
   },
   modeButton: {
     backgroundColor: '#f8f9fa',
-    padding: 10.8,
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
@@ -790,12 +780,26 @@ const styles = StyleSheet.create({
     backgroundColor: 'green',
   },
   removeButtonText: {
-
     fontSize: 14,
     color: '#ffffff',
     fontWeight: 'bold',
     marginLeft: 8,
   },
+  clearButton: {
+    backgroundColor: '#ffc107',
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#dee2e6',
+  },
+  clearButtonText: {
+    fontSize: 16,
+    color: '#212529',
+    fontWeight: 'bold',
+  },
 });
 
-export default OrderLineScreen; export default OrderLineScreen; 
+export default OrderLineScreen; 
