@@ -10,11 +10,18 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
 import NetInfo from '@react-native-community/netinfo';
+import { 
+  CloseIcon, 
+  SearchIcon, 
+  UserPlusIcon, 
+  UsersIcon, 
+  WifiOffIcon,
+  SyncIcon 
+} from './common/SvgIcons';
 
 interface CustomerListModalProps {
   visible: boolean;
@@ -153,19 +160,23 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Icon name="close" size={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#666" />
             </TouchableOpacity>
-            <Text style={styles.title}>Customer List</Text>
+            <View style={styles.titleContainer}>
+              <UsersIcon width={24} height={24} color="#875A7B" />
+              <Text style={styles.title}>Customer List</Text>
+            </View>
             <TouchableOpacity 
               style={styles.createButton}
               onPress={() => setShowCreateModal(true)}
             >
+              <UserPlusIcon width={16} height={16} color="#fff" />
               <Text style={styles.createButtonText}>Create</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.searchContainer}>
-            <Icon name="search" size={24} color="#666" style={styles.searchIcon} />
+            <SearchIcon width={20} height={20} color="#666" />
             <TextInput
               style={styles.searchInput}
               placeholder="Search Customer..."
@@ -175,14 +186,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             />
             {!isOnline && (
               <View style={styles.offlineIndicator}>
-                <Icon name="cloud-off" size={16} color="#fff" />
+                <WifiOffIcon width={16} height={16} color="#fff" />
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
             {lastSyncTime && (
-              <Text style={styles.lastSyncText}>
-                Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
-              </Text>
+              <View style={styles.syncContainer}>
+                <SyncIcon width={12} height={12} color="#fff" />
+                <Text style={styles.lastSyncText}>
+                  Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
+                </Text>
+              </View>
             )}
           </View>
 
@@ -231,8 +245,13 @@ const styles = StyleSheet.create({
   closeButton: {
     padding: 8,
   },
-  title: {
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flex: 1,
+    justifyContent: 'center',
+  },
+  title: {
     fontSize: 20,
     fontWeight: '600',
     marginLeft: 8,
@@ -243,19 +262,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   createButtonText: {
     color: 'white',
     fontWeight: '500',
+    marginLeft: 6,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
     backgroundColor: '#f5f5f5',
-  },
-  searchIcon: {
-    marginRight: 8,
   },
   searchInput: {
     flex: 1,
@@ -264,6 +283,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingHorizontal: 16,
     fontSize: 16,
+    marginLeft: 8,
   },
   listContainer: {
     paddingTop: 8,
@@ -334,10 +354,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginLeft: 4,
   },
+  syncContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#666',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
   lastSyncText: {
     fontSize: 12,
-    color: '#666',
-    marginLeft: 8,
+    color: '#fff',
+    marginLeft: 4,
   },
 });
 
