@@ -48,6 +48,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [username, setUsername] = useState('');
+  const [showActionModal, setShowActionModal] = useState(false);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -416,7 +417,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               </View>
             )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowCloseModal(true)}>
+          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowActionModal(true)}>
             <MenuIcon width={24} height={24} color="#875A7B" />
           </TouchableOpacity>
         </View>
@@ -659,6 +660,43 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Action Modal for menu icon */}
+      <Modal
+        visible={showActionModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowActionModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, {alignItems: 'stretch', padding: 0}]}>  
+            <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                setShowCloseModal(true);
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Close Register</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ padding: 20 }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('Orders');
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ padding: 10 }}
+              onPress={() => setShowActionModal(false)}
+            >
+              <Text style={{ fontSize: 16, color: '#aaa', textAlign: 'center' }}>Cancel</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
