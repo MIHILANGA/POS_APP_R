@@ -4,7 +4,7 @@ import Customer from '../models/Customer';
 const customersCollection = database.collections.get<Customer>('customers');
 
 export const createCustomer = async (data: {
-  id : number;
+  odoo_id : number;
   name: string;
   street?: string;
   street2?: string;
@@ -18,7 +18,7 @@ export const createCustomer = async (data: {
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
-      customer.oid = data.id;
+      customer.odoo_id = data.odoo_id;
       customer.name = data.name;
       customer.street = data.street;
       customer.street2 = data.street2;
