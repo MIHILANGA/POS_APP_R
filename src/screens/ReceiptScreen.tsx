@@ -175,6 +175,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       };
       const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
       const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+        // Allow navigation if it's not a back action
+        if (e.data.action.type !== 'GO_BACK') {
+          return;
+        }
         e.preventDefault();
         Alert.alert(
           'Action Restricted',
