@@ -8,8 +8,7 @@ import {
   FlatList,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
+
 import CustomerListModal from '../components/CustomerListModal';
 import FreeIssueModal from '../components/FreeIssueModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
