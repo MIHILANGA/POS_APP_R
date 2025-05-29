@@ -17,7 +17,19 @@ import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../store/store';
 import { setCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-import Svg, { Path } from 'react-native-svg';
+import { 
+  ArrowLeftIcon, 
+  UserIcon, 
+  GiftIcon, 
+  TrashIcon, 
+  DollarSignIcon, 
+  PercentIcon, 
+  TagIcon,
+  WifiOffIcon,
+  SyncIcon,
+  CreditCardIcon,
+  MenuIcon
+} from '../components/common/SvgIcons';
 
 interface FreeIssueItem {
   id: number;
@@ -425,29 +437,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Svg width="28" height="28" fill="none" viewBox="0 0 24 24">
-            <Path stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="m15 19-7-7 7-7"/>
-          </Svg>
+          <ArrowLeftIcon width={28} height={28} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>hi, {route.params?.cashierName || 'Cashier'}</Text>
         <TouchableOpacity>
-          <Icon name="person" size={24} color="#fff" />
+          <UserIcon width={24} height={24} color="#fff" />
         </TouchableOpacity>
       </View>
-
-      {/* Customer List Modal */}
-      <CustomerListModal
-        visible={showCustomerModal}
-        onClose={() => setShowCustomerModal(false)}
-        onSelectCustomer={handleCustomerSelect}
-      />
-
-      {/* Free Issue Modal */}
-      <FreeIssueModal
-        visible={showFreeIssueModal}
-        onClose={() => setShowFreeIssueModal(false)}
-        onApplyFreeItems={handleFreeItemsApply}
-      />
 
       {/* Order Items */}
       <View style={styles.orderSection}>
@@ -485,10 +481,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ]}
             onPress={() => setShowCustomerModal(true)}
           >
-            <Svg width="24" height="24" fill={selectedCustomer ? '#fff' : '#495057'} viewBox="0 0 24 24">
-              <Path fill-rule="evenodd" d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm-2 9a4 4 0 0 0-4 4v1a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1a4 4 0 0 0-4-4h-4Z" clip-rule="evenodd"/>
-            </Svg>
-
+            <UserIcon width={24} height={24} color={selectedCustomer ? '#fff' : '#495057'} />
             <Text style={[
               styles.actionButtonText,
               selectedCustomer && styles.selectedActionButtonText
@@ -503,26 +496,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ]}
             onPress={() => setShowFreeIssueModal(true)}
           >
-            <Svg width="24" height="24" fill={hasFreeItems ? '#fff' : '#875A7B'} viewBox="0 0 24 24">
-              <Path d="M20 7h-.7c.229-.467.349-.98.351-1.5a3.5 3.5 0 0 0-3.5-3.5c-1.717 0-3.215 1.2-4.331 2.481C10.4 2.842 8.949 2 7.5 2A3.5 3.5 0 0 0 4 5.5c.003.52.123 1.033.351 1.5H4a2 2 0 0 0-2 2v2a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V9a2 2 0 0 0-2-2Zm-9.942 0H7.5a1.5 1.5 0 0 1 0-3c.9 0 2 .754 3.092 2.122-.219.337-.392.635-.534.878Zm6.1 0h-3.742c.933-1.368 2.371-3 3.739-3a1.5 1.5 0 0 1 0 3h.003ZM13 14h-2v8h2v-8Zm-4 0H4v6a2 2 0 0 0 2 2h3v-8Zm6 0v8h3a2 2 0 0 0 2-2v-6h-5Z"/>
-            </Svg>
-
+            <GiftIcon width={24} height={24} color={hasFreeItems ? '#fff' : '#875A7B'} />
             <Text style={[
               styles.actionButtonText,
               hasFreeItems && styles.selectedActionButtonText
             ]}> Free</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButtonContainer}>
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M3 6h18M3 12h18M3 18h18"
-                stroke="#875A7B"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-
+            <MenuIcon width={24} height={24} color="#875A7B" />
             <Text style={styles.actionButtonText}> More..</Text>
           </TouchableOpacity>
         </View>
@@ -550,52 +531,37 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
             {/* Right Column */}
             <View style={styles.rightColumn}>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'qty' && styles.selectedMode]}
-                onPress={() => handleModeChange('qty')}
-              >
-                <Text style={[
-                  styles.modeButtonText,
-                  inputMode === 'qty' && styles.selectedModeText
-                ]}>Qty</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'disc' && styles.selectedMode]}
-                onPress={() => handleModeChange('disc')}
-              >
-                <Text style={[
-                  styles.modeButtonText,
-                  inputMode === 'disc' && styles.selectedModeText
-                ]}>% Disc</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'price' && styles.selectedMode]}
-                onPress={() => handleModeChange('price')}
-              >
-                <Text style={[
-                  styles.modeButtonText,
-                  inputMode === 'price' && styles.selectedModeText
-                ]}>Price</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={() => handleKeyPress('clear')}
-              >
-                <Text style={styles.clearButtonText}>Clear</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.removeButton, !selectedItem && styles.removeButtonDisabled]}
-                onPress={handleRemoveItem}
-                disabled={!selectedItem}
-              >
-                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                  <Path
-                    d="M20 5H9a2 2 0 0 0-1.6.8L3 12l4.4 6.2A2 2 0 0 0 9 19h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2ZM14.12 15.88L12 13.76l-2.12 2.12-1.06-1.06L10.94 12l-2.12-2.12 1.06-1.06L12 10.24l2.12-2.12 1.06 1.06L13.06 12l2.12 2.12-1.06 1.06Z"
-                    fill="#fff"
-                  />
-                </Svg>
-                <Text style={styles.removeButtonText}>Remove</Text>
-              </TouchableOpacity>
+              {/* Mode Buttons */}
+              <View style={styles.modeButtons}>
+                <TouchableOpacity
+                  style={[styles.modeButton, inputMode === 'qty' && styles.activeModeButton]}
+                  onPress={() => handleModeChange('qty')}
+                >
+                  <TagIcon width={20} height={20} color={inputMode === 'qty' ? '#fff' : '#875A7B'} />
+                  <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
+                  onPress={() => handleModeChange('disc')}
+                >
+                  <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
+                  <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
+                  onPress={() => handleModeChange('price')}
+                >
+                  <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
+                  <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.removeButton}
+                  onPress={handleRemoveItem}
+                  disabled={!selectedItem}
+                >
+                  <TrashIcon width={20} height={20} color={selectedItem ? '#fff' : '#ccc'} />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
 
@@ -610,11 +576,27 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           >
             <Text style={[
               styles.payButtonText,
-              !isPaymentEnabled && styles.payButtonTextDisabled
-            ]}>Pay</Text>
+              { color: '#fff' }
+            ]}>
+              Payment
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Customer Modal */}
+      <CustomerListModal
+        visible={showCustomerModal}
+        onClose={() => setShowCustomerModal(false)}
+        onSelectCustomer={handleCustomerSelect}
+      />
+
+      {/* Free Issue Modal */}
+      <FreeIssueModal
+        visible={showFreeIssueModal}
+        onClose={() => setShowFreeIssueModal(false)}
+        onApplyFreeItems={handleFreeItemsApply}
+      />
     </SafeAreaView>
   );
 };
@@ -750,6 +732,13 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 8,
   },
+  modeButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    padding: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dee2e6',
+  },
   modeButton: {
     backgroundColor: '#f8f9fa',
     padding: 10.8,
@@ -760,15 +749,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#dee2e6',
   },
-  selectedMode: {
+  activeModeButton: {
     backgroundColor: '#875A7B',
   },
   modeButtonText: {
     fontSize: 16,
     color: '#212529',
-
   },
-  selectedModeText: {
+  activeModeButtonText: {
     color: '#ffffff',
   },
   payButton: {
@@ -790,19 +778,6 @@ const styles = StyleSheet.create({
   payButtonTextDisabled: {
     color: '#666666',
   },
-  clearButton: {
-    backgroundColor: '#dc3545',
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  clearButtonText: {
-    fontSize: 16,
-    color: '#ffffff',
-    fontWeight: 'bold',
-  },
   removeButton: {
     backgroundColor: '#dc3545',
     padding: 12,
@@ -816,6 +791,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'green',
   },
   removeButtonText: {
+
     fontSize: 14,
     color: '#ffffff',
     fontWeight: 'bold',
@@ -823,4 +799,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default OrderLineScreen; 
+export default OrderLineScreen; export default OrderLineScreen; 

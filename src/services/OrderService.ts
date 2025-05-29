@@ -154,7 +154,7 @@ class OrderService {
       console.log('All orders:', orders.length);
       
       const todayOrders = orders.filter(order => {
-        const orderDate = order.date_order.split('T')[0];
+        const orderDate = order.date_order.split(' ')[0];
         const isToday = orderDate === today;
         const isValidState = ['paid', 'done', 'invoiced'].includes(order.state);
         
@@ -198,7 +198,7 @@ class OrderService {
       console.log('Calculating monthly stats from', firstDayOfMonth);
       
       const monthlyOrders = orders.filter(order => {
-        const orderDate = order.date_order.split('T')[0];
+        const orderDate = order.date_order.split(' ')[0];
         const isThisMonth = orderDate >= firstDayOfMonth;
         const isValidState = ['paid', 'done', 'invoiced'].includes(order.state);
         

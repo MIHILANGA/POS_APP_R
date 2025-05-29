@@ -16,6 +16,18 @@ import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { 
+  UserIcon, 
+  LockIcon, 
+  EyeIcon, 
+  EyeOffIcon, 
+  ServerIcon, 
+  DatabaseIcon,
+  ArrowRightIcon,
+  LoaderIcon,
+  CheckIcon,
+  CloseIcon
+} from '../components/common/SvgIcons';
 
 const LoginScreen = () => {
   const [serverAddress, setServerAddress] = useState('');
@@ -234,14 +246,17 @@ const LoginScreen = () => {
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Server address</Text>
         <View>
-        <TextInput 
-          style={styles.input}
-          placeholder="Server address"
-          value={serverAddress}
-          onChangeText={setServerAddress}
-            onFocus={() => setShowServerDropdown(true)}
-            onBlur={() => setTimeout(() => setShowServerDropdown(false), 200)}
-          />
+          <View style={styles.inputWithIcon}>
+            <ServerIcon width={20} height={20} color="#666" />
+            <TextInput 
+              style={styles.inputField}
+              placeholder="Server address"
+              value={serverAddress}
+              onChangeText={setServerAddress}
+              onFocus={() => setShowServerDropdown(true)}
+              onBlur={() => setTimeout(() => setShowServerDropdown(false), 200)}
+            />
+          </View>
           {showServerDropdown && serverHistory.length > 0 && (
             <View style={styles.dropdown}>
               {serverHistory.map((item, idx) => (
@@ -257,29 +272,37 @@ const LoginScreen = () => {
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Database</Text>
         <TouchableOpacity 
-          style={styles.input}
+          style={styles.inputWithIcon}
           onPress={fetchDatabases}
           disabled={isLoading}
         >
+          <DatabaseIcon width={20} height={20} color="#666" />
           <Text style={[styles.databaseText, !database && styles.placeholderText]}>
             {database || "Tap to select database"}
           </Text>
-          {isLoading && <ActivityIndicator style={styles.databaseLoader} size="small" color="#C77BAD" />}
+          {isLoading ? (
+            <LoaderIcon width={20} height={20} color="#C77BAD" />
+          ) : (
+            <ArrowRightIcon width={16} height={16} color="#999" />
+          )}
         </TouchableOpacity>
       </View>
       
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Username</Text>
         <View>
-        <TextInput 
-          style={styles.input}
-          placeholder="Username"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-            onFocus={() => setShowUsernameDropdown(true)}
-            onBlur={() => setTimeout(() => setShowUsernameDropdown(false), 200)}
-          />
+          <View style={styles.inputWithIcon}>
+            <UserIcon width={20} height={20} color="#666" />
+            <TextInput 
+              style={styles.inputField}
+              placeholder="Username"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+              onFocus={() => setShowUsernameDropdown(true)}
+              onBlur={() => setTimeout(() => setShowUsernameDropdown(false), 200)}
+            />
+          </View>
           {showUsernameDropdown && usernameHistory.length > 0 && (
             <View style={styles.dropdown}>
               {usernameHistory.map((item, idx) => (
@@ -294,9 +317,10 @@ const LoginScreen = () => {
       
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Password</Text>
-        <View style={styles.passwordContainer}>
+        <View style={styles.inputWithIcon}>
+          <LockIcon width={20} height={20} color="#666" />
           <TextInput 
-            style={styles.passwordInput}
+            style={styles.inputField}
             placeholder="Password"
             value={password}
             onChangeText={setPassword}
@@ -305,8 +329,13 @@ const LoginScreen = () => {
           />
           <TouchableOpacity 
             onPress={() => setShowPassword(!showPassword)}
+            style={styles.eyeButton}
           >
-            <Text style={styles.eyeIcon}>{showPassword ? '👁️' : '👁️‍🗨️'}</Text>
+            {showPassword ? (
+              <EyeOffIcon width={20} height={20} color="#666" />
+            ) : (
+              <EyeIcon width={20} height={20} color="#666" />
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -316,6 +345,7 @@ const LoginScreen = () => {
         onPress={handleLogin}
       >
         <Text style={styles.loginButtonText}>Log In</Text>
+        <ArrowRightIcon width={20} height={20} color="#fff" />
       </TouchableOpacity>
       
       {/* Database Selection Modal */}
@@ -329,8 +359,8 @@ const LoginScreen = () => {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Database</Text>
-              <TouchableOpacity onPress={() => setShowDatabaseModal(false)}>
-                <Text style={styles.closeButton}>✕</Text>
+              <TouchableOpacity onPress={() => setShowDatabaseModal(false)} style={styles.closeButton}>
+                <CloseIcon width={20} height={20} color="#666" />
               </TouchableOpacity>
             </View>
             
@@ -384,16 +414,18 @@ const styles = StyleSheet.create({
     color: '#666666',
     marginBottom: 5,
   },
-  input: {
-    height: 50,
+  inputWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E5E5E5',
     borderRadius: 5,
-    paddingHorizontal: 15,
     backgroundColor: '#F9F9F9',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
+  },
+  inputField: {
+    flex: 1,
+    height: 50,
+    paddingHorizontal: 15,
   },
   databaseText: {
     flex: 1,
@@ -401,26 +433,6 @@ const styles = StyleSheet.create({
   },
   placeholderText: {
     color: '#999999',
-  },
-  databaseLoader: {
-    marginLeft: 10,
-  },
-  passwordContainer: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 5,
-    backgroundColor: '#F9F9F9',
-    alignItems: 'center',
-  },
-  passwordInput: {
-    flex: 1,
-    height: 50,
-    paddingHorizontal: 15,
-  },
-  eyeIcon: {
-    paddingHorizontal: 15,
-    fontSize: 18,
   },
   loginButton: {
     backgroundColor: '#C77BAD',
@@ -461,8 +473,7 @@ const styles = StyleSheet.create({
     color: '#C77BAD',
   },
   closeButton: {
-    fontSize: 20,
-    color: '#666666',
+    padding: 15,
   },
   databaseList: {
     maxHeight: 300,
@@ -494,6 +505,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E5E5',
+  },
+  eyeButton: {
+    padding: 15,
   },
 });
 

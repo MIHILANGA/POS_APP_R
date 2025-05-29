@@ -17,6 +17,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
+import { 
+  CheckCircleIcon, 
+  PrinterIcon, 
+  MailIcon, 
+  ShoppingCartIcon,
+  ReceiptIcon,
+  LoaderIcon 
+} from '../components/common/SvgIcons';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -157,7 +165,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     <View style={styles.container}>
       {/* Success Message */}
       <View style={styles.successContainer}>
-        <Icon name="check-circle" size={32} color="#28a745" />
+        <CheckCircleIcon width={32} height={32} color="#28a745" />
         <Text style={styles.successText}>Payment Successful</Text>
         <Text style={styles.amountText}>{paymentAmount} Rs</Text>
       </View>
@@ -167,6 +175,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <View style={styles.receipt}>
           {/* Receipt Header */}
           <View style={styles.receiptHeader}>
+            <ReceiptIcon width={32} height={32} color="#875A7B" />
             <Text style={styles.headerTitle}>Malindu Dairy (Pvt) Ltd</Text>
             <Text style={styles.headerSubtitle}>POS Receipt</Text>
             <Text style={styles.companyInfo}>Tel: 0601 102 5000</Text>
@@ -202,7 +211,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       {/* Actions */}
       <View style={styles.actions}>
         <TouchableOpacity style={styles.printButton} onPress={handlePrintReceipt}>
-          <Icon name="print" size={24} color="#fff" />
+          <PrinterIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>Print Full Receipt</Text>
         </TouchableOpacity>
 
@@ -221,14 +230,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             disabled={sending}
           >
             {sending ? (
-              <ActivityIndicator color="#fff" size="small" />
+              <LoaderIcon width={20} height={20} color="#fff" />
             ) : (
-              <Icon name="send" size={24} color="#fff" />
+              <MailIcon width={20} height={20} color="#fff" />
             )}
           </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.newOrderButton} onPress={handleNewOrder}>
+          <ShoppingCartIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>New Order</Text>
         </TouchableOpacity>
       </View>
@@ -385,6 +395,8 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   buttonText: {
     color: '#fff',
