@@ -11,6 +11,13 @@ import {
 import { useSelector } from 'react-redux';
 import { RootState } from '../store/store';
 import OrderService from '../services/OrderService';
+import { 
+  DollarSignIcon, 
+  CreditCardIcon, 
+  WalletIcon, 
+  CheckCircleIcon,
+  ArrowLeftIcon 
+} from '../components/common/SvgIcons';
 
 interface ValidationScreenProps {
   route: {
@@ -241,7 +248,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             ]}
             onPress={() => handleMethodSelect('cash')}
           >
-            <Text style={styles.methodLabel}>Cash</Text>
+            <View style={styles.methodLabelContainer}>
+              <DollarSignIcon width={20} height={20} color="#4A5568" />
+              <Text style={styles.methodLabel}>Cash</Text>
+            </View>
             <TextInput
               ref={cashInputRef}
               style={styles.amountInput}
@@ -262,7 +272,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             ]}
             onPress={() => handleMethodSelect('bank')}
           >
-            <Text style={styles.methodLabel}>Bank</Text>
+            <View style={styles.methodLabelContainer}>
+              <CreditCardIcon width={20} height={20} color="#4A5568" />
+              <Text style={styles.methodLabel}>Bank</Text>
+            </View>
             <TextInput
               ref={bankInputRef}
               style={styles.amountInput}
@@ -283,7 +296,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             ]}
             onPress={() => handleMethodSelect('customer')}
           >
-            <Text style={styles.methodLabel}>Customer Account</Text>
+            <View style={styles.methodLabelContainer}>
+              <WalletIcon width={20} height={20} color="#4A5568" />
+              <Text style={styles.methodLabel}>Customer Account</Text>
+            </View>
             <TextInput
               ref={customerInputRef}
               style={styles.amountInput}
@@ -307,6 +323,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         onPress={handleValidate}
         disabled={remainingAmount !== 0}
       >
+        <CheckCircleIcon width={20} height={20} color="#fff" />
         <Text style={styles.validateButtonText}>Validate</Text>
       </TouchableOpacity>
     </SafeAreaView>
@@ -371,9 +388,14 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: '#4A90E2',
   },
+  methodLabelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   methodLabel: {
     fontSize: 16,
     color: '#4A5568',
+    marginLeft: 8,
   },
   amountInput: {
     fontSize: 16,
@@ -388,6 +410,7 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
   },
   validateButtonDisabled: {
     backgroundColor: '#A0AEC0',
@@ -396,6 +419,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 18,
     fontWeight: '600',
+    marginLeft: 8,
   },
 });
 

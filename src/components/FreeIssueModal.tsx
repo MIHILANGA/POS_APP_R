@@ -12,8 +12,15 @@ import {
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
+import { 
+  ArrowLeftIcon,
+  GiftIcon,
+  GridIcon,
+  TagIcon,
+  PackageIcon,
+  CheckCircleIcon,
+  CheckIcon
+} from './common/SvgIcons';
 
 interface FreeIssueItem {
   id: number;
@@ -288,11 +295,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.backButton}>
-              <Icon name="arrow-back" size={24} color="#000" />
+              <ArrowLeftIcon width={24} height={24} color="#000" />
             </TouchableOpacity>
-            <Text style={styles.title}>
-              <FontAwesome name="gift" size={24} color="#875A7B" /> Free Items Available
-            </Text>
+            <View style={styles.titleContainer}>
+              <GiftIcon width={24} height={24} color="#875A7B" />
+              <Text style={styles.title}>Free Items Available</Text>
+            </View>
           </View>
 
           {loading ? (
@@ -300,9 +308,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
           ) : (
             <>
               <View style={styles.pickerContainer}>
-                <Text style={styles.label}>
-                  <Icon name="list" size={20} color="#666" /> Select Free Issue List:
-                </Text>
+                <View style={styles.labelContainer}>
+                  <GridIcon width={20} height={20} color="#666" />
+                  <Text style={styles.label}>Select Free Issue List:</Text>
+                </View>
                 <View style={styles.pickerWrapper}>
                   <Picker
                     selectedValue={selectedListId}
@@ -323,9 +332,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
               <ScrollView style={styles.itemsContainer}>
                 {categories.map(category => (
                   <View key={category.id} style={styles.categorySection}>
-                    <Text style={styles.categoryTitle}>
-                      <Icon name="category" size={20} color="#875A7B" /> {category.name}
-                    </Text>
+                    <View style={styles.categoryTitleContainer}>
+                      <TagIcon width={20} height={20} color="#875A7B" />
+                      <Text style={styles.categoryTitle}>{category.name}</Text>
+                    </View>
                     <View style={styles.itemsGrid}>
                       {category.items.map(item => (
                         <TouchableOpacity
@@ -343,7 +353,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                             />
                           ) : (
                             <View style={styles.placeholderImage}>
-                              <Icon name="image" size={40} color="#ccc" />
+                              <PackageIcon width={40} height={40} color="#ccc" />
                             </View>
                           )}
                           <Text style={styles.itemName} numberOfLines={2}>
@@ -354,7 +364,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                           </Text>
                           {selectedItems[category.id] === item.id && (
                             <View style={styles.selectedOverlay}>
-                              <Icon name="check-circle" size={24} color="#fff" />
+                              <CheckCircleIcon width={24} height={24} color="#fff" />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -373,6 +383,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                   onPress={handleApply}
                   disabled={Object.keys(selectedItems).length === 0}
                 >
+                  <CheckIcon width={20} height={20} color="#fff" />
                   <Text style={styles.applyButtonText}>Apply Selected Items</Text>
                 </TouchableOpacity>
               </View>
@@ -406,6 +417,11 @@ const styles = StyleSheet.create({
   backButton: {
     padding: 8,
   },
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
   title: {
     fontSize: 20,
     fontWeight: '600',
@@ -417,10 +433,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
+  labelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
   label: {
     fontSize: 16,
     fontWeight: '500',
-    marginBottom: 8,
+    marginLeft: 8,
     color: '#2c3e50',
   },
   pickerWrapper: {
@@ -439,12 +460,17 @@ const styles = StyleSheet.create({
   categorySection: {
     marginBottom: 20,
   },
+  categoryTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingHorizontal: 12,
+  },
   categoryTitle: {
     fontSize: 18,
     fontWeight: '600',
     color: '#875A7B',
-    marginBottom: 10,
-    paddingHorizontal: 12,
+    marginLeft: 8,
   },
   itemsGrid: {
     flexDirection: 'row',
@@ -515,11 +541,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
   },
   applyButtonText: {
     fontSize: 16,
     color: '#fff',
     fontWeight: '500',
+    marginLeft: 8,
   },
   disabledButton: {
     backgroundColor: '#ccc',

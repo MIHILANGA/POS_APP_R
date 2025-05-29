@@ -12,6 +12,14 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { Customer } from '../services/CustomerService';
+import { 
+  CloseIcon, 
+  UserIcon, 
+  PhoneIcon, 
+  MailIcon, 
+  CheckIcon,
+  LoaderIcon 
+} from './common/SvgIcons';
 
 interface CreateCustomerModalProps {
   visible: boolean;
@@ -76,7 +84,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Icon name="close" size={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#666" />
             </TouchableOpacity>
             <Text style={styles.title}>Create Customer</Text>
             <TouchableOpacity 
@@ -85,9 +93,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               disabled={loading}
             >
               {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <LoaderIcon width={20} height={20} color="#fff" />
               ) : (
-                <Text style={styles.saveButtonText}>Save</Text>
+                <>
+                  <CheckIcon width={16} height={16} color="#fff" />
+                  <Text style={styles.saveButtonText}>Save</Text>
+                </>
               )}
             </TouchableOpacity>
           </View>
@@ -205,10 +216,13 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     minWidth: 80,
     alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   saveButtonText: {
     color: '#fff',
     fontWeight: '600',
+    marginLeft: 4,
   },
   form: {
     padding: 16,
