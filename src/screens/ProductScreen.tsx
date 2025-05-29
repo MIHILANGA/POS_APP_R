@@ -727,6 +727,15 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              style={{ padding: 20, borderTopWidth: 1, borderTopColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                syncWithServer();
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Sync Data</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               style={{ padding: 10 }}
               onPress={() => setShowActionModal(false)}
             >
