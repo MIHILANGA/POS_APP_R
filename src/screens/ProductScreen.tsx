@@ -436,7 +436,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           )}
           {lastSyncTime && (
             <Text style={styles.lastSyncText}>
-              Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
+              {/* Last sync: {new Date(lastSyncTime).toLocaleTimeString()} */}
             </Text>
           )}
         </View>

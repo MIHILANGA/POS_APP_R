@@ -21,6 +21,7 @@ import {
   CheckCircleIcon,
   CheckIcon
 } from './common/SvgIcons';
+import FreeIssueService from '../services/FreeIssueService';
 
 interface FreeIssueItem {
   id: number;
@@ -42,10 +43,18 @@ interface FreeIssueList {
   line_ids: number[];
 }
 
+interface FreeIssueRuleGroup {
+  ruleId: number;
+  ruleDescription: string;
+  freeQty: number;
+  products: FreeIssueItem[];
+}
+
 interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[]) => void;
+  orderLines: { productId: number; quantity: number }[];
 }
 
 interface SavedSelectionState {
@@ -53,199 +62,116 @@ interface SavedSelectionState {
   selectedItems: { [categoryId: number]: number };
 }
 
-const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalProps) => {
+const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: FreeIssueModalProps) => {
   const [loading, setLoading] = useState(false);
-  const [freeIssueLists, setFreeIssueLists] = useState<FreeIssueList[]>([]);
-  const [selectedListId, setSelectedListId] = useState<string>('');
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedItems, setSelectedItems] = useState<{ [categoryId: number]: number }>({});
+  const [freeIssueLists, setFreeIssueLists] = useState<any[]>([]);
+  const [selectedListId, setSelectedListId] = useState<number | null>(null);
+  const [ruleGroups, setRuleGroups] = useState<FreeIssueRuleGroup[]>([]);
+  const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: number }>({});
+  const [allRules, setAllRules] = useState<any[]>([]);
 
+  // Fetch all free issue lists and rules on modal open
   useEffect(() => {
-    if (visible) {
-      fetchFreeIssueLists();
-      loadSavedSelection();
-    }
+    if (!visible) return;
+    const fetchListsAndRules = async () => {
+      setLoading(true);
+      try {
+        const { lists, rules } = await FreeIssueService.getFreeIssueDataWithFallback();
+        setFreeIssueLists(lists);
+        setSelectedListId(lists.length > 0 ? lists[0].id : null);
+        // Store all rules for later use
+        setAllRules(rules);
+      } catch (error) {
+        setFreeIssueLists([]);
+        setSelectedListId(null);
+        setAllRules([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchListsAndRules();
   }, [visible]);
 
-  const fetchFreeIssueLists = async () => {
-    setLoading(true);
-    try {
-      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-      const session_id = await AsyncStorage.getItem('session_id');
-
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'free.issue',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: ['id', 'name', 'line_ids'],
-            domain: [['active', '=', true]],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        setFreeIssueLists(data.result);
-        if (data.result.length > 0) {
-          setSelectedListId(data.result[0].id.toString());
-          fetchFreeItems(data.result[0].id);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching free issue lists:', error);
-      Alert.alert('Error', 'Failed to load free issue lists');
-    } finally {
-      setLoading(false);
+  // Fetch rules for selected list and filter by orderLines
+  useEffect(() => {
+    if (!selectedListId || !visible) {
+      setRuleGroups([]);
+      return;
     }
-  };
 
-  const fetchFreeItems = async (listId: number) => {
-    setLoading(true);
-    try {
-      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-      const session_id = await AsyncStorage.getItem('session_id');
-
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'free.issue.line',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: ['id', 'description', 'product_ids', 'min_quantity', 'free_quantity'],
-            domain: [['free_issue_id', '=', listId]],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        // Fetch product details for each line
-        const productIds = data.result.flatMap((line: any) => line.product_ids);
-        const productPayload = {
-          jsonrpc: '2.0',
-          method: 'call',
-          params: {
-            model: 'product.product',
-            method: 'search_read',
-            args: [],
-            kwargs: {
-              fields: ['id', 'name', 'image_128', 'categ_id'],
-              domain: [['id', 'in', productIds]],
-            },
-          },
-          id: new Date().getTime(),
-        };
-
-        const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
-          },
-          body: JSON.stringify(productPayload),
-          credentials: 'include',
+    const fetchRulesAndProducts = async () => {
+      setLoading(true);
+      try {
+        const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
+        // Filter rules for selected list
+        const rulesForList = allRules.filter((rule: any) => {
+          const ruleListId = Array.isArray(rule.free_issue_id) ? rule.free_issue_id[0] : rule.free_issue_id;
+          return ruleListId === selectedListId;
         });
 
-        const productData = await productResponse.json();
-        if (productData.result) {
-          // Group products by category
-          const groupedProducts: { [key: number]: Category } = {};
-          
-          productData.result.forEach((product: any) => {
-            const item: FreeIssueItem = {
-              id: product.id,
-              name: product.name,
-              image_128: product.image_128,
-              quantity: data.result.find((line: any) => 
-                line.product_ids.includes(product.id)
-              )?.free_quantity || 0,
-              categ_id: product.categ_id,
-            };
+        const qualifyingRules = rulesForList.map((line: any) => {
+          const productIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
+          const totalQty = safeOrderLines.filter(ol => productIds.includes(Number(ol.productId))).reduce((sum, ol) => sum + ol.quantity, 0);
+          const timesSatisfied = Math.floor(totalQty / line.min_quantity);
+          return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
+        })
+        .filter((rule: any) =>
+          rule.timesSatisfied > 0 &&
+          safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
+        );
 
-            const categId = product.categ_id[0];
-            if (!groupedProducts[categId]) {
-              groupedProducts[categId] = {
-                id: categId,
-                name: product.categ_id[1],
-                items: [],
-              };
-            }
-            groupedProducts[categId].items.push(item);
+        // Get all product IDs from qualifying rules
+        const allProductIds = qualifyingRules.flatMap((line: any) => 
+          Array.isArray(line.product_ids) ? line.product_ids.map(Number) : []
+        );
+
+        if (allProductIds.length === 0) {
+          setRuleGroups([]);
+          setSelectedItems({});
+          setLoading(false);
+          return;
+        }
+
+        // Fetch product details using FreeIssueService
+        const products = await FreeIssueService.getProductDetails(allProductIds);
+
+        if (products.length > 0) {
+          const ruleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
+            const ruleProducts = products
+              .filter((p: any) => Array.isArray(line.product_ids) && line.product_ids.map(Number).includes(Number(p.id)))
+              .map((product: any) => ({
+                id: product.id,
+                name: product.name,
+                image_128: product.image_128,
+                quantity: line.totalFreeQty,
+                categ_id: product.categ_id,
+              }));
+
+            return {
+              ruleId: line.id,
+              ruleDescription: line.description,
+              freeQty: line.totalFreeQty,
+              products: ruleProducts,
+            };
           });
 
-          setCategories(Object.values(groupedProducts));
+          setRuleGroups(ruleGroups);
           setSelectedItems({});
         }
+      } catch (error) {
+        console.error('Error processing rules:', error);
+        setRuleGroups([]);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Error fetching free items:', error);
-      Alert.alert('Error', 'Failed to load free items');
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
 
-  const loadSavedSelection = async () => {
-    try {
-      const savedSelection = await AsyncStorage.getItem('freeItemSelection');
-      if (savedSelection) {
-        const { listId, selectedItems: savedItems } = JSON.parse(savedSelection) as SavedSelectionState;
-        setSelectedListId(listId);
-        setSelectedItems(savedItems);
-        if (listId) {
-          fetchFreeItems(parseInt(listId));
-        }
-      }
-    } catch (error) {
-      console.error('Error loading saved selection:', error);
-    }
-  };
+    fetchRulesAndProducts();
+  }, [selectedListId, visible, orderLines, allRules]);
 
-  const saveSelection = async (listId: string, items: { [categoryId: number]: number }) => {
-    try {
-      const selectionState: SavedSelectionState = {
-        listId,
-        selectedItems: items
-      };
-      await AsyncStorage.setItem('freeItemSelection', JSON.stringify(selectionState));
-    } catch (error) {
-      console.error('Error saving selection:', error);
-    }
-  };
-
-  const handleListChange = (itemValue: string) => {
+  // Handler for list change
+  const handleListChange = (itemValue: number) => {
     setSelectedListId(itemValue);
-    setSelectedItems({});
-    saveSelection(itemValue, {});
-    fetchFreeItems(parseInt(itemValue));
   };
 
   const handleItemSelect = (itemId: number, categoryId: number) => {
@@ -260,12 +186,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
     }
     
     setSelectedItems(newSelectedItems);
-    saveSelection(selectedListId, newSelectedItems);
   };
 
   const handleApply = () => {
-    const selectedItemsList = categories.flatMap(category => 
-      category.items.filter(item => selectedItems[category.id] === item.id)
+    const selectedItemsList = ruleGroups.flatMap(group => 
+      group.products.filter(item => selectedItems[group.ruleId] === item.id)
     );
     
     if (selectedItemsList.length === 0) {
@@ -314,7 +239,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                 </View>
                 <View style={styles.pickerWrapper}>
                   <Picker
-                    selectedValue={selectedListId}
+                    selectedValue={selectedListId ?? undefined}
                     onValueChange={handleListChange}
                     style={styles.picker}
                   >
@@ -322,7 +247,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                       <Picker.Item 
                         key={list.id} 
                         label={list.name} 
-                        value={list.id.toString()} 
+                        value={list.id} 
                       />
                     ))}
                   </Picker>
@@ -330,21 +255,21 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
               </View>
 
               <ScrollView style={styles.itemsContainer}>
-                {categories.map(category => (
-                  <View key={category.id} style={styles.categorySection}>
+                {ruleGroups.map(group => (
+                  <View key={group.ruleId} style={styles.categorySection}>
                     <View style={styles.categoryTitleContainer}>
                       <TagIcon width={20} height={20} color="#875A7B" />
-                      <Text style={styles.categoryTitle}>{category.name}</Text>
+                      <Text style={styles.categoryTitle}>{group.ruleDescription}</Text>
                     </View>
                     <View style={styles.itemsGrid}>
-                      {category.items.map(item => (
+                      {group.products.map(item => (
                         <TouchableOpacity
                           key={item.id}
                           style={[
                             styles.itemCard,
-                            selectedItems[category.id] === item.id && styles.selectedItemCard
+                            selectedItems[group.ruleId] === item.id && styles.selectedItemCard
                           ]}
-                          onPress={() => handleItemSelect(item.id, category.id)}
+                          onPress={() => handleItemSelect(item.id, group.ruleId)}
                         >
                           {item.image_128 ? (
                             <Image
@@ -362,7 +287,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                           <Text style={styles.freeQty}>
                             Free Qty - {item.quantity}
                           </Text>
-                          {selectedItems[category.id] === item.id && (
+                          {selectedItems[group.ruleId] === item.id && (
                             <View style={styles.selectedOverlay}>
                               <CheckCircleIcon width={24} height={24} color="#fff" />
                             </View>
@@ -378,15 +303,25 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems }: FreeIssueModalPr
                 <TouchableOpacity
                   style={[
                     styles.applyButton,
-                    Object.keys(selectedItems).length === 0 && styles.disabledButton
+                    Object.keys(selectedItems).length === 0 && !loading && ruleGroups.length === 0 && styles.disabledButton
                   ]}
                   onPress={handleApply}
-                  disabled={Object.keys(selectedItems).length === 0}
+                  disabled={Object.keys(selectedItems).length === 0 && !loading && ruleGroups.length > 0}
                 >
                   <CheckIcon width={20} height={20} color="#fff" />
-                  <Text style={styles.applyButtonText}>Apply Selected Items</Text>
+                  <Text style={styles.applyButtonText}>
+                    {ruleGroups.length === 0 ? 'No Free Items Available' : 'Apply Selected Items'}
+                  </Text>
                 </TouchableOpacity>
               </View>
+
+              {!loading && ruleGroups.length === 0 && (
+                <View style={styles.noItemsContainer}>
+                  <PackageIcon width={48} height={48} color="#ccc" />
+                  <Text style={styles.noItemsText}>No free items available for your order.</Text>
+                  <Text style={styles.noItemsSubText}>The selected products don't qualify for any free items.</Text>
+                </View>
+              )}
             </>
           )}
         </View>
@@ -448,7 +383,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ddd',
     borderRadius: 8,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#714B67',
   },
   picker: {
     height: 50,
@@ -555,6 +490,24 @@ const styles = StyleSheet.create({
   loader: {
     flex: 1,
     justifyContent: 'center',
+  },
+  noItemsContainer: {
+    alignItems: 'center',
+    marginTop: 32,
+    paddingHorizontal: 20,
+  },
+  noItemsText: {
+    color: '#666',
+    fontSize: 16,
+    fontWeight: '500',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  noItemsSubText: {
+    color: '#999',
+    fontSize: 14,
+    marginTop: 8,
+    textAlign: 'center',
   },
 });
 
