@@ -21,7 +21,6 @@ import {
   CheckCircleIcon,
   CheckIcon
 } from './common/SvgIcons';
-import FreeIssueService from '../services/FreeIssueService';
 
 interface FreeIssueItem {
   id: number;
@@ -68,7 +67,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [ruleGroups, setRuleGroups] = useState<FreeIssueRuleGroup[]>([]);
   const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: number }>({});
-  const [allRules, setAllRules] = useState<any[]>([]);
 
   // Fetch all free issue lists and rules on modal open
   useEffect(() => {
@@ -76,15 +74,87 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
     const fetchListsAndRules = async () => {
       setLoading(true);
       try {
-        const { lists, rules } = await FreeIssueService.getFreeIssueDataWithFallback();
-        setFreeIssueLists(lists);
-        setSelectedListId(lists.length > 0 ? lists[0].id : null);
-        // Store all rules for later use
-        setAllRules(rules);
+        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+        const session_id = await AsyncStorage.getItem('session_id');
+        // Fetch all free.issue lists
+        const listPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'free.issue',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'line_ids'],
+              domain: [['active', '=', true]],
+            },
+          },
+          id: new Date().getTime(),
+        };
+        const listResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(listPayload),
+          credentials: 'include',
+        });
+        const listData = await listResponse.json();
+        let allRules = [];
+        if (listData.result && listData.result.length > 0) {
+          setFreeIssueLists(listData.result);
+          setSelectedListId(listData.result[0].id);
+          // Fetch all rules for all lists
+          const allListIds = listData.result.map((l: any) => l.id);
+          const rulePayload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'free.issue.line',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                fields: ['id', 'description', 'product_ids', 'min_quantity', 'free_quantity', 'free_issue_id'],
+                domain: [['free_issue_id', 'in', allListIds]],
+              },
+            },
+            id: new Date().getTime(),
+          };
+          const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${session_id}`,
+            },
+            body: JSON.stringify(rulePayload),
+            credentials: 'include',
+          });
+          const ruleData = await ruleResponse.json();
+          allRules = ruleData.result || [];
+        }
+        // Debug log: group rules by promotion name
+        console.log('--- Free Issue Promotions and Rules ---');
+        for (const promo of listData.result || []) {
+          const rulesForPromo = allRules.filter((rule: any) =>
+            rule.free_issue_id && (
+              (Array.isArray(rule.free_issue_id) ? rule.free_issue_id[0] : rule.free_issue_id) === promo.id
+            )
+          );
+          console.log(`Promotion: ${promo.name}`);
+          for (const rule of rulesForPromo) {
+            console.log({
+              description: rule.description,
+              product_ids: rule.product_ids,
+              min_quantity: rule.min_quantity,
+              free_quantity: rule.free_quantity
+            });
+          }
+        }
+        console.log('--- End of Free Issue Promotions ---');
       } catch (error) {
         setFreeIssueLists([]);
         setSelectedListId(null);
-        setAllRules([]);
       } finally {
         setLoading(false);
       }
@@ -98,76 +168,108 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       setRuleGroups([]);
       return;
     }
-
-    const fetchRulesAndProducts = async () => {
+    const fetchRules = async () => {
       setLoading(true);
       try {
-        const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
-        // Filter rules for selected list
-        const rulesForList = allRules.filter((rule: any) => {
-          const ruleListId = Array.isArray(rule.free_issue_id) ? rule.free_issue_id[0] : rule.free_issue_id;
-          return ruleListId === selectedListId;
+        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+        const session_id = await AsyncStorage.getItem('session_id');
+        // Fetch rules for selected list
+        const rulePayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'free.issue.line',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'description', 'product_ids', 'min_quantity', 'free_quantity'],
+              domain: [['free_issue_id', '=', selectedListId]],
+            },
+          },
+          id: new Date().getTime(),
+        };
+        const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(rulePayload),
+          credentials: 'include',
         });
-
-        const qualifyingRules = rulesForList.map((line: any) => {
+        const ruleData = await ruleResponse.json();
+        const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
+        // Filter rules by orderLines
+        const qualifyingRules = (ruleData.result || []).map((line: any) => {
           const productIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
           const totalQty = safeOrderLines.filter(ol => productIds.includes(Number(ol.productId))).reduce((sum, ol) => sum + ol.quantity, 0);
           const timesSatisfied = Math.floor(totalQty / line.min_quantity);
           return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
         })
+        // Only show rules where the order contains a product in product_ids
         .filter((rule: any) =>
           rule.timesSatisfied > 0 &&
           safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
         );
-
-        // Get all product IDs from qualifying rules
-        const allProductIds = qualifyingRules.flatMap((line: any) => 
-          Array.isArray(line.product_ids) ? line.product_ids.map(Number) : []
-        );
-
+        // Fetch product details for all products in qualifying rules
+        const allProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.product_ids) ? line.product_ids.map(Number) : []);
         if (allProductIds.length === 0) {
           setRuleGroups([]);
           setSelectedItems({});
           setLoading(false);
           return;
         }
-
-        // Fetch product details using FreeIssueService
-        const products = await FreeIssueService.getProductDetails(allProductIds);
-
-        if (products.length > 0) {
+        const productPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.product',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'image_128', 'categ_id'],
+              domain: [['id', 'in', allProductIds]],
+            },
+          },
+          id: new Date().getTime(),
+        };
+        const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(productPayload),
+          credentials: 'include',
+        });
+        const productData = await productResponse.json();
+        if (productData.result) {
           const ruleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-            const ruleProducts = products
-              .filter((p: any) => Array.isArray(line.product_ids) && line.product_ids.map(Number).includes(Number(p.id)))
-              .map((product: any) => ({
-                id: product.id,
-                name: product.name,
-                image_128: product.image_128,
-                quantity: line.totalFreeQty,
-                categ_id: product.categ_id,
-              }));
-
+            const products = productData.result.filter((p: any) => Array.isArray(line.product_ids) && line.product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
+              id: product.id,
+              name: product.name,
+              image_128: product.image_128,
+              quantity: line.totalFreeQty,
+              categ_id: product.categ_id,
+            }));
             return {
               ruleId: line.id,
               ruleDescription: line.description,
               freeQty: line.totalFreeQty,
-              products: ruleProducts,
+              products,
             };
           });
-
           setRuleGroups(ruleGroups);
           setSelectedItems({});
         }
       } catch (error) {
-        console.error('Error processing rules:', error);
         setRuleGroups([]);
       } finally {
         setLoading(false);
       }
     };
-
-    fetchRulesAndProducts();
-  }, [selectedListId, visible, orderLines, allRules]);
+    fetchRules();
+  }, [selectedListId, visible, orderLines]);
 
   // Handler for list change
   const handleListChange = (itemValue: number) => {
@@ -303,23 +405,19 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                 <TouchableOpacity
                   style={[
                     styles.applyButton,
-                    Object.keys(selectedItems).length === 0 && !loading && ruleGroups.length === 0 && styles.disabledButton
+                    Object.keys(selectedItems).length === 0 && styles.disabledButton
                   ]}
                   onPress={handleApply}
-                  disabled={Object.keys(selectedItems).length === 0 && !loading && ruleGroups.length > 0}
+                  disabled={Object.keys(selectedItems).length === 0}
                 >
                   <CheckIcon width={20} height={20} color="#fff" />
-                  <Text style={styles.applyButtonText}>
-                    {ruleGroups.length === 0 ? 'No Free Items Available' : 'Apply Selected Items'}
-                  </Text>
+                  <Text style={styles.applyButtonText}>Apply Selected Items</Text>
                 </TouchableOpacity>
               </View>
 
               {!loading && ruleGroups.length === 0 && (
-                <View style={styles.noItemsContainer}>
-                  <PackageIcon width={48} height={48} color="#ccc" />
-                  <Text style={styles.noItemsText}>No free items available for your order.</Text>
-                  <Text style={styles.noItemsSubText}>The selected products don't qualify for any free items.</Text>
+                <View style={{ alignItems: 'center', marginTop: 32 }}>
+                  <Text style={{ color: '#666', fontSize: 16 }}>No free items available for your order.</Text>
                 </View>
               )}
             </>
@@ -490,24 +588,6 @@ const styles = StyleSheet.create({
   loader: {
     flex: 1,
     justifyContent: 'center',
-  },
-  noItemsContainer: {
-    alignItems: 'center',
-    marginTop: 32,
-    paddingHorizontal: 20,
-  },
-  noItemsText: {
-    color: '#666',
-    fontSize: 16,
-    fontWeight: '500',
-    marginTop: 12,
-    textAlign: 'center',
-  },
-  noItemsSubText: {
-    color: '#999',
-    fontSize: 14,
-    marginTop: 8,
-    textAlign: 'center',
   },
 });
 
