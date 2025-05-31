@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Image,
   Alert,
   ActivityIndicator,
   BackHandler
@@ -15,34 +14,158 @@ import { useSelector, useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
 import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
-import { 
-  CheckCircleIcon, 
-  PrinterIcon, 
-  MailIcon, 
+import {
+  CheckCircleIcon,
+  PrinterIcon,
+  MailIcon,
   ShoppingCartIcon,
   ReceiptIcon,
-  LoaderIcon 
+  LoaderIcon,
+  SyncIcon,
+  AlertCircleIcon,
+  WifiOffIcon
 } from '../components/common/SvgIcons';
 import { useFocusEffect } from '@react-navigation/native';
-import OrderService from '../services/OrderService';
+import { PosOrderService } from '../services/PosOrderService';
+import Order from '../database/models/Order';
+import OrderLine from '../database/models/OrderLine';
+import PaymentLine from '../database/models/PaymentLine';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
+interface OrderDetails {
+  order: Order | null;
+  orderLines: OrderLine[];
+  paymentLines: PaymentLine[];
+}
+
+type RouteOrderDetails = {
+  orderId: string;
+  total: number;
+  items: { id: number; name: string; quantity: number; price: number; total: number; }[];
+  cashierName: string;
+  timestamp: string;
+  partnerId?: string | number | null;
+  note?: string | null;
+  paymentDetails?: { methodName: string; methodType?: string; amount: number }[];
+};
+
 const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { orderDetails, paymentAmount, register, sessionId } = route.params;
+  const { orderDetails, register, sessionId } = route.params as {
+    orderDetails: RouteOrderDetails;
+    register: any;
+    sessionId: any;
+  };
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [dbOrderDetails, setDbOrderDetails] = useState<OrderDetails>({
+    order: null,
+    orderLines: [],
+    paymentLines: []
+  });
   const dispatch = useDispatch();
 
+  // Load complete order details from WatermelonDB
+  useEffect(() => {
+    loadOrderFromDatabase();
+  }, [orderDetails]);
+
+  const loadOrderFromDatabase = async () => {
+    try {
+      setLoading(true);
+
+      if (orderDetails?.orderId) {
+        console.log('📋 Loading order details from WatermelonDB:', orderDetails.orderId);
+
+        const orderWithDetails = await PosOrderService.getOrderWithDetails(orderDetails.orderId);
+
+        console.log('📊 Order details loaded:', {
+          order: orderWithDetails.order ? {
+            id: orderWithDetails.order.id,
+            posReference: orderWithDetails.order.posReference,
+            partnerId: orderWithDetails.order.partnerId,
+            needsSync: orderWithDetails.order.needsSync,
+            isSynced: orderWithDetails.order.isSynced
+          } : null,
+          orderLinesCount: orderWithDetails.orderLines.length,
+          paymentLinesCount: orderWithDetails.paymentLines.length
+        });
+
+        setDbOrderDetails(orderWithDetails);
+      } else {
+        console.log('⚠️ No orderId provided, using route params');
+        setDbOrderDetails({
+          order: null,
+          orderLines: [],
+          paymentLines: []
+        });
+      }
+    } catch (error) {
+      console.error('❌ Error loading order from database:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Get display data (prefer database, fallback to route params)
+  const getDisplayData = () => {
+    if (dbOrderDetails.order) {
+      return {
+        posReference: dbOrderDetails.order.posReference,
+        dateOrder: dbOrderDetails.order.dateOrder,
+        cashierName: dbOrderDetails.order.cashierName,
+        amountTotal: dbOrderDetails.order.amountTotal,
+        amountPaid: dbOrderDetails.order.amountPaid,
+        amountTax: dbOrderDetails.order.amountTax,
+        partnerId: dbOrderDetails.order.partnerId,
+        note: dbOrderDetails.order.note,
+        needsSync: dbOrderDetails.order.needsSync,
+        isSynced: dbOrderDetails.order.isSynced,
+        odooId: dbOrderDetails.order.odooId,
+        items: dbOrderDetails.orderLines.map(line => ({
+          name: line.productName,
+          quantity: line.qty,
+          price: line.priceUnit,
+          total: line.priceSubtotal,
+          discount: line.discount
+        })),
+        payments: dbOrderDetails.paymentLines.map(payment => ({
+          methodName: payment.paymentMethodName,
+          methodType: payment.paymentMethodId,
+          amount: payment.amount
+        }))
+      };
+    } else {
+      // Fallback to route params
+      return {
+        posReference: orderDetails?.orderId || 'N/A',
+        dateOrder: orderDetails?.timestamp || new Date(),
+        cashierName: orderDetails?.cashierName || 'Unknown',
+        amountTotal: orderDetails?.total || 0,
+        amountPaid: orderDetails?.total || 0,
+        amountTax: 0,
+        partnerId: orderDetails?.partnerId || null,
+        note: orderDetails?.note || null,
+        needsSync: true,
+        isSynced: false,
+        odooId: null,
+        items: orderDetails?.items || [],
+        payments: orderDetails?.paymentDetails || []
+      };
+    }
+  };
+
+  const displayData = getDisplayData();
+
   // Validate required data
-  React.useEffect(() => {
-    if (!orderDetails || !orderDetails.items || !Array.isArray(orderDetails.items)) {
+  useEffect(() => {
+    if (!orderDetails && !dbOrderDetails.order) {
       Alert.alert(
         'Error',
-        'Invalid order data',
+        'No order data found',
         [
           {
             text: 'OK',
@@ -66,39 +189,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       );
       return;
     }
-  }, [orderDetails, register, sessionId, navigation]);
-
-  // If no valid data, show loading state
-  if (!orderDetails || !orderDetails.items || !Array.isArray(orderDetails.items) || !register || !sessionId) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#875A7B" />
-        <Text style={styles.loadingText}>Loading receipt...</Text>
-      </View>
-    );
-  }
-
-  const saveOrderUsingService = async () => {
-    try {
-      // Map orderDetails to POSOrder structure
-      const order: any = {
-        id: orderDetails.orderId || Date.now(),
-        name: `Order-${orderDetails.orderId || Date.now()}`,
-        date_order: orderDetails.timestamp || new Date().toISOString(),
-        amount_total: orderDetails.total || paymentAmount || 0,
-        state: 'paid',
-        user_id: [1, orderDetails.cashierName || 'Cashier'],
-        session_id: [sessionId, 'Session'],
-        config_id: [register.id, register.name],
-        amount_paid: paymentAmount || orderDetails.total || 0,
-        lines: orderDetails.items || [],
-        // Add any other fields as needed
-      };
-      await OrderService.getInstance().saveOrder(order);
-    } catch (error) {
-      console.error('Error saving order with OrderService:', error);
-    }
-  };
+  }, [orderDetails, dbOrderDetails, register, sessionId, navigation]);
 
   const handlePrintReceipt = async () => {
     // TODO: Implement printer integration
@@ -113,37 +204,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
     setSending(true);
     try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'pos.order',
-          method: 'action_send_receipt_email',
-          args: [[orderDetails.orderId]],
-          kwargs: {
-            email: email
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/action_send_receipt_email`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        Alert.alert('Success', 'Receipt sent to email');
-      } else {
-        throw new Error('Failed to send email');
-      }
+      // TODO: Implement email sending
+      Alert.alert('Email Receipt', 'Email functionality will be implemented');
     } catch (error) {
       Alert.alert('Error', 'Failed to send receipt email');
     } finally {
@@ -159,18 +221,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     });
   };
 
-  const getSessionInfo = async () => {
-    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-    const session_id = await AsyncStorage.getItem('session_id');
-    if (!serverAddress || !session_id) throw new Error('Missing server or session info');
-    return { serverAddress, session_id };
-  };
-
-  // Save order when component mounts
-  React.useEffect(() => {
-    saveOrderUsingService();
-  }, []);
-
   // Restrict back button
   useFocusEffect(
     React.useCallback(() => {
@@ -179,11 +229,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           'Action Restricted',
           'You cannot go back. Please click New Order to continue.'
         );
-        return true; // Prevent default behavior
+        return true;
       };
       const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
       const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-        // Allow navigation if it's not a back action
         if (e.data.action.type !== 'GO_BACK') {
           return;
         }
@@ -200,13 +249,22 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }, [navigation])
   );
 
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#875A7B" />
+        <Text style={styles.loadingText}>Loading order details...</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       {/* Success Message */}
       <View style={styles.successContainer}>
         <CheckCircleIcon width={32} height={32} color="#28a745" />
         <Text style={styles.successText}>Payment Successful</Text>
-        <Text style={styles.amountText}>{paymentAmount} Rs</Text>
+        <Text style={styles.amountText}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
       </View>
 
       {/* Receipt */}
@@ -223,27 +281,103 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           {/* Order Details */}
           <View style={styles.orderInfo}>
-            <Text style={styles.orderInfoText}>Sales person: {orderDetails.cashierName}</Text>
-            <Text style={styles.orderInfoText}>Order: {orderDetails.orderId}</Text>
-            <Text style={styles.orderInfoText}>Date: {new Date(orderDetails.timestamp).toLocaleString()}</Text>
+            <View style={styles.orderInfoRow}>
+              <Text style={styles.orderInfoLabel}>Order Reference:</Text>
+              <Text style={styles.orderInfoValue}>{displayData.posReference}</Text>
+            </View>
+            <View style={styles.orderInfoRow}>
+              <Text style={styles.orderInfoLabel}>Sales Person:</Text>
+              <Text style={styles.orderInfoValue}>{displayData.cashierName}</Text>
+            </View>
+            <View style={styles.orderInfoRow}>
+              <Text style={styles.orderInfoLabel}>Date:</Text>
+              <Text style={styles.orderInfoValue}>
+                {new Date(displayData.dateOrder).toLocaleString()}
+              </Text>
+            </View>
+            {displayData.partnerId && (
+              <View style={styles.orderInfoRow}>
+                <Text style={styles.orderInfoLabel}>Customer ID:</Text>
+                <Text style={styles.orderInfoValue}>{displayData.partnerId}</Text>
+              </View>
+            )}
+            {displayData.note && (
+              <View style={styles.orderInfoRow}>
+                <Text style={styles.orderInfoLabel}>Note:</Text>
+                <Text style={styles.orderInfoValue}>{displayData.note}</Text>
+              </View>
+            )}
           </View>
 
           {/* Order Items */}
           <View style={styles.itemsContainer}>
-            {orderDetails.items.map((item, index) => (
+            <View style={styles.itemsHeader}>
+              <Text style={styles.itemHeaderText}>Product</Text>
+              <Text style={styles.itemHeaderText}>Qty × Price</Text>
+              <Text style={styles.itemHeaderText}>Total</Text>
+            </View>
+            {displayData.items.map((item, index) => (
               <View key={index} style={styles.item}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemQuantity}>{item.quantity} x {item.price} Rs</Text>
-                <Text style={styles.itemTotal}>{item.total} Rs</Text>
+                <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
+                <View style={styles.itemDetails}>
+                  <Text style={styles.itemQuantity}>
+                    {item.quantity} × Rs. {item.price.toFixed(2)}
+                  </Text>
+                  {'discount' in item && item.discount > 0 && (
+                    <Text style={styles.itemDiscount}>(-{item.discount}%)</Text>
+                  )}
+                </View>
+                <Text style={styles.itemTotal}>Rs. {item.total.toFixed(2)}</Text>
               </View>
             ))}
           </View>
 
+          {/* Payment Details */}
+          {displayData.payments.length > 0 && (
+            <View style={styles.paymentContainer}>
+              <Text style={styles.sectionTitle}>Payment Details</Text>
+              {displayData.payments.map((payment, index) => (
+                <View key={index} style={styles.paymentRow}>
+                  <Text style={styles.paymentMethod}>{payment.methodName}</Text>
+                  <Text style={styles.paymentAmount}>Rs. {payment.amount.toFixed(2)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
           {/* Total */}
           <View style={styles.totalContainer}>
-            <Text style={styles.totalLabel}>Total:</Text>
-            <Text style={styles.totalAmount}>{orderDetails.total} Rs</Text>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Subtotal:</Text>
+              <Text style={styles.totalValue}>Rs. {(displayData.amountTotal - displayData.amountTax).toFixed(2)}</Text>
+            </View>
+            {displayData.amountTax > 0 && (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Tax:</Text>
+                <Text style={styles.totalValue}>Rs. {displayData.amountTax.toFixed(2)}</Text>
+              </View>
+            )}
+            <View style={styles.totalRowFinal}>
+              <Text style={styles.totalLabelFinal}>Total:</Text>
+              <Text style={styles.totalAmountFinal}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Paid:</Text>
+              <Text style={styles.totalValue}>Rs. {displayData.amountPaid.toFixed(2)}</Text>
+            </View>
           </View>
+
+          {/* Database Info (for debugging) */}
+          {dbOrderDetails.order && (
+            <View style={styles.debugInfo}>
+              <Text style={styles.debugTitle}>Order Details</Text>
+              <Text style={styles.debugText}>Database ID: {dbOrderDetails.order.id}</Text>
+              <Text style={styles.debugText}>Session ID: {dbOrderDetails.order.sessionId}</Text>
+              <Text style={styles.debugText}>Config ID: {dbOrderDetails.order.configId}</Text>
+              <Text style={styles.debugText}>Items Count: {displayData.items.length}</Text>
+              <Text style={styles.debugText}>Payments Count: {displayData.payments.length}</Text>
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -251,7 +385,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       <View style={styles.actions}>
         <TouchableOpacity style={styles.printButton} onPress={handlePrintReceipt}>
           <PrinterIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>Print Full Receipt</Text>
+          <Text style={styles.buttonText}>Print Receipt</Text>
         </TouchableOpacity>
 
         <View style={styles.emailContainer}>
@@ -263,8 +397,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             keyboardType="email-address"
             autoCapitalize="none"
           />
-          <TouchableOpacity 
-            style={styles.sendButton} 
+          <TouchableOpacity
+            style={styles.sendButton}
             onPress={handleSendEmail}
             disabled={sending}
           >
@@ -290,12 +424,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8f9fa',
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#666',
+  },
   successContainer: {
     backgroundColor: '#d4edda',
     padding: 16,
     alignItems: 'center',
     borderRadius: 8,
     margin: 16,
+    marginBottom: 8,
   },
   successText: {
     color: '#28a745',
@@ -326,50 +472,86 @@ const styles = StyleSheet.create({
     borderBottomColor: '#eee',
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 4,
+    marginTop: 8,
   },
   headerSubtitle: {
-    fontSize: 18,
+    fontSize: 16,
     color: '#666',
-    marginBottom: 8,
+    marginTop: 4,
   },
   companyInfo: {
-    fontSize: 14,
+    fontSize: 12,
     color: '#666',
-    marginBottom: 2,
+    marginTop: 2,
   },
   orderInfo: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
+    marginBottom: 16,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
   },
-  orderInfoText: {
-    fontSize: 14,
-    color: '#444',
+  orderInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     marginBottom: 4,
   },
+  orderInfoLabel: {
+    fontSize: 14,
+    color: '#666',
+    flex: 1,
+  },
+  orderInfoValue: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+    flex: 1,
+    textAlign: 'right',
+  },
   itemsContainer: {
-    marginTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
-    paddingTop: 16,
+    marginBottom: 16,
+  },
+  itemsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ddd',
+    marginBottom: 8,
+  },
+  itemHeaderText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#666',
+    flex: 1,
+    textAlign: 'center',
   },
   item: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
+    paddingVertical: 4,
   },
   itemName: {
     flex: 2,
     fontSize: 14,
+    color: '#333',
+  },
+  itemDetails: {
+    flex: 1.5,
+    alignItems: 'center',
   },
   itemQuantity: {
-    flex: 1,
-    fontSize: 14,
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'center',
+  },
+  itemDiscount: {
+    fontSize: 10,
+    color: '#dc3545',
     textAlign: 'center',
   },
   itemTotal: {
@@ -377,22 +559,89 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'right',
     fontWeight: '500',
+    color: '#333',
   },
-  totalContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
+  paymentContainer: {
+    marginBottom: 16,
     paddingTop: 16,
-    borderTopWidth: 2,
+    borderTopWidth: 1,
     borderTopColor: '#eee',
   },
-  totalLabel: {
+  sectionTitle: {
     fontSize: 16,
     fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
   },
-  totalAmount: {
-    fontSize: 16,
+  paymentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  paymentMethod: {
+    fontSize: 14,
+    color: '#666',
+  },
+  paymentAmount: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  totalContainer: {
+    paddingTop: 16,
+    borderTopWidth: 2,
+    borderTopColor: '#ddd',
+  },
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  totalRowFinal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginVertical: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#ddd',
+  },
+  totalLabel: {
+    fontSize: 14,
+    color: '#666',
+  },
+  totalValue: {
+    fontSize: 14,
+    color: '#333',
+  },
+  totalLabelFinal: {
+    fontSize: 18,
     fontWeight: 'bold',
+    color: '#333',
+  },
+  totalAmountFinal: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  debugInfo: {
+    marginTop: 16,
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  debugTitle: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#666',
+    marginBottom: 4,
+  },
+  debugText: {
+    fontSize: 10,
+    color: '#666',
+    marginBottom: 2,
   },
   actions: {
     padding: 16,
@@ -407,11 +656,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     borderRadius: 8,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   emailContainer: {
     flexDirection: 'row',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   emailInput: {
     flex: 1,
@@ -443,17 +692,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 8,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
 });
 
-export default ReceiptScreen; 
+export default ReceiptScreen;

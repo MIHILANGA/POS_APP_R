@@ -260,13 +260,42 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       return;
     }
 
-    // Navigate to validation screen with total amount and session info
+    // Prepare customer data to pass along
+    const customerData = selectedCustomer ? {
+      id: selectedCustomer.id,
+      name: selectedCustomer.name,
+      address: selectedCustomer.address,
+      outstanding: selectedCustomer.outstanding
+    } : null;
+
+    console.log('🧾 Proceeding to payment with customer:', customerData);
+
+    // 🆕 Fix: Map lst_price to price for validation
+    const itemsForPayment = orderItems.map(item => ({
+      ...item,
+      price: item.lst_price, // Map lst_price to price
+      lst_price: item.lst_price,
+      unit_price: item.lst_price,
+      priceUnit: item.lst_price
+    }));
+
+    console.log('🔍 Items prepared for payment:', itemsForPayment.map(item => ({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      lst_price: item.lst_price,
+      quantity: item.quantity,
+      total: item.total
+    })));
+
+    // Navigate to validation screen with customer info
     navigation.navigate('Validation', {
       totalAmount,
-      items: orderItems,
+      items: itemsForPayment, // Use mapped items
       cashierName: route.params.cashierName,
       register,
-      sessionId
+      sessionId,
+      customer: customerData,
     });
   };
 
@@ -827,4 +856,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default OrderLineScreen; 
+export default OrderLineScreen;

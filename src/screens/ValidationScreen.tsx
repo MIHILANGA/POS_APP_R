@@ -19,7 +19,8 @@ import {
   CreditCardIcon,
   WalletIcon,
   CheckCircleIcon,
-  ArrowLeftIcon
+  ArrowLeftIcon,
+  UserIcon
 } from '../components/common/SvgIcons';
 
 interface ValidationScreenProps {
@@ -36,6 +37,12 @@ interface ValidationScreenProps {
       cashierName: string;
       register: any;
       sessionId: number;
+      customer?: {
+        id: number;
+        name: string;
+        address?: string;
+        outstanding?: number;
+      } | null;
     };
   };
   navigation: any;
@@ -63,6 +70,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const cashierName = route.params?.cashierName || 'Unknown';
   const register = route.params?.register;
   const sessionId = route.params?.sessionId;
+  const customer = route.params?.customer; // 🆕 Extract customer data
+
+  // Log customer data when component loads
+  useEffect(() => {
+    if (customer) {
+      console.log('💳 Validation screen received customer:', customer);
+    } else {
+      console.log('💳 Validation screen - no customer selected (walk-in)');
+    }
+  }, [customer]);
 
   // Calculate remaining amount
   const getTotalPaid = () => {
@@ -234,7 +251,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
-      console.log('💳 Processing payment...');
+      console.log('💳 Processing payment with complete order data...');
 
       // Prepare payment data
       const paymentData: PaymentData[] = [];
@@ -261,13 +278,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         return;
       }
 
-      console.log('💳 Payment data:', paymentData);
+      console.log('💳 Payment data prepared:', paymentData);
 
-      // Create order data
+      // Create comprehensive order data for WatermelonDB storage
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
-        userId: 1, // You might want to get this from user authentication
+        userId: 1,
         cashierName: cashierName,
         items: items.map(item => ({
           productId: item.id,
@@ -282,37 +299,64 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         })),
         paymentDetails: paymentData,
         totalAmount: totalAmount,
+        // Customer information (only partnerId, no customerName)
+        partnerId: customer?.id || null,
+        note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer'
       };
 
-      console.log('💾 Creating order with payment data:', {
+      console.log('💾 Creating order with complete data:', {
         totalAmount: orderData.totalAmount,
+        partnerId: orderData.partnerId,
+        itemsCount: orderData.items.length,
         paymentsCount: paymentData.length,
-        paymentBreakdown: paymentData.map(p => ({ method: p.methodName, amount: p.amount }))
+        paymentBreakdown: paymentData.map(p => ({ method: p.methodName, amount: p.amount })),
+        hasCustomer: !!customer
       });
 
-      // Create the order
+      // Create the order in WatermelonDB with all data
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
-        console.log('✅ Order created successfully:', order.posReference);
-
-        // Navigate to receipt
-        navigation.navigate('Receipt', {
-          orderDetails: {
-            ...orderData,
-            posReference: order.posReference,
-            dateOrder: order.dateOrder,
-          },
-          register,
-          sessionId
+        console.log('✅ Order created successfully in WatermelonDB:', {
+          id: order.id,
+          posReference: order.posReference,
+          needsSync: order.needsSync,
+          isSynced: order.isSynced,
+          dateOrder: order.dateOrder
         });
+
+        // Show success message with order reference
+        Alert.alert(
+          'Order Created Successfully',
+          `Order Reference: ${order.posReference}\n\nThe order has been saved and will be synced to Odoo.`,
+          [
+            {
+              text: 'View Receipt',
+              onPress: () => {
+                // Navigate to receipt with all order details
+                navigation.navigate('Receipt', {
+                  orderDetails: {
+                    ...orderData,
+                    posReference: order.posReference,
+                    dateOrder: order.dateOrder,
+                    orderId: order.id,
+                    customer: customer
+                  },
+                  register,
+                  sessionId
+                });
+              }
+            }
+          ]
+        );
+
       } else {
-        Alert.alert('Error', 'Failed to create order');
+        Alert.alert('Error', 'Failed to create order in database');
       }
 
     } catch (error) {
-      console.error('❌ Error processing payment:', error);
-      Alert.alert('Error', 'Failed to process payment');
+      console.error('❌ Error processing payment and creating order:', error);
+      Alert.alert('Error', 'Failed to process payment and save order');
     }
   };
 
@@ -338,7 +382,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           )}
         </View>
         <TextInput
-          ref={ref => inputRefs.current[methodId] = ref}
+          ref={ref => { inputRefs.current[methodId] = ref; }}
           style={styles.amountInput}
           value={amount}
           onChangeText={(value) => handleAmountChange(value, methodId)}
@@ -377,6 +421,31 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             Rs. {remainingAmount.toFixed(2)}
           </Text>
         </View>
+
+        {/* 🆕 Customer Info Section */}
+        {customer && (
+          <View style={styles.customerSection}>
+            <View style={styles.customerHeader}>
+              <UserIcon width={20} height={20} color="#4A5568" />
+              <Text style={styles.customerTitle}>Customer</Text>
+            </View>
+            <Text style={styles.customerName}>{customer.name}</Text>
+            {customer.address && (
+              <Text style={styles.customerAddress}>{customer.address}</Text>
+            )}
+            {customer.outstanding && customer.outstanding > 0 && (
+              <Text style={styles.customerOutstanding}>
+                Outstanding: Rs. {customer.outstanding.toFixed(2)}
+              </Text>
+            )}
+          </View>
+        )}
+
+        {!customer && (
+          <View style={styles.walkInSection}>
+            <Text style={styles.walkInText}>Walk-in Customer</Text>
+          </View>
+        )}
 
         {/* Payment Methods Section */}
         <View style={styles.methodsSection}>
@@ -625,6 +694,53 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     marginLeft: 8,
+  },
+  customerSection: {
+    backgroundColor: '#E8F5E8',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#48BB78',
+  },
+  customerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  customerTitle: {
+    fontSize: 14,
+    color: '#2D5F2D',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  customerName: {
+    fontSize: 18,
+    color: '#2D5F2D',
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  customerAddress: {
+    fontSize: 14,
+    color: '#2D5F2D',
+    marginBottom: 4,
+  },
+  customerOutstanding: {
+    fontSize: 14,
+    color: '#D69E2E',
+    fontWeight: '500',
+  },
+  walkInSection: {
+    backgroundColor: '#F7FAFC',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  walkInText: {
+    fontSize: 16,
+    color: '#A0AEC0',
+    fontStyle: 'italic',
   },
 });
 
