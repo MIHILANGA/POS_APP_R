@@ -842,7 +842,9 @@ export class OdooSyncService {
     paymentLines: PaymentLine[],
   ): Promise<void> {
     try {
-      console.log(`💰 Registering payments for invoice ${invoiceId}`);
+      console.log(
+        `💰 Registering payments for invoice ${invoiceId} using payment register`,
+      );
 
       if (!paymentLines || paymentLines.length === 0) {
         console.log('ℹ️ No payments to register for invoice', invoiceId);
@@ -869,85 +871,133 @@ export class OdooSyncService {
             journalId = 1; // Default to cash journal
           }
 
-          // Use only basic required fields for account.payment model
-          const paymentData = {
-            amount: payment.amount,
-            date: new Date(order.dateOrder).toISOString().split('T')[0],
-            payment_type: 'inbound',
-            partner_type: 'customer',
-            partner_id: order.partnerId,
+          // 🆕 Step 1: Create payment register wizard with communication field
+          const paymentRegisterData = {
+            payment_date: new Date(order.dateOrder).toISOString().split('T')[0],
             journal_id: journalId,
-            memo: `${order.posReference} - ${payment.paymentMethodName}`, // 🆕 Changed from 'communication' to 'memo'
-            invoice_ids: [[4, invoiceId, false]], // Many2many link format
+            amount: payment.amount,
+            communication: `${order.posReference} - ${payment.paymentMethodName}`, // 🆕 Use 'communication' instead of 'memo'
           };
 
-          console.log('💰 Creating payment record:', {
-            amount: paymentData.amount,
-            date: paymentData.date,
+          console.log('💰 Creating payment register wizard:', {
+            amount: paymentRegisterData.amount,
+            date: paymentRegisterData.payment_date,
             method: payment.paymentMethodName,
-            paymentMethodId: payment.paymentMethodId,
             journalId: journalId,
-            memo: paymentData.memo, // 🆕 Updated field name
+            communication: paymentRegisterData.communication, // 🆕 Updated field name
             invoiceId: invoiceId,
           });
 
-          const payload = {
+          // Create payment register wizard
+          const wizardPayload = {
             jsonrpc: '2.0',
             method: 'call',
             params: {
-              model: 'account.payment',
+              model: 'account.payment.register',
               method: 'create',
-              args: [paymentData],
-              kwargs: {},
+              args: [paymentRegisterData],
+              kwargs: {
+                context: {
+                  active_ids: [invoiceId],
+                  active_model: 'account.move',
+                  active_id: invoiceId,
+                },
+              },
             },
             id: new Date().getTime(),
           };
 
           const {serverAddress, session_id} = await this.getSessionInfo();
-          const response = await fetch(
-            `${serverAddress}/web/dataset/call_kw/account.payment/create`,
+          const wizardResponse = await fetch(
+            `${serverAddress}/web/dataset/call_kw/account.payment.register/create`,
             {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 Cookie: `session_id=${session_id}`,
               },
-              body: JSON.stringify(payload),
+              body: JSON.stringify(wizardPayload),
               credentials: 'include',
             },
           );
 
-          if (!response.ok) {
-            const errorData = await response.text();
+          if (!wizardResponse.ok) {
+            const errorData = await wizardResponse.text();
             console.warn(
-              `⚠️ Failed to create payment for invoice ${invoiceId}:`,
+              `⚠️ Failed to create payment register wizard for invoice ${invoiceId}:`,
               errorData,
             );
             continue;
           }
 
-          const responseData = await response.json();
+          const wizardResponseData = await wizardResponse.json();
 
-          if (responseData.error) {
+          if (wizardResponseData.error) {
             console.warn(
-              `⚠️ Payment creation JSON-RPC error for invoice ${invoiceId}:`,
-              responseData.error,
+              `⚠️ Payment register wizard creation error for invoice ${invoiceId}:`,
+              wizardResponseData.error,
             );
             continue;
           }
 
-          const paymentId = responseData.result;
-          if (paymentId) {
-            console.log(
-              `✅ Payment record created: ${paymentId} for ${payment.paymentMethodName} - ${payment.amount} (Journal: ${journalId})`,
-            );
+          const wizardId = wizardResponseData.result;
+          console.log(`✅ Payment register wizard created: ${wizardId}`);
 
-            // Confirm (post) the payment
-            const confirmed = await this.confirmPayment(paymentId);
-            if (confirmed) {
-              console.log(`✅ Payment ${paymentId} confirmed and posted`);
-            }
+          // 🆕 Step 2: Execute the payment creation
+          const executePayload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.payment.register',
+              method: 'action_create_payments',
+              args: [wizardId],
+              kwargs: {
+                context: {
+                  active_ids: [invoiceId],
+                  active_model: 'account.move',
+                  active_id: invoiceId,
+                },
+              },
+            },
+            id: new Date().getTime(),
+          };
+
+          const executeResponse = await fetch(
+            `${serverAddress}/web/dataset/call_kw/account.payment.register/action_create_payments`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: `session_id=${session_id}`,
+              },
+              body: JSON.stringify(executePayload),
+              credentials: 'include',
+            },
+          );
+
+          if (!executeResponse.ok) {
+            const errorData = await executeResponse.text();
+            console.warn(
+              `⚠️ Failed to execute payment for invoice ${invoiceId}:`,
+              errorData,
+            );
+            continue;
           }
+
+          const executeResponseData = await executeResponse.json();
+
+          if (executeResponseData.error) {
+            console.warn(
+              `⚠️ Payment execution error for invoice ${invoiceId}:`,
+              executeResponseData.error,
+            );
+            continue;
+          }
+
+          console.log(
+            `✅ Payment registered successfully for ${payment.paymentMethodName} - ${payment.amount} (Journal: ${journalId})`,
+            executeResponseData.result,
+          );
         } catch (error) {
           console.warn(
             `⚠️ Error registering payment for invoice ${invoiceId}:`,
