@@ -1,23 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TextInput, 
-  TouchableOpacity, 
-  Image,
-  Alert,
-  Modal,
-  FlatList,
-  ActivityIndicator,
-  Keyboard
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { 
-  UserIcon, 
+import {  UserIcon, 
   LockIcon, 
   EyeIcon, 
   EyeOffIcon, 

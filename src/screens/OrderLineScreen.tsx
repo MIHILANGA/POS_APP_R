@@ -29,6 +29,7 @@ import {
   CreditCardIcon,
   MenuIcon
 } from '../components/common/SvgIcons';
+import FreeIssueService from '../services/FreeIssueService';
 
 interface FreeIssueItem {
   id: number;
@@ -104,6 +105,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   useEffect(() => {
     loadSavedData();
   }, []);
+
+  useEffect(() => {
+    // Log orderline products and quantities on screen load
+    console.log('OrderLineScreen - OrderLines:', orderItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity
+    })));
+  }, [orderItems]);
 
   const loadSavedData = async () => {
     try {
@@ -213,6 +223,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setSelectedItem(item);
     setInputValue(''); // Start with empty input when selecting item
     // Don't change the input mode when selecting new item
+    // Debug: log product ID and name when selected
+    console.log('Product selected:', { id: item.id, name: item.name });
   };
 
   const handleModeChange = (mode: 'qty' | 'disc' | 'price') => {
@@ -431,6 +443,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
+  const handleFreeIssueButton = async () => {
+    const rules = await FreeIssueService.getLocalFreeIssueRules();
+    // Log free issue rules for debug
+    console.log('Free Issue Rules:', rules.map((r: any) => ({
+      description: r.description,
+      product_ids: r.product_ids,
+      min_quantity: r.min_quantity,
+      free_quantity: r.free_quantity
+    })));
+    // ... existing code ...
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -590,6 +614,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         visible={showFreeIssueModal}
         onClose={() => setShowFreeIssueModal(false)}
         onApplyFreeItems={handleFreeItemsApply}
+        orderLines={orderItems.map(item => ({ productId: item.id, quantity: item.quantity }))}
       />
     </SafeAreaView>
   );
