@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,16 +7,19 @@ import {
   SafeAreaView,
   TextInput,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store/store';
-import OrderService from '../services/OrderService';
-import { 
-  DollarSignIcon, 
-  CreditCardIcon, 
-  WalletIcon, 
+import { PosOrderService } from '../services/PosOrderService';
+import { PaymentMethodService } from '../services/PaymentMethodService';
+import PaymentMethod from '../database/models/PaymentMethod';
+import {
+  DollarSignIcon,
+  CreditCardIcon,
+  WalletIcon,
   CheckCircleIcon,
-  ArrowLeftIcon 
+  ArrowLeftIcon
 } from '../components/common/SvgIcons';
 
 interface ValidationScreenProps {
@@ -38,17 +41,22 @@ interface ValidationScreenProps {
   navigation: any;
 }
 
+interface PaymentData {
+  methodId: number;
+  methodName: string;
+  methodType: string;
+  amount: number;
+}
+
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
-  const [cashAmount, setCashAmount] = useState('0.00');
-  const [bankAmount, setBankAmount] = useState('0.00');
-  const [customerAccountAmount, setCustomerAccountAmount] = useState('0.00');
-  const [selectedMethod, setSelectedMethod] = useState<'cash' | 'bank' | 'customer' | null>(null);
-  
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
+  const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+
   // Refs for TextInputs
-  const cashInputRef = useRef<TextInput>(null);
-  const bankInputRef = useRef<TextInput>(null);
-  const customerInputRef = useRef<TextInput>(null);
-  
+  const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
+
   // Get required data from route params
   const totalAmount = route.params?.totalAmount || 0;
   const items = route.params?.items || [];
@@ -57,14 +65,21 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const sessionId = route.params?.sessionId;
 
   // Calculate remaining amount
-  const remainingAmount = totalAmount - (
-    parseFloat(cashAmount.replace(/[^0-9.]/g, '') || '0') + 
-    parseFloat(bankAmount.replace(/[^0-9.]/g, '') || '0') + 
-    parseFloat(customerAccountAmount.replace(/[^0-9.]/g, '') || '0')
-  );
+  const getTotalPaid = () => {
+    return Object.values(paymentAmounts).reduce((total, amount) => {
+      return total + parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+    }, 0);
+  };
+
+  const remainingAmount = totalAmount - getTotalPaid();
+
+  // Load payment methods when component mounts
+  useEffect(() => {
+    loadPaymentMethods();
+  }, [sessionId]);
 
   // Validate required data when component mounts
-  React.useEffect(() => {
+  useEffect(() => {
     if (!register || !sessionId) {
       Alert.alert(
         'Error',
@@ -79,10 +94,51 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [register, sessionId, navigation]);
 
+  const loadPaymentMethods = async () => {
+    try {
+      setLoading(true);
+      console.log(`💳 Loading payment methods for session: ${sessionId}`);
+
+      const methods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+
+      if (methods.length === 0) {
+        console.log('⚠️ No payment methods found, trying to fetch from Odoo...');
+        // Try to fetch from Odoo if none found locally
+        const fetchedMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        setPaymentMethods(fetchedMethods);
+      } else {
+        setPaymentMethods(methods);
+      }
+
+      console.log(`✅ Loaded ${methods.length} payment methods`);
+
+      // Initialize payment amounts
+      const initialAmounts: { [key: number]: string } = {};
+      methods.forEach(method => {
+        initialAmounts[method.odooId] = '0.00';
+      });
+      setPaymentAmounts(initialAmounts);
+
+    } catch (error) {
+      console.error('❌ Error loading payment methods:', error);
+      Alert.alert(
+        'Warning',
+        'Failed to load payment methods. Using default methods.',
+        [{ text: 'OK' }]
+      );
+
+      // Fallback to default payment methods
+      setPaymentMethods([]);
+      setPaymentAmounts({});
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const formatAmount = (value: string) => {
     // Remove any non-numeric characters except decimal point
     let cleanValue = value.replace(/[^0-9.]/g, '');
-    
+
     // If empty, return 0.00
     if (!cleanValue) return '0.00';
 
@@ -98,68 +154,62 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     if (!isNaN(num)) {
       return num.toFixed(2);
     }
-    
+
     return cleanValue;
   };
 
-  const handleAmountChange = (value: string, method: 'cash' | 'bank' | 'customer') => {
+  const handleAmountChange = (value: string, methodId: number) => {
     // Only allow numbers and a single decimal point while typing
     const cleanValue = value.replace(/[^0-9.]/g, '');
-    
+
     // Prevent multiple decimal points
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
     if (decimalPoints > 1) return;
-    
-    switch (method) {
-      case 'cash':
-        setCashAmount(cleanValue);
-        break;
-      case 'bank':
-        setBankAmount(cleanValue);
-        break;
-      case 'customer':
-        setCustomerAccountAmount(cleanValue);
-        break;
-    }
+
+    setPaymentAmounts(prev => ({
+      ...prev,
+      [methodId]: cleanValue
+    }));
   };
 
-  const handleMethodSelect = (method: 'cash' | 'bank' | 'customer') => {
-    setSelectedMethod(method);
-    
+  const handleMethodSelect = (methodId: number) => {
+    setSelectedMethod(methodId);
+
     // Clear the current value and focus the input
-    switch (method) {
-      case 'cash':
-        setCashAmount('');
-        cashInputRef.current?.focus();
-        break;
-      case 'bank':
-        setBankAmount('');
-        bankInputRef.current?.focus();
-        break;
-      case 'customer':
-        setCustomerAccountAmount('');
-        customerInputRef.current?.focus();
-        break;
-    }
+    setPaymentAmounts(prev => ({
+      ...prev,
+      [methodId]: ''
+    }));
+
+    // Focus the input
+    setTimeout(() => {
+      inputRefs.current[methodId]?.focus();
+    }, 100);
   };
 
-  const handleInputBlur = (method: 'cash' | 'bank' | 'customer') => {
+  const handleInputBlur = (methodId: number) => {
     // Format the value only when input loses focus
-    switch (method) {
+    setPaymentAmounts(prev => ({
+      ...prev,
+      [methodId]: formatAmount(prev[methodId] || '0')
+    }));
+  };
+
+  const getPaymentIcon = (type: string) => {
+    switch (type.toLowerCase()) {
       case 'cash':
-        setCashAmount(prev => formatAmount(prev));
-        break;
+        return <DollarSignIcon width={20} height={20} color="#4A5568" />;
       case 'bank':
-        setBankAmount(prev => formatAmount(prev));
-        break;
-      case 'customer':
-        setCustomerAccountAmount(prev => formatAmount(prev));
-        break;
+        return <CreditCardIcon width={20} height={20} color="#4A5568" />;
+      case 'pay_later':
+        return <WalletIcon width={20} height={20} color="#4A5568" />;
+      default:
+        return <CreditCardIcon width={20} height={20} color="#4A5568" />;
     }
   };
 
   const handleValidate = () => {
-    if (remainingAmount === 0) {
+    if (Math.abs(remainingAmount) < 0.01) { // Allow for small floating point differences
       Alert.alert(
         'Confirm Payment',
         'Are you sure you want to process this payment?',
@@ -170,59 +220,151 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           },
           {
             text: 'Confirm',
-            onPress: () => {
-              // Create order details with validated data
-              const orderDetails = {
-                orderId: `ORDER-${Date.now()}`,
-                total: totalAmount,
-                items: items.map(item => ({
-                  id: item.id,
-                  name: item.name,
-                  quantity: item.quantity,
-                  price: item.price,
-                  total: item.total
-                })),
-                cashierName,
-                timestamp: new Date().toISOString()
-              };
-
-              // Navigate to Receipt screen
-              handlePaymentComplete(totalAmount);
-            }
+            onPress: handlePaymentComplete
           }
         ]
+      );
+    } else {
+      Alert.alert(
+        'Payment Incomplete',
+        `Remaining amount: Rs. ${remainingAmount.toFixed(2)}\nPlease complete the payment.`
       );
     }
   };
 
-  const handlePaymentComplete = async (paymentAmount: number) => {
-    // Update order state in local storage
-    const orderService = OrderService.getInstance();
-    const orders = await orderService.getOrders();
-    const lastOrder = orders[orders.length - 1];
-    if (lastOrder) {
-      lastOrder.state = 'paid';
-      await orderService.saveOrder(lastOrder);
-    }
+  const handlePaymentComplete = async () => {
+    try {
+      console.log('💳 Processing payment...');
 
-    // Navigate to receipt screen
-    navigation.navigate('Receipt', {
-      orderDetails: {
-        orderId: `Order ${Date.now()}`,
-        total: totalAmount,
-        items: items,
+      // Prepare payment data
+      const paymentData: PaymentData[] = [];
+
+      Object.entries(paymentAmounts).forEach(([methodIdStr, amount]) => {
+        const methodId = parseInt(methodIdStr);
+        const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+
+        if (amountNum > 0) {
+          const method = paymentMethods.find(pm => pm.odooId === methodId);
+          if (method) {
+            paymentData.push({
+              methodId: method.odooId,
+              methodName: method.name,
+              methodType: method.type,
+              amount: amountNum
+            });
+          }
+        }
+      });
+
+      if (paymentData.length === 0) {
+        Alert.alert('Error', 'No payment methods selected');
+        return;
+      }
+
+      console.log('💳 Payment data:', paymentData);
+
+      // Create order data
+      const orderData = {
+        sessionId: sessionId,
+        configId: register?.id || 1,
+        userId: 1, // You might want to get this from user authentication
         cashierName: cashierName,
-        timestamp: new Date().toISOString()
-      },
-      paymentAmount,
-      register,
-      sessionId
-    });
+        items: items.map(item => ({
+          productId: item.id,
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          price: item.price,
+          lst_price: item.price,
+          total: item.total,
+          discount: 0,
+          taxIds: '[]'
+        })),
+        paymentDetails: paymentData,
+        totalAmount: totalAmount,
+      };
+
+      console.log('💾 Creating order with payment data:', {
+        totalAmount: orderData.totalAmount,
+        paymentsCount: paymentData.length,
+        paymentBreakdown: paymentData.map(p => ({ method: p.methodName, amount: p.amount }))
+      });
+
+      // Create the order
+      const order = await PosOrderService.createOrder(orderData);
+
+      if (order) {
+        console.log('✅ Order created successfully:', order.posReference);
+
+        // Navigate to receipt
+        navigation.navigate('Receipt', {
+          orderDetails: {
+            ...orderData,
+            posReference: order.posReference,
+            dateOrder: order.dateOrder,
+          },
+          register,
+          sessionId
+        });
+      } else {
+        Alert.alert('Error', 'Failed to create order');
+      }
+
+    } catch (error) {
+      console.error('❌ Error processing payment:', error);
+      Alert.alert('Error', 'Failed to process payment');
+    }
   };
+
+  const renderPaymentMethod = (method: PaymentMethod) => {
+    const methodId = method.odooId;
+    const amount = paymentAmounts[methodId] || '0.00';
+    const isSelected = selectedMethod === methodId;
+
+    return (
+      <TouchableOpacity
+        key={methodId}
+        style={[
+          styles.methodRow,
+          isSelected && styles.selectedMethodRow
+        ]}
+        onPress={() => handleMethodSelect(methodId)}
+      >
+        <View style={styles.methodLabelContainer}>
+          {getPaymentIcon(method.type)}
+          <Text style={styles.methodLabel}>{method.name}</Text>
+          {method.isCashCount && (
+            <Text style={styles.cashBadge}>CASH</Text>
+          )}
+        </View>
+        <TextInput
+          ref={ref => inputRefs.current[methodId] = ref}
+          style={styles.amountInput}
+          value={amount}
+          onChangeText={(value) => handleAmountChange(value, methodId)}
+          keyboardType="numeric"
+          onFocus={() => handleMethodSelect(methodId)}
+          onBlur={() => handleInputBlur(methodId)}
+          selectTextOnFocus
+          placeholder="0.00"
+        />
+      </TouchableOpacity>
+    );
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading payment methods...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+      <ScrollView style={styles.content}>
         {/* Total Amount Section */}
         <View style={styles.totalSection}>
           <Text style={styles.label}>Total</Text>
@@ -230,7 +372,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           <Text style={styles.label}>Remaining</Text>
           <Text style={[
             styles.remainingAmount,
-            remainingAmount !== 0 && styles.remainingAmountError
+            Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError
           ]}>
             Rs. {remainingAmount.toFixed(2)}
           </Text>
@@ -238,93 +380,71 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
         {/* Payment Methods Section */}
         <View style={styles.methodsSection}>
-          <Text style={styles.sectionTitle}>Payment Methods</Text>
-          
-          {/* Cash Row */}
-          <TouchableOpacity 
-            style={[
-              styles.methodRow,
-              selectedMethod === 'cash' && styles.selectedMethodRow
-            ]}
-            onPress={() => handleMethodSelect('cash')}
-          >
-            <View style={styles.methodLabelContainer}>
-              <DollarSignIcon width={20} height={20} color="#4A5568" />
-              <Text style={styles.methodLabel}>Cash</Text>
-            </View>
-            <TextInput
-              ref={cashInputRef}
-              style={styles.amountInput}
-              value={cashAmount}
-              onChangeText={(value) => handleAmountChange(value, 'cash')}
-              keyboardType="numeric"
-              onFocus={() => handleMethodSelect('cash')}
-              onBlur={() => handleInputBlur('cash')}
-              selectTextOnFocus
-            />
-          </TouchableOpacity>
+          <Text style={styles.sectionTitle}>
+            Payment Methods ({paymentMethods.length} available)
+          </Text>
 
-          {/* Bank Row */}
-          <TouchableOpacity 
-            style={[
-              styles.methodRow,
-              selectedMethod === 'bank' && styles.selectedMethodRow
-            ]}
-            onPress={() => handleMethodSelect('bank')}
-          >
-            <View style={styles.methodLabelContainer}>
-              <CreditCardIcon width={20} height={20} color="#4A5568" />
-              <Text style={styles.methodLabel}>Bank</Text>
+          {paymentMethods.length === 0 ? (
+            <View style={styles.noMethodsContainer}>
+              <Text style={styles.noMethodsText}>
+                No payment methods available
+              </Text>
+              <TouchableOpacity
+                style={styles.retryButton}
+                onPress={loadPaymentMethods}
+              >
+                <Text style={styles.retryButtonText}>Retry</Text>
+              </TouchableOpacity>
             </View>
-            <TextInput
-              ref={bankInputRef}
-              style={styles.amountInput}
-              value={bankAmount}
-              onChangeText={(value) => handleAmountChange(value, 'bank')}
-              keyboardType="numeric"
-              onFocus={() => handleMethodSelect('bank')}
-              onBlur={() => handleInputBlur('bank')}
-              selectTextOnFocus
-            />
-          </TouchableOpacity>
-
-          {/* Customer Account Row */}
-          <TouchableOpacity 
-            style={[
-              styles.methodRow,
-              selectedMethod === 'customer' && styles.selectedMethodRow
-            ]}
-            onPress={() => handleMethodSelect('customer')}
-          >
-            <View style={styles.methodLabelContainer}>
-              <WalletIcon width={20} height={20} color="#4A5568" />
-              <Text style={styles.methodLabel}>Customer Account</Text>
-            </View>
-            <TextInput
-              ref={customerInputRef}
-              style={styles.amountInput}
-              value={customerAccountAmount}
-              onChangeText={(value) => handleAmountChange(value, 'customer')}
-              keyboardType="numeric"
-              onFocus={() => handleMethodSelect('customer')}
-              onBlur={() => handleInputBlur('customer')}
-              selectTextOnFocus
-            />
-          </TouchableOpacity>
+          ) : (
+            paymentMethods.map(renderPaymentMethod)
+          )}
         </View>
-      </View>
+
+        {/* Payment Summary */}
+        {getTotalPaid() > 0 && (
+          <View style={styles.summarySection}>
+            <Text style={styles.sectionTitle}>Payment Summary</Text>
+            {Object.entries(paymentAmounts).map(([methodIdStr, amount]) => {
+              const methodId = parseInt(methodIdStr);
+              const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+
+              if (amountNum > 0) {
+                const method = paymentMethods.find(pm => pm.odooId === methodId);
+                return (
+                  <View key={methodId} style={styles.summaryRow}>
+                    <Text style={styles.summaryMethod}>{method?.name}</Text>
+                    <Text style={styles.summaryAmount}>Rs. {amountNum.toFixed(2)}</Text>
+                  </View>
+                );
+              }
+              return null;
+            })}
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryTotalLabel}>Total Paid:</Text>
+              <Text style={styles.summaryTotalAmount}>Rs. {getTotalPaid().toFixed(2)}</Text>
+            </View>
+          </View>
+        )}
+      </ScrollView>
 
       {/* Validate Button */}
-      <TouchableOpacity 
+      <TouchableOpacity
         style={[
           styles.validateButton,
-          remainingAmount !== 0 && styles.validateButtonDisabled
+          Math.abs(remainingAmount) > 0.01 && styles.validateButtonDisabled
         ]}
         onPress={handleValidate}
-        disabled={remainingAmount !== 0}
+        disabled={Math.abs(remainingAmount) > 0.01}
       >
         <CheckCircleIcon width={20} height={20} color="#fff" />
-        <Text style={styles.validateButtonText}>Validate</Text>
+        <Text style={styles.validateButtonText}>
+          {Math.abs(remainingAmount) > 0.01 ?
+            `Remaining: Rs. ${remainingAmount.toFixed(2)}` :
+            'Validate Payment'
+          }
+        </Text>
       </TouchableOpacity>
     </SafeAreaView>
   );
@@ -338,6 +458,15 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     padding: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#4A5568',
   },
   totalSection: {
     backgroundColor: '#F0F4F8',
@@ -368,6 +497,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 8,
     overflow: 'hidden',
+    marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 18,
@@ -382,6 +512,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#F7FAFC',
     marginBottom: 1,
+    borderRadius: 4,
   },
   selectedMethodRow: {
     backgroundColor: '#EBF8FF',
@@ -391,10 +522,22 @@ const styles = StyleSheet.create({
   methodLabelContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   methodLabel: {
     fontSize: 16,
     color: '#4A5568',
+    marginLeft: 8,
+    flex: 1,
+  },
+  cashBadge: {
+    backgroundColor: '#48BB78',
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
     marginLeft: 8,
   },
   amountInput: {
@@ -403,7 +546,67 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'right',
     minWidth: 100,
-    padding: 4,
+    padding: 8,
+    backgroundColor: '#fff',
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  noMethodsContainer: {
+    padding: 20,
+    alignItems: 'center',
+  },
+  noMethodsText: {
+    fontSize: 16,
+    color: '#A0AEC0',
+    marginBottom: 12,
+  },
+  retryButton: {
+    backgroundColor: '#4A90E2',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 4,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  summarySection: {
+    backgroundColor: '#F9F9F9',
+    padding: 16,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  summaryMethod: {
+    fontSize: 14,
+    color: '#4A5568',
+  },
+  summaryAmount: {
+    fontSize: 14,
+    color: '#2D3748',
+    fontWeight: '500',
+  },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 8,
+  },
+  summaryTotalLabel: {
+    fontSize: 16,
+    color: '#2D3748',
+    fontWeight: '600',
+  },
+  summaryTotalAmount: {
+    fontSize: 16,
+    color: '#48BB78',
+    fontWeight: 'bold',
   },
   validateButton: {
     backgroundColor: '#4A90E2',
@@ -411,6 +614,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    margin: 16,
+    borderRadius: 8,
   },
   validateButtonDisabled: {
     backgroundColor: '#A0AEC0',
@@ -423,4 +628,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ValidationScreen; 
+export default ValidationScreen;

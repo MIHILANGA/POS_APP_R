@@ -3,6 +3,11 @@ import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import schema from './schema';
 import Customer from './models/Customer';
 import OfflineCustomer from './models/OfflineCustomer';
+import PaymentMethod from './models/PaymentMethod';
+
+import Order from './models/Order';
+import OrderLine from './models/OrderLine';
+import PaymentLine from './models/PaymentLine';
 
 const adapter = new SQLiteAdapter({
   schema,
@@ -10,7 +15,14 @@ const adapter = new SQLiteAdapter({
 
 const database = new Database({
   adapter,
-  modelClasses: [Customer,OfflineCustomer],
+  modelClasses: [
+    Customer,
+    OfflineCustomer,
+    PaymentMethod,
+    Order,
+    OrderLine,
+    PaymentLine,
+  ],
   actionsEnabled: true,
 } as any );
 

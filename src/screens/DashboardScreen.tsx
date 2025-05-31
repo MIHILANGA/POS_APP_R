@@ -10,12 +10,12 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-import { 
-  DashboardIcon, 
-  StatsIcon, 
-  CalendarIcon, 
-  TrendingUpIcon, 
-  LogOutIcon, 
+import {
+  DashboardIcon,
+  StatsIcon,
+  CalendarIcon,
+  TrendingUpIcon,
+  LogOutIcon,
   RefreshIcon,
   WifiOffIcon,
   CheckCircleIcon,
@@ -24,6 +24,7 @@ import {
   UserIcon
 } from '../components/common/SvgIcons';
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
+import { PaymentMethodService } from '../services/PaymentMethodService';
 
 
 
@@ -61,7 +62,7 @@ interface DashboardStats {
 const formatDate = (date: Date) => {
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  
+
   return `${days[date.getDay()]}, ${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
 };
 
@@ -92,7 +93,7 @@ const DashboardScreen = ({ navigation }: any) => {
   });
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
-  
+
   // Use memoized selectors
   const currentItems = useSelector(selectCurrentItems);
   const savedSession = useSelector(selectSessionInfo);
@@ -148,21 +149,21 @@ const DashboardScreen = ({ navigation }: any) => {
 
   // Check for saved state when app opens
   useEffect(() => {
-    fetchAndReplaceCustomers();
+    // fetchAndReplaceCustomers();
     const checkSavedState = async () => {
       try {
         const savedItems = await AsyncStorage.getItem('currentOrderItems');
         const savedSessionInfo = await AsyncStorage.getItem('currentSessionInfo');
-        
+
         if (savedItems) {
           const items = JSON.parse(savedItems);
           dispatch(setCurrentItems(items));
         }
-        
+
         if (savedSessionInfo) {
           const sessionInfo = JSON.parse(savedSessionInfo);
           dispatch(setSessionInfo(sessionInfo));
-          
+
           // If we have items and session info, navigate to ProductScreen
           if (savedItems && sessionInfo.sessionId && sessionInfo.register) {
             navigation.replace('Product', {
@@ -175,7 +176,7 @@ const DashboardScreen = ({ navigation }: any) => {
         console.error('Error loading saved state:', error);
       }
     };
-    
+
     checkSavedState();
   }, [dispatch, navigation]);
 
@@ -289,7 +290,7 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) throw new Error('Missing server or session info');
-      
+
       const today = new Date();
       const payload = {
         jsonrpc: '2.0',
@@ -334,6 +335,7 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+
       let sessionId = register.current_session_id ? register.current_session_id[0] : null;
       let sessionState = register.current_session_state;
       let cashControl = register.cash_control;
@@ -354,6 +356,7 @@ const DashboardScreen = ({ navigation }: any) => {
           },
           id: new Date().getTime(),
         };
+
         const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.config/open_ui`, {
           method: 'POST',
           headers: {
@@ -363,7 +366,9 @@ const DashboardScreen = ({ navigation }: any) => {
           body: JSON.stringify(payload),
           credentials: 'include',
         });
+
         const data = await response.json();
+
         // After open_ui, fetch the register again to confirm session
         const checkPayload = {
           jsonrpc: '2.0',
@@ -376,6 +381,7 @@ const DashboardScreen = ({ navigation }: any) => {
           },
           id: new Date().getTime(),
         };
+
         const checkResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.config/read`, {
           method: 'POST',
           headers: {
@@ -385,8 +391,10 @@ const DashboardScreen = ({ navigation }: any) => {
           body: JSON.stringify(checkPayload),
           credentials: 'include',
         });
+
         const checkData = await checkResponse.json();
         const updatedRegister = checkData.result && checkData.result[0];
+
         if (updatedRegister && updatedRegister.current_session_id && updatedRegister.current_session_id[0]) {
           sessionId = updatedRegister.current_session_id[0];
           sessionState = updatedRegister.current_session_state;
@@ -397,6 +405,7 @@ const DashboardScreen = ({ navigation }: any) => {
           return;
         }
       }
+
       // If session is in opening_control and cash control is enabled, show modal
       if (sessionState === 'opening_control' && cashControl) {
         setPendingSession({ sessionId, register });
@@ -404,6 +413,7 @@ const DashboardScreen = ({ navigation }: any) => {
         setActioning(null);
         return;
       }
+
       // If session is in opening_control and no cash control, open session directly
       if (sessionState === 'opening_control' && !cashControl) {
         const openSessionPayload = {
@@ -417,6 +427,7 @@ const DashboardScreen = ({ navigation }: any) => {
           },
           id: new Date().getTime(),
         };
+
         const openSessionResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/action_pos_session_open`, {
           method: 'POST',
           headers: {
@@ -426,17 +437,50 @@ const DashboardScreen = ({ navigation }: any) => {
           body: JSON.stringify(openSessionPayload),
           credentials: 'include',
         });
+
         const openSessionData = await openSessionResponse.json();
+
         if (openSessionData.error) {
           Alert.alert('Error', openSessionData.error.data && openSessionData.error.data.message ? openSessionData.error.data.message : 'Failed to open session.');
           setActioning(null);
           return;
         }
       }
+
+      // 🆕 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
+      console.log('💳 Fetching payment methods for session:', sessionId);
+      try {
+        const paymentMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`);
+
+        // 🆕 Add detailed logging
+        paymentMethods.forEach((pm, index) => {
+          console.log(`💳 Payment Method ${index + 1}:`, {
+            id: pm.odooId,
+            name: pm.name,
+            type: pm.type,
+            isCashCount: pm.isCashCount,
+            usePaymentTerminal: pm.usePaymentTerminal,
+            sessionId: pm.sessionId,
+            isActive: pm.isActive
+          });
+        });
+
+        // 🆕 Test fetching from database
+        console.log('🔍 Testing database retrieval...');
+        const dbPaymentMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+        console.log(`📊 Found ${dbPaymentMethods.length} payment methods in database for session ${sessionId}`);
+
+      } catch (paymentError) {
+        console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
+        Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
+      }
+
       // Navigate to ProductScreen with register/session info
-      // @ts-ignore
       navigation.navigate('Product', { register, sessionId });
+
     } catch (e) {
+      console.error('❌ Error in handleRegisterAction:', e);
       Alert.alert('Error', 'Failed to open register.');
       setActioning(null);
     }
@@ -447,9 +491,11 @@ const DashboardScreen = ({ navigation }: any) => {
     if (!pendingSession) return;
     setShowCashModal(false);
     setActioning(pendingSession.register.id);
+
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       const { sessionId, register } = pendingSession;
+
       // Set opening control with user input
       const setOpeningPayload = {
         jsonrpc: '2.0',
@@ -462,6 +508,7 @@ const DashboardScreen = ({ navigation }: any) => {
         },
         id: new Date().getTime(),
       };
+
       const setOpeningResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/set_opening_control`, {
         method: 'POST',
         headers: {
@@ -471,14 +518,17 @@ const DashboardScreen = ({ navigation }: any) => {
         body: JSON.stringify(setOpeningPayload),
         credentials: 'include',
       });
+
       const setOpeningData = await setOpeningResponse.json();
       console.log('Set Opening Control response:', setOpeningData);
+
       if (setOpeningData.error) {
         Alert.alert('Error', setOpeningData.error.data && setOpeningData.error.data.message ? setOpeningData.error.data.message : 'Failed to set opening control.');
         setActioning(null);
         setPendingSession(null);
         return;
       }
+
       // Now open the session
       const openSessionPayload = {
         jsonrpc: '2.0',
@@ -491,6 +541,7 @@ const DashboardScreen = ({ navigation }: any) => {
         },
         id: new Date().getTime(),
       };
+
       const openSessionResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/action_pos_session_open`, {
         method: 'POST',
         headers: {
@@ -500,19 +551,35 @@ const DashboardScreen = ({ navigation }: any) => {
         body: JSON.stringify(openSessionPayload),
         credentials: 'include',
       });
+
       const openSessionData = await openSessionResponse.json();
       console.log('Open Session response:', openSessionData);
+
       if (openSessionData.error) {
         Alert.alert('Error', openSessionData.error.data && openSessionData.error.data.message ? openSessionData.error.data.message : 'Failed to open session.');
         setActioning(null);
         setPendingSession(null);
         return;
       }
+
+      // 🆕 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
+      console.log('💳 Fetching payment methods for session:', sessionId);
+      try {
+        const paymentMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`,
+          paymentMethods.map(pm => ({ id: pm.odooId, name: pm.name, type: pm.type }))
+        );
+      } catch (paymentError) {
+        console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
+        Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
+      }
+
       // Navigate to ProductScreen with register/session info
-      // @ts-ignore
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
+
     } catch (e) {
+      console.error('❌ Error in handleCashModalConfirm:', e);
       Alert.alert('Error', 'Failed to open register.');
       setActioning(null);
       setPendingSession(null);
@@ -522,9 +589,9 @@ const DashboardScreen = ({ navigation }: any) => {
   const loadStats = async () => {
     try {
       const orderService = OrderService.getInstance();
-      
+
       console.log('Loading stats...');
-      
+
       // Try to sync with server first if online
       const netInfo = await NetInfo.fetch();
       if (netInfo.isConnected) {
@@ -533,18 +600,18 @@ const DashboardScreen = ({ navigation }: any) => {
       } else {
         console.log('Offline - using local data');
       }
-      
+
       // Get statistics from local data
       const todayStats = await orderService.getTodayStats();
       const monthlyStats = await orderService.getMonthlyStats();
       const lastSync = await orderService.getLastSyncTimestamp();
-      
-      console.log('Final stats loaded:', { 
-        today: todayStats, 
-        monthly: monthlyStats, 
-        lastSync 
+
+      console.log('Final stats loaded:', {
+        today: todayStats,
+        monthly: monthlyStats,
+        lastSync
       });
-      
+
       setLastOrderSync(lastSync);
       setStats({
         today: {
@@ -643,10 +710,10 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const renderRegisterCard = (register: POSRegister) => {
-    const hasActiveSession = register.current_session_id && 
-                           (register.current_session_state === 'opened' || 
-                            register.current_session_state === 'opening_control');
-    
+    const hasActiveSession = register.current_session_id &&
+      (register.current_session_state === 'opened' ||
+        register.current_session_state === 'opening_control');
+
     console.log('Register card render:', {
       name: register.name,
       hasActiveSession,
@@ -654,7 +721,7 @@ const DashboardScreen = ({ navigation }: any) => {
       sessionState: register.current_session_state
     });
 
-    const lastBalance = register.last_session_closing_cash !== undefined 
+    const lastBalance = register.last_session_closing_cash !== undefined
       ? `Last balance: ${register.last_session_closing_cash}`
       : 'No previous session';
 
@@ -1072,4 +1139,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default DashboardScreen; 
+export default DashboardScreen;
