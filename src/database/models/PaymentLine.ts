@@ -18,5 +18,6 @@ export default class PaymentLine extends Model {
   @field('card_type') cardType!: string | null;
   @field('cardholder_name') cardholderName!: string | null;
   @field('transaction_id') transactionId!: string | null;
-  @field('payment_status') paymentStatus!: string; // 'pending', 'done', 'cancelled'
+  @field('payment_status') paymentStatus!: string;
+  @field('journal_id') journalId!: number;
 }

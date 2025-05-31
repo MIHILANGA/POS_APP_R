@@ -32,6 +32,8 @@ import { PosOrderService } from '../services/PosOrderService';
 import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
+import { OdooSyncService } from '../services/SyncService';
+import NetInfo from '@react-native-community/netinfo';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -65,6 +67,19 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     order: null,
     orderLines: [],
     paymentLines: []
+  });
+  const [autoSyncStatus, setAutoSyncStatus] = useState<{
+    isChecking: boolean;
+    isSyncing: boolean;
+    syncResult: {
+      success: number;
+      failed: number;
+      errors: string[];
+    } | null;
+  }>({
+    isChecking: false,
+    isSyncing: false,
+    syncResult: null
   });
   const dispatch = useDispatch();
 
@@ -219,6 +234,224 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       register,
       sessionId
     });
+  };
+
+  // Auto-sync when receipt screen loads
+  useEffect(() => {
+    performAutoSync();
+  }, []);
+
+  const performAutoSync = async () => {
+    try {
+      setAutoSyncStatus(prev => ({ ...prev, isChecking: true }));
+
+      console.log('🔍 Receipt screen loaded - checking for orders to sync...');
+
+      // Check if there are orders to sync
+      const syncStatus = await OdooSyncService.getSyncStatus();
+
+      console.log('📊 Sync status check:', {
+        totalOrders: syncStatus.totalOrders,
+        unsyncedOrders: syncStatus.unsyncedOrders
+      });
+
+      if (syncStatus.unsyncedOrders === 0) {
+        console.log('✅ No orders to sync');
+        setAutoSyncStatus(prev => ({
+          ...prev,
+          isChecking: false,
+          syncResult: { success: 0, failed: 0, errors: [] }
+        }));
+        return;
+      }
+
+      // Check internet connection
+      const netInfo = await NetInfo.fetch();
+      if (!netInfo.isConnected) {
+        console.log('❌ No internet connection - skipping auto sync');
+        setAutoSyncStatus(prev => ({
+          ...prev,
+          isChecking: false,
+          syncResult: { success: 0, failed: 0, errors: ['No internet connection'] }
+        }));
+        return;
+      }
+
+      // Perform auto sync
+      console.log(`🔄 Auto-syncing ${syncStatus.unsyncedOrders} orders...`);
+      setAutoSyncStatus(prev => ({ ...prev, isChecking: false, isSyncing: true }));
+
+      const syncResult = await OdooSyncService.syncUnsyncedOrders();
+
+      console.log('🏁 Auto-sync completed:', syncResult);
+
+      setAutoSyncStatus(prev => ({
+        ...prev,
+        isSyncing: false,
+        syncResult: syncResult
+      }));
+
+      // Show sync result notification
+      if (syncResult.success > 0) {
+        console.log(`✅ Auto-sync successful: ${syncResult.success} orders synced`);
+
+        // Optional: Show a subtle notification
+        // You can uncomment this if you want to show an alert
+        // Alert.alert(
+        //   'Sync Complete',
+        //   `Successfully synced ${syncResult.success} orders to Odoo`,
+        //   [{ text: 'OK' }]
+        // );
+      }
+
+      if (syncResult.failed > 0) {
+        console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
+        console.log('Sync errors:', syncResult.errors);
+      }
+
+    } catch (error) {
+      console.error('❌ Error during auto-sync:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      setAutoSyncStatus(prev => ({
+        ...prev,
+        isChecking: false,
+        isSyncing: false,
+        syncResult: { success: 0, failed: 1, errors: [errorMessage] }
+      }));
+    }
+  };
+
+  const handleManualSync = async () => {
+    try {
+      console.log('🔄 Manual sync triggered from receipt screen...');
+
+      // Check internet connection
+      const netInfo = await NetInfo.fetch();
+      if (!netInfo.isConnected) {
+        Alert.alert('No Internet', 'Please check your internet connection and try again.');
+        return;
+      }
+
+      setAutoSyncStatus(prev => ({ ...prev, isSyncing: true }));
+
+      const result = await OdooSyncService.performManualSync();
+
+      setAutoSyncStatus(prev => ({
+        ...prev,
+        isSyncing: false,
+        syncResult: result.details
+      }));
+
+      if (result.success) {
+        Alert.alert(
+          'Sync Successful',
+          result.message,
+          [{ text: 'OK' }]
+        );
+      } else {
+        Alert.alert(
+          'Sync Failed',
+          result.message + '\n\nErrors:\n' + result.details.errors?.slice(0, 3).join('\n'),
+          [
+            {
+              text: 'Retry',
+              onPress: () => handleManualSync()
+            },
+            {
+              text: 'Cancel',
+              style: 'cancel'
+            }
+          ]
+        );
+      }
+
+    } catch (error) {
+      console.error('❌ Manual sync error:', error);
+      setAutoSyncStatus(prev => ({ ...prev, isSyncing: false }));
+      Alert.alert('Sync Error', 'An unexpected error occurred during sync.');
+    }
+  };
+
+  const handleTestSync = async () => {
+    try {
+      console.log('🧪 Testing sync functionality...');
+
+      // Check internet connection first
+      const netInfo = await NetInfo.fetch();
+      if (!netInfo.isConnected) {
+        Alert.alert('No Internet', 'Please check your internet connection and try again.');
+        return;
+      }
+
+      // Get sync status
+      const syncStatus = await OdooSyncService.getSyncStatus();
+      console.log('📊 Current sync status:', syncStatus);
+
+      if (syncStatus.unsyncedOrders === 0) {
+        Alert.alert(
+          'Sync Test',
+          `No orders to sync.\n\nTotal Orders: ${syncStatus.totalOrders}\nSynced: ${syncStatus.syncedOrders}\nPending: ${syncStatus.unsyncedOrders}`,
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Confirm sync action
+      Alert.alert(
+        'Test Sync',
+        `Found ${syncStatus.unsyncedOrders} orders to sync.\n\nDo you want to proceed?`,
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel'
+          },
+          {
+            text: 'Sync Now',
+            onPress: async () => {
+              try {
+                console.log('🔄 Starting test sync...');
+
+                const result = await OdooSyncService.performManualSync();
+
+                console.log('🏁 Test sync completed:', result);
+
+                if (result.success) {
+                  Alert.alert(
+                    'Sync Successful ✅',
+                    `${result.message}\n\nDetails:\n• Success: ${result.details.success}\n• Failed: ${result.details.failed}`,
+                    [{ text: 'OK' }]
+                  );
+                } else {
+                  Alert.alert(
+                    'Sync Failed ❌',
+                    `${result.message}\n\nErrors:\n${result.details.errors?.slice(0, 3).join('\n')}`,
+                    [
+                      {
+                        text: 'Retry',
+                        onPress: () => handleTestSync()
+                      },
+                      {
+                        text: 'Cancel',
+                        style: 'cancel'
+                      }
+                    ]
+                  );
+                }
+              } catch (error) {
+                console.error('❌ Test sync error:', error);
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                Alert.alert('Sync Error', `Failed to sync: ${errorMessage}`);
+              }
+            }
+          }
+        ]
+      );
+
+    } catch (error) {
+      console.error('❌ Error in test sync:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      Alert.alert('Error', `Failed to check sync status: ${errorMessage}`);
+    }
   };
 
   // Restrict back button
@@ -386,6 +619,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <TouchableOpacity style={styles.printButton} onPress={handlePrintReceipt}>
           <PrinterIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>Print Receipt</Text>
+        </TouchableOpacity>
+
+        {/* 🆕 Temporary Test Sync Button */}
+        <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
+          <SyncIcon width={20} height={20} color="#fff" />
+          <Text style={styles.buttonText}>Test Sync</Text>
         </TouchableOpacity>
 
         <View style={styles.emailContainer}>
@@ -651,6 +890,15 @@ const styles = StyleSheet.create({
   },
   printButton: {
     backgroundColor: '#875A7B',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  testSyncButton: {
+    backgroundColor: '#007bff',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

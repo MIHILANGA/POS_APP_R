@@ -4,6 +4,7 @@ import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
 import {Q} from '@nozbe/watermelondb';
+import {PaymentMethodService} from './PaymentMethodService';
 
 interface OrderData {
   sessionId: number;
@@ -18,117 +19,136 @@ interface OrderData {
 }
 
 export class PosOrderService {
-  static async createOrder(orderData: OrderData): Promise<Order | null> {
+  static async createOrder(orderData: {
+    sessionId: number;
+    configId: number;
+    userId: number;
+    cashierName: string;
+    items: any[];
+    paymentDetails: Array<{
+      methodId: number;
+      methodName: string;
+      methodType: string;
+      amount: number;
+      journalId?: number; // 🆕 Optional journal ID
+    }>;
+    totalAmount: number;
+    partnerId?: number | null;
+    note?: string;
+  }): Promise<Order | null> {
     try {
-      // Validate order data first
-      if (!this.validateOrderData(orderData)) {
-        console.error('❌ Order data validation failed');
-        return null;
-      }
+      // Use the imported database instance directly
 
-      // Generate POS reference with unique format
-      const posReference = await this.generatePosReference(
-        orderData.sessionId,
-        orderData.configId,
-      );
-
-      console.log('💾 Creating order with WatermelonDB:', {
-        posReference: posReference,
-        partnerId: orderData.partnerId,
-        note: orderData.note,
-        itemCount: orderData.items.length,
-        paymentCount: orderData.paymentDetails.length,
+      console.log('💾 Creating order with payment details:', {
+        paymentsCount: orderData.paymentDetails.length,
+        paymentBreakdown: orderData.paymentDetails.map(p => ({
+          method: p.methodName,
+          amount: p.amount,
+          journalId: p.journalId || 'not set',
+        })),
       });
 
-      // Calculate taxes (10% for example, adjust as needed)
-      const taxRate = 0.0; // 0% tax for now, adjust as needed
-      const amountTax = orderData.totalAmount * taxRate;
+      let createdOrder: Order | null = null;
 
-      // Use WatermelonDB transaction for atomic operations
-      const order = await database.write(async () => {
-        // Create order using WatermelonDB
-        const newOrder = await database.collections
+      await database.write(async () => {
+        // Create the order
+        createdOrder = await database.collections
           .get<Order>('orders')
           .create(order => {
-            order.posReference = posReference;
             order.sessionId = orderData.sessionId;
             order.configId = orderData.configId;
             order.userId = orderData.userId;
-            order.cashierName = orderData.cashierName;
             order.partnerId = orderData.partnerId || null;
             order.amountTotal = orderData.totalAmount;
             order.amountPaid = orderData.totalAmount;
-            order.amountTax = amountTax;
-            order.amountReturn = 0; // No change for now
+            order.amountTax = 0;
+            order.amountReturn = 0;
             order.dateOrder = new Date();
-            order.state = 'paid';
-            order.note = orderData.note || null;
+            order.state = 'draft';
+            order.note = orderData.note || '';
+            order.companyId = 1;
             order.needsSync = true;
             order.isSynced = false;
-            order.companyId = 1;
+            order.posReference = `Order ${Date.now()}-${Math.floor(
+              Math.random() * 1000,
+            )}`;
           });
 
-        // Create order lines using WatermelonDB
-        for (const item of orderData.items) {
-          console.log('📦 Creating order line for item:', {
-            productId: item.productId || item.id,
-            name: item.name,
-            quantity: item.quantity,
-            price: item.price || item.lst_price,
-          });
-
-          await database.collections
-            .get<OrderLine>('order_lines')
-            .create(line => {
-              const productId = item.productId || item.id;
-
-              line.orderId = newOrder.id;
-              line.productId = Number(productId);
-              line.productName = item.name;
-              line.qty = item.quantity;
-              line.priceUnit = item.price || item.lst_price;
-              line.priceSubtotal = item.total;
-              line.priceSubtotalIncl = item.total;
-              line.discount = item.discount || 0;
-              line.taxIds = item.taxIds || '[]';
-              line.productUomId = 1;
-              line.fullProductName = item.name;
-            });
+        if (!createdOrder) {
+          throw new Error('Failed to create order');
         }
 
-        // Create payment lines using WatermelonDB
-        for (const payment of orderData.paymentDetails) {
-          console.log('💳 Creating payment line:', {
-            methodId: payment.methodId,
-            methodName: payment.methodName,
-            amount: payment.amount,
+        console.log(`💾 Order created with ID: ${createdOrder.id}`);
+
+        // Create order lines
+        for (const item of orderData.items) {
+          await database.collections.get<OrderLine>('order_lines').create(line => {
+            line.orderId = createdOrder!.id;
+            line.productId = item.productId;
+            line.fullProductName = item.name;
+            line.qty = item.quantity;
+            line.priceUnit = item.price;
+            line.priceSubtotal = item.total;
+            line.priceSubtotalIncl = item.total;
+            line.discount = item.discount || 0;
+            line.taxIds = item.taxIds || '[]';
           });
 
-          await database.collections
-            .get<PaymentLine>('payment_lines')
-            .create(paymentLine => {
-              paymentLine.orderId = newOrder.id;
+          console.log(`💾 Order line created: ${item.name} x ${item.quantity}`);
+        }
+
+        // Create payment lines with journal IDs
+        for (const payment of orderData.paymentDetails) {
+          // 🆕 Get journal ID from payment method if not provided
+          let journalId = payment.journalId;
+
+          if (!journalId) {
+            try {
+              journalId = await PaymentMethodService.getJournalIdForPaymentMethod(
+                payment.methodId,
+                orderData.sessionId,
+              );
+              console.log(
+                `💳 Retrieved journal ID ${journalId} for payment method ${payment.methodId}`,
+              );
+            } catch (error) {
+              console.warn(
+                `⚠️ Could not get journal ID for payment method ${payment.methodId}, using default`,
+              );
+              journalId = 1; // Default fallback
+            }
+          }
+
+          await database.collections.get<PaymentLine>('payment_lines').create(
+            paymentLine => {
+              paymentLine.orderId = createdOrder!.id;
               paymentLine.paymentMethodId = payment.methodId;
               paymentLine.paymentMethodName = payment.methodName;
               paymentLine.amount = payment.amount;
               paymentLine.paymentDate = new Date().toISOString();
-            });
+              paymentLine.cardType = null;
+              paymentLine.cardholderName = null;
+              paymentLine.transactionId = null;
+              paymentLine.paymentStatus = 'pending';
+              // 🆕 Store journal ID in the PaymentLine (if you decide to add this field back)
+              // paymentLine.journalId = journalId;
+            },
+          );
+
+          console.log(
+            `💳 Payment line created: ${payment.methodName} - Rs. ${payment.amount} (Journal ID: ${journalId})`,
+          );
         }
-
-        return newOrder;
       });
 
-      console.log('✅ Order created successfully with all details:', {
-        id: order.id,
-        posReference: order.posReference,
-        partnerId: order.partnerId,
-        amountTotal: order.amountTotal,
-        needsSync: order.needsSync,
-      });
-
-      return order;
+      if (createdOrder) {
+        console.log('✅ Order creation completed successfully');
+        return createdOrder;
+      } else {
+        throw new Error('Order creation failed');
+      }
     } catch (error) {
-      console.error('❌ Error creating order with WatermelonDB:', error);
+      console.error('❌ Error creating order:', error);
       return null;
     }
   }
@@ -262,7 +282,8 @@ export class PosOrderService {
       }
 
       // 🆕 Updated price validation to allow free items (price = 0)
-      const itemPrice = item.price || item.lst_price || item.unit_price || item.priceUnit || 0;
+      const itemPrice =
+        item.price || item.lst_price || item.unit_price || item.priceUnit || 0;
 
       if (itemPrice < 0) {
         // Only fail if price is negative, allow 0 for free items

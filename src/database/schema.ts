@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 4, // Incremented version
+  version: 5,
   tables: [
     tableSchema({
       name: 'customers',
@@ -36,15 +36,16 @@ export default appSchema({
     tableSchema({
       name: 'payment_methods',
       columns: [
-        { name: 'odoo_id', type: 'number', isIndexed: true },
+        { name: 'odoo_id', type: 'number' },
         { name: 'name', type: 'string' },
         { name: 'type', type: 'string' },
         { name: 'use_payment_terminal', type: 'boolean' },
         { name: 'is_cash_count', type: 'boolean' },
         { name: 'split_transactions', type: 'boolean' },
         { name: 'outstanding_account_id', type: 'number', isOptional: true },
-        { name: 'session_id', type: 'number', isIndexed: true },
+        { name: 'session_id', type: 'number' },
         { name: 'is_active', type: 'boolean' },
+        { name: 'journal_id', type: 'number' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ]
@@ -110,6 +111,7 @@ export default appSchema({
         { name: 'cardholder_name', type: 'string', isOptional: true },
         { name: 'transaction_id', type: 'string', isOptional: true },
         { name: 'payment_status', type: 'string' },
+        { name: 'journal_id', type: 'number'},
       ]
     }),
   ]

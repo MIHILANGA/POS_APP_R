@@ -70,8 +70,9 @@ export class PaymentMethodService {
               'is_cash_count',
               'split_transactions',
               'outstanding_account_id',
-              'config_ids'
-            ]
+              'config_ids',
+              'journal_id',
+            ],
           },
         },
         id: new Date().getTime(),
@@ -143,6 +144,18 @@ export class PaymentMethodService {
             )
             .fetch();
 
+          // Get journal ID - handle both single ID and [id, name] format
+          let journalId = 1; // Default fallback
+          if (method.journal_id) {
+            if (Array.isArray(method.journal_id)) {
+              journalId = method.journal_id[0]; // Extract ID from [id, name] format
+            } else {
+              journalId = method.journal_id; // Direct ID
+            }
+          }
+
+          console.log(`💳 Processing payment method: ${method.name} with journal ID: ${journalId}`);
+
           if (existingMethod.length > 0) {
             // Update existing method
             await existingMethod[0].update(paymentMethod => {
@@ -152,10 +165,11 @@ export class PaymentMethodService {
               paymentMethod.isCashCount = method.is_cash_count || false;
               paymentMethod.splitTransactions = method.split_transactions || false;
               paymentMethod.outstandingAccountId = method.outstanding_account_id ? method.outstanding_account_id[0] : null;
+              paymentMethod.journalId = journalId; // 🆕 Save journal ID
               paymentMethod.isActive = true;
             });
 
-            console.log(`🔄 Updated payment method: ${method.name}`);
+            console.log(`🔄 Updated payment method: ${method.name} (Journal ID: ${journalId})`);
           } else {
             // Create new payment method
             await database.collections
@@ -169,10 +183,11 @@ export class PaymentMethodService {
                 paymentMethod.splitTransactions = method.split_transactions || false;
                 paymentMethod.outstandingAccountId = method.outstanding_account_id ? method.outstanding_account_id[0] : null;
                 paymentMethod.sessionId = sessionId;
+                paymentMethod.journalId = journalId; // 🆕 Save journal ID
                 paymentMethod.isActive = true;
               });
 
-            console.log(`✅ Created payment method: ${method.name}`);
+            console.log(`✅ Created payment method: ${method.name} (Journal ID: ${journalId})`);
           }
         }
       });
@@ -273,6 +288,65 @@ export class PaymentMethodService {
     } catch (error) {
       console.error('❌ Error getting all payment methods:', error);
       return [];
+    }
+  }
+
+  // Get journal ID for a specific payment method
+  static async getJournalIdForPaymentMethod(paymentMethodId: number, sessionId: number): Promise<number> {
+    try {
+      const paymentMethod = await database.collections
+        .get<PaymentMethod>('payment_methods')
+        .query(
+          Q.where('odoo_id', paymentMethodId),
+          Q.where('session_id', sessionId),
+          Q.where('is_active', true)
+        )
+        .fetch();
+
+      if (paymentMethod.length > 0) {
+        const journalId = paymentMethod[0].journalId;
+        console.log(`💳 Found journal ID ${journalId} for payment method ${paymentMethodId}`);
+        return journalId;
+      } else {
+        console.warn(`⚠️ Payment method ${paymentMethodId} not found, using default journal ID 1`);
+        return 1; // Default to cash journal
+      }
+    } catch (error) {
+      console.error(`❌ Error getting journal ID for payment method ${paymentMethodId}:`, error);
+      return 1; // Default fallback
+    }
+  }
+
+  // Get payment method details including journal info
+  static async getPaymentMethodDetails(paymentMethodId: number, sessionId: number): Promise<PaymentMethod | null> {
+    try {
+      const paymentMethods = await database.collections
+        .get<PaymentMethod>('payment_methods')
+        .query(
+          Q.where('odoo_id', paymentMethodId),
+          Q.where('session_id', sessionId),
+          Q.where('is_active', true)
+        )
+        .fetch();
+
+      return paymentMethods.length > 0 ? paymentMethods[0] : null;
+    } catch (error) {
+      console.error(`❌ Error getting payment method details:`, error);
+      return null;
+    }
+  }
+
+  // Debug function to show all payment methods with journal IDs
+  static async debugPaymentMethods(sessionId: number): Promise<void> {
+    try {
+      const paymentMethods = await this.getActivePaymentMethods(sessionId);
+      
+      console.log(`📋 Payment Methods for Session ${sessionId}:`);
+      paymentMethods.forEach(method => {
+        console.log(`  💳 ${method.name} (ID: ${method.odooId}, Journal: ${method.journalId}, Type: ${method.type})`);
+      });
+    } catch (error) {
+      console.error('❌ Error debugging payment methods:', error);
     }
   }
 }

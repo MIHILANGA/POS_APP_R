@@ -53,6 +53,7 @@ interface PaymentData {
   methodName: string;
   methodType: string;
   amount: number;
+  journalId: number;
 }
 
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
@@ -253,32 +254,41 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     try {
       console.log('💳 Processing payment with complete order data...');
 
-      // Prepare payment data
+      // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
 
-      Object.entries(paymentAmounts).forEach(([methodIdStr, amount]) => {
+      for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
         const methodId = parseInt(methodIdStr);
         const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
 
         if (amountNum > 0) {
           const method = paymentMethods.find(pm => pm.odooId === methodId);
           if (method) {
+            // 🆕 Get journal ID from the payment method
+            console.log(`💳 Payment method details:`, {
+              id: method.odooId,
+              name: method.name,
+              type: method.type,
+              journalId: method.journalId
+            });
+
             paymentData.push({
               methodId: method.odooId,
               methodName: method.name,
               methodType: method.type,
-              amount: amountNum
+              amount: amountNum,
+              journalId: method.journalId
             });
           }
         }
-      });
+      }
 
       if (paymentData.length === 0) {
         Alert.alert('Error', 'No payment methods selected');
         return;
       }
 
-      console.log('💳 Payment data prepared:', paymentData);
+      console.log('💳 Payment data prepared with journal IDs:', paymentData);
 
       // Create comprehensive order data for WatermelonDB storage
       const orderData = {
@@ -297,23 +307,27 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           discount: 0,
           taxIds: '[]'
         })),
-        paymentDetails: paymentData,
+        paymentDetails: paymentData, // 🆕 Now includes journal IDs
         totalAmount: totalAmount,
         // Customer information (only partnerId, no customerName)
         partnerId: customer?.id || null,
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer'
       };
 
-      console.log('💾 Creating order with complete data:', {
+      console.log('💾 Creating order with payment journal mapping:', {
         totalAmount: orderData.totalAmount,
         partnerId: orderData.partnerId,
         itemsCount: orderData.items.length,
         paymentsCount: paymentData.length,
-        paymentBreakdown: paymentData.map(p => ({ method: p.methodName, amount: p.amount })),
+        paymentBreakdown: paymentData.map(p => ({
+          method: p.methodName,
+          amount: p.amount,
+          journalId: p.journalId
+        })),
         hasCustomer: !!customer
       });
 
-      // Create the order in WatermelonDB with all data
+      // Create the order in WatermelonDB with all data including journal IDs
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
