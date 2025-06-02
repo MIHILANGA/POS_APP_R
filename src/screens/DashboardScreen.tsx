@@ -691,7 +691,11 @@ const DashboardScreen = ({ navigation }: any) => {
   // Add refresh control to the ScrollView
   const onRefresh = React.useCallback(() => {
     setRefreshing(true);
-    loadStats().finally(() => setRefreshing(false));
+    Promise.all([
+      fetchRegisters(),
+      loadStats(),
+      fetchSalesStats()
+    ]).finally(() => setRefreshing(false));
   }, []);
 
   useEffect(() => {
@@ -741,11 +745,11 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const getSessionStatusColor = (state?: string, duration?: number) => {
-    if (state === 'opened' && duration && duration > 3) return '#dc3545'; // red for long sessions
-    if (state === 'opened' && duration && duration > 1) return '#ffc107'; // yellow for medium sessions
-    if (state === 'opened') return '#28a745'; // green for normal sessions
-    if (state === 'opening_control') return '#17a2b8'; // blue for opening control
-    if (state === 'closing_control') return '#6c757d'; // gray for closing control
+    if (state === 'opened' && duration && duration > 3) { return '#dc3545'; } // red for long sessions
+    if (state === 'opened' && duration && duration > 1) { return '#ffc107'; } // yellow for medium sessions
+    if (state === 'opened') { return '#28a745'; } // green for normal sessions
+    if (state === 'opening_control') { return '#17a2b8'; } // blue for opening control
+    if (state === 'closing_control') { return '#6c757d'; } // gray for closing control
     return '#6c757d'; // default gray
   };
 
