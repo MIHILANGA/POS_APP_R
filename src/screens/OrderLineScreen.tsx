@@ -95,7 +95,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     })));
   }, [orderItems]);
 
-  const [selectedItem, setSelectedItem] = useState<OrderItem | null>(null);
+  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [inputMode, setInputMode] = useState<'qty' | 'disc' | 'price'>('qty');
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -117,7 +117,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const getSessionInfo = async () => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
-    if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+    if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
     return { serverAddress, session_id };
   };
 
@@ -168,20 +168,36 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     saveData();
   }, [selectedCustomer, hasFreeItems]);
 
+  // Create a function to generate unique keys for items
+  const getItemKey = (item: OrderItem, index: number) => {
+    if (item.lot_id) {
+      return `${item.id}-lot-${item.lot_id}-${index}`;
+    }
+    return `${item.id}-nolot-${index}`;
+  };
+
   const handleKeyPress = (key: string) => {
     if (key === 'clear') {
       setInputValue('');
-      if (selectedItem) {
-        switch (inputMode) {
-          case 'qty':
-            updateItemQuantity(selectedItem, 0);
-            break;
-          case 'disc':
-            updateItemPrice(selectedItem, selectedItem.lst_price); // Reset discount
-            break;
-          case 'price':
-            updateItemPrice(selectedItem, 0);
-            break;
+      if (selectedItemKey) {
+        // Find the selected item
+        const selectedItemIndex = orderItems.findIndex((item, index) => 
+          getItemKey(item, index) === selectedItemKey
+        );
+        
+        if (selectedItemIndex >= 0) {
+          const selectedItem = orderItems[selectedItemIndex];
+          switch (inputMode) {
+            case 'qty':
+              updateItemQuantity(selectedItemKey, 0);
+              break;
+            case 'disc':
+              updateItemPrice(selectedItemKey, selectedItem.lst_price); // Reset discount
+              break;
+            case 'price':
+              updateItemPrice(selectedItemKey, 0);
+              break;
+          }
         }
       }
     } else if (key === 'backspace') {
@@ -196,57 +212,73 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const applyValueChange = (value: string) => {
-    if (selectedItem && value) {
+    if (selectedItemKey && value) {
       const numValue = parseFloat(value);
       if (!isNaN(numValue)) {
         switch (inputMode) {
           case 'qty':
-            updateItemQuantity(selectedItem, numValue);
+            updateItemQuantity(selectedItemKey, numValue);
             break;
           case 'disc':
-            const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
-            updateItemPrice(selectedItem, discountedPrice);
+            // Find the selected item to get its original price
+            const selectedItemIndex = orderItems.findIndex((item, index) => 
+              getItemKey(item, index) === selectedItemKey
+            );
+            if (selectedItemIndex >= 0) {
+              const selectedItem = orderItems[selectedItemIndex];
+              const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
+              updateItemPrice(selectedItemKey, discountedPrice);
+            }
             break;
           case 'price':
-            updateItemPrice(selectedItem, numValue);
+            updateItemPrice(selectedItemKey, numValue);
             break;
         }
       }
     }
   };
 
-  const updateItemQuantity = (item: OrderItem, newQuantity: number) => {
-    const updatedItems = orderItems.map(prevItem =>
-      prevItem.id === item.id
+  const updateItemQuantity = (itemKey: string, newQuantity: number) => {
+    const updatedItems = orderItems.map((prevItem, index) => {
+      const prevItemKey = getItemKey(prevItem, index);
+      return prevItemKey === itemKey
         ? {
           ...prevItem, // This preserves all fields including lot info
           quantity: newQuantity,
           total: newQuantity * prevItem.lst_price,
         }
-        : prevItem
-    );
+        : prevItem;
+    });
     dispatch(setCurrentItems(updatedItems));
   };
 
-  const updateItemPrice = (item: OrderItem, newPrice: number) => {
-    const updatedItems = orderItems.map(prevItem =>
-      prevItem.id === item.id
+  const updateItemPrice = (itemKey: string, newPrice: number) => {
+    const updatedItems = orderItems.map((prevItem, index) => {
+      const prevItemKey = getItemKey(prevItem, index);
+      return prevItemKey === itemKey
         ? {
           ...prevItem, // This preserves all fields including lot info
           lst_price: newPrice,
           total: prevItem.quantity * newPrice,
         }
-        : prevItem
-    );
+        : prevItem;
+    });
     dispatch(setCurrentItems(updatedItems));
   };
 
-  const handleItemPress = (item: OrderItem) => {
-    setSelectedItem(item);
+  const handleItemPress = (item: OrderItem, index: number) => {
+    const itemKey = getItemKey(item, index);
+    setSelectedItemKey(itemKey);
     setInputValue(''); // Start with empty input when selecting item
-    // Don't change the input mode when selecting new item
+    
     // Debug: log product ID and name when selected
-    console.log('Product selected:', { id: item.id, name: item.name });
+    console.log('Product selected:', { 
+      id: item.id, 
+      name: item.name, 
+      lot_id: item.lot_id, 
+      lot_name: item.lot_name,
+      itemKey: itemKey 
+    });
   };
 
   const handleModeChange = (mode: 'qty' | 'disc' | 'price') => {
@@ -321,11 +353,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const isPaymentEnabled = selectedCustomer && hasFreeItems && orderItems.length > 0;
 
   const handleRemoveItem = () => {
-    if (selectedItem) {
-      const updatedItems = orderItems.filter(item => item.id !== selectedItem.id);
-      dispatch(setCurrentItems(updatedItems));
-      setSelectedItem(null);
-      setInputValue('');
+    if (selectedItemKey) {
+      const selectedItemIndex = orderItems.findIndex((item, index) => 
+        getItemKey(item, index) === selectedItemKey
+      );
+      
+      if (selectedItemIndex >= 0) {
+        const updatedItems = orderItems.filter((item, index) => index !== selectedItemIndex);
+        dispatch(setCurrentItems(updatedItems));
+        setSelectedItemKey(null);
+        setInputValue('');
+      }
     }
   };
 
@@ -501,30 +539,35 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     // ... existing code ...
   };
 
-  const renderOrderItem = ({ item }: { item: any }) => (
-    <TouchableOpacity
-      style={[
-        styles.orderItem,
-        selectedItem?.id === item.id && styles.selectedOrderItem,
-      ]}
-      onPress={() => handleItemPress(item)}
-    >
-      <View style={styles.itemDetails}>
-        <Text style={styles.itemName}>{item.name}</Text>
-        {item.lot_name && (
-          <Text style={styles.lotInfoText}>
-            Lot: {item.lot_name}
-          </Text>
-        )}
-      </View>
-      <Text style={styles.itemQuantity}>
-        {item.quantity} x {item.lst_price || item.price || 0}
-      </Text>
-      <Text style={styles.itemTotal}>
-        {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
-      </Text>
-    </TouchableOpacity>
-  );
+  const renderOrderItem = ({ item, index }: { item: any; index: number }) => {
+    const itemKey = getItemKey(item, index);
+    const isSelected = selectedItemKey === itemKey;
+    
+    return (
+      <TouchableOpacity
+        style={[
+          styles.orderItem,
+          isSelected && styles.selectedOrderItem,
+        ]}
+        onPress={() => handleItemPress(item, index)}
+      >
+        <View style={styles.itemDetails}>
+          <Text style={styles.itemName}>{item.name}</Text>
+          {item.lot_name && (
+            <Text style={styles.lotInfoText}>
+              Lot: {item.lot_name}
+            </Text>
+          )}
+        </View>
+        <Text style={styles.itemQuantity}>
+          {item.quantity} x {item.lst_price || item.price || 0}
+        </Text>
+        <Text style={styles.itemTotal}>
+          {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -543,7 +586,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       <View style={styles.orderSection}>
         <FlatList
           data={orderItems}
-          keyExtractor={item => item.id.toString()}
+          keyExtractor={(item, index) => getItemKey(item, index)}
           renderItem={renderOrderItem}
           showsVerticalScrollIndicator={false}
         />
@@ -613,18 +656,29 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                 <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
-                onPress={() => handleModeChange('disc')}
+                style={[
+                  styles.modeButton, 
+                  styles.disabledModeButton, // Add disabled style
+                  inputMode === 'disc' && styles.activeModeButton
+                ]}
+                onPress={() => {}} // Empty function - no action
+                disabled={true} // Disable the button
               >
-                <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
-                <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
+                <PercentIcon width={20} height={20} color="#ccc" />
+                <Text style={[styles.modeButtonText, styles.disabledModeButtonText]}>Disc</Text>
               </TouchableOpacity>
+              {/* Price Button - DISABLED */}
               <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
-                onPress={() => handleModeChange('price')}
+                style={[
+                  styles.modeButton,
+                  styles.disabledModeButton, // Add disabled style
+                  inputMode === 'price' && styles.activeModeButton
+                ]}
+                onPress={() => {}} // Empty function - no action
+                disabled={true} // Disable the button
               >
-                <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
-                <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
+                <DollarSignIcon width={20} height={20} color="#ccc" />
+                <Text style={[styles.modeButtonText, styles.disabledModeButtonText]}>Price</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.clearButton}
@@ -633,11 +687,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                 <Text style={styles.clearButtonText}>Clear</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.removeButton, !selectedItem && styles.removeButtonDisabled]}
+                style={[styles.removeButton, !selectedItemKey && styles.removeButtonDisabled]}
                 onPress={handleRemoveItem}
-                disabled={!selectedItem}
+                disabled={!selectedItemKey}
               >
-                <TrashIcon width={20} height={20} color={selectedItem ? '#fff' : '#ccc'} />
+                <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#ccc'} />
                 <Text style={styles.removeButtonText}>Remove</Text>
               </TouchableOpacity>
             </View>
@@ -839,9 +893,16 @@ const styles = StyleSheet.create({
   activeModeButton: {
     backgroundColor: '#875A7B',
   },
+  disabledModeButton: {
+    backgroundColor: '#e9ecef',
+    borderColor: '#dee2e6',
+  },
   modeButtonText: {
     fontSize: 16,
     color: '#212529',
+  },
+  disabledModeButtonText: {
+    color: '#6c757d',
   },
   activeModeButtonText: {
     color: '#ffffff',

@@ -16,9 +16,7 @@ import {
   PlusIcon,
   MinusIcon,
   ShoppingCartIcon,
-  RefreshIcon,
-  CloseIcon,
-  CheckIcon
+  CheckIcon,
 } from '../components/common/SvgIcons';
 import database from '../database';
 import Product from '../database/models/Product';
@@ -227,11 +225,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handlePayment = async () => {
-    if (orderItems.length === 0) {
-      Alert.alert('No Items', 'Please select products before proceeding to payment.');
-      return;
-    }
-
     // Save order to local storage
     const orderService = OrderService.getInstance();
     const order = {
