@@ -244,17 +244,16 @@ class ProductService {
       // 1. Fetch all products
       const products = await this.fetchProducts();
 
-      // 2. Fetch all lots/serials
-      const lots = await this.fetchProductLots();
-
       // 3. Fetch categories
       const categories = await this.fetchCategories();
 
       // 4. Fetch product quantities by location
       const locationId = await this.fetchSessionLocationId();
-      const quantities = await this.fetchProductQuantitiesByLocation(
-        locationId,
-      );
+      const quantities = await this.fetchProductQuantitiesByLocation(locationId);
+
+      // 2. Fetch lots/serials with quantities from the specific location
+      console.log('Fetching lots for location ID:', locationId);
+      const lots = await this.fetchProductLotsByLocation(locationId);
 
       // 5. Merge quantities into products
       const productsWithQty = products.map(product => ({
@@ -591,6 +590,9 @@ class ProductService {
 
   async fetchProductLotsByLocation(locationId: number): Promise<any[]> {
     const {serverAddress, session_id} = await this.getSessionInfo();
+
+    console.log('Fetching lots for location:', locationId);
+
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -603,7 +605,7 @@ class ProductService {
             'product_id',
             'quantity',
             'location_id',
-            'lot_id', // This is the lot/serial number
+            'lot_id', // This gives us [lot_id, lot_name]
           ],
           domain: [
             ['location_id', '=', locationId],
@@ -627,9 +629,31 @@ class ProductService {
         credentials: 'include',
       },
     );
+
     const data = await response.json();
-    console.log('Fetched lots/serials from stock.quant:', data.result || []);
-    return data.result || [];
+    const quants = data.result || [];
+
+    console.log('Raw stock quants with lots:', quants);
+
+    // Transform the data to match your schema
+    const lotsWithQuantities = quants.map((quant: any) => {
+      return {
+        odoo_id: quant.lot_id[0], // Lot ID from Odoo
+        name: quant.lot_id[1], // Lot name/serial number
+        product_id: quant.product_id[0], // Product ID (number)
+        product_name: quant.product_id[1], // Product name for reference
+        quantity: quant.quantity,
+        location_id: quant.location_id[0], // Location ID (number)
+        location_name: quant.location_id[1], // Location name for reference
+        expiration_date: '', // Will be fetched separately if needed
+        use_date: '',
+        removal_date: '',
+        alert_date: '',
+      };
+    });
+
+    console.log('Processed lots for WatermelonDB:', lotsWithQuantities);
+    return lotsWithQuantities;
   }
 }
 

@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 6,
+  version: 7,
   tables: [
     tableSchema({
       name: 'customers',
@@ -134,12 +134,19 @@ export default appSchema({
     tableSchema({
       name: 'product_lots',
       columns: [
-        {name: 'odoo_id', type: 'number', isOptional: true},
-        {name: 'name', type: 'string', isOptional: true},
-        {name: 'quantity', type: 'number', isOptional: true},
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'product_id', type: 'number', isIndexed: true}, // Change to number
+        {name: 'product_name', type: 'string', isOptional: true},
+        {name: 'quantity', type: 'number'},
+        {name: 'location_id', type: 'number'},
+        {name: 'location_name', type: 'string', isOptional: true},
         {name: 'expiration_date', type: 'string', isOptional: true},
-        {name: 'location_id', type: 'number', isOptional: true},
-        {name: 'product_id', type: 'string', isIndexed: true}, // foreign key
+        {name: 'use_date', type: 'string', isOptional: true},
+        {name: 'removal_date', type: 'string', isOptional: true},
+        {name: 'alert_date', type: 'string', isOptional: true},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
       ],
     }),
   ],
