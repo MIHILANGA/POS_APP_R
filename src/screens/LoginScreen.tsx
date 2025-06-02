@@ -4,11 +4,12 @@ import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {  UserIcon, 
-  LockIcon, 
-  EyeIcon, 
-  EyeOffIcon, 
-  ServerIcon, 
+import {
+  UserIcon,
+  LockIcon,
+  EyeIcon,
+  EyeOffIcon,
+  ServerIcon,
   DatabaseIcon,
   ArrowRightIcon,
   LoaderIcon,
@@ -53,7 +54,7 @@ const LoginScreen = () => {
         if (history.length > 5) history = history.slice(0, 5);
         await AsyncStorage.setItem(key, JSON.stringify(history));
       }
-    } catch {}
+    } catch { }
   };
 
   // Function to fetch available databases from the server
@@ -64,14 +65,14 @@ const LoginScreen = () => {
     }
 
     setIsLoading(true);
-    
+
     try {
       // Format the server address with http:// if not present
       let formattedAddress = serverAddress;
       if (!formattedAddress.startsWith('http://') && !formattedAddress.startsWith('https://')) {
         formattedAddress = `http://${formattedAddress}`;
       }
-      
+
       const response = await fetch(`${formattedAddress}/web/database/list`, {
         method: 'POST',
         headers: {
@@ -84,9 +85,9 @@ const LoginScreen = () => {
           id: new Date().getTime()
         })
       });
-      
+
       const data = await response.json();
-      
+
       // For demonstration purposes, if the server doesn't respond with databases
       // or if there's an error, we'll show some sample databases
       if (data && data.result) {
@@ -95,7 +96,7 @@ const LoginScreen = () => {
         // Mock data for testing
         setDatabaseList(['demo', 'production', 'test', 'development']);
       }
-      
+
       setShowDatabaseModal(true);
     } catch (error) {
       console.error('Error fetching databases:', error);
@@ -140,60 +141,31 @@ const LoginScreen = () => {
           credentials: 'include',
         });
 
-        // Extract session_id from Set-Cookie header
+        // Try to extract session_id from response headers
         let session_id = null;
         if (response.headers && response.headers.get) {
           const setCookie = response.headers.get('set-cookie') || response.headers.get('Set-Cookie');
           if (setCookie) {
             const match = setCookie.match(/session_id=([^;]+)/);
-            if (match) session_id = match[1];
+            if (match) {session_id = match[1];}
           }
         }
 
         const data = await response.json();
         console.log('Odoo login response:', data);
 
-        if (data.result && data.result.uid) {
-          // Get POS config for the user
-          const configPayload = {
-            jsonrpc: '2.0',
-            method: 'call',
-            params: {
-              model: 'pos.config',
-              method: 'search_read',
-              args: [],
-              kwargs: {
-                fields: ['id'],
-                limit: 1
-              },
-            },
-            id: new Date().getTime(),
-          };
+        // Fallback: Try to get session_id from response JSON
+        if (!session_id && data.result && data.result.session_id) {
+          session_id = data.result.session_id;
+        }
 
-          const configResponse = await fetch(`${formattedAddress}/web/dataset/call_kw/pos.config/search_read`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Cookie': `session_id=${session_id}`,
-            },
-            body: JSON.stringify(configPayload),
-            credentials: 'include',
-          });
-
-          const configData = await configResponse.json();
-          const config_id = configData.result?.[0]?.id;
-
-          // Login successful
+        if (data.result && data.result.uid && session_id) {
           dispatch(login(username));
           await AsyncStorage.setItem('username', username);
           await AsyncStorage.setItem('lastServerAddress', formattedAddress);
           await AsyncStorage.setItem('lastDatabase', database);
-          if (session_id) {
-            await AsyncStorage.setItem('session_id', session_id);
-          }
-          if (config_id) {
-            await AsyncStorage.setItem('config_id', config_id.toString());
-          }
+          await AsyncStorage.setItem('session_id', session_id);
+
           saveToHistory('serverHistory', serverAddress);
           saveToHistory('usernameHistory', username);
           Keyboard.dismiss();
@@ -229,13 +201,13 @@ const LoginScreen = () => {
         /> */}
         <Text style={styles.title}>Odoo POS</Text>
       </View>
-      
+
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Server address</Text>
         <View>
           <View style={styles.inputWithIcon}>
             <ServerIcon width={20} height={20} color="#666" />
-            <TextInput 
+            <TextInput
               style={styles.inputField}
               placeholder="Server address"
               value={serverAddress}
@@ -255,10 +227,10 @@ const LoginScreen = () => {
           )}
         </View>
       </View>
-      
+
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Database</Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.inputWithIcon}
           onPress={fetchDatabases}
           disabled={isLoading}
@@ -274,13 +246,13 @@ const LoginScreen = () => {
           )}
         </TouchableOpacity>
       </View>
-      
+
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Username</Text>
         <View>
           <View style={styles.inputWithIcon}>
             <UserIcon width={20} height={20} color="#666" />
-            <TextInput 
+            <TextInput
               style={styles.inputField}
               placeholder="Username"
               value={username}
@@ -301,12 +273,12 @@ const LoginScreen = () => {
           )}
         </View>
       </View>
-      
+
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Password</Text>
         <View style={styles.inputWithIcon}>
           <LockIcon width={20} height={20} color="#666" />
-          <TextInput 
+          <TextInput
             style={styles.inputField}
             placeholder="Password"
             value={password}
@@ -314,7 +286,7 @@ const LoginScreen = () => {
             secureTextEntry={!showPassword}
             autoCapitalize="none"
           />
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={() => setShowPassword(!showPassword)}
             style={styles.eyeButton}
           >
@@ -326,15 +298,15 @@ const LoginScreen = () => {
           </TouchableOpacity>
         </View>
       </View>
-      
-      <TouchableOpacity 
-        style={styles.loginButton} 
+
+      <TouchableOpacity
+        style={styles.loginButton}
         onPress={handleLogin}
       >
         <Text style={styles.loginButtonText}>Log In</Text>
         <ArrowRightIcon width={20} height={20} color="#fff" />
       </TouchableOpacity>
-      
+
       {/* Database Selection Modal */}
       <Modal
         visible={showDatabaseModal}
@@ -350,12 +322,12 @@ const LoginScreen = () => {
                 <CloseIcon width={20} height={20} color="#666" />
               </TouchableOpacity>
             </View>
-            
+
             <FlatList
               data={databaseList}
               keyExtractor={(item) => item}
               renderItem={({ item }) => (
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.databaseItem}
                   onPress={() => handleDatabaseSelect(item)}
                 >

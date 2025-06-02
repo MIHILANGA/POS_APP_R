@@ -592,41 +592,79 @@ const DashboardScreen = ({ navigation }: any) => {
 
       console.log('Loading stats...');
 
-      // Try to sync with server first if online
-      const netInfo = await NetInfo.fetch();
-      if (netInfo.isConnected) {
-        console.log('Online - syncing with server...');
-        await orderService.syncWithServer();
-      } else {
-        console.log('Offline - using local data');
+      // Check if we have the required session info before attempting to sync
+      const { serverAddress, session_id } = await getSessionInfo();
+      const config_id = await AsyncStorage.getItem('config_id');
+
+      // Only proceed with stats loading if we have basic session info
+      if (!serverAddress || !session_id) {
+        console.log('Missing basic session info - skipping stats load');
+        // Set default stats
+        setStats({
+          today: { orderCount: 0, totalSales: 0 },
+          monthly: { orderCount: 0, totalSales: 0 },
+        });
+        return;
       }
 
-      // Get statistics from local data
-      const todayStats = await orderService.getTodayStats();
-      const monthlyStats = await orderService.getMonthlyStats();
-      const lastSync = await orderService.getLastSyncTimestamp();
-
-      console.log('Final stats loaded:', {
-        today: todayStats,
-        monthly: monthlyStats,
-        lastSync
-      });
-
-      setLastOrderSync(lastSync);
-      setStats({
-        today: {
-          orderCount: todayStats.orderCount,
-          totalSales: todayStats.totalSales
-        },
-        monthly: {
-          orderCount: monthlyStats.orderCount,
-          totalSales: monthlyStats.totalSales
+      // Try to sync with server first if online AND we have all required info
+      const netInfo = await NetInfo.fetch();
+      if (netInfo.isConnected && serverAddress && session_id && config_id) {
+        console.log('Online and have session info - syncing with server...');
+        try {
+          await orderService.syncWithServer();
+        } catch (syncError) {
+          console.log('Sync failed (expected on first login):', syncError);
+          // Don't throw here, just continue with local data
         }
-      });
+      } else {
+        console.log('Offline or missing config_id - using local data only');
+      }
+
+      // Get statistics from local data (this should work even without config_id)
+      try {
+        const todayStats = await orderService.getTodayStats();
+        const monthlyStats = await orderService.getMonthlyStats();
+        const lastSync = await orderService.getLastSyncTimestamp();
+
+        console.log('Final stats loaded:', {
+          today: todayStats,
+          monthly: monthlyStats,
+          lastSync
+        });
+
+        setLastOrderSync(lastSync);
+        setStats({
+          today: {
+            orderCount: todayStats.orderCount,
+            totalSales: todayStats.totalSales
+          },
+          monthly: {
+            orderCount: monthlyStats.orderCount,
+            totalSales: monthlyStats.totalSales
+          }
+        });
+      } catch (statsError) {
+        console.log('Error getting local stats:', statsError);
+        // Set default stats if local stats fail too
+        setStats({
+          today: { orderCount: 0, totalSales: 0 },
+          monthly: { orderCount: 0, totalSales: 0 }
+        });
+      }
     } catch (error) {
       console.error('Error loading stats:', error);
-      // Don't show alert for network errors, just log them
-      if (error instanceof Error && !error.message.includes('Network')) {
+      // Set default stats and don't show alert on first login
+      setStats({
+        today: { orderCount: 0, totalSales: 0 },
+        monthly: { orderCount: 0, totalSales: 0 }
+      });
+
+      // Only show alert for unexpected errors, not first login scenarios
+      if (error instanceof Error &&
+        !error.message.includes('Network') &&
+        !error.message.includes('Missing server address, session ID, or config ID') &&
+        !error.message.includes('Missing basic session info')) {
         Alert.alert('Error', 'Failed to load order statistics');
       }
     }
@@ -657,8 +695,19 @@ const DashboardScreen = ({ navigation }: any) => {
   }, []);
 
   useEffect(() => {
-    fetchRegisters();
-    fetchSalesStats();
+    let retryTimeout: NodeJS.Timeout;
+    const tryFetchRegisters = async () => {
+      const { serverAddress, session_id } = await getSessionInfo();
+      if (serverAddress && session_id) {
+        fetchRegisters();
+        fetchSalesStats();
+      } else {
+        setRegisters([]);
+        retryTimeout = setTimeout(tryFetchRegisters, 500); // retry after 500ms
+      }
+    };
+    tryFetchRegisters();
+    return () => clearTimeout(retryTimeout);
   }, []);
 
   useEffect(() => {
@@ -722,22 +771,61 @@ const DashboardScreen = ({ navigation }: any) => {
     });
 
     const lastBalance = register.last_session_closing_cash !== undefined
-      ? `Last balance: ${register.last_session_closing_cash}`
+      ? `Last balance: ${register.last_session_closing_cash.toFixed(2)} Rs`
       : 'No previous session';
+
+    // Show session status more clearly
+    const getSessionStatusText = () => {
+      if (hasActiveSession) {
+        if (register.current_session_state === 'opened') {
+          return 'Session Active';
+        } else if (register.current_session_state === 'opening_control') {
+          return 'Opening Control';
+        }
+      }
+      return 'No Active Session';
+    };
+
+    const getSessionStatusColor = () => {
+      if (hasActiveSession) {
+        if (register.current_session_state === 'opened') {
+          return '#28a745'; // Green for active
+        } else if (register.current_session_state === 'opening_control') {
+          return '#ffc107'; // Yellow for opening control
+        }
+      }
+      return '#6c757d'; // Gray for inactive
+    };
 
     return (
       <View style={styles.registerCard} key={register.id}>
         <View style={styles.registerInfo}>
-          <Text style={styles.cashierText}>
-            Cashier [{register.name}]
-          </Text>
+          <View style={styles.registerHeader}>
+            <Text style={styles.cashierText}>
+              {register.name}
+            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: getSessionStatusColor() }]}>
+              <Text style={styles.statusText}>{getSessionStatusText()}</Text>
+            </View>
+          </View>
           <Text style={styles.balanceText}>{lastBalance}</Text>
+          {hasActiveSession && register.current_session_id && (
+            <Text style={styles.sessionInfo}>
+              Session ID: {register.current_session_id[0]}
+            </Text>
+          )}
         </View>
         <TouchableOpacity
-          style={[styles.sessionButton, hasActiveSession ? styles.continueSessionButton : styles.newSessionButton]}
+          style={[
+            styles.sessionButton,
+            hasActiveSession ? styles.continueSessionButton : styles.newSessionButton,
+            actioning === register.id && styles.buttonLoading
+          ]}
           onPress={() => {
             if (hasActiveSession && register.current_session_id) {
               console.log('Continuing session:', register.current_session_id[0]);
+              // Store config_id when continuing session
+              AsyncStorage.setItem('config_id', register.id.toString());
               navigation.navigate('Product', {
                 register,
                 sessionId: register.current_session_id[0]
@@ -747,11 +835,22 @@ const DashboardScreen = ({ navigation }: any) => {
               handleRegisterAction(register);
             }
           }}
-          disabled={loading}
+          disabled={loading || actioning === register.id}
         >
-          <Text style={styles.sessionButtonText}>
-            {hasActiveSession ? 'Continue Session' : 'New Session'}
-          </Text>
+          {actioning === register.id ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Text style={styles.sessionButtonText}>
+                {hasActiveSession ? 'Continue Session' : 'New Session'}
+              </Text>
+              {!hasActiveSession && (
+                <Text style={styles.sessionButtonSubtext}>
+                  Tap to start a new POS session
+                </Text>
+              )}
+            </>
+          )}
         </TouchableOpacity>
       </View>
     );
@@ -1007,6 +1106,12 @@ const styles = StyleSheet.create({
   registerInfo: {
     marginBottom: 12,
   },
+  registerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
   cashierText: {
     fontSize: 16,
     color: '#444',
@@ -1015,6 +1120,11 @@ const styles = StyleSheet.create({
   balanceText: {
     fontSize: 14,
     color: '#666',
+  },
+  sessionInfo: {
+    fontSize: 12,
+    color: '#888',
+    marginTop: 4,
   },
   sessionButton: {
     padding: 16,
@@ -1032,6 +1142,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  sessionButtonSubtext: {
+    color: '#fff',
+    fontSize: 12,
+    marginTop: 4,
   },
   modalOverlay: {
     flex: 1,
@@ -1136,6 +1251,16 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 16,
     marginTop: 16,
+  },
+  statusBadge: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  statusText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '500',
   },
 });
 
