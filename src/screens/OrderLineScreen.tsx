@@ -14,15 +14,20 @@ import FreeIssueModal from '../components/FreeIssueModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../store/store';
-import { setCurrentItems, selectSessionInfo } from '../store/orderSlice';
+import {
+  setCurrentItems,
+  selectSessionInfo,
+  selectCurrentItems,
+  selectCurrentItemsForSync
+} from '../store/orderSlice';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-import { 
-  ArrowLeftIcon, 
-  UserIcon, 
-  GiftIcon, 
-  TrashIcon, 
-  DollarSignIcon, 
-  PercentIcon, 
+import {
+  ArrowLeftIcon,
+  UserIcon,
+  GiftIcon,
+  TrashIcon,
+  DollarSignIcon,
+  PercentIcon,
   TagIcon,
   WifiOffIcon,
   SyncIcon,
@@ -45,6 +50,15 @@ interface OrderItem {
   lst_price: number;
   total: number;
   image_128?: string;
+  // Add lot information for Odoo POS sync
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  pack_lot_ids?: Array<{
+    lot_id: number;
+    lot_name: string;
+    quantity: number;
+  }>;
 }
 
 interface Customer {
@@ -61,8 +75,26 @@ interface OrderLineScreenProps {
 
 const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) => {
   const dispatch = useDispatch();
-  const currentStoreItems = useSelector((state: RootState) => state.order.currentItems);
-  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+
+  // Use the correct selector to get complete order items with lot info
+  const orderItems = useSelector(selectCurrentItems);
+  const itemsForSync = useSelector(selectCurrentItemsForSync); // Add this line
+  const { register, sessionId } = useSelector(selectSessionInfo);
+
+  // Debug the received data
+  useEffect(() => {
+    console.log('🔍 OrderLineScreen - Complete order items:', orderItems);
+    console.log('🔍 OrderLineScreen - Items with lot info:', orderItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity,
+      total: item.total,
+      lot_id: item.lot_id,
+      lot_name: item.lot_name,
+      pack_lot_ids: item.pack_lot_ids
+    })));
+  }, [orderItems]);
+
   const [selectedItem, setSelectedItem] = useState<OrderItem | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [inputMode, setInputMode] = useState<'qty' | 'disc' | 'price'>('qty');
@@ -81,9 +113,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     deletes: []
   });
 
-  // Get session info from Redux
-  const { register, sessionId } = useSelector(selectSessionInfo);
-
   // Helper to get login/session info from AsyncStorage
   const getSessionInfo = async () => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -91,15 +120,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     if (!serverAddress || !session_id) throw new Error('Missing server or session info');
     return { serverAddress, session_id };
   };
-
-  // Initialize and sync with Redux store
-  useEffect(() => {
-    const items = currentStoreItems.map(item => ({
-      ...item,
-      total: item.quantity * item.lst_price
-    }));
-    setOrderItems(items);
-  }, [currentStoreItems]);
 
   // Load saved customer and free items state
   useEffect(() => {
@@ -117,6 +137,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const loadSavedData = async () => {
     try {
+      // DON'T load order items from AsyncStorage - use Redux instead
+      // The data is already in Redux from ProductScreen
+
+      // Only load customer and free items state
       const savedData = await AsyncStorage.getItem('orderLineData');
       if (savedData) {
         const { customer, freeItems } = JSON.parse(savedData);
@@ -195,13 +219,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const updatedItems = orderItems.map(prevItem =>
       prevItem.id === item.id
         ? {
-            ...prevItem,
-            quantity: newQuantity,
-            total: newQuantity * prevItem.lst_price,
-          }
+          ...prevItem, // This preserves all fields including lot info
+          quantity: newQuantity,
+          total: newQuantity * prevItem.lst_price,
+        }
         : prevItem
     );
-    setOrderItems(updatedItems);
     dispatch(setCurrentItems(updatedItems));
   };
 
@@ -209,13 +232,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const updatedItems = orderItems.map(prevItem =>
       prevItem.id === item.id
         ? {
-            ...prevItem,
-            lst_price: newPrice,
-            total: prevItem.quantity * newPrice,
-          }
+          ...prevItem, // This preserves all fields including lot info
+          lst_price: newPrice,
+          total: prevItem.quantity * newPrice,
+        }
         : prevItem
     );
-    setOrderItems(updatedItems);
     dispatch(setCurrentItems(updatedItems));
   };
 
@@ -243,9 +265,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       lst_price: 0,
       total: 0,
     })) as OrderItem[];
-    
+
     const updatedItems = [...orderItems, ...newFreeItems];
-    setOrderItems(updatedItems);
     dispatch(setCurrentItems(updatedItems));
     setHasFreeItems(true);
   };
@@ -253,14 +274,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const handlePayment = async () => {
     // Clear saved data when proceeding to payment
     await clearSavedData();
-    
-    // Ensure we have register and sessionId
+
     if (!register || !sessionId) {
       Alert.alert('Error', 'Missing register or session information');
       return;
     }
 
-    // Prepare customer data to pass along
     const customerData = selectedCustomer ? {
       id: selectedCustomer.id,
       name: selectedCustomer.name,
@@ -270,28 +289,28 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     console.log('🧾 Proceeding to payment with customer:', customerData);
 
-    // 🆕 Fix: Map lst_price to price for validation
-    const itemsForPayment = orderItems.map(item => ({
+    // Use the items formatted for Odoo sync
+    const itemsForPayment = itemsForSync.map(item => ({
       ...item,
-      price: item.lst_price, // Map lst_price to price
-      lst_price: item.lst_price,
+      price: item.lst_price,
       unit_price: item.lst_price,
-      priceUnit: item.lst_price
+      priceUnit: item.lst_price,
+      // Lot information is already included from Redux
     }));
 
-    console.log('🔍 Items prepared for payment:', itemsForPayment.map(item => ({
+    console.log('🔍 Items with lot info for payment:', itemsForPayment.map(item => ({
       id: item.id,
       name: item.name,
-      price: item.price,
-      lst_price: item.lst_price,
       quantity: item.quantity,
-      total: item.total
+      lot_name: item.lot_name,
+      pack_lot_ids: item.pack_lot_ids,
+      has_lot: item.has_lot
     })));
 
-    // Navigate to validation screen with customer info
+    // Navigate to validation screen with customer and lot info
     navigation.navigate('Validation', {
       totalAmount,
-      items: itemsForPayment, // Use mapped items
+      items: itemsForPayment,
       cashierName: route.params.cashierName,
       register,
       sessionId,
@@ -304,7 +323,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const handleRemoveItem = () => {
     if (selectedItem) {
       const updatedItems = orderItems.filter(item => item.id !== selectedItem.id);
-      setOrderItems(updatedItems);
       dispatch(setCurrentItems(updatedItems));
       setSelectedItem(null);
       setInputValue('');
@@ -385,9 +403,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
-      if (online && (pendingChanges.adds.length > 0 || 
-          pendingChanges.updates.length > 0 || 
-          pendingChanges.deletes.length > 0)) {
+      if (online && (pendingChanges.adds.length > 0 ||
+        pendingChanges.updates.length > 0 ||
+        pendingChanges.deletes.length > 0)) {
         syncPendingChanges();
       }
     });
@@ -409,7 +427,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       for (const id of pendingChanges.deletes) {
         await syncDeleteItem(id);
       }
-      
+
       setPendingChanges({ adds: [], updates: [], deletes: [] });
     } catch (error) {
       console.error('Error syncing pending changes:', error);
@@ -446,7 +464,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             break;
         }
         setPendingChanges(newPendingChanges);
-        
+
         // Update local state optimistically
         let newItems = [...orderItems];
         switch (operation) {
@@ -460,9 +478,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             newItems = newItems.filter(i => i.id !== item.id);
             break;
         }
-        setOrderItems(newItems);
         dispatch(setCurrentItems(newItems));
-        
+
         // Save to local storage
         await AsyncStorage.setItem('orderItems', JSON.stringify(newItems));
         await AsyncStorage.setItem('pendingChanges', JSON.stringify(newPendingChanges));
@@ -484,6 +501,31 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     // ... existing code ...
   };
 
+  const renderOrderItem = ({ item }: { item: any }) => (
+    <TouchableOpacity
+      style={[
+        styles.orderItem,
+        selectedItem?.id === item.id && styles.selectedOrderItem,
+      ]}
+      onPress={() => handleItemPress(item)}
+    >
+      <View style={styles.itemDetails}>
+        <Text style={styles.itemName}>{item.name}</Text>
+        {item.lot_name && (
+          <Text style={styles.lotInfoText}>
+            Lot: {item.lot_name}
+          </Text>
+        )}
+      </View>
+      <Text style={styles.itemQuantity}>
+        {item.quantity} x {item.lst_price || item.price || 0}
+      </Text>
+      <Text style={styles.itemTotal}>
+        {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
+      </Text>
+    </TouchableOpacity>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -502,19 +544,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         <FlatList
           data={orderItems}
           keyExtractor={item => item.id.toString()}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                styles.orderItem,
-                selectedItem?.id === item.id && styles.selectedOrderItem,
-              ]}
-              onPress={() => handleItemPress(item)}
-            >
-              <Text style={styles.itemName}>{item.name}</Text>
-              <Text style={styles.itemQuantity}>{item.quantity} x {item.lst_price}</Text>
-              <Text style={styles.itemTotal}>{item.total.toFixed(2)}</Text>
-            </TouchableOpacity>
-          )}
+          renderItem={renderOrderItem}
+          showsVerticalScrollIndicator={false}
         />
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total</Text>
@@ -526,7 +557,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       <View style={styles.bottomSection}>
         {/* Customer and Mode Buttons */}
         <View style={styles.actionButtons}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[
               styles.actionButtonContainer,
               selectedCustomer && styles.selectedActionButton
@@ -541,7 +572,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {selectedCustomer ? selectedCustomer.name : 'Customer'}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[
               styles.actionButtonContainer,
               hasFreeItems && styles.selectedActionButton
@@ -573,7 +604,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             </View>
 
             {/* Right Column: Mode & Action Buttons */}
-            <View style={styles.rightColumnButtons}> 
+            <View style={styles.rightColumnButtons}>
               <TouchableOpacity
                 style={[styles.modeButton, inputMode === 'qty' && styles.activeModeButton]}
                 onPress={() => handleModeChange('qty')}
@@ -613,7 +644,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           </View>
 
           {/* Pay Button */}
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[
               styles.payButton,
               !isPaymentEnabled && styles.payButtonDisabled
@@ -672,27 +703,40 @@ const styles = StyleSheet.create({
   },
   orderItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
-    backgroundColor: '#f8f9fa',
+    alignItems: 'center',
   },
   selectedOrderItem: {
-    backgroundColor: '#e9ecef',
+    backgroundColor: '#f0f0f0',
+  },
+  itemDetails: {
+    flex: 2,
   },
   itemName: {
-    flex: 2,
     fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  lotInfoText: {
+    fontSize: 12,
+    color: '#666',
+    fontStyle: 'italic',
+    marginTop: 2,
   },
   itemQuantity: {
-    flex: 1,
+    fontSize: 14,
+    color: '#666',
     textAlign: 'center',
+    minWidth: 80,
   },
   itemTotal: {
-    flex: 1,
-    textAlign: 'right',
+    fontSize: 16,
     fontWeight: 'bold',
+    color: '#C77BAD',
+    textAlign: 'right',
+    minWidth: 80,
   },
   totalRow: {
     flexDirection: 'row',

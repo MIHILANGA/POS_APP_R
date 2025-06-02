@@ -1,6 +1,6 @@
-import { createSlice, PayloadAction, createSelector } from '@reduxjs/toolkit';
+import {createSlice, PayloadAction, createSelector} from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { RootState } from './store';
+import {RootState} from './store';
 
 export interface OrderItem {
   id: number;
@@ -24,6 +24,16 @@ export interface OrderItem {
   write_date?: string;
   available_in_pos?: boolean;
   image_128?: string;
+
+  // Add lot/serial information for Odoo POS sync
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  pack_lot_ids?: Array<{
+    lot_id: number;
+    lot_name: string;
+    quantity: number;
+  }>;
 }
 
 interface OrderState {
@@ -39,14 +49,30 @@ const initialState: OrderState = {
 };
 
 // Memoized Selectors
-export const selectCurrentItems = (state: RootState) => state.order.currentItems || [];
+export const selectCurrentItems = (state: RootState) =>
+  state.order.currentItems || [];
 
 export const selectSessionInfo = createSelector(
-  [(state: RootState) => state.order.sessionId, (state: RootState) => state.order.register],
+  [
+    (state: RootState) => state.order.sessionId,
+    (state: RootState) => state.order.register,
+  ],
   (sessionId, register) => ({
     sessionId,
-    register
-  })
+    register,
+  }),
+);
+
+// New selector to get items with lot information for Odoo sync
+export const selectCurrentItemsForSync = createSelector(
+  [selectCurrentItems],
+  items =>
+    items.map(item => ({
+      ...item,
+      // Ensure lot information is properly formatted for Odoo
+      pack_lot_ids: item.pack_lot_ids || [],
+      has_lot: !!(item.lot_id || item.lot_name),
+    })),
 );
 
 export const orderSlice = createSlice({
@@ -55,16 +81,81 @@ export const orderSlice = createSlice({
   reducers: {
     setCurrentItems: (state, action: PayloadAction<OrderItem[]>) => {
       state.currentItems = action.payload;
-      // Save to AsyncStorage
-      AsyncStorage.setItem('currentOrderItems', JSON.stringify(action.payload));
+
+      // Ensure lot information is saved to AsyncStorage with all fields
+      const itemsToSave = action.payload.map(item => ({
+        ...item,
+        // Explicitly preserve lot fields
+        lot_id: item.lot_id || null,
+        lot_name: item.lot_name || null,
+        lot_qty_available: item.lot_qty_available || null,
+        pack_lot_ids: item.pack_lot_ids || [],
+      }));
+
+      AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave));
+      console.log(
+        '💾 Saving to AsyncStorage with lot info:',
+        itemsToSave.map(item => ({
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          lot_id: item.lot_id,
+          lot_name: item.lot_name,
+          pack_lot_ids: item.pack_lot_ids,
+        })),
+      );
     },
-    setSessionInfo: (state, action: PayloadAction<{ sessionId: string; register: any }>) => {
+    updateItemLotInfo: (
+      state,
+      action: PayloadAction<{
+        itemId: number;
+        lot_id: number | null;
+        lot_name: string | null;
+        lot_qty_available: number | null;
+      }>,
+    ) => {
+      const {itemId, lot_id, lot_name, lot_qty_available} = action.payload;
+      const itemIndex = state.currentItems.findIndex(
+        item => item.id === itemId,
+      );
+
+      if (itemIndex !== -1) {
+        state.currentItems[itemIndex] = {
+          ...state.currentItems[itemIndex],
+          lot_id,
+          lot_name,
+          lot_qty_available,
+          pack_lot_ids: lot_id
+            ? [
+                {
+                  lot_id,
+                  lot_name: lot_name || '',
+                  quantity: state.currentItems[itemIndex].quantity,
+                },
+              ]
+            : [],
+        };
+
+        // Save updated items to AsyncStorage
+        AsyncStorage.setItem(
+          'currentOrderItems',
+          JSON.stringify(state.currentItems),
+        );
+      }
+    },
+    setSessionInfo: (
+      state,
+      action: PayloadAction<{sessionId: string; register: any}>,
+    ) => {
       state.sessionId = action.payload.sessionId;
       state.register = action.payload.register;
       // Save to AsyncStorage
-      AsyncStorage.setItem('currentSessionInfo', JSON.stringify(action.payload));
+      AsyncStorage.setItem(
+        'currentSessionInfo',
+        JSON.stringify(action.payload),
+      );
     },
-    clearOrder: (state) => {
+    clearOrder: state => {
       state.currentItems = [];
       state.sessionId = null;
       state.register = null;
@@ -75,6 +166,7 @@ export const orderSlice = createSlice({
   },
 });
 
-export const { setCurrentItems, setSessionInfo, clearOrder } = orderSlice.actions;
+export const {setCurrentItems, updateItemLotInfo, setSessionInfo, clearOrder} =
+  orderSlice.actions;
 
-export default orderSlice.reducer; 
+export default orderSlice.reducer;

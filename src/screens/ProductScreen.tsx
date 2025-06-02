@@ -72,11 +72,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }));
   }, [products, quantities]);
 
-  // Effect to update Redux store when orderItems change
-  useEffect(() => {
-    dispatch(setCurrentItems(orderItems));
-  }, [orderItems, dispatch]);
-
   // Save session info when component mounts
   useEffect(() => {
     dispatch(setSessionInfo({ sessionId, register }));
@@ -191,10 +186,44 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [products, selectedCategory, categories]);
 
   const handleAdd = (id: number) => {
+    const existingItem = currentItems.find(item => item.id === id);
+    if (existingItem) {
+      // If item exists, just update quantity while preserving lot info
+      const updatedItems = currentItems.map(item =>
+        item.id === id
+          ? { ...item, quantity: item.quantity + 1, total: (item.quantity + 1) * item.lst_price }
+          : item
+      );
+      dispatch(setCurrentItems(updatedItems));
+    } else {
+      // For new items, use the product modal to handle lot selection
+      const product = products.find(p => p.id === id);
+      if (product) {
+        handleProductPress(product);
+      }
+    }
+    
+    // Update UI quantities for display
     setQuantities(q => ({ ...q, [id]: (q[id] || 0) + 1 }));
   };
+
   const handleRemove = (id: number) => {
-    setQuantities(q => ({ ...q, [id]: Math.max((q[id] || 0) - 1, 0) }));
+    const existingItem = currentItems.find(item => item.id === id);
+    if (existingItem && existingItem.quantity > 1) {
+      // Decrease quantity while preserving lot info
+      const updatedItems = currentItems.map(item =>
+        item.id === id
+          ? { ...item, quantity: item.quantity - 1, total: (item.quantity - 1) * item.lst_price }
+          : item
+      );
+      dispatch(setCurrentItems(updatedItems));
+      setQuantities(q => ({ ...q, [id]: Math.max((q[id] || 0) - 1, 0) }));
+    } else if (existingItem && existingItem.quantity === 1) {
+      // Remove item completely
+      const updatedItems = currentItems.filter(item => item.id !== id);
+      dispatch(setCurrentItems(updatedItems));
+      setQuantities(q => ({ ...q, [id]: 0 }));
+    }
   };
 
   const handlePayment = async () => {
@@ -350,21 +379,44 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const handleProductPress = async (product: OdooProduct) => {
     setSelectedProduct(product);
+    setShowLotDropdown(false);
 
-    // Fetch lots for this product from WatermelonDB
-    const lotsCollection = database.collections.get('product_lots');
-    // Fetch all lots for this product with quantity > 0
-    const lots = await lotsCollection
-      .query()
-      .fetch();
+    try {
+      // Fetch lots for this product from WatermelonDB
+      const lotsCollection = database.collections.get('product_lots');
+      const allLots = await lotsCollection.query().fetch();
 
-    // Filter lots for this product and with quantity > 0
-    const productLots = lots.filter(
-      (lot: any) => lot.product_id === product.id && lot.quantity > 0
-    );
+      // Filter lots for this specific product
+      const productLots = allLots.filter((lot: any) => {
+        const lotProductId = lot._raw.product_id; // Access raw data
+        const hasQuantity = (lot._raw.quantity || 0) > 0;
+        return lotProductId === product.id && hasQuantity;
+      });
 
-    setAvailableLots(productLots);
-    setSelectedLot(productLots[0] || null);
+      if (productLots.length > 0) {
+        // Format lots properly - use correct field names from your model
+        const formattedLots = productLots.map(lot => ({
+          id: lot._raw.odoo_id, // Use odoo_id as the identifier
+          name: lot._raw.name, // Use 'name' field, not 'lot_name'
+          quantity: lot._raw.quantity || 0,
+          product_id: lot._raw.product_id,
+          expiration_date: lot._raw.expiration_date || null,
+        }));
+
+        setAvailableLots(formattedLots);
+        setSelectedLot(formattedLots[0]);
+        console.log('✅ Found lots for product:', formattedLots);
+      } else {
+        console.log('❌ No lots found for product:', product.id);
+        setAvailableLots([]);
+        setSelectedLot(null);
+      }
+    } catch (error) {
+      console.error('Error fetching lots from database:', error);
+      setAvailableLots([]);
+      setSelectedLot(null);
+    }
+
     setQuantityInput('');
     setShowQuantityModal(true);
   };
@@ -773,24 +825,34 @@ const ProductScreen = ({ route, navigation }: any) => {
                 ]}
                 onPress={() => {
                   if (selectedProduct && quantityInput && (availableLots.length === 0 || selectedLot)) {
+                    // Update quantities for UI display
                     setQuantities(prev => ({
                       ...prev,
                       [selectedProduct.id]: parseInt(quantityInput)
                     }));
 
-                    // Update Redux store with lot information
-                    dispatch(setCurrentItems([
-                      ...currentItems.filter(i => i.id !== selectedProduct.id),
-                      {
-                        ...selectedProduct,
+                    // Create order item with lot information for Redux
+                    const orderItem = {
+                      ...selectedProduct,
+                      quantity: parseInt(quantityInput),
+                      total: selectedProduct.lst_price * parseInt(quantityInput),
+                      lot_id: selectedLot ? selectedLot.id : null,
+                      lot_name: selectedLot ? selectedLot.name : null,
+                      lot_qty_available: selectedLot ? selectedLot.quantity : null,
+                      pack_lot_ids: selectedLot ? [{
+                        lot_id: selectedLot.id,
+                        lot_name: selectedLot.name,
                         quantity: parseInt(quantityInput),
-                        lot_id: selectedLot ? selectedLot.id : null,
-                        lot_name: selectedLot ? selectedLot.name : null,
-                        lot_qty_available: selectedLot ? selectedLot.quantity : null,
-                        total: selectedProduct.lst_price * parseInt(quantityInput)
-                      }
-                    ]));
+                      }] : [],
+                    };
 
+                    console.log('✅ Saving order item with lot info:', orderItem);
+
+                    // Update Redux store - this should be the ONLY Redux update
+                    const updatedItems = currentItems.filter(item => item.id !== selectedProduct.id);
+                    dispatch(setCurrentItems([...updatedItems, orderItem]));
+
+                    // Close modal and reset states
                     setShowQuantityModal(false);
                     setShowLotDropdown(false);
                     setQuantityInput('');
@@ -829,19 +891,28 @@ const ProductScreen = ({ route, navigation }: any) => {
           <View style={styles.reviewModalContent}>
             <Text style={styles.modalTitle}>Order Review</Text>
             <FlatList
-              data={orderItems}
+              data={currentItems}
               keyExtractor={item => item.id.toString()}
               renderItem={({ item }) => (
                 <View style={styles.orderItem}>
-                  <Text style={styles.orderItemName}>{item.name}</Text>
+                  <View style={{ flex: 2 }}>
+                    <Text style={styles.orderItemName}>{item.name}</Text>
+                    {item.lot_name && (
+                      <Text style={styles.lotInfoText}>
+                        Lot: {item.lot_name}
+                      </Text>
+                    )}
+                  </View>
                   <Text style={styles.orderItemQty}>x{item.quantity}</Text>
-                  <Text style={styles.orderItemPrice}>{item.total} Rs</Text>
+                  <Text style={styles.orderItemPrice}>{item.total.toFixed(2)} Rs</Text>
                 </View>
               )}
             />
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Total:</Text>
-              <Text style={styles.totalAmount}>{totalAmount} Rs</Text>
+              <Text style={styles.totalAmount}>
+                {currentItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)} Rs
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.closeButton}
@@ -1554,6 +1625,12 @@ const styles = StyleSheet.create({
   selectedLotText: {
     fontWeight: 'bold',
     color: '#875A7B',
+  },
+  lotInfoText: {
+    fontSize: 12,
+    color: '#666',
+    fontStyle: 'italic',
+    marginTop: 2,
   },
 });
 
