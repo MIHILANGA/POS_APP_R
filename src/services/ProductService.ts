@@ -13,6 +13,7 @@ export interface OdooProduct {
   pos_categ_ids: number[];
   taxes_id: number[];
   barcode?: string;
+  qty_available?: number;
   default_code?: string;
   to_weight: boolean;
   uom_id: [number, string];

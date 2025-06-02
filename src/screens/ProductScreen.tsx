@@ -61,6 +61,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
+  const [showLotDropdown, setShowLotDropdown] = useState(false);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -452,13 +453,29 @@ const ProductScreen = ({ route, navigation }: any) => {
       setLoadingProducts(true);
       try {
         const dbProducts = await loadProductsFromDB();
-        setProducts(dbProducts);
-        // Optionally, set quantities from dbProducts if needed
-        const qtyObj = dbProducts.reduce((acc, p) => {
-          acc[p.id] = p.qty_available || 0;
-          return acc;
-        }, {} as { [id: number]: number });
-        setQuantities(qtyObj);
+        // Map dbProducts to OdooProduct shape
+        const mappedProducts = dbProducts.map((p: any) => ({
+          id: p.id,
+          name: p.name || '',
+          lst_price: p.lst_price || 0,
+          standard_price: p.standard_price || 0,
+          categ_id: p.categ_id || null,
+          pos_categ_ids: p.pos_categ_ids || [],
+          qty_available: p.qty_available || 0,
+          image_128: p.image_128 || null,
+          has_image: p.has_image || false,
+          barcode: p.barcode || '',
+          default_code: p.default_code || '',
+          uom_id: p.uom_id || null,
+          tracking: p.tracking || '',
+          type: p.type || '',
+          taxes_id: p.taxes_id || [],
+          to_weight: p.to_weight ?? false,
+          product_tmpl_id: p.product_tmpl_id ?? null,
+          write_date: p.write_date || '',
+          available_in_pos: p.available_in_pos ?? true,
+        }));
+        setProducts(mappedProducts);
       } catch (error) {
         console.error('Error loading products from DB:', error);
         Alert.alert('Error', 'Failed to load products from local database');
@@ -599,19 +616,29 @@ const ProductScreen = ({ route, navigation }: any) => {
                 quantities[item.id] > 0 && styles.selectedProduct
               ]}
             >
-              {item.image_128 ? (
-                <Image
-                  source={{ uri: `data:image/png;base64,${item.image_128}` }}
-                  style={styles.productImage}
-                />
-              ) : (
-                <View style={styles.productImagePlaceholder} />
-              )}
+              <View style={styles.productImageContainer}>
+                {item.image_128 ? (
+                  <Image
+                    source={{ uri: `data:image/png;base64,${item.image_128}` }}
+                    style={styles.productImage}
+                  />
+                ) : (
+                  <View style={styles.productImagePlaceholder} />
+                )}
+
+                {/* Available Quantity Badge */}
+                <View style={[
+                  styles.qtyBadge,
+                  { backgroundColor: (item.qty_available || 0) > 0 ? '#28a745' : '#dc3545' }
+                ]}>
+                  <Text style={styles.qtyBadgeText}>
+                    {item.qty_available || 0}
+                  </Text>
+                </View>
+              </View>
+
               <Text style={styles.productName}>{item.name}</Text>
               <Text style={styles.productPrice}>{item.lst_price} Rs</Text>
-              <Text style={{ color: '#4D8E4D', fontWeight: 'bold', marginBottom: 4 }}>
-                Available: {item.qty_available ?? 0}
-              </Text>
               <View style={styles.qtyRow}>
                 <TouchableOpacity onPress={() => handleRemove(item.id)} style={styles.qtyButton}>
                   <MinusIcon width={16} height={16} color="#875A7B" />
@@ -636,70 +663,142 @@ const ProductScreen = ({ route, navigation }: any) => {
         visible={showQuantityModal}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setShowQuantityModal(false)}
+        onRequestClose={() => {
+          setShowQuantityModal(false);
+          setShowLotDropdown(false);
+        }}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.quantityModalContent}>
-            <Text style={styles.modalTitle}>Select Lot/Serial & Quantity</Text>
+          <View style={[styles.quantityModalContent, { width: '90%', maxWidth: 400 }]}>
+            <Text style={styles.modalTitle}>
+              Select {availableLots.length > 0 ? 'Lot/Serial & ' : ''}Quantity
+            </Text>
             <Text style={styles.productNameInModal}>{selectedProduct?.name}</Text>
-            {availableLots.length > 0 ? (
-              <>
+
+            {/* Enhanced Lot Selection Dropdown */}
+            {availableLots.length > 0 && (
+              <View style={{ width: '100%', marginBottom: 16 }}>
                 <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
-                <View style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 5, marginBottom: 12 }}>
-                  <ScrollView style={{ maxHeight: 120 }}>
-                    {availableLots.map(lot => (
-                      <TouchableOpacity
-                        key={lot.id}
-                        style={{
-                          padding: 10,
-                          backgroundColor: selectedLot?.id === lot.id ? '#C77BAD' : '#fff'
-                        }}
-                        onPress={() => setSelectedLot(lot)}
-                      >
-                        <Text style={{
-                          color: selectedLot?.id === lot.id ? '#fff' : '#333',
-                          fontWeight: selectedLot?.id === lot.id ? 'bold' : 'normal'
-                        }}>
-                          {lot.name} (Available: {lot.quantity})
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-                <TextInput
-                  style={styles.quantityInput}
-                  keyboardType="numeric"
-                  value={quantityInput}
-                  onChangeText={setQuantityInput}
-                  placeholder="Enter quantity"
-                  autoFocus
-                  selectTextOnFocus
-                />
-              </>
-            ) : (
-              <Text style={{ color: '#C77BAD', marginBottom: 12 }}>No lots/serials available for this product.</Text>
+                <TouchableOpacity
+                  style={styles.dropdownButton}
+                  onPress={() => setShowLotDropdown(!showLotDropdown)}
+                >
+                  <Text style={styles.dropdownButtonText}>
+                    {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
+                  </Text>
+                  <Icon
+                    name={showLotDropdown ? "keyboard-arrow-up" : "keyboard-arrow-down"}
+                    size={24}
+                    color="#666"
+                  />
+                </TouchableOpacity>
+
+                {showLotDropdown && (
+                  <View style={styles.dropdownContent}>
+                    <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
+                      {availableLots.map((lot, index) => (
+                        <TouchableOpacity
+                          key={lot.id}
+                          style={[
+                            styles.dropdownItem,
+                            selectedLot?.id === lot.id && styles.selectedDropdownItem,
+                            index === availableLots.length - 1 && { borderBottomWidth: 0 }
+                          ]}
+                          onPress={() => {
+                            setSelectedLot(lot);
+                            setShowLotDropdown(false);
+                          }}
+                        >
+                          <View style={styles.lotItemContent}>
+                            <Text style={[
+                              styles.lotName,
+                              selectedLot?.id === lot.id && styles.selectedLotText
+                            ]}>
+                              {lot.name}
+                            </Text>
+                            <Text style={[
+                              styles.lotQuantity,
+                              selectedLot?.id === lot.id && styles.selectedLotText
+                            ]}>
+                              Available: {lot.quantity}
+                            </Text>
+                            {lot.expiration_date && (
+                              <Text style={[
+                                styles.lotExpiry,
+                                selectedLot?.id === lot.id && styles.selectedLotText
+                              ]}>
+                                Exp: {new Date(lot.expiration_date).toLocaleDateString()}
+                              </Text>
+                            )}
+                          </View>
+                          {selectedLot?.id === lot.id && (
+                            <CheckIcon width={20} height={20} color="#C77BAD" />
+                          )}
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
             )}
+
+            {/* Quantity Input */}
+            <View style={{ width: '100%' }}>
+              <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
+              <TextInput
+                style={styles.quantityInput}
+                keyboardType="numeric"
+                value={quantityInput}
+                onChangeText={setQuantityInput}
+                placeholder="Enter quantity"
+                autoFocus={availableLots.length === 0}
+              />
+            </View>
+
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
                 style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => setShowQuantityModal(false)}
+                onPress={() => {
+                  setShowQuantityModal(false);
+                  setShowLotDropdown(false);
+                }}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalButton, styles.confirmButton]}
+                style={[
+                  styles.modalButton,
+                  styles.confirmButton,
+                  (!quantityInput || (availableLots.length > 0 && !selectedLot)) && { opacity: 0.5 }
+                ]}
                 onPress={() => {
-                  if (selectedProduct && selectedLot && quantityInput) {
-                    // Save selected lot and quantity as needed
+                  if (selectedProduct && quantityInput && (availableLots.length === 0 || selectedLot)) {
                     setQuantities(prev => ({
                       ...prev,
                       [selectedProduct.id]: parseInt(quantityInput)
                     }));
-                    // Optionally, store selectedLot info in another state if needed
+
+                    // Update Redux store with lot information
+                    dispatch(setCurrentItems([
+                      ...currentItems.filter(i => i.id !== selectedProduct.id),
+                      {
+                        ...selectedProduct,
+                        quantity: parseInt(quantityInput),
+                        lot_id: selectedLot ? selectedLot.id : null,
+                        lot_name: selectedLot ? selectedLot.name : null,
+                        lot_qty_available: selectedLot ? selectedLot.quantity : null,
+                        total: selectedProduct.lst_price * parseInt(quantityInput)
+                      }
+                    ]));
+
                     setShowQuantityModal(false);
+                    setShowLotDropdown(false);
+                    setQuantityInput('');
+                    setSelectedLot(null);
+                    setAvailableLots([]);
                   }
                 }}
-                disabled={!selectedLot || !quantityInput}
+                disabled={!quantityInput || (availableLots.length > 0 && !selectedLot)}
               >
                 <Text style={styles.confirmButtonText}>Confirm</Text>
               </TouchableOpacity>
@@ -1158,19 +1257,41 @@ const styles = StyleSheet.create({
     padding: 10,
     elevation: 2,
   },
-  productImage: {
-    width: 80,
-    height: 80,
+  productImageContainer: {
+    position: 'relative',
+    width: '50%', // Changed to 50%
+    aspectRatio: 1,
     borderRadius: 8,
+    overflow: 'hidden',
     marginBottom: 8,
+    alignSelf: 'center', // Add this to center the smaller image
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 8,
     backgroundColor: '#eee',
   },
   productImagePlaceholder: {
-    width: 80,
-    height: 80,
+    width: '100%',
+    height: '100%',
     borderRadius: 8,
-    marginBottom: 8,
     backgroundColor: '#eee',
+  },
+  qtyBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  qtyBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   productName: {
     fontWeight: 'bold',
@@ -1376,6 +1497,63 @@ const styles = StyleSheet.create({
   },
   lotSerialLabel: {
     marginBottom: 8,
+  },
+  dropdownButton: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 5,
+    padding: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  dropdownButtonText: {
+    fontSize: 16,
+    color: '#333',
+  },
+  dropdownContent: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 5,
+    zIndex: 1000,
+  },
+  dropdownItem: {
+    padding: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  selectedDropdownItem: {
+    backgroundColor: '#f0f0f0',
+  },
+  lotItemContent: {
+    flex: 1,
+    flexDirection: 'column',
+  },
+  lotName: {
+    fontSize: 16,
+    color: '#333',
+  },
+  lotQuantity: {
+    fontSize: 14,
+    color: '#666',
+  },
+  lotExpiry: {
+    fontSize: 12,
+    color: '#999',
+  },
+  selectedLotText: {
+    fontWeight: 'bold',
+    color: '#875A7B',
   },
 });
 
