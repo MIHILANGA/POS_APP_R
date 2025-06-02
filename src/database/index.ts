@@ -1,9 +1,11 @@
-import { Database } from '@nozbe/watermelondb';
+import {Database} from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import schema from './schema';
 import Customer from './models/Customer';
 import OfflineCustomer from './models/OfflineCustomer';
 import PaymentMethod from './models/PaymentMethod';
+import Product from './models/Product';
+import Lot from './models/Lot';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -22,8 +24,10 @@ const database = new Database({
     Order,
     OrderLine,
     PaymentLine,
+    Product,
+    Lot,
   ],
   actionsEnabled: true,
-} as any );
+} as any);
 
 export default database;

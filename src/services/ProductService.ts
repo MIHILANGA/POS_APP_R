@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
+import {replaceAllProducts} from '../database/repo/ProductRepo';
+import {replaceAllProductLots} from '../database/repo/ProductLotRepo';
 
 export interface OdooProduct {
   id: number;
@@ -48,43 +50,39 @@ class ProductService {
     return ProductService.instance;
   }
 
-  private async getSessionInfo(): Promise<{ serverAddress: string; session_id: string }> {
+  private async getSessionInfo(): Promise<{
+    serverAddress: string;
+    session_id: string;
+  }> {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
     if (!serverAddress || !session_id) {
       throw new Error('Missing server address or session ID');
     }
-    return { serverAddress, session_id };
+    return {serverAddress, session_id};
   }
 
-  async loadLocalData(): Promise<{ products: OdooProduct[]; categories: POSCategory[] }> {
+  // Only categories remain in AsyncStorage
+  async loadLocalCategories(): Promise<POSCategory[]> {
     try {
-      const localProducts = await AsyncStorage.getItem('localProducts');
       const localCategories = await AsyncStorage.getItem('localCategories');
-      return {
-        products: localProducts ? JSON.parse(localProducts) : [],
-        categories: localCategories ? JSON.parse(localCategories) : []
-      };
+      return localCategories ? JSON.parse(localCategories) : [];
     } catch (error) {
-      console.error('Error loading local product data:', error);
-      return { products: [], categories: [] };
+      console.error('Error loading local category data:', error);
+      return [];
     }
   }
 
-  private async saveLocalData(products: OdooProduct[], categories: POSCategory[]): Promise<void> {
+  private async saveLocalCategories(categories: POSCategory[]): Promise<void> {
     try {
-      await AsyncStorage.setItem('localProducts', JSON.stringify(products));
       await AsyncStorage.setItem('localCategories', JSON.stringify(categories));
-      this.lastSyncTimestamp = new Date().toISOString();
-      await AsyncStorage.setItem('lastProductSync', this.lastSyncTimestamp);
     } catch (error) {
-      console.error('Error saving local product data:', error);
+      console.error('Error saving local category data:', error);
     }
   }
 
   async fetchProducts(): Promise<OdooProduct[]> {
-    const { serverAddress, session_id } = await this.getSessionInfo();
-    
+    const {serverAddress, session_id} = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -96,37 +94,94 @@ class ProductService {
           domain: [
             ['available_in_pos', '=', true],
             ['sale_ok', '=', true],
-            ['active', '=', true]
+            ['active', '=', true],
           ],
           fields: [
-            'id', 'name', 'display_name', 'lst_price', 'standard_price',
-            'categ_id', 'pos_categ_ids', 'taxes_id', 'barcode',
-            'default_code', 'to_weight', 'uom_id', 'description_sale',
-            'description', 'product_tmpl_id', 'tracking', 'write_date',
-            'available_in_pos', 'image_128'
+            'id',
+            'name',
+            'display_name',
+            'lst_price',
+            'standard_price',
+            'categ_id',
+            'pos_categ_ids',
+            'taxes_id',
+            'barcode',
+            'default_code',
+            'to_weight',
+            'uom_id',
+            'description_sale',
+            'description',
+            'product_tmpl_id',
+            'tracking',
+            'write_date',
+            'available_in_pos',
+            'image_128',
           ],
         },
       },
       id: new Date().getTime(),
     };
 
-    const response = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': `session_id=${session_id}`,
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/product.product/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
       },
-      body: JSON.stringify(payload),
-      credentials: 'include',
-    });
+    );
+
+    const data = await response.json();
+    return data.result || [];
+  }
+
+  async fetchProductLots(): Promise<any[]> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'stock.production.lot',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          fields: [
+            'id',
+            'name',
+            'product_id',
+            'quantity',
+            'expiration_date',
+            'location_id',
+          ],
+          domain: [],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/stock.production.lot/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      },
+    );
 
     const data = await response.json();
     return data.result || [];
   }
 
   async fetchCategories(): Promise<POSCategory[]> {
-    const { serverAddress, session_id } = await this.getSessionInfo();
-    
+    const {serverAddress, session_id} = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -136,8 +191,15 @@ class ProductService {
         args: [],
         kwargs: {
           fields: [
-            'id', 'name', 'parent_id', 'child_ids', 'write_date',
-            'has_image', 'color', 'sequence', 'image_128'
+            'id',
+            'name',
+            'parent_id',
+            'child_ids',
+            'write_date',
+            'has_image',
+            'color',
+            'sequence',
+            'image_128',
           ],
           domain: [],
         },
@@ -145,56 +207,95 @@ class ProductService {
       id: new Date().getTime(),
     };
 
-    const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.category/search_read`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': `session_id=${session_id}`,
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/pos.category/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
       },
-      body: JSON.stringify(payload),
-      credentials: 'include',
-    });
+    );
 
     const data = await response.json();
     return data.result || [];
   }
 
-  async syncWithServer(): Promise<{ products: OdooProduct[]; categories: POSCategory[] }> {
+  async syncWithServer(): Promise<{
+    products: OdooProduct[];
+    categories: POSCategory[];
+    lots: any[];
+    quantities: {[productId: number]: number};
+  }> {
     try {
       const isConnected = (await NetInfo.fetch()).isConnected;
       if (!isConnected) {
-        return this.loadLocalData();
+        return {
+          products: [],
+          categories: await this.loadLocalCategories(),
+          lots: [],
+          quantities: {},
+        };
       }
 
-      // Fetch both products and categories
-      const [products, categories] = await Promise.all([
-        this.fetchProducts(),
-        this.fetchCategories()
-      ]);
+      // 1. Fetch all products
+      const products = await this.fetchProducts();
 
-      if (products.length > 0 || categories.length > 0) {
-        await this.saveLocalData(products, categories);
-      }
+      // 2. Fetch all lots/serials
+      const locationId = await this.fetchSessionLocationId();
+      const lots = await this.fetchProductLotsByLocation(locationId);
+      console.log('Lots/serials for location:', lots);
 
-      return { products, categories };
+      // 3. Fetch categories
+      const categories = await this.fetchCategories();
+
+      // 4. Fetch product quantities by location
+      const quantities = await this.fetchProductQuantitiesByLocation(
+        locationId,
+      );
+
+      // 5. Merge quantities into products
+      const productsWithQty = products.map(product => ({
+        ...product,
+        qty_available: quantities[product.id] || 0,
+      }));
+
+      // 6. Store in WatermelonDB
+      console.log('Storing products in WatermelonDB:', productsWithQty);
+      await replaceAllProducts(productsWithQty);
+      console.log('Storing lots in WatermelonDB:', lots);
+      await replaceAllProductLots(lots);
+
+      // 7. Store categories in AsyncStorage
+      await this.saveLocalCategories(categories);
+
+      // 8. Log quantities
+      console.log('Available quantities by product for location:', quantities);
+
+      return {products: productsWithQty, categories, lots, quantities};
     } catch (error) {
       console.error('Error syncing with server:', error);
-      return this.loadLocalData();
+      return {
+        products: [],
+        categories: await this.loadLocalCategories(),
+        lots: [],
+        quantities: {},
+      };
     }
   }
 
-  async initialize(): Promise<{ products: OdooProduct[]; categories: POSCategory[] }> {
-    // First load local data
-    const localData = await this.loadLocalData();
-    
-    // Then try to sync with server in background
-    this.syncWithServer().then(({ products, categories }) => {
-      if (products.length > 0 || categories.length > 0) {
-        this.saveLocalData(products, categories);
-      }
-    });
-
-    return localData;
+  async initialize(): Promise<{
+    products: OdooProduct[];
+    categories: POSCategory[];
+    lots: any[];
+  }> {
+    // Only categories are loaded from AsyncStorage, products/lots from WatermelonDB elsewhere
+    const categories = await this.loadLocalCategories();
+    this.syncWithServer(); // Sync in background
+    return {products: [], categories, lots: []};
   }
 
   async getLastSyncTimestamp(): Promise<string | null> {
@@ -203,6 +304,334 @@ class ProductService {
     }
     return this.lastSyncTimestamp;
   }
+
+  async fetchSessionLocationId(): Promise<number> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+
+    // 1. Get the current session (assuming you have the session id)
+    const posSessionId = await AsyncStorage.getItem('pos_session_id');
+    if (!posSessionId) {
+      throw new Error('No POS session ID set');
+    }
+
+    // 2. Fetch the session with its config_id
+    const sessionPayload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'pos.session',
+        method: 'read',
+        args: [[Number(posSessionId)]],
+        kwargs: {
+          fields: ['config_id'],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const sessionRes = await fetch(
+      `${serverAddress}/web/dataset/call_kw/pos.session/read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(sessionPayload),
+        credentials: 'include',
+      },
+    );
+    const sessionData = await sessionRes.json();
+    const configId = sessionData.result?.[0]?.config_id?.[0];
+    if (!configId) {
+      throw new Error('No POS config found for session');
+    }
+
+    // 3. Fetch the config to get picking_type_id
+    const configPayload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'pos.config',
+        method: 'read',
+        args: [[configId]],
+        kwargs: {
+          fields: ['picking_type_id'],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const configRes = await fetch(
+      `${serverAddress}/web/dataset/call_kw/pos.config/read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(configPayload),
+        credentials: 'include',
+      },
+    );
+    const configData = await configRes.json();
+    const pickingTypeId = configData.result?.[0]?.picking_type_id?.[0];
+    if (!pickingTypeId) {
+      throw new Error('No picking type found for POS config');
+    }
+
+    // 4. Fetch the picking type to get default_location_src_id
+    const pickingTypePayload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'stock.picking.type',
+        method: 'read',
+        args: [[pickingTypeId]],
+        kwargs: {
+          fields: ['default_location_src_id'],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const pickingTypeRes = await fetch(
+      `${serverAddress}/web/dataset/call_kw/stock.picking.type/read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(pickingTypePayload),
+        credentials: 'include',
+      },
+    );
+    const pickingTypeData = await pickingTypeRes.json();
+    const locationId =
+      pickingTypeData.result?.[0]?.default_location_src_id?.[0];
+    if (!locationId) {
+      throw new Error('No stock location found for POS picking type');
+    }
+
+    return locationId;
+  }
+
+  // 2. Fetch all stock quants for the location with qty > 0
+  async fetchProductIdsWithStockInLocation(
+    locationId: number,
+  ): Promise<number[]> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'stock.quant',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          fields: ['product_id', 'quantity', 'location_id'],
+          domain: [
+            ['location_id', '=', locationId],
+            ['quantity', '>', 0],
+          ],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/stock.quant/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      },
+    );
+    const data = await response.json();
+    // Get unique product IDs
+    const productIds = Array.from(
+      new Set(
+        (data.result || [])
+          .map((quant: any) => quant.product_id?.[0])
+          .filter(Boolean),
+      ),
+    );
+    return productIds;
+  }
+
+  // 4. Fetch only those products
+  async fetchProductsByIds(ids: number[]): Promise<OdooProduct[]> {
+    if (!ids.length) {
+      console.log('No product IDs to fetch.');
+      return [];
+    }
+    console.log('Fetching products for IDs:', ids);
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'product.product',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          domain: [
+            ['id', 'in', ids],
+            ['available_in_pos', '=', true],
+            ['sale_ok', '=', true],
+            ['active', '=', true],
+          ],
+          fields: [
+            'id',
+            'name',
+            'display_name',
+            'lst_price',
+            'standard_price',
+            'categ_id',
+            'pos_categ_ids',
+            'taxes_id',
+            'barcode',
+            'default_code',
+            'to_weight',
+            'uom_id',
+            'description_sale',
+            'description',
+            'product_tmpl_id',
+            'tracking',
+            'write_date',
+            'available_in_pos',
+            'image_128',
+          ],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/product.product/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      },
+    );
+
+    const data = await response.json();
+    console.log('Fetched products:', data.result || []);
+    return data.result || [];
+  }
+
+  async registerAction(register: any, navigation: any) {
+    if (register && register.current_session_id) {
+      // Store POS config ID and POS session ID for later use
+      await AsyncStorage.setItem('config_id', register.config_id[0].toString());
+      await AsyncStorage.setItem(
+        'pos_session_id',
+        register.current_session_id[0].toString(),
+      );
+      navigation.navigate('Product', {
+        register,
+        sessionId: register.current_session_id[0],
+      });
+      await this.syncWithServer();
+    }
+  }
+
+  async fetchProductQuantitiesByLocation(
+    locationId: number,
+  ): Promise<{[productId: number]: number}> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'stock.quant',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          fields: ['product_id', 'quantity', 'location_id'],
+          domain: [['location_id', '=', locationId]],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/stock.quant/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      },
+    );
+    const data = await response.json();
+    // Map product_id to quantity
+    const quantities: {[productId: number]: number} = {};
+    (data.result || []).forEach((quant: any) => {
+      const pid = quant.product_id?.[0];
+      if (pid) {
+        quantities[pid] = (quantities[pid] || 0) + (quant.quantity || 0);
+      }
+    });
+    console.log('Fetched product quantities by location:', quantities);
+    return quantities;
+  }
+
+  async fetchProductLotsByLocation(locationId: number): Promise<any[]> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    const payload = {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: {
+        model: 'stock.quant',
+        method: 'search_read',
+        args: [],
+        kwargs: {
+          fields: [
+            'product_id',
+            'quantity',
+            'location_id',
+            'lot_id', // This is the lot/serial number
+          ],
+          domain: [
+            ['location_id', '=', locationId],
+            ['quantity', '>', 0],
+            ['lot_id', '!=', false], // Only quants with a lot/serial
+          ],
+        },
+      },
+      id: new Date().getTime(),
+    };
+
+    const response = await fetch(
+      `${serverAddress}/web/dataset/call_kw/stock.quant/search_read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      },
+    );
+    const data = await response.json();
+    console.log('Fetched lots/serials from stock.quant:', data.result || []);
+    return data.result || [];
+  }
 }
 
-export default ProductService.getInstance(); 
+export default ProductService.getInstance();

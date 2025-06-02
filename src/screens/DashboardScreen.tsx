@@ -25,6 +25,7 @@ import {
 } from '../components/common/SvgIcons';
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
 import { PaymentMethodService } from '../services/PaymentMethodService';
+import ProductService from '../services/ProductService';
 
 
 
@@ -478,6 +479,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
+      syncProductsAndCategories();
 
     } catch (e) {
       console.error('❌ Error in handleRegisterAction:', e);
@@ -825,17 +827,17 @@ const DashboardScreen = ({ navigation }: any) => {
             hasActiveSession ? styles.continueSessionButton : styles.newSessionButton,
             actioning === register.id && styles.buttonLoading
           ]}
-          onPress={() => {
+          onPress={async () => {
             if (hasActiveSession && register.current_session_id) {
-              console.log('Continuing session:', register.current_session_id[0]);
-              // Store config_id when continuing session
-              AsyncStorage.setItem('config_id', register.id.toString());
+              // Store POS session ID before syncing
+              await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
+              await AsyncStorage.setItem('config_id', register.id.toString());
               navigation.navigate('Product', {
                 register,
                 sessionId: register.current_session_id[0]
               });
+              await syncProductsAndCategories();
             } else {
-              console.log('Creating new session');
               handleRegisterAction(register);
             }
           }}
@@ -858,6 +860,21 @@ const DashboardScreen = ({ navigation }: any) => {
         </TouchableOpacity>
       </View>
     );
+  };
+
+  const syncProductsAndCategories = async () => {
+    try {
+      setLoading(true);
+      const { products, categories } = await ProductService.syncWithServer();
+      console.log('✅ Products fetched:', products);
+      console.log('✅ Categories fetched:', categories);
+      // Optionally show a success message or update UI
+    } catch (e) {
+      Alert.alert('Sync Error', 'Failed to sync products and categories.');
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
