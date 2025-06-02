@@ -202,7 +202,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         handleProductPress(product);
       }
     }
-    
+
     // Update UI quantities for display
     setQuantities(q => ({ ...q, [id]: (q[id] || 0) + 1 }));
   };

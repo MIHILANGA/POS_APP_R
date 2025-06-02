@@ -91,7 +91,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       total: item.total,
       lot_id: item.lot_id,
       lot_name: item.lot_name,
-      pack_lot_ids: item.pack_lot_ids
+      pack_lot_ids: item.pack_lot_ids,
     })));
   }, [orderItems]);
 
