@@ -769,18 +769,10 @@ const DashboardScreen = ({ navigation }: any) => {
       (register.current_session_state === 'opened' ||
         register.current_session_state === 'opening_control');
 
-    console.log('Register card render:', {
-      name: register.name,
-      hasActiveSession,
-      sessionId: register.current_session_id,
-      sessionState: register.current_session_state
-    });
-
     const lastBalance = register.last_session_closing_cash !== undefined
       ? `Last balance: ${register.last_session_closing_cash.toFixed(2)} Rs`
       : 'No previous session';
 
-    // Show session status more clearly
     const getSessionStatusText = () => {
       if (hasActiveSession) {
         if (register.current_session_state === 'opened') {
@@ -804,7 +796,7 @@ const DashboardScreen = ({ navigation }: any) => {
     };
 
     return (
-      <View style={styles.registerCard} key={register.id}>
+      <View style={styles.registerCard}>
         <View style={styles.registerInfo}>
           <View style={styles.registerHeader}>
             <Text style={styles.cashierText}>
@@ -829,16 +821,15 @@ const DashboardScreen = ({ navigation }: any) => {
           ]}
           onPress={async () => {
             if (hasActiveSession && register.current_session_id) {
-              // Store POS session ID before syncing
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
+              await syncProductsAndCategories();
               navigation.navigate('Product', {
                 register,
                 sessionId: register.current_session_id[0]
               });
-              await syncProductsAndCategories();
             } else {
-              handleRegisterAction(register);
+              await handleRegisterAction(register);
             }
           }}
           disabled={loading || actioning === register.id}
@@ -948,7 +939,11 @@ const DashboardScreen = ({ navigation }: any) => {
             <Text style={styles.loadingText}>Loading registers...</Text>
           </View>
         ) : registers.length > 0 ? (
-          registers.map(register => renderRegisterCard(register))
+          registers.map(register => (
+            <React.Fragment key={register.id}>
+              {renderRegisterCard(register)}
+            </React.Fragment>
+          ))
         ) : (
           <View style={styles.noRegistersContainer}>
             <Icon name="point-of-sale" size={48} color="#ccc" />

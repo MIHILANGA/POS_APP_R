@@ -9,17 +9,19 @@ import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import OrderService from '../services/OrderService';
-import { 
-  ArrowLeftIcon, 
-  WifiOffIcon, 
-  MenuIcon, 
-  PlusIcon, 
-  MinusIcon, 
+import {
+  ArrowLeftIcon,
+  WifiOffIcon,
+  MenuIcon,
+  PlusIcon,
+  MinusIcon,
   ShoppingCartIcon,
   RefreshIcon,
   CloseIcon,
   CheckIcon
 } from '../components/common/SvgIcons';
+import database from '../database';
+import Product from '../database/models/Product';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -57,6 +59,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [orders, setOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [availableLots, setAvailableLots] = useState<any[]>([]);
+  const [selectedLot, setSelectedLot] = useState<any | null>(null);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -112,7 +116,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const { products: localProducts, categories: localCategories } = await ProductService.initialize();
       setProducts(localProducts);
       setCategories(localCategories);
-      
+
       // Get last sync time
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
@@ -126,13 +130,13 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const syncWithServer = async () => {
     if (!isOnline) return;
-    
+
     setRefreshing(true);
     try {
       const { products: serverProducts, categories: serverCategories } = await ProductService.syncWithServer();
       setProducts(serverProducts);
       setCategories(serverCategories);
-      
+
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
     } catch (error) {
@@ -165,22 +169,24 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // Filter products by selected category
   const filteredProducts = useMemo(() => {
-    if (!selectedCategory) return products;
-    
-    const category = categories.find(c => c.id === selectedCategory);
-    if (!category) return products;
-
-    // Get all child categories
-    const getChildCategories = (categoryId: number): number[] => {
-      const category = categories.find(c => c.id === categoryId);
-      if (!category) return [];
-      return [categoryId, ...category.child_ids.flatMap(childId => getChildCategories(childId))];
-    };
-
-    const categoryIds = getChildCategories(selectedCategory);
-    return products.filter(product => 
-      product.pos_categ_ids?.some(catId => categoryIds.includes(catId))
-    );
+    let filtered = products;
+    if (selectedCategory) {
+      const category = categories.find(c => c.id === selectedCategory);
+      if (category) {
+        // Get all child categories
+        const getChildCategories = (categoryId: number): number[] => {
+          const category = categories.find(c => c.id === categoryId);
+          if (!category) return [];
+          return [categoryId, ...category.child_ids.flatMap(childId => getChildCategories(childId))];
+        };
+        const categoryIds = getChildCategories(selectedCategory);
+        filtered = products.filter(product =>
+          product.pos_categ_ids?.some(catId => categoryIds.includes(catId))
+        );
+      }
+    }
+    // Sort by available quantity descending
+    return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
   }, [products, selectedCategory, categories]);
 
   const handleAdd = (id: number) => {
@@ -210,7 +216,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
     await orderService.saveOrder(order);
 
-    navigation.navigate('OrderLine', { 
+    navigation.navigate('OrderLine', {
       orderItems,
       totalAmount,
       cashierName: register.name.split(' ')[1]
@@ -321,14 +327,14 @@ const ProductScreen = ({ route, navigation }: any) => {
         setClosing(false);
         return;
       }
-      
+
       // Clear the current order items and session info from Redux and AsyncStorage
       dispatch(clearOrder());
       setShowCloseModal(false);
       setClosing(false);
       Alert.alert('Success', 'Register closed successfully.', [
-        { 
-          text: 'OK', 
+        {
+          text: 'OK',
           onPress: () => navigation.reset({
             index: 0,
             routes: [{ name: 'Dashboard' }],
@@ -341,9 +347,24 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  const handleProductPress = (product: OdooProduct) => {
+  const handleProductPress = async (product: OdooProduct) => {
     setSelectedProduct(product);
-    setQuantityInput(quantities[product.id]?.toString() || '');
+
+    // Fetch lots for this product from WatermelonDB
+    const lotsCollection = database.collections.get('product_lots');
+    // Fetch all lots for this product with quantity > 0
+    const lots = await lotsCollection
+      .query()
+      .fetch();
+
+    // Filter lots for this product and with quantity > 0
+    const productLots = lots.filter(
+      (lot: any) => lot.product_id === product.id && lot.quantity > 0
+    );
+
+    setAvailableLots(productLots);
+    setSelectedLot(productLots[0] || null);
+    setQuantityInput('');
     setShowQuantityModal(true);
   };
 
@@ -366,8 +387,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         'You have items in your cart. Are you sure you want to leave?',
         [
           { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Leave', 
+          {
+            text: 'Leave',
             style: 'destructive',
             onPress: () => {
               dispatch(clearOrder());
@@ -415,13 +436,46 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [showOrdersModal]);
 
+  const loadProductsFromDB = async () => {
+    // Fetch all products from WatermelonDB
+    const productsCollection = database.collections.get<Product>('products');
+    const dbProducts = await productsCollection.query().fetch();
+    // Convert WatermelonDB models to plain JS objects
+    return dbProducts.map(p => ({
+      ...p._raw, // all fields including qty_available
+      id: p.odoo_id || p.id, // use odoo_id if available
+    }));
+  };
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      setLoadingProducts(true);
+      try {
+        const dbProducts = await loadProductsFromDB();
+        setProducts(dbProducts);
+        // Optionally, set quantities from dbProducts if needed
+        const qtyObj = dbProducts.reduce((acc, p) => {
+          acc[p.id] = p.qty_available || 0;
+          return acc;
+        }, {} as { [id: number]: number });
+        setQuantities(qtyObj);
+      } catch (error) {
+        console.error('Error loading products from DB:', error);
+        Alert.alert('Error', 'Failed to load products from local database');
+      } finally {
+        setLoadingProducts(false);
+      }
+    };
+    fetchProducts();
+  }, []);
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header Section */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity 
-            style={styles.backButton} 
+          <TouchableOpacity
+            style={styles.backButton}
             onPress={handleBackPress}
           >
             <ArrowLeftIcon width={24} height={24} color="#875A7B" />
@@ -441,8 +495,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           )}
         </View>
         <View style={styles.headerRight}>
-          <TouchableOpacity 
-            style={styles.orderSummaryButton} 
+          <TouchableOpacity
+            style={styles.orderSummaryButton}
             onPress={() => setShowTargetsModal(true)}
           >
             <Text style={styles.orderSummaryText}>T</Text>
@@ -464,7 +518,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       {/* Categories */}
       <View style={styles.categoriesContainer}>
-        <ScrollView 
+        <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryGrid}
@@ -555,6 +609,9 @@ const ProductScreen = ({ route, navigation }: any) => {
               )}
               <Text style={styles.productName}>{item.name}</Text>
               <Text style={styles.productPrice}>{item.lst_price} Rs</Text>
+              <Text style={{ color: '#4D8E4D', fontWeight: 'bold', marginBottom: 4 }}>
+                Available: {item.qty_available ?? 0}
+              </Text>
               <View style={styles.qtyRow}>
                 <TouchableOpacity onPress={() => handleRemove(item.id)} style={styles.qtyButton}>
                   <MinusIcon width={16} height={16} color="#875A7B" />
@@ -563,6 +620,11 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <TouchableOpacity onPress={() => handleAdd(item.id)} style={styles.qtyButton}>
                   <PlusIcon width={16} height={16} color="#875A7B" />
                 </TouchableOpacity>
+              </View>
+              <View style={styles.qtyRow}>
+                <Text style={styles.qtyText}>
+                  {quantities[item.id] ? `Selected: ${quantities[item.id]}` : ''}
+                </Text>
               </View>
             </TouchableOpacity>
           )}
@@ -578,16 +640,45 @@ const ProductScreen = ({ route, navigation }: any) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.quantityModalContent}>
-            <Text style={styles.modalTitle}>Enter Quantity</Text>
+            <Text style={styles.modalTitle}>Select Lot/Serial & Quantity</Text>
             <Text style={styles.productNameInModal}>{selectedProduct?.name}</Text>
-            <TextInput
-              style={styles.quantityInput}
-              keyboardType="numeric"
-              value={quantityInput}
-              onChangeText={setQuantityInput}
-              autoFocus
-              selectTextOnFocus
-            />
+            {availableLots.length > 0 ? (
+              <>
+                <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
+                <View style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 5, marginBottom: 12 }}>
+                  <ScrollView style={{ maxHeight: 120 }}>
+                    {availableLots.map(lot => (
+                      <TouchableOpacity
+                        key={lot.id}
+                        style={{
+                          padding: 10,
+                          backgroundColor: selectedLot?.id === lot.id ? '#C77BAD' : '#fff'
+                        }}
+                        onPress={() => setSelectedLot(lot)}
+                      >
+                        <Text style={{
+                          color: selectedLot?.id === lot.id ? '#fff' : '#333',
+                          fontWeight: selectedLot?.id === lot.id ? 'bold' : 'normal'
+                        }}>
+                          {lot.name} (Available: {lot.quantity})
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+                <TextInput
+                  style={styles.quantityInput}
+                  keyboardType="numeric"
+                  value={quantityInput}
+                  onChangeText={setQuantityInput}
+                  placeholder="Enter quantity"
+                  autoFocus
+                  selectTextOnFocus
+                />
+              </>
+            ) : (
+              <Text style={{ color: '#C77BAD', marginBottom: 12 }}>No lots/serials available for this product.</Text>
+            )}
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
                 style={[styles.modalButton, styles.cancelButton]}
@@ -597,7 +688,18 @@ const ProductScreen = ({ route, navigation }: any) => {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalButton, styles.confirmButton]}
-                onPress={handleQuantitySubmit}
+                onPress={() => {
+                  if (selectedProduct && selectedLot && quantityInput) {
+                    // Save selected lot and quantity as needed
+                    setQuantities(prev => ({
+                      ...prev,
+                      [selectedProduct.id]: parseInt(quantityInput)
+                    }));
+                    // Optionally, store selectedLot info in another state if needed
+                    setShowQuantityModal(false);
+                  }
+                }}
+                disabled={!selectedLot || !quantityInput}
               >
                 <Text style={styles.confirmButtonText}>Confirm</Text>
               </TouchableOpacity>
@@ -707,7 +809,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         onRequestClose={() => setShowActionModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, {alignItems: 'stretch', padding: 0}]}>  
+          <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
             <TouchableOpacity
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
@@ -755,25 +857,25 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.modalOverlay}>
           <View style={styles.reviewModalContent}>
             <Text style={styles.modalTitle}>Order Targets</Text>
-            <View style={{marginBottom: 24}}>
-              <Text style={{fontSize: 16, fontWeight: 'bold', marginBottom: 8}}>Daily Target</Text>
-              <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 4}}>
-                <View style={{flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8}}>
-                  <View style={{width: `${Math.min(todayCompleted/dailyTarget*100, 100)}%`, height: 10, backgroundColor: '#4a90e2', borderRadius: 5}} />
+            <View style={{ marginBottom: 24 }}>
+              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Target</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                  <View style={{ width: `${Math.min(todayCompleted / dailyTarget * 100, 100)}%`, height: 10, backgroundColor: '#4a90e2', borderRadius: 5 }} />
                 </View>
-                <Text style={{fontSize: 16, fontWeight: 'bold'}}>{todayCompleted}/{dailyTarget}</Text>
+                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>{todayCompleted}/{dailyTarget}</Text>
               </View>
-              <Text style={{fontSize: 14, color: '#666'}}>Completed {todayCompleted} of {dailyTarget} orders today</Text>
+              <Text style={{ fontSize: 14, color: '#666' }}>Completed {todayCompleted} of {dailyTarget} orders today</Text>
             </View>
-            <View style={{marginBottom: 24}}>
-              <Text style={{fontSize: 16, fontWeight: 'bold', marginBottom: 8}}>Monthly Target</Text>
-              <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 4}}>
-                <View style={{flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8}}>
-                  <View style={{width: `${Math.min(monthCompleted/monthlyTarget*100, 100)}%`, height: 10, backgroundColor: '#C77BAD', borderRadius: 5}} />
+            <View style={{ marginBottom: 24 }}>
+              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Monthly Target</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                  <View style={{ width: `${Math.min(monthCompleted / monthlyTarget * 100, 100)}%`, height: 10, backgroundColor: '#C77BAD', borderRadius: 5 }} />
                 </View>
-                <Text style={{fontSize: 16, fontWeight: 'bold'}}>{monthCompleted}/{monthlyTarget}</Text>
+                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>{monthCompleted}/{monthlyTarget}</Text>
               </View>
-              <Text style={{fontSize: 14, color: '#666'}}>Completed {monthCompleted} of {monthlyTarget} orders this month</Text>
+              <Text style={{ fontSize: 14, color: '#666' }}>Completed {monthCompleted} of {monthlyTarget} orders this month</Text>
             </View>
             <TouchableOpacity style={styles.closeButton} onPress={() => setShowTargetsModal(false)}>
               <Text style={styles.closeButtonText}>Close</Text>
@@ -793,36 +895,36 @@ const ProductScreen = ({ route, navigation }: any) => {
           <View style={styles.reviewModalContent}>
             <Text style={styles.modalTitle}>All Orders</Text>
             {ordersLoading ? (
-              <View style={{alignItems: 'center', marginVertical: 24}}>
+              <View style={{ alignItems: 'center', marginVertical: 24 }}>
                 <ActivityIndicator size="large" color="#875A7B" />
-                <Text style={{marginTop: 12, color: '#666'}}>Loading orders...</Text>
+                <Text style={{ marginTop: 12, color: '#666' }}>Loading orders...</Text>
               </View>
             ) : orders.length === 0 ? (
-              <Text style={{textAlign: 'center', color: '#666', marginVertical: 16}}>No orders found.</Text>
+              <Text style={{ textAlign: 'center', color: '#666', marginVertical: 16 }}>No orders found.</Text>
             ) : (
               <FlatList
                 data={orders}
                 keyExtractor={item => item.id.toString()}
                 renderItem={({ item }) => (
-                  <View style={{paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee'}}>
-                    <Text style={{fontWeight: 'bold', fontSize: 16}}>{item.name}</Text>
-                    <Text>Amount: <Text style={{fontWeight: 'bold'}}>{item.amount_total} Rs</Text></Text>
+                  <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' }}>
+                    <Text style={{ fontWeight: 'bold', fontSize: 16 }}>{item.name}</Text>
+                    <Text>Amount: <Text style={{ fontWeight: 'bold' }}>{item.amount_total} Rs</Text></Text>
                     <Text>Date: {new Date(item.date_order).toLocaleString()}</Text>
-                    <Text>Status: <Text style={{color: item.state === 'paid' ? '#28a745' : '#C77BAD'}}>{item.state}</Text></Text>
+                    <Text>Status: <Text style={{ color: item.state === 'paid' ? '#28a745' : '#C77BAD' }}>{item.state}</Text></Text>
                     {item.user_id && <Text>Cashier: {Array.isArray(item.user_id) ? item.user_id[1] : item.user_id}</Text>}
                     {item.session_id && <Text>Session: {Array.isArray(item.session_id) ? item.session_id[1] : item.session_id}</Text>}
                     {item.config_id && <Text>Register: {Array.isArray(item.config_id) ? item.config_id[1] : item.config_id}</Text>}
                     {item.lines && Array.isArray(item.lines) && item.lines.length > 0 && (
-                      <View style={{marginTop: 6}}>
-                        <Text style={{fontWeight: 'bold'}}>Items:</Text>
+                      <View style={{ marginTop: 6 }}>
+                        <Text style={{ fontWeight: 'bold' }}>Items:</Text>
                         {item.lines.map((line: any, idx: number) => (
-                          <Text key={idx} style={{marginLeft: 8}}>- {line.name || line[1] || 'Item'} x{line.quantity || line[2]}</Text>
+                          <Text key={idx} style={{ marginLeft: 8 }}>- {line.name || line[1] || 'Item'} x{line.quantity || line[2]}</Text>
                         ))}
                       </View>
                     )}
                   </View>
                 )}
-                style={{maxHeight: 350, marginBottom: 16}}
+                style={{ maxHeight: 350, marginBottom: 16 }}
               />
             )}
             <TouchableOpacity style={styles.closeButton} onPress={() => setShowOrdersModal(false)}>
@@ -877,7 +979,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backButton: {
-    display :'flex',
+    display: 'flex',
     flexDirection: 'row',
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -896,8 +998,8 @@ const styles = StyleSheet.create({
     padding: 8,
     marginLeft: 8,
     borderWidth: 1,
-    borderColor : '#875A7B',
-    borderRadius : 10,
+    borderColor: '#875A7B',
+    borderRadius: 10,
   },
   title: {
     fontSize: 20,
@@ -1272,6 +1374,9 @@ const styles = StyleSheet.create({
     color: '#666',
     marginLeft: 8,
   },
+  lotSerialLabel: {
+    marginBottom: 8,
+  },
 });
 
-export default ProductScreen; 
+export default ProductScreen;

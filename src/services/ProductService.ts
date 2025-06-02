@@ -245,14 +245,13 @@ class ProductService {
       const products = await this.fetchProducts();
 
       // 2. Fetch all lots/serials
-      const locationId = await this.fetchSessionLocationId();
-      const lots = await this.fetchProductLotsByLocation(locationId);
-      console.log('Lots/serials for location:', lots);
+      const lots = await this.fetchProductLots();
 
       // 3. Fetch categories
       const categories = await this.fetchCategories();
 
       // 4. Fetch product quantities by location
+      const locationId = await this.fetchSessionLocationId();
       const quantities = await this.fetchProductQuantitiesByLocation(
         locationId,
       );
@@ -460,7 +459,7 @@ class ProductService {
           .map((quant: any) => quant.product_id?.[0])
           .filter(Boolean),
       ),
-    );
+    ) as number[];
     return productIds;
   }
 
