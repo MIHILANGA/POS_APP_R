@@ -352,10 +352,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       register,
       sessionId,
       customer: customerData, // This should include outstanding balance
+      hasFreeItems, // 🆕 Pass free items status as optional info
     });
   };
 
-  const isPaymentEnabled = selectedCustomer && hasFreeItems && orderItems.length > 0;
+  const isPaymentEnabled = selectedCustomer && orderItems.length > 0; // 🔥 REMOVED: && hasFreeItems
 
   const handleRemoveItem = () => {
     if (selectedItemKey) {
@@ -557,7 +558,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       min_quantity: r.min_quantity,
       free_quantity: r.free_quantity
     })));
-    // ... existing code ...
+    
+    setShowFreeIssueModal(true); // 🔥 SIMPLIFIED: Just open the modal
   };
 
   const renderOrderItem = ({ item, index }: { item: any; index: number }) => {
@@ -636,18 +638,22 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {selectedCustomer ? selectedCustomer.name : 'Customer'}
             </Text>
           </TouchableOpacity>
+          
+          {/* 🆕 Make Free Issue button optional with visual indicator */}
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
               hasFreeItems && styles.selectedActionButton
             ]}
-            onPress={() => setShowFreeIssueModal(true)}
+            onPress={handleFreeIssueButton} // 🔥 CHANGED: Use the updated function
           >
             <GiftIcon width={24} height={24} color={hasFreeItems ? '#fff' : '#875A7B'} />
             <Text style={[
               styles.actionButtonText,
               hasFreeItems && styles.selectedActionButtonText
-            ]}> Free</Text>
+            ]}>
+              {hasFreeItems ? '✓ Free' : 'Free (Optional)'} {/* 🆕 Show status */}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButtonContainer}>
             <MenuIcon width={24} height={24} color="#875A7B" />
@@ -731,7 +737,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               styles.payButtonText,
               { color: '#fff' }
             ]}>
-              Payment
+              {/* 🆕 Dynamic button text based on requirements */}
+              {!selectedCustomer 
+                ? 'Select Customer to Pay' 
+                : orderItems.length === 0 
+                  ? 'Add Items to Pay'
+                  : 'Payment'
+              }
             </Text>
           </TouchableOpacity>
         </View>

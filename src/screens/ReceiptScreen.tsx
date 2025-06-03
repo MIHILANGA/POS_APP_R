@@ -1268,10 +1268,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           </Text>
         </TouchableOpacity>
 
-        {/* <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
+        <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
           <AlertCircleIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>View Unsynced Data</Text>
-        </TouchableOpacity> */}
+        </TouchableOpacity>
 
         <View style={styles.emailContainer}>
           <TextInput
