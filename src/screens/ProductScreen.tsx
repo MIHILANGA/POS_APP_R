@@ -1101,12 +1101,13 @@ const ProductScreen = ({ route, navigation }: any) => {
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                 {!isOnline && (
-                  <Icon name="cloud-off" size={18} color="#ccc" style={{ marginRight: 8 }} />
+                  <WifiOffIcon color="#ccc" />
                 )}
                 <Text style={{
                   fontSize: 18,
                   color: isOnline ? '#875A7B' : '#ccc',
-                  textAlign: 'center'
+                  textAlign: 'center',
+                  marginStart: isOnline ? 0 : 10,
                 }}>
                   Sync Data {!isOnline && '(Offline)'}
                 </Text>
