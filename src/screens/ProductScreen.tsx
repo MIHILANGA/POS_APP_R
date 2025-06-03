@@ -265,44 +265,58 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [products, selectedCategory, categories]);
 
   const handleAdd = (id: number) => {
-    const existingItem = currentItems.find(item => item.id === id);
-    if (existingItem) {
-      // If item exists, just update quantity while preserving lot info
-      const updatedItems = currentItems.map(item =>
-        item.id === id
-          ? { ...item, quantity: item.quantity + 1, total: (item.quantity + 1) * item.lst_price }
-          : item
-      );
-      dispatch(setCurrentItems(updatedItems));
-    } else {
-      // For new items, use the product modal to handle lot selection
-      const product = products.find(p => p.id === id);
-      if (product) {
-        handleProductPress(product);
-      }
+    // Always open the product modal for lot selection
+    const product = products.find(p => p.id === id);
+    if (product) {
+      handleProductPress(product);
     }
-
-    // Update UI quantities for display
-    setQuantities(q => ({ ...q, [id]: (q[id] || 0) + 1 }));
   };
 
   const handleRemove = (id: number) => {
-    const existingItem = currentItems.find(item => item.id === id);
-    if (existingItem && existingItem.quantity > 1) {
-      // Decrease quantity while preserving lot info
-      const updatedItems = currentItems.map(item =>
-        item.id === id
-          ? { ...item, quantity: item.quantity - 1, total: (item.quantity - 1) * item.lst_price }
-          : item
+    // Get all items for this product
+    const productItems = currentItems.filter(item => item.id === id);
+
+    if (productItems.length === 0) return;
+
+    if (productItems.length === 1) {
+      // Only one item for this product, decrease its quantity or remove it
+      const item = productItems[0];
+      if (item.quantity > 1) {
+        // Decrease quantity
+        const updatedItems = currentItems.map(orderItem =>
+          orderItem.id === id && orderItem.lot_id === item.lot_id
+            ? { ...orderItem, quantity: orderItem.quantity - 1, total: (orderItem.quantity - 1) * orderItem.lst_price }
+            : orderItem
+        );
+        dispatch(setCurrentItems(updatedItems));
+      } else {
+        // Remove item completely
+        const updatedItems = currentItems.filter(orderItem =>
+          !(orderItem.id === id && orderItem.lot_id === item.lot_id)
+        );
+        dispatch(setCurrentItems(updatedItems));
+      }
+    } else {
+      // Multiple items for this product (different lots), show selection modal
+      Alert.alert(
+        'Multiple Lots',
+        'This product has multiple lots in the cart. Please use the Review modal to modify specific lot quantities.',
+        [{ text: 'OK' }]
       );
-      dispatch(setCurrentItems(updatedItems));
-      setQuantities(q => ({ ...q, [id]: Math.max((q[id] || 0) - 1, 0) }));
-    } else if (existingItem && existingItem.quantity === 1) {
-      // Remove item completely
-      const updatedItems = currentItems.filter(item => item.id !== id);
-      dispatch(setCurrentItems(updatedItems));
-      setQuantities(q => ({ ...q, [id]: 0 }));
+      return;
     }
+
+    // Update UI quantities
+    const newTotalQuantity = currentItems
+      .filter(item => item.id === id)
+      .reduce((sum, item) => {
+        if (productItems.length === 1 && item.lot_id === productItems[0].lot_id) {
+          return sum + Math.max(item.quantity - 1, 0);
+        }
+        return sum + item.quantity;
+      }, 0);
+
+    setQuantities(q => ({ ...q, [id]: newTotalQuantity }));
   };
 
   const handlePayment = async () => {
@@ -916,9 +930,9 @@ const ProductScreen = ({ route, navigation }: any) => {
               <View style={styles.qtyRow}>
                 <Text style={[
                   styles.qtyText,
-                  (item.qty_available || 0) === 0 && styles.disabledQtyText,
+                  (item.qty_available || 0) === 0 ? styles.disabledQtyText : styles.qtySelectedText,
                 ]}>
-                  {quantities[item.id] ? `Selected: ${quantities[item.id]}` :
+                  {quantities[item.id] ? `${quantities[item.id]} Selected` :
                     (item.qty_available || 0) === 0 ? 'Out of Stock' : ''}
                 </Text>
               </View>
@@ -1063,32 +1077,73 @@ const ProductScreen = ({ route, navigation }: any) => {
                 ]}
                 onPress={() => {
                   if (selectedProduct && quantityInput && !isConfirmDisabled()) {
-                    // Update quantities for UI display
+                    const newQuantity = parseInt(quantityInput);
+
+                    // Create a unique identifier for product-lot combination
+                    const productLotKey = selectedLot
+                      ? `${selectedProduct.id}_${selectedLot.id}`
+                      : `${selectedProduct.id}_no_lot`;
+
+                    // Check if this exact product-lot combination already exists in currentItems
+                    const existingItemIndex = currentItems.findIndex(item => {
+                      if (selectedLot) {
+                        // For lot-tracked products, match both product ID and lot ID
+                        return item.id === selectedProduct.id && item.lot_id === selectedLot.id;
+                      } else {
+                        // For non-lot products, match product ID and ensure no lot
+                        return item.id === selectedProduct.id && !item.lot_id;
+                      }
+                    });
+
+                    if (existingItemIndex !== -1) {
+                      // Update existing item quantity (same product + same lot)
+                      const updatedItems = [...currentItems];
+                      const existingItem = updatedItems[existingItemIndex];
+
+                      updatedItems[existingItemIndex] = {
+                        ...existingItem,
+                        quantity: newQuantity, // Replace with new quantity (not add)
+                        total: selectedProduct.lst_price * newQuantity,
+                      };
+
+                      dispatch(setCurrentItems(updatedItems));
+                      console.log(`✅ Updated existing order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - New Qty: ${newQuantity}`);
+                    } else {
+                      // Add as new order line (different product or different lot)
+                      const newOrderItem = {
+                        ...selectedProduct,
+                        quantity: newQuantity,
+                        total: selectedProduct.lst_price * newQuantity,
+                        lot_id: selectedLot ? selectedLot.id : null,
+                        lot_name: selectedLot ? selectedLot.name : null,
+                        lot_qty_available: selectedLot ? selectedLot.quantity : null,
+                        pack_lot_ids: selectedLot ? [{
+                          lot_id: selectedLot.id,
+                          lot_name: selectedLot.name,
+                          quantity: newQuantity,
+                        }] : [],
+                        // Add unique identifier for easier tracking
+                        order_line_key: productLotKey,
+                      };
+
+                      dispatch(setCurrentItems([...currentItems, newOrderItem]));
+                      console.log(`✅ Added new order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - Qty: ${newQuantity}`);
+                    }
+
+                    // Update UI quantities (sum all quantities for this product across all lots)
+                    const totalQuantityForProduct = currentItems
+                      .filter(item => item.id === selectedProduct.id)
+                      .reduce((sum, item) => {
+                        if (existingItemIndex !== -1 && currentItems.indexOf(item) === existingItemIndex) {
+                          return sum + newQuantity; // Use new quantity for updated item
+                        }
+                        return sum + item.quantity;
+                      }, existingItemIndex === -1 ? newQuantity : 0); // Add new quantity if it's a new item
+
                     setQuantities(prev => ({
                       ...prev,
-                      [selectedProduct.id]: parseInt(quantityInput)
+                      [selectedProduct.id]: totalQuantityForProduct
                     }));
-
-                    // Create order item with lot information for Redux
-                    const orderItem = {
-                      ...selectedProduct,
-                      quantity: parseInt(quantityInput),
-                      total: selectedProduct.lst_price * parseInt(quantityInput),
-                      lot_id: selectedLot ? selectedLot.id : null,
-                      lot_name: selectedLot ? selectedLot.name : null,
-                      lot_qty_available: selectedLot ? selectedLot.quantity : null,
-                      pack_lot_ids: selectedLot ? [{
-                        lot_id: selectedLot.id,
-                        lot_name: selectedLot.name,
-                        quantity: parseInt(quantityInput),
-                      }] : [],
-                    };
-
-                    console.log('✅ Saving order item with lot info:', orderItem);
-
-                    // Update Redux store
-                    const updatedItems = currentItems.filter(item => item.id !== selectedProduct.id);
-                    dispatch(setCurrentItems([...updatedItems, orderItem]));
 
                     // Close modal and reset states
                     setShowQuantityModal(false);
@@ -1136,8 +1191,8 @@ const ProductScreen = ({ route, navigation }: any) => {
             <Text style={styles.modalTitle}>Order Review</Text>
             <FlatList
               data={currentItems}
-              keyExtractor={item => item.id.toString()}
-              renderItem={({ item }) => (
+              keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
+              renderItem={({ item, index }) => (
                 <View style={styles.orderItem}>
                   <View style={{ flex: 2 }}>
                     <Text style={styles.orderItemName}>{item.name}</Text>
@@ -1146,8 +1201,75 @@ const ProductScreen = ({ route, navigation }: any) => {
                         Lot: {item.lot_name}
                       </Text>
                     )}
+                    {item.tracking && (
+                      <Text style={styles.lotInfoText}>
+                        Tracking: {getTrackingDisplayText(item.tracking)}
+                      </Text>
+                    )}
                   </View>
-                  <Text style={styles.orderItemQty}>x{item.quantity}</Text>
+                  <View style={{ flex: 1, alignItems: 'center' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (item.quantity > 1) {
+                            const updatedItems = [...currentItems];
+                            updatedItems[index] = {
+                              ...item,
+                              quantity: item.quantity - 1,
+                              total: (item.quantity - 1) * item.lst_price
+                            };
+                            dispatch(setCurrentItems(updatedItems));
+                          } else {
+                            // Remove item
+                            const updatedItems = currentItems.filter((_, i) => i !== index);
+                            dispatch(setCurrentItems(updatedItems));
+                          }
+
+                          // Update UI quantities
+                          const newTotal = currentItems
+                            .filter(orderItem => orderItem.id === item.id)
+                            .reduce((sum, orderItem) => {
+                              if (orderItem === item) {
+                                return sum + Math.max(item.quantity - 1, 0);
+                              }
+                              return sum + orderItem.quantity;
+                            }, 0);
+                          setQuantities(prev => ({ ...prev, [item.id]: newTotal }));
+                        }}
+                        style={{ padding: 4 }}
+                      >
+                        <MinusIcon width={16} height={16} color="#C77BAD" />
+                      </TouchableOpacity>
+                      <Text style={[styles.orderItemQty, { marginHorizontal: 8 }]}>
+                        {item.quantity}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          const updatedItems = [...currentItems];
+                          updatedItems[index] = {
+                            ...item,
+                            quantity: item.quantity + 1,
+                            total: (item.quantity + 1) * item.lst_price
+                          };
+                          dispatch(setCurrentItems(updatedItems));
+
+                          // Update UI quantities
+                          const newTotal = currentItems
+                            .filter(orderItem => orderItem.id === item.id)
+                            .reduce((sum, orderItem) => {
+                              if (orderItem === item) {
+                                return sum + item.quantity + 1;
+                              }
+                              return sum + orderItem.quantity;
+                            }, 0);
+                          setQuantities(prev => ({ ...prev, [item.id]: newTotal }));
+                        }}
+                        style={{ padding: 4 }}
+                      >
+                        <PlusIcon width={16} height={16} color="#C77BAD" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                   <Text style={styles.orderItemPrice}>{item.total.toFixed(2)} Rs</Text>
                 </View>
               )}
@@ -1303,7 +1425,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={{ fontSize: 14, color: '#666' }}>Completed {todayCompleted} of {dailyTarget} orders today</Text>
             </View>
             <View style={{ marginBottom: 24 }}>
-              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Monthly Target</Text>
+              <Text style={styles.monthlyTargetTitle}>Monthly Target</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                 <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                   <View style={{ width: `${Math.min(monthCompleted / monthlyTarget * 100, 100)}%`, height: 10, backgroundColor: '#C77BAD', borderRadius: 5 }} />
@@ -1341,7 +1463,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 data={orders}
                 keyExtractor={item => item.id.toString()}
                 renderItem={({ item }) => (
-                  <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' }}>
+                  <View style={styles.orderListItem}>
                     <Text style={{ fontWeight: 'bold', fontSize: 16 }}>{item.name}</Text>
                     <Text>Amount: <Text style={{ fontWeight: 'bold' }}>{item.amount_total} Rs</Text></Text>
                     <Text>Date: {new Date(item.date_order).toLocaleString()}</Text>
@@ -1353,13 +1475,13 @@ const ProductScreen = ({ route, navigation }: any) => {
                       <View style={{ marginTop: 6 }}>
                         <Text style={{ fontWeight: 'bold' }}>Items:</Text>
                         {item.lines.map((line: any, idx: number) => (
-                          <Text key={idx} style={{ marginLeft: 8 }}>- {line.name || line[1] || 'Item'} x{line.quantity || line[2]}</Text>
+                          <Text key={idx} style={styles.orderLineItemText}>- {line.name || line[1] || 'Item'} x{line.quantity || line[2]}</Text>
                         ))}
                       </View>
                     )}
                   </View>
                 )}
-                style={{ maxHeight: 350, marginBottom: 16 }}
+                style={styles.ordersList}
               />
             )}
             <TouchableOpacity style={styles.closeButton} onPress={() => setShowOrdersModal(false)}>
@@ -1384,12 +1506,17 @@ const getColorFromNumber = (colorNumber: number): string => {
     8: 'FF8C00',  // orange
     9: '009EFB',  // sky blue
     10: 'C77BAD', // pink
-    11: '668B8B'  // aqua
+    11: '668B8B', // aqua
   };
   return colors[colorNumber] || 'FFFFFF';
 };
 
 const styles = StyleSheet.create({
+  monthlyTargetTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
@@ -1936,6 +2063,24 @@ const styles = StyleSheet.create({
   disabledConfirmButtonText: {
     color: '#999',
   },
+  ordersList: {
+    maxHeight: 350,
+    marginBottom: 16,
+  },
+  orderLineItemText: {
+    marginLeft: 8,
+  },
+  orderListItem: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  qtySelectedText: {
+    fontSize: 12,
+    backgroundColor: '#e8f5e8',
+    color: '#28a745',
+    marginTop: 4,
+  }
 });
 
 // Add helper function to convert tracking type to display text

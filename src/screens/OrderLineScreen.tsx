@@ -312,14 +312,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       return;
     }
 
+    // Ensure customer outstanding is included in customer data
     const customerData = selectedCustomer ? {
       id: selectedCustomer.id,
       name: selectedCustomer.name,
       address: selectedCustomer.address,
-      outstanding: selectedCustomer.outstanding
+      outstanding: selectedCustomer.outstanding || 0, // Ensure outstanding is included
     } : null;
 
-    console.log('🧾 Proceeding to payment with customer:', customerData);
+    // 🔍 Add detailed logging to debug the customer data
+    console.log('🧾 OrderLineScreen - Selected customer raw data:', selectedCustomer);
+    console.log('🧾 OrderLineScreen - Customer data being passed to ValidationScreen:', customerData);
+    console.log('💰 OrderLineScreen - Customer outstanding balance:', customerData?.outstanding);
+    console.log('💰 OrderLineScreen - Original customer outstanding:', selectedCustomer?.outstanding);
 
     // Use the items formatted for Odoo sync
     const itemsForPayment = itemsForSync.map(item => ({
@@ -346,7 +351,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       cashierName: route.params.cashierName,
       register,
       sessionId,
-      customer: customerData,
+      customer: customerData, // This should include outstanding balance
     });
   };
 

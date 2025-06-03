@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
-  
+
   ActivityIndicator,
   Alert,
 } from 'react-native';
@@ -63,7 +63,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         ...p,
         id: parseInt(p.tempId.replace('temp_', '')),
       })));
-      
+
       // Get last sync time
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
@@ -77,7 +77,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
   const syncWithServer = async () => {
     if (!isOnline) return;
-    
+
     setLoading(true);
     try {
       const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
@@ -86,7 +86,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         ...p,
         id: parseInt(p.tempId.replace('temp_', '')),
       })));
-      
+
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
     } catch (error) {
@@ -110,6 +110,22 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     setShowCreateModal(false);
   };
 
+  const handleCustomerSelect = (customer: any) => {
+    console.log('👤 CustomerListModal - Selected customer data:', customer);
+    console.log('💰 CustomerListModal - Customer outstanding:', customer.outstanding);
+
+    // Ensure outstanding is properly formatted
+    const customerData = {
+      id: customer.id,
+      name: customer.name,
+      address: customer.address || customer.street || '',
+      outstanding: parseFloat(customer.outstanding || 0), // Ensure it's a number
+    };
+
+    console.log('👤 CustomerListModal - Formatted customer data:', customerData);
+    onSelectCustomer(customerData);
+  };
+
   const filteredCustomers = [...customers, ...pendingCustomers].filter(customer =>
     customer.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -117,11 +133,11 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const renderCustomerItem = ({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const addressParts = [item.street, item.street2, item.city].filter(Boolean);
-    
+
     return (
       <TouchableOpacity
         style={[styles.customerItem, isPending && styles.pendingCustomerItem]}
-        onPress={() => onSelectCustomer(item)}
+        onPress={() => handleCustomerSelect(item)}
       >
         <View style={styles.customerHeader}>
           <Text style={styles.customerName}>{item.name}</Text>
@@ -155,7 +171,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <ArrowLeftIcon width={24} height={24} color="#000" /> 
+              <ArrowLeftIcon width={24} height={24} color="#000" />
             </TouchableOpacity>
             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
               <View style={{ marginRight: 8 }}>
@@ -163,7 +179,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               </View>
               <Text style={styles.title}>Customer List</Text>
             </View>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.createButton}
               onPress={() => setShowCreateModal(true)}
             >
@@ -353,4 +369,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default CustomerListModal; 
+export default CustomerListModal;
