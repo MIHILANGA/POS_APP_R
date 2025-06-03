@@ -112,14 +112,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
   const handleCustomerSelect = (customer: any) => {
     console.log('👤 CustomerListModal - Selected customer data:', customer);
-    console.log('💰 CustomerListModal - Customer outstanding:', customer.outstanding);
+    console.log('💰 CustomerListModal - Customer total_due:', customer.total_due);
 
-    // Ensure outstanding is properly formatted
+    // Use total_due instead of outstanding - this is the correct field from database
     const customerData = {
       id: customer.id,
       name: customer.name,
       address: customer.address || customer.street || '',
-      outstanding: parseFloat(customer.outstanding || 0), // Ensure it's a number
+      outstanding: parseFloat(customer.total_due || 0), // Use total_due from database
     };
 
     console.log('👤 CustomerListModal - Formatted customer data:', customerData);

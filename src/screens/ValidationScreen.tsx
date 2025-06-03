@@ -75,12 +75,23 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   // Log customer data when component loads
   useEffect(() => {
+    console.log('💳 ValidationScreen - Route params:', route.params);
+    console.log('💳 ValidationScreen - Raw customer data received:', route.params?.customer);
+
     if (customer) {
-      console.log('💳 Validation screen received customer:', customer);
+      console.log('💳 ValidationScreen - Customer object:', {
+        id: customer.id,
+        name: customer.name,
+        address: customer.address,
+        outstanding: customer.outstanding,
+        outstandingType: typeof customer.outstanding
+      });
+      console.log('💰 ValidationScreen - Outstanding amount:', customer.outstanding);
+      console.log('💰 ValidationScreen - Outstanding formatted:', (customer.outstanding || 0).toFixed(2));
     } else {
-      console.log('💳 Validation screen - no customer selected (walk-in)');
+      console.log('💳 ValidationScreen - No customer data received (walk-in)');
     }
-  }, [customer]);
+  }, [customer, route.params]);
 
   // Calculate remaining amount
   const getTotalPaid = () => {
@@ -440,17 +451,41 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         {customer && (
           <View style={styles.customerSection}>
             <View style={styles.customerHeader}>
-              <UserIcon width={20} height={20} color="#4A5568" />
-              <Text style={styles.customerTitle}>Customer</Text>
+              <UserIcon width={20} height={20} color="#2D5F2D" />
+              <Text style={styles.customerTitle}>Selected Customer</Text>
             </View>
             <Text style={styles.customerName}>{customer.name}</Text>
             {customer.address && (
               <Text style={styles.customerAddress}>{customer.address}</Text>
             )}
-            {customer.outstanding && customer.outstanding > 0 && (
-              <Text style={styles.customerOutstanding}>
-                Outstanding: Rs. {customer.outstanding.toFixed(2)}
+
+            {/* Outstanding Balance Display - Always show */}
+            <View style={styles.outstandingContainer}>
+              <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
+              <Text style={[
+                styles.customerOutstanding,
+                (customer.outstanding || 0) > 0 ? styles.outstandingPositive : styles.outstandingZero
+              ]}>
+                Rs. {(customer.outstanding || 0).toFixed(2)}
               </Text>
+            </View>
+
+            {/* Additional warning for customers with outstanding */}
+            {(customer.outstanding || 0) > 0 && (
+              <View style={styles.outstandingWarning}>
+                <Text style={styles.outstandingWarningText}>
+                  ⚠️ Customer has pending payments of Rs. {(customer.outstanding || 0).toFixed(2)}
+                </Text>
+              </View>
+            )}
+
+            {/* Success message for customers with no outstanding */}
+            {(customer.outstanding || 0) === 0 && (
+              <View style={styles.outstandingSuccess}>
+                <Text style={styles.outstandingSuccessText}>
+                  ✅ No outstanding balance
+                </Text>
+              </View>
             )}
           </View>
         )}
@@ -737,25 +772,71 @@ const styles = StyleSheet.create({
   customerAddress: {
     fontSize: 14,
     color: '#2D5F2D',
-    marginBottom: 4,
+    marginBottom: 8,
   },
-  customerOutstanding: {
+  outstandingContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#F0F8F0',
+    padding: 12,
+    borderRadius: 6,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  outstandingLabel: {
     fontSize: 14,
-    color: '#D69E2E',
+    color: '#2D5F2D',
     fontWeight: '500',
   },
-  walkInSection: {
-    backgroundColor: '#F7FAFC',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 16,
+  customerOutstanding: {
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  outstandingPositive: {
+    color: '#D69E2E', // Orange/yellow for positive outstanding
+    backgroundColor: '#FFF5B7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  outstandingZero: {
+    color: '#48BB78', // Green for zero outstanding
+    backgroundColor: '#E8F5E8',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  outstandingWarning: {
+    backgroundColor: '#FFF5B7',
+    padding: 12,
+    borderRadius: 6,
+    marginTop: 8,
+    alignItems: 'center',
+    borderLeftWidth: 3,
+    borderLeftColor: '#D69E2E',
+  },
+  outstandingWarningText: {
+    fontSize: 13,
+    color: '#B45309',
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  outstandingSuccess: {
+    backgroundColor: '#E8F5E8',
+    padding: 8,
+    borderRadius: 4,
+    marginTop: 8,
     alignItems: 'center',
   },
-  walkInText: {
-    fontSize: 16,
-    color: '#A0AEC0',
-    fontStyle: 'italic',
+  outstandingSuccessText: {
+    fontSize: 12,
+    color: '#2D5F2D',
+    fontWeight: '500',
   },
+
+  // ...rest of existing styles...
 });
 
 export default ValidationScreen;
