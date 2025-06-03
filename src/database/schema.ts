@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 7,
+  version: 8, // Increment version for schema changes
   tables: [
     tableSchema({
       name: 'customers',
@@ -119,16 +119,26 @@ export default appSchema({
       columns: [
         {name: 'odoo_id', type: 'number', isOptional: true},
         {name: 'name', type: 'string', isOptional: true},
+        {name: 'display_name', type: 'string', isOptional: true},
         {name: 'barcode', type: 'string', isOptional: true},
         {name: 'default_code', type: 'string', isOptional: true},
-        {name: 'list_price', type: 'number', isOptional: true},
+        {name: 'lst_price', type: 'number', isOptional: true}, // Changed from list_price
+        {name: 'standard_price', type: 'number', isOptional: true}, // Added
         {name: 'qty_available', type: 'number', isOptional: true},
         {name: 'tracking', type: 'string', isOptional: true},
-        {name: 'pos_categ_id', type: 'number', isOptional: true},
-        {name: 'uom_id', type: 'number', isOptional: true},
+        {name: 'pos_categ_ids', type: 'string', isOptional: true}, // JSON array
+        {name: 'categ_id', type: 'string', isOptional: true}, // JSON array [id, name]
+        {name: 'taxes_id', type: 'string', isOptional: true}, // JSON array
+        {name: 'uom_id', type: 'string', isOptional: true}, // JSON array [id, name]
+        {name: 'product_tmpl_id', type: 'string', isOptional: true}, // JSON array [id, name]
+        {name: 'to_weight', type: 'boolean', isOptional: true},
+        {name: 'available_in_pos', type: 'boolean', isOptional: true},
         {name: 'active', type: 'boolean', isOptional: true},
         {name: 'image_128', type: 'string', isOptional: true},
         {name: 'type', type: 'string', isOptional: true},
+        {name: 'description_sale', type: 'string', isOptional: true},
+        {name: 'description', type: 'string', isOptional: true},
+        {name: 'write_date', type: 'string', isOptional: true},
       ],
     }),
     tableSchema({

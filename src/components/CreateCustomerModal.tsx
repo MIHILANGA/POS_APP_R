@@ -12,14 +12,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { Customer } from '../services/CustomerService';
-import { 
-  CloseIcon, 
-  UserIcon, 
-  PhoneIcon, 
-  MailIcon, 
-  CheckIcon,
-  LoaderIcon 
-} from './common/SvgIcons';
+import { ArrowLeftIcon } from './common/SvgIcons';
 
 interface CreateCustomerModalProps {
   visible: boolean;
@@ -84,28 +77,34 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <CloseIcon width={24} height={24} color="#666" />
+              <ArrowLeftIcon />
             </TouchableOpacity>
             <Text style={styles.title}>Create Customer</Text>
-            <TouchableOpacity 
-              style={styles.saveButton}
+            <TouchableOpacity
+              style={[
+                styles.saveButton,
+                loading && { opacity: 0.6 }
+              ]}
               onPress={handleSubmit}
               disabled={loading}
             >
               {loading ? (
-                <LoaderIcon width={20} height={20} color="#fff" />
+                <ActivityIndicator size="small" color="#fff" />
               ) : (
                 <>
-                  <CheckIcon width={16} height={16} color="#fff" />
+                  <Icon name="check" size={16} color="#fff" />
                   <Text style={styles.saveButtonText}>Save</Text>
                 </>
               )}
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.form}>
+          <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Name *</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="person" size={16} color="#666" />
+                <Text style={styles.label}>Name *</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={name}
@@ -116,7 +115,10 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Street</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="location-on" size={16} color="#666" />
+                <Text style={styles.label}>Street</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={street}
@@ -126,7 +128,10 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Street 2</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="location-on" size={16} color="#666" />
+                <Text style={styles.label}>Street 2</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={street2}
@@ -136,7 +141,10 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>City</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="location-city" size={16} color="#666" />
+                <Text style={styles.label}>City</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={city}
@@ -146,7 +154,10 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Phone</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="phone" size={16} color="#666" />
+                <Text style={styles.label}>Phone</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={phone}
@@ -157,7 +168,10 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Email</Text>
+              <View style={styles.labelContainer}>
+                <Icon name="email" size={16} color="#666" />
+                <Text style={styles.label}>Email</Text>
+              </View>
               <TextInput
                 style={styles.input}
                 value={email}
@@ -203,6 +217,7 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     padding: 8,
+    borderRadius: 4,
   },
   title: {
     fontSize: 20,
@@ -230,18 +245,24 @@ const styles = StyleSheet.create({
   inputGroup: {
     marginBottom: 16,
   },
+  labelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   label: {
     fontSize: 14,
     color: '#666',
-    marginBottom: 4,
+    marginLeft: 4,
   },
   input: {
     borderWidth: 1,
     borderColor: '#ddd',
     borderRadius: 4,
-    padding: 8,
+    padding: 12,
     fontSize: 16,
+    backgroundColor: '#fff',
   },
 });
 
-export default CreateCustomerModal; 
+export default CreateCustomerModal;

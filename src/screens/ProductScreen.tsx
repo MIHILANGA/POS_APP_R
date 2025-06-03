@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useDispatch, useSelector } from 'react-redux';
@@ -95,9 +94,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
-      if (online) {
-        syncWithServer();
-      }
+      // Remove auto-sync when coming online
+      // if (online) {
+      //   syncWithServer();
+      // }
     });
 
     return () => unsubscribe();
@@ -106,35 +106,50 @@ const ProductScreen = ({ route, navigation }: any) => {
   const loadData = async () => {
     setLoadingProducts(true);
     try {
-      // First load local data
-      const { products: localProducts, categories: localCategories } = await ProductService.initialize();
-      setProducts(localProducts);
+      console.log('🔄 Loading data from local database...');
+
+      // Load products from local database
+      const dbProducts = await loadProductsFromDB();
+      setProducts(dbProducts);
+
+      // Load categories from local storage
+      const localCategories = await ProductService.loadLocalCategories();
       setCategories(localCategories);
 
       // Get last sync time
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
+
+      console.log('✅ Local data loaded successfully');
     } catch (error) {
-      console.error('Error loading data:', error);
-      Alert.alert('Error', 'Failed to load products');
+      console.error('❌ Error loading local data:', error);
+      Alert.alert('Error', 'Failed to load products from local database');
     } finally {
       setLoadingProducts(false);
     }
   };
 
   const syncWithServer = async () => {
-    if (!isOnline) return;
+    if (!isOnline) {
+      Alert.alert('Offline', 'Cannot sync with server while offline');
+      return;
+    }
 
     setRefreshing(true);
     try {
+      console.log('🔄 Syncing with server...');
       const { products: serverProducts, categories: serverCategories } = await ProductService.syncWithServer();
       setProducts(serverProducts);
       setCategories(serverCategories);
 
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
+
+      console.log('✅ Server sync completed');
+      Alert.alert('Success', 'Data synced with server successfully');
     } catch (error) {
-      console.error('Error syncing with server:', error);
+      console.error('❌ Error syncing with server:', error);
+      Alert.alert('Error', 'Failed to sync with server');
     } finally {
       setRefreshing(false);
     }
@@ -157,8 +172,24 @@ const ProductScreen = ({ route, navigation }: any) => {
     loadUsername();
   }, []);
 
-  const onRefresh = React.useCallback(() => {
-    syncWithServer();
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      // Load data from local database instead of server
+      console.log('🔄 Refreshing data from local database...');
+      const dbProducts = await loadProductsFromDB();
+      const localCategories = await ProductService.loadLocalCategories();
+
+      setProducts(dbProducts);
+      setCategories(localCategories);
+
+      console.log('✅ Refresh completed from database');
+    } catch (error) {
+      console.error('❌ Error refreshing from database:', error);
+      Alert.alert('Error', 'Failed to refresh data from local database');
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
   // Filter products by selected category
@@ -486,43 +517,55 @@ const ProductScreen = ({ route, navigation }: any) => {
     // Fetch all products from WatermelonDB
     const productsCollection = database.collections.get<Product>('products');
     const dbProducts = await productsCollection.query().fetch();
-    // Convert WatermelonDB models to plain JS objects
-    return dbProducts.map(p => ({
-      ...p._raw, // all fields including qty_available
-      id: p.odoo_id || p.id, // use odoo_id if available
+
+    // Convert WatermelonDB models to plain JS objects with proper field mapping
+    const convertedProducts = dbProducts.map(p => ({
+      id: p._raw.odoo_id || p._raw.id,
+      name: p._raw.name || '',
+      display_name: p._raw.display_name || '',
+      lst_price: p._raw.lst_price || 0,
+      standard_price: p._raw.standard_price || 0,
+      categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+      pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
+      qty_available: p._raw.qty_available || 0,
+      image_128: p._raw.image_128 || null,
+      has_image: !!(p._raw.image_128),
+      barcode: p._raw.barcode || '',
+      default_code: p._raw.default_code || '',
+      uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
+      tracking: p._raw.tracking || '',
+      type: p._raw.type || '',
+      taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
+      to_weight: p._raw.to_weight ?? false,
+      product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
+      write_date: p._raw.write_date || '',
+      available_in_pos: p._raw.available_in_pos ?? true,
+      description_sale: p._raw.description_sale || '',
+      description: p._raw.description || '',
     }));
+
+    // Log converted products
+    console.log('✅ Converted products:', convertedProducts.length);
+    console.log('✅ First 3 converted products:', convertedProducts.slice(0, 3));
+
+    return convertedProducts;
   };
 
   useEffect(() => {
     const fetchProducts = async () => {
       setLoadingProducts(true);
       try {
+        console.log('🔄 Starting to fetch products from database...');
         const dbProducts = await loadProductsFromDB();
-        // Map dbProducts to OdooProduct shape
-        const mappedProducts = dbProducts.map((p: any) => ({
-          id: p.id,
-          name: p.name || '',
-          lst_price: p.lst_price || 0,
-          standard_price: p.standard_price || 0,
-          categ_id: p.categ_id || null,
-          pos_categ_ids: p.pos_categ_ids || [],
-          qty_available: p.qty_available || 0,
-          image_128: p.image_128 || null,
-          has_image: p.has_image || false,
-          barcode: p.barcode || '',
-          default_code: p.default_code || '',
-          uom_id: p.uom_id || null,
-          tracking: p.tracking || '',
-          type: p.type || '',
-          taxes_id: p.taxes_id || [],
-          to_weight: p.to_weight ?? false,
-          product_tmpl_id: p.product_tmpl_id ?? null,
-          write_date: p.write_date || '',
-          available_in_pos: p.available_in_pos ?? true,
-        }));
-        setProducts(mappedProducts);
+
+        // Log the dbProducts before setting
+        console.log('📦 Products from loadProductsFromDB:', dbProducts.length);
+        console.log('🎯 Sample product structure:', dbProducts[0]);
+
+        // Use the convertedProducts directly since loadProductsFromDB already returns properly formatted products
+        setProducts(dbProducts);
       } catch (error) {
-        console.error('Error loading products from DB:', error);
+        console.error('❌ Error loading products from DB:', error);
         Alert.alert('Error', 'Failed to load products from local database');
       } finally {
         setLoadingProducts(false);
