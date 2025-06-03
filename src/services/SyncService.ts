@@ -461,6 +461,33 @@ export class OdooSyncService {
 
       // Prepare stock moves for each order line
       const stockMoves = orderDetails.orderLines.map((line: OrderLine) => {
+        // Prepare stock move lines for lots if they exist
+        let stockMoveLines: any[] = [];
+
+        if (line.hasLot && line.packLotIds) {
+          try {
+            const packLotIds = JSON.parse(line.packLotIds);
+            stockMoveLines = packLotIds.map((lot: any) => [
+              0,
+              0,
+              {
+                lot_name: lot.lot_name,
+                qty_done: lot.quantity || 0,
+                location_id: sessionInfo.stock_location_id,
+                location_dest_id: sessionInfo.customer_location_id,
+                product_id: line.productId,
+                product_uom_id: 1, // Use standard UOM
+              },
+            ]);
+            console.log(
+              `📦 Created ${stockMoveLines.length} stock move lines for lots:`,
+              packLotIds.map((lot: any) => `${lot.lot_name}: ${lot.quantity}`),
+            );
+          } catch (error) {
+            console.error('❌ Error parsing lot data:', error);
+          }
+        }
+
         const moveData = {
           name: `${line.productName || 'Product'} - ${order.posReference}`,
           product_id: line.productId,
@@ -469,13 +496,19 @@ export class OdooSyncService {
           location_id: sessionInfo.stock_location_id,
           location_dest_id: sessionInfo.customer_location_id,
           state: 'draft',
-          // Remove picking_type_id from move as it's set on the picking
+          // Add stock move lines for lots
+          ...(stockMoveLines.length > 0 && {
+            move_line_ids: stockMoveLines,
+          }),
         };
 
-        console.log(
-          `📦 Prepared stock move for product ${line.productId}:`,
-          moveData,
-        );
+        console.log(`📦 Prepared stock move for product ${line.productId}:`, {
+          ...moveData,
+          move_line_ids:
+            stockMoveLines.length > 0
+              ? `${stockMoveLines.length} lot lines`
+              : 'no lots',
+        });
         return [0, 0, moveData];
       });
 
@@ -491,7 +524,7 @@ export class OdooSyncService {
         picking_type_id: sessionInfo.picking_type_id,
         state: 'draft',
         origin: order.posReference,
-        move_ids_without_package: stockMoves, // Use move_ids_without_package instead of move_ids
+        move_ids_without_package: stockMoves,
       };
 
       console.log('📦 Creating stock picking with data:', {
