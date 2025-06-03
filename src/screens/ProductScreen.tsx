@@ -624,6 +624,66 @@ const ProductScreen = ({ route, navigation }: any) => {
     fetchProducts();
   }, []);
 
+  // Add state for validation
+  const [quantityError, setQuantityError] = useState('');
+
+  // Add validation function
+  const validateQuantity = (inputQty: string, selectedLotData: any) => {
+    const qty = parseInt(inputQty) || 0;
+
+    if (qty <= 0) {
+      setQuantityError('Quantity must be greater than 0');
+      return false;
+    }
+
+    if (selectedLotData && qty > selectedLotData.quantity) {
+      setQuantityError(`Maximum available quantity for this lot is ${selectedLotData.quantity}`);
+      return false;
+    }
+
+    setQuantityError('');
+    return true;
+  };
+
+  // Update the quantity input handler
+  const handleQuantityInputChange = (value: string) => {
+    setQuantityInput(value);
+    if (availableLots.length > 0 && selectedLot) {
+      validateQuantity(value, selectedLot);
+    } else if (availableLots.length === 0) {
+      // For products without lots, validate against total available quantity
+      const qty = parseInt(value) || 0;
+      if (qty > (selectedProduct?.qty_available || 0)) {
+        setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
+      } else if (qty <= 0) {
+        setQuantityError('Quantity must be greater than 0');
+      } else {
+        setQuantityError('');
+      }
+    }
+  };
+
+  // Update the lot selection handler
+  const handleLotSelection = (lot: any) => {
+    setSelectedLot(lot);
+    setShowLotDropdown(false);
+    // Re-validate quantity when lot changes
+    if (quantityInput) {
+      validateQuantity(quantityInput, lot);
+    }
+  };
+
+  // Check if confirm button should be disabled
+  const isConfirmDisabled = () => {
+    const qty = parseInt(quantityInput) || 0;
+
+    if (!quantityInput || qty <= 0) return true;
+    if (availableLots.length > 0 && !selectedLot) return true;
+    if (quantityError) return true;
+
+    return false;
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header Section */}
@@ -748,20 +808,35 @@ const ProductScreen = ({ route, navigation }: any) => {
           }
           renderItem={({ item }) => (
             <TouchableOpacity
-              onPress={() => handleProductPress(item)}
+              onPress={() => {
+                // Only allow press if quantity is available
+                if ((item.qty_available || 0) > 0) {
+                  handleProductPress(item);
+                }
+              }}
               style={[
                 styles.productCard,
-                quantities[item.id] > 0 && styles.selectedProduct
+                quantities[item.id] > 0 && styles.selectedProduct,
+                // Add disabled style when no quantity available
+                (item.qty_available || 0) === 0 && styles.disabledProduct
               ]}
+              disabled={(item.qty_available || 0) === 0} // Disable touch when no quantity
             >
               <View style={styles.productImageContainer}>
                 {item.image_128 ? (
                   <Image
                     source={{ uri: `data:image/png;base64,${item.image_128}` }}
-                    style={styles.productImage}
+                    style={[
+                      styles.productImage,
+                      // Make image grayscale when no quantity
+                      (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                    ]}
                   />
                 ) : (
-                  <View style={styles.productImagePlaceholder} />
+                  <View style={[
+                    styles.productImagePlaceholder,
+                    (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                  ]} />
                 )}
 
                 {/* Available Quantity Badge */}
@@ -775,20 +850,76 @@ const ProductScreen = ({ route, navigation }: any) => {
                 </View>
               </View>
 
-              <Text style={styles.productName}>{item.name}</Text>
-              <Text style={styles.productPrice}>{item.lst_price} Rs</Text>
+              <Text style={[
+                styles.productName,
+                (item.qty_available || 0) === 0 && styles.disabledText,
+              ]}>
+                {item.name}
+              </Text>
+
+              <Text style={[
+                styles.productPrice,
+                (item.qty_available || 0) === 0 && styles.disabledText
+              ]}>
+                {item.lst_price} Rs
+              </Text>
+
+              {/* Add Tracking Type Display */}
+              {item.tracking && (
+                <View style={[
+                  styles.trackingContainer,
+                  { backgroundColor: getTrackingBackgroundColor(item.tracking) },
+                  (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                ]}>
+                  <Text style={[
+                    styles.trackingText,
+                    { color: getTrackingColor(item.tracking) },
+                    (item.qty_available || 0) === 0 && styles.disabledText
+                  ]}>
+                    {getTrackingDisplayText(item.tracking)}
+                  </Text>
+                </View>
+              )}
+
+              {/* Disable quantity buttons when no stock */}
               <View style={styles.qtyRow}>
-                <TouchableOpacity onPress={() => handleRemove(item.id)} style={styles.qtyButton}>
-                  <MinusIcon width={16} height={16} color="#875A7B" />
+                <TouchableOpacity
+                  onPress={() => handleRemove(item.id)}
+                  style={[
+                    styles.qtyButton,
+                    (item.qty_available || 0) === 0 && styles.disabledButton
+                  ]}
+                  disabled={(item.qty_available || 0) === 0}
+                >
+                  <MinusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? "#ccc" : "#875A7B"} />
                 </TouchableOpacity>
-                <Text style={styles.qtyText}>{quantities[item.id] || 0}</Text>
-                <TouchableOpacity onPress={() => handleAdd(item.id)} style={styles.qtyButton}>
-                  <PlusIcon width={16} height={16} color="#875A7B" />
+
+                <Text style={[
+                  styles.qtyText,
+                  (item.qty_available || 0) === 0 && styles.disabledText
+                ]}>
+                  {quantities[item.id] || 0}
+                </Text>
+
+                <TouchableOpacity
+                  onPress={() => handleAdd(item.id)}
+                  style={[
+                    styles.qtyButton,
+                    (item.qty_available || 0) === 0 && styles.disabledButton
+                  ]}
+                  disabled={(item.qty_available || 0) === 0}
+                >
+                  <PlusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? "#ccc" : "#875A7B"} />
                 </TouchableOpacity>
               </View>
+
               <View style={styles.qtyRow}>
-                <Text style={styles.qtyText}>
-                  {quantities[item.id] ? `Selected: ${quantities[item.id]}` : ''}
+                <Text style={[
+                  styles.qtyText,
+                  (item.qty_available || 0) === 0 && styles.disabledQtyText,
+                ]}>
+                  {quantities[item.id] ? `Selected: ${quantities[item.id]}` :
+                    (item.qty_available || 0) === 0 ? 'Out of Stock' : ''}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -804,6 +935,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         onRequestClose={() => {
           setShowQuantityModal(false);
           setShowLotDropdown(false);
+          setQuantityError(''); // Clear error when closing
         }}
       >
         <View style={styles.modalOverlay}>
@@ -842,10 +974,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             selectedLot?.id === lot.id && styles.selectedDropdownItem,
                             index === availableLots.length - 1 && { borderBottomWidth: 0 }
                           ]}
-                          onPress={() => {
-                            setSelectedLot(lot);
-                            setShowLotDropdown(false);
-                          }}
+                          onPress={() => handleLotSelection(lot)}
                         >
                           <View style={styles.lotItemContent}>
                             <Text style={[
@@ -880,17 +1009,38 @@ const ProductScreen = ({ route, navigation }: any) => {
               </View>
             )}
 
-            {/* Quantity Input */}
+            {/* Quantity Input with Validation */}
             <View style={{ width: '100%' }}>
               <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
+
+              {/* Show available quantity info */}
+              {selectedLot && (
+                <Text style={styles.availableQtyInfo}>
+                  Available in selected lot: {selectedLot.quantity}
+                </Text>
+              )}
+              {!selectedLot && availableLots.length === 0 && selectedProduct && (
+                <Text style={styles.availableQtyInfo}>
+                  Total available: {selectedProduct.qty_available || 0}
+                </Text>
+              )}
+
               <TextInput
-                style={styles.quantityInput}
+                style={[
+                  styles.quantityInput,
+                  quantityError ? styles.quantityInputError : null
+                ]}
                 keyboardType="numeric"
                 value={quantityInput}
-                onChangeText={setQuantityInput}
+                onChangeText={handleQuantityInputChange}
                 placeholder="Enter quantity"
                 autoFocus={availableLots.length === 0}
               />
+
+              {/* Error Message */}
+              {quantityError ? (
+                <Text style={styles.errorText}>{quantityError}</Text>
+              ) : null}
             </View>
 
             <View style={styles.modalButtonRow}>
@@ -899,6 +1049,8 @@ const ProductScreen = ({ route, navigation }: any) => {
                 onPress={() => {
                   setShowQuantityModal(false);
                   setShowLotDropdown(false);
+                  setQuantityError('');
+                  setQuantityInput('');
                 }}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
@@ -907,10 +1059,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                 style={[
                   styles.modalButton,
                   styles.confirmButton,
-                  (!quantityInput || (availableLots.length > 0 && !selectedLot)) && { opacity: 0.5 }
+                  isConfirmDisabled() && styles.disabledConfirmButton
                 ]}
                 onPress={() => {
-                  if (selectedProduct && quantityInput && (availableLots.length === 0 || selectedLot)) {
+                  if (selectedProduct && quantityInput && !isConfirmDisabled()) {
                     // Update quantities for UI display
                     setQuantities(prev => ({
                       ...prev,
@@ -934,7 +1086,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
                     console.log('✅ Saving order item with lot info:', orderItem);
 
-                    // Update Redux store - this should be the ONLY Redux update
+                    // Update Redux store
                     const updatedItems = currentItems.filter(item => item.id !== selectedProduct.id);
                     dispatch(setCurrentItems([...updatedItems, orderItem]));
 
@@ -944,11 +1096,17 @@ const ProductScreen = ({ route, navigation }: any) => {
                     setQuantityInput('');
                     setSelectedLot(null);
                     setAvailableLots([]);
+                    setQuantityError('');
                   }
                 }}
-                disabled={!quantityInput || (availableLots.length > 0 && !selectedLot)}
+                disabled={isConfirmDisabled()}
               >
-                <Text style={styles.confirmButtonText}>Confirm</Text>
+                <Text style={[
+                  styles.confirmButtonText,
+                  isConfirmDisabled() && styles.disabledConfirmButtonText
+                ]}>
+                  Confirm
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1502,6 +1660,10 @@ const styles = StyleSheet.create({
     borderColor: '#C77BAD',
     borderWidth: 2,
   },
+  disabledProduct: {
+    backgroundColor: '#f8f9fa',
+    borderColor: '#ddd',
+  },
   bottomNav: {
     position: 'absolute',
     bottom: 0,
@@ -1739,6 +1901,83 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginTop: 2,
   },
+  disabledText: {
+    backgroundColor: '#f8f9fa',
+  },
+  disabledQtyText: {
+    backgroundColor: '#ffebee',
+    color: '#d32f2f',
+    fontSize: 12,
+    paddingEnd: 2,
+    paddingStart: 4,
+    borderRadius: 5,
+  },
+  availableQtyInfo: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+    fontStyle: 'italic',
+  },
+  quantityInputError: {
+    borderColor: '#dc3545',
+    borderWidth: 2,
+  },
+  errorText: {
+    color: '#dc3545',
+    fontSize: 12,
+    marginTop: 4,
+    marginBottom: 8,
+    fontWeight: '500',
+  },
+  disabledConfirmButton: {
+    backgroundColor: '#ccc',
+    opacity: 0.6,
+  },
+  disabledConfirmButtonText: {
+    color: '#999',
+  },
 });
+
+// Add helper function to convert tracking type to display text
+const getTrackingDisplayText = (tracking: string): string => {
+  switch (tracking) {
+    case 'none':
+      return 'No Tracking';
+    case 'lot':
+      return 'Lot/Batch';
+    case 'serial':
+      return 'Serial Numbers';
+    default:
+      return tracking || 'Unknown';
+  }
+};
+
+// Add helper function to get tracking color
+const getTrackingColor = (tracking: string): string => {
+  switch (tracking) {
+    case 'none':
+      return '#6c757d'; // Gray
+    case 'lot':
+      return '#17a2b8'; // Blue
+    case 'serial':
+      return '#28a745'; // Green
+    default:
+      return '#6c757d';
+  }
+};
+
+// Add helper function for background colors
+const getTrackingBackgroundColor = (tracking: string): string => {
+  switch (tracking) {
+    case 'none':
+      return '#f8f9fa'; // Light gray
+    case 'lot':
+      return '#e8f4f8'; // Light blue
+    case 'serial':
+      return '#e8f5e8'; // Light green
+    default:
+      return '#f8f9fa';
+  }
+};
 
 export default ProductScreen;
