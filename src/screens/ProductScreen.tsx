@@ -130,28 +130,78 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const syncWithServer = async () => {
+    // Check if online first
     if (!isOnline) {
-      Alert.alert('Offline', 'Cannot sync with server while offline');
+      Alert.alert(
+        'No Connection',
+        'Cannot sync with server while offline. Please check your internet connection and try again.',
+        [{ text: 'OK' }]
+      );
       return;
     }
 
     setRefreshing(true);
     try {
-      console.log('🔄 Syncing with server...');
-      const { products: serverProducts, categories: serverCategories } = await ProductService.syncWithServer();
-      setProducts(serverProducts);
-      setCategories(serverCategories);
+      // Show loading indicator to user
+      Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
 
+      // Use ProductService to sync with serveru
+      const syncResult = await ProductService.syncWithServer();
+      console.log('📊 Server sync result:', {
+        products: syncResult.products.length,
+        categories: syncResult.categories.length,
+        lots: syncResult.lots?.length || 0
+      });
+
+      // The ProductService.syncWithServer() already:
+      // 1. Fetches fresh data from server
+      // 2. Updates WatermelonDB with products and lots via replaceAllProducts() and replaceAllProductLots()
+      // 3. Updates AsyncStorage with categories
+      // 4. Returns the synced data
+
+      // Now reload data from database to update UI
+      console.log('🔄 Reloading data from updated database...');
+      const dbProducts = await loadProductsFromDB();
+      const localCategories = await ProductService.loadLocalCategories();
+
+      // Update state with fresh data
+      setProducts(dbProducts);
+      setCategories(localCategories);
+
+      // Update last sync time
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
 
-      console.log('✅ Server sync completed');
-      Alert.alert('Success', 'Data synced with server successfully');
+      console.log('✅ UI updated with:', {
+        products: dbProducts.length,
+        categories: localCategories.length,
+      });
+
+      // Dismiss loading alert and show success message
+      setTimeout(() => {
+        Alert.alert(
+          'Sync Complete',
+          `Successfully synced ${dbProducts.length} products and ${localCategories.length} categories from server.`,
+          [{ text: 'OK' }]
+        );
+      }, 100);
+
     } catch (error) {
+      console.error('❌ ========== SERVER SYNC ERROR ==========');
       console.error('❌ Error syncing with server:', error);
-      Alert.alert('Error', 'Failed to sync with server');
+      console.error('❌ Error details:', JSON.stringify(error, null, 2));
+
+      // Show error message
+      setTimeout(() => {
+        Alert.alert(
+          'Sync Failed',
+          `Failed to sync with server: ${error.message || 'Unknown error'}. Please try again.`,
+          [{ text: 'OK' }]
+        );
+      }, 100);
     } finally {
       setRefreshing(false);
+      console.log('🏁 Server sync process finished');
     }
   };
 
@@ -1025,8 +1075,9 @@ const ProductScreen = ({ route, navigation }: any) => {
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Close Register</Text>
             </TouchableOpacity>
+
             <TouchableOpacity
-              style={{ padding: 20 }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
                 setShowActionModal(false);
                 setShowOrdersModal(true);
@@ -1034,15 +1085,34 @@ const ProductScreen = ({ route, navigation }: any) => {
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
             </TouchableOpacity>
+
             <TouchableOpacity
-              style={{ padding: 20, borderTopWidth: 1, borderTopColor: '#eee' }}
+              style={{
+                padding: 20,
+                borderBottomWidth: 1,
+                borderBottomColor: '#eee',
+                backgroundColor: isOnline ? 'transparent' : '#f5f5f5'
+              }}
               onPress={() => {
                 setShowActionModal(false);
                 syncWithServer();
               }}
+              disabled={!isOnline}
             >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Sync Data</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                {!isOnline && (
+                  <Icon name="cloud-off" size={18} color="#ccc" style={{ marginRight: 8 }} />
+                )}
+                <Text style={{
+                  fontSize: 18,
+                  color: isOnline ? '#875A7B' : '#ccc',
+                  textAlign: 'center'
+                }}>
+                  Sync Data {!isOnline && '(Offline)'}
+                </Text>
+              </View>
             </TouchableOpacity>
+
             <TouchableOpacity
               style={{ padding: 10 }}
               onPress={() => setShowActionModal(false)}
