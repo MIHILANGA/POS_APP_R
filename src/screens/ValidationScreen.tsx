@@ -13,6 +13,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../store/store';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
+import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
 import PaymentMethod from '../database/models/PaymentMethod';
 import {
   DollarSignIcon,
@@ -22,7 +23,7 @@ import {
   ArrowLeftIcon,
   UserIcon
 } from '../components/common/SvgIcons';
-import { clearOrder } from '../store/orderSlice'; // Add clearOrder import
+import { clearOrder } from '../store/orderSlice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface ValidationScreenProps {
@@ -266,10 +267,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
-      console.log('💳 Processing payment with lot information...');
+      console.log('💳 Processing payment with inventory and customer updates...');
 
       // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
+      let creditAmount = 0;
 
       for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
         const methodId = parseInt(methodIdStr);
@@ -285,6 +287,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               amount: amountNum,
               journalId: method.journalId
             });
+
+            // Track credit payments for outstanding calculation
+            if (method.type.toLowerCase() === 'pay_later') {
+              creditAmount += amountNum;
+            }
           }
         }
       }
@@ -294,7 +301,27 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         return;
       }
 
-      // 🆕 Enhanced order data with lot information
+      console.log('💰 Credit amount to add to outstanding:', creditAmount);
+
+      // 🆕 Step 1: Update inventory quantities
+      console.log('📦 Starting inventory updates...');
+      const inventoryItems = items.map(item => ({
+        productId: item.id,
+        quantity: item.quantity,
+        lot_id: item.lot_id,
+        lot_name: item.lot_name,
+        has_lot: item.has_lot || false
+      }));
+
+      await ProductUpdateService.updateInventoryBatch(inventoryItems);
+
+      // 🆕 Step 2: Update customer outstanding if there's credit payment
+      if (customer && creditAmount > 0) {
+        console.log('👤 Updating customer outstanding balance...');
+        await ProductUpdateService.updateCustomerOutstanding(customer.id, creditAmount);
+      }
+
+      // Enhanced order data with lot information
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
@@ -333,37 +360,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         note: orderData.note,
         itemsCount: orderData.items.length,
         paymentsCount: orderData.paymentDetails.length,
+        creditAmount: creditAmount,
 
-        // Detailed items data
-        items: orderData.items.map((item, index) => ({
-          index: index,
-          productId: item.productId,
-          name: item.name,
-          quantity: item.quantity,
-          price: item.price,
-          total: item.total,
-          lot_id: item.lot_id,
-          lot_name: item.lot_name,
-          has_lot: item.has_lot,
-          pack_lot_ids: item.pack_lot_ids
-        })),
-
-        // Payment details
-        payments: orderData.paymentDetails.map((payment, index) => ({
-          index: index,
-          methodId: payment.methodId,
-          methodName: payment.methodName,
-          methodType: payment.methodType,
-          amount: payment.amount,
-          journalId: payment.journalId
-        })),
-
-        // Customer info
+        // Customer info with updated outstanding
         customer: customer ? {
           id: customer.id,
           name: customer.name,
           address: customer.address,
           outstanding: customer.outstanding,
+          creditAdded: creditAmount,
+          newOutstanding: (customer.outstanding || 0) + creditAmount
         } : null,
       });
 
@@ -371,7 +377,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
-        console.log('✅ Order created successfully with lot information:', {
+        console.log('✅ Order created successfully with inventory and customer updates:', {
           id: order.id,
           posReference: order.posReference,
           needsSync: order.needsSync,
@@ -379,11 +385,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           dateOrder: order.dateOrder,
         });
 
-        // 🆕 Clear the order from Redux after successful creation
+        // Clear the order from Redux after successful creation
         dispatch(clearOrder());
         console.log('🧹 Order cleared from Redux state');
 
-        // 🆕 Clear saved data from AsyncStorage
+        // Clear saved data from AsyncStorage
         try {
           await AsyncStorage.removeItem('orderLineData');
           await AsyncStorage.removeItem('currentOrderItems');
@@ -393,19 +399,17 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           console.error('❌ Error clearing saved data:', error);
         }
 
-        // 🔧 Directly navigate to ReceiptScreen without alert
+        // Navigate to ReceiptScreen with updated customer data
         console.log('📄 Navigating to ReceiptScreen with order data');
         navigation.navigate('Receipt', {
           orderDetails: {
             orderId: order.id,
             posReference: order.posReference,
-            // 🔧 Convert Date to string to avoid serialization error
             dateOrder: order.dateOrder.toISOString(),
             cashierName: orderData.cashierName,
             totalAmount: orderData.totalAmount,
             partnerId: customer?.id || null,
             note: orderData.note,
-            // 🔧 Convert items to serializable format
             items: orderData.items.map(item => ({
               id: item.id,
               name: item.name,
@@ -417,7 +421,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               has_lot: item.has_lot,
               pack_lot_ids: item.pack_lot_ids
             })),
-            // 🔧 Convert payment details to serializable format
             paymentDetails: paymentData.map(payment => ({
               methodId: payment.methodId,
               methodName: payment.methodName,
@@ -429,7 +432,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               id: customer.id,
               name: customer.name,
               address: customer.address,
-              outstanding: customer.outstanding
+              outstanding: (customer.outstanding || 0) + creditAmount // 🆕 Updated outstanding
             } : null
           },
           register,
@@ -442,7 +445,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
     } catch (error) {
       console.error('❌ Error processing payment and creating order:', error);
-      Alert.alert('Error', 'Failed to process payment and save order');
+      Alert.alert('Error', 'Failed to process payment and save order. Please try again.');
     }
   };
 

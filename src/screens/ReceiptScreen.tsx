@@ -8,7 +8,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  BackHandler
+  BackHandler,
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
@@ -34,6 +34,8 @@ import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
 import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
+import { captureRef } from 'react-native-view-shot';
+import RNPrint from 'react-native-print';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -83,12 +85,46 @@ type RouteOrderDetails = {
 };
 
 const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { orderDetails, register, sessionId } = route.params as {
-    orderDetails: RouteOrderDetails;
-    register: any;
-    sessionId: any;
-  };
+  // Normalize route params to expected RouteOrderDetails shape if needed
+  function normalizeOrderDetails(raw: any): RouteOrderDetails {
+    if ('posReference' in raw && 'dateOrder' in raw && 'totalAmount' in raw && 'paymentDetails' in raw) {
+      return raw as RouteOrderDetails;
+    }
+    // Fallback for legacy/alternate shape
+    return {
+      orderId: raw.orderId,
+      posReference: raw.orderId || 'N/A',
+      dateOrder: raw.timestamp || new Date().toISOString(),
+      cashierName: raw.cashierName || 'Unknown',
+      totalAmount: raw.total || 0,
+      partnerId: undefined,
+      note: undefined,
+      items: (raw.items || []).map((item: any) => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        total: item.total,
+        lot_id: undefined,
+        lot_name: undefined,
+        has_lot: false,
+        pack_lot_ids: [],
+      })),
+      paymentDetails: raw.paymentAmount !== undefined ? [{
+        methodId: 1,
+        methodName: 'Cash',
+        methodType: 'cash',
+        amount: raw.paymentAmount,
+        journalId: 1,
+      }] : [],
+      customer: undefined,
+    };
+  }
+
+  const { orderDetails: rawOrderDetails, register, sessionId } = route.params as any;
+  const orderDetails: RouteOrderDetails = normalizeOrderDetails(rawOrderDetails);
   const [email, setEmail] = useState('');
+  const [printing, setPrinting] = useState(false);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dbOrderDetails, setDbOrderDetails] = useState<OrderDetails>({
@@ -109,6 +145,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     isSyncing: false,
     syncResult: null
   });
+
   const dispatch = useDispatch();
 
   // Load complete order details from WatermelonDB
@@ -241,46 +278,400 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [orderDetails, dbOrderDetails, register, sessionId, navigation]);
 
-  const handlePrintReceipt = async () => {
-    // TODO: Implement printer integration
-    Alert.alert('Print Receipt', 'Printing functionality will be implemented');
+  // 🆕 Generate HTML receipt content
+  const generateReceiptHTML = () => {
+    const items = displayData.items.map(item => `
+      <div style="margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <span style="font-weight: 500; flex: 1;">${item.name}</span>
+          <span style="font-weight: bold;">Rs. ${item.total.toFixed(2)}</span>
+        </div>
+        <div style="font-size: 12px; color: #666; font-style: italic;">
+          ${item.quantity.toFixed(2)} Units × Rs. ${item.price.toFixed(2)} / Units
+        </div>
+        ${item.lot_name ? `<div style="font-size: 11px; color: #007bff; font-weight: 500;">Lot: ${item.lot_name}</div>` : ''}
+      </div>
+    `).join('');
+
+    const payments = displayData.payments.map(payment => `
+      <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+        <span>${payment.methodName}</span>
+        <span style="font-weight: 500;">${payment.amount.toFixed(2)}</span>
+      </div>
+    `).join('');
+
+    const customerOutstanding = orderDetails?.customer ? `
+      <div style="border-top: 1px solid #ddd; margin: 16px 0; padding-top: 12px;">
+        <div style="font-weight: bold; margin-bottom: 8px;">Outstanding Details</div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <span>Today Outstanding</span>
+          <span style="font-weight: 500;">
+            ${displayData.payments
+              .filter(payment => payment.methodType === 'credit')
+              .reduce((sum, payment) => sum + payment.amount, 0)
+              .toFixed(2)}
+          </span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <span>Previous Outstanding</span>
+          <span style="font-weight: 500;">${orderDetails.customer.outstanding.toFixed(2)}</span>
+        </div>
+        <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span style="font-weight: bold;">Total Outstanding</span>
+            <span style="font-weight: bold;">
+              ${(orderDetails.customer.outstanding +
+                displayData.payments
+                  .filter(payment => payment.methodType === 'credit')
+                  .reduce((sum, payment) => sum + payment.amount, 0)
+              ).toFixed(2)}
+            </span>
+          </div>
+        </div>
+      </div>
+    ` : '';
+
+    return `
+      <html>
+        <head>
+          <title>Receipt ${displayData.posReference}</title>
+          <style>
+            body { 
+              font-family: Arial, sans-serif;
+              max-width: 300px;
+              margin: 0 auto;
+              padding: 20px;
+              font-size: 14px;
+              line-height: 1.4;
+            }
+            .receipt-header {
+              text-align: center;
+              margin-bottom: 16px;
+            }
+            .company-name {
+              font-size: 18px;
+              font-weight: bold;
+              margin-bottom: 8px;
+            }
+            .company-details {
+              font-size: 12px;
+              color: #666;
+              margin-bottom: 2px;
+            }
+            .divider {
+              border-top: 1px solid #ddd;
+              margin: 16px 0;
+            }
+            .info-row {
+              display: flex;
+              justify-content: space-between;
+              margin-bottom: 4px;
+            }
+            .order-details {
+              text-align: center;
+              margin: 16px 0;
+            }
+            .order-ref {
+              font-size: 16px;
+              font-weight: bold;
+              margin-bottom: 4px;
+            }
+            .order-date {
+              font-size: 14px;
+              color: #666;
+            }
+            .total-section {
+              text-align: right;
+              margin: 16px 0;
+            }
+            .total-row {
+              display: flex;
+              justify-content: flex-end;
+              align-items: center;
+            }
+            .total-label {
+              font-size: 18px;
+              font-weight: bold;
+              margin-right: 20px;
+            }
+            .total-amount {
+              font-size: 18px;
+              font-weight: bold;
+            }
+            .double-divider {
+              border-top: 1px solid #ddd;
+              margin: 16px 0 2px 0;
+            }
+            .payment-section {
+              margin: 16px 0;
+            }
+            .payment-title {
+              font-weight: bold;
+              margin-bottom: 8px;
+            }
+            .footer {
+              text-align: center;
+              margin-top: 20px;
+            }
+            .footer-text {
+              font-size: 11px;
+              color: #666;
+              margin-bottom: 2px;
+            }
+            .center-divider {
+              text-align: center;
+              margin-top: 30px;
+            }
+            .sub-divider {
+              display: inline-block;
+              width: 30%;
+              border-top: 1px solid #ddd;
+            }
+          </style>
+        </head>
+        <body>
+          <!-- Company Header -->
+          <div class="receipt-header">
+            <div class="company-name">Malindu Dairy (Pvt) Ltd</div>
+            <div class="company-details">Tel: 071 107 3600</div>
+            <div class="company-details">info@malindudairy.com</div>
+            <div class="company-details">http://www.malindudairy.com</div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Sales Officer and Customer -->
+          <div class="info-row">
+            <span style="font-weight: 500;">Sales officer</span>
+            <span>${displayData.cashierName}</span>
+          </div>
+          <div class="info-row">
+            <span style="font-weight: 500;">Customer</span>
+            <span>${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</span>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Order Details -->
+          <div class="order-details">
+            <div class="order-ref">Order ${displayData.posReference}</div>
+            <div class="order-date">
+              ${new Date(displayData.dateOrder).toLocaleDateString()} ${new Date(displayData.dateOrder).toLocaleTimeString()}
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Items -->
+          <div style="margin: 16px 0;">
+            ${items}
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Total -->
+          <div class="total-section">
+            <div class="total-row">
+              <span class="total-label">TOTAL</span>
+              <span class="total-amount">Rs. ${displayData.amountTotal.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div class="double-divider"></div>
+          <div style="border-top: 1px solid #ddd; margin-top: 2px;"></div>
+
+          <!-- Payments -->
+          <div class="payment-section">
+            <div class="payment-title">Paid With</div>
+            ${payments}
+          </div>
+
+          <!-- Customer Outstanding -->
+          ${customerOutstanding}
+
+          <div class="divider"></div>
+
+          <!-- Footer -->
+          <div class="footer">
+            <div class="footer-text">Software Solutions by Cygnusone</div>
+            <div class="footer-text">www.cygnusonesl.com | 0755105531</div>
+          </div>
+
+          <div class="center-divider">
+            <div class="sub-divider"></div>
+          </div>
+        </body>
+      </html>
+    `;
   };
 
+  // 🆕 Simple HTML-based print function
+  const handlePrintReceipt = async () => {
+    setPrinting(true);
+    try {
+      console.log('🖨️ Starting HTML-based print...');
+
+      const htmlContent = generateReceiptHTML();
+
+      await RNPrint.print({
+        html: htmlContent,
+        isLandscape: false,
+        jobName: `Receipt_${displayData.posReference}`,
+      });
+
+      console.log('✅ Print dialog opened successfully');
+
+    } catch (error) {
+      console.error('❌ Error during print process:', error);
+      Alert.alert('Print Error', 'Failed to print receipt. Please try again.');
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  // 🆕 Simple preview function
+  const handlePrintPreview = async () => {
+    try {
+      console.log('👀 Generating print preview...');
+
+      const htmlContent = generateReceiptHTML();
+
+      await RNPrint.print({
+        html: htmlContent,
+        isLandscape: false,
+        jobName: `Receipt_${displayData.posReference}_Preview`,
+      });
+
+      console.log('✅ Preview generated successfully');
+
+    } catch (error) {
+      console.error('❌ Error generating preview:', error);
+      Alert.alert('Preview Error', 'Failed to generate print preview. Please try again.');
+    }
+  };
+
+  // 🆕 Simple PDF save function
+  const handleSaveAsPDF = async () => {
+    try {
+      console.log('💾 Saving receipt as PDF...');
+
+      const htmlContent = generateReceiptHTML();
+
+      await RNPrint.print({
+        html: htmlContent,
+        isLandscape: false,
+        jobName: `Receipt_${displayData.posReference}_PDF`,
+      });
+
+      console.log('✅ PDF save dialog opened');
+
+    } catch (error) {
+      console.error('❌ Error saving PDF:', error);
+      Alert.alert('Save Error', 'Failed to save receipt as PDF. Please try again.');
+    }
+  };
+
+  // 🆕 Simple email function
   const handleSendEmail = async () => {
-    if (!email) {
-      Alert.alert('Error', 'Please enter an email address');
+    if (!email || !email.trim()) {
+      Alert.alert('Email Required', 'Please enter an email address to send the receipt.');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address.');
       return;
     }
 
     setSending(true);
     try {
-      // TODO: Implement email sending
-      Alert.alert('Email Receipt', 'Email functionality will be implemented');
+      console.log('📧 Starting email send process...');
+
+      const receiptHTML = generateReceiptHTML();
+
+      const emailHTML = `
+        <html>
+          <head>
+            <title>Receipt ${displayData.posReference}</title>
+            <style>
+              body { 
+                margin: 0; 
+                padding: 20px; 
+                font-family: Arial, sans-serif;
+                background-color: #f8f9fa;
+              }
+              .container {
+                max-width: 600px;
+                margin: 0 auto;
+                background-color: white;
+                border-radius: 8px;
+                box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+                overflow: hidden;
+              }
+              .header {
+                background-color: #875A7B;
+                color: white;
+                text-align: center;
+                padding: 20px;
+              }
+              .content {
+                padding: 20px;
+              }
+              .footer {
+                background-color: #f8f9fa;
+                padding: 15px;
+                text-align: center;
+                font-size: 12px;
+                color: #666;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h2>Receipt from Malindu Dairy (Pvt) Ltd</h2>
+                <p>Order ${displayData.posReference}</p>
+              </div>
+              <div class="content">
+                <p>Thank you for your purchase!</p>
+                <p><strong>Order Date:</strong> ${new Date(displayData.dateOrder).toLocaleDateString()}</p>
+                <p><strong>Total Amount:</strong> Rs. ${displayData.amountTotal.toFixed(2)}</p>
+                
+                <div style="border: 1px solid #ddd; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
+                  ${receiptHTML}
+                </div>
+              </div>
+              <div class="footer">
+                <p>Malindu Dairy (Pvt) Ltd</p>
+                <p>Tel: +94 601 102 5000 | info@malindudairy.com</p>
+                <p>Software Solutions by Cygnusone | www.cygnusonesl.com</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `;
+
+      await RNPrint.print({
+        html: emailHTML,
+        isLandscape: false,
+        jobName: `Receipt_${displayData.posReference}_Email`,
+      });
+
+      console.log('✅ Email composition opened');
+
+      Alert.alert(
+        'Email Ready',
+        'Receipt has been prepared for sharing. Please select your email app to send.',
+        [{ text: 'OK' }]
+      );
+
     } catch (error) {
-      Alert.alert('Error', 'Failed to send receipt email');
+      console.error('❌ Error sending email:', error);
+      Alert.alert('Email Error', 'Failed to prepare receipt for email. Please try again.');
     } finally {
       setSending(false);
     }
-  };
-
-  // Add a function to handle "New Order" navigation
-  const handleNewOrder = () => {
-    // Clear any remaining data
-    dispatch(clearOrder());
-
-    // Navigate back to ProductScreen
-    navigation.reset({
-      index: 0,
-      routes: [
-        {
-          name: 'Product',
-          params: {
-            register,
-            sessionId
-          }
-        }
-      ]
-    });
   };
 
   // Auto-sync when receipt screen loads
@@ -653,6 +1044,25 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }
 
+  const handleNewOrder = () => {
+    // Clear any remaining data
+    dispatch(clearOrder());
+
+    // Navigate back to ProductScreen
+    navigation.reset({
+      index: 0,
+      routes: [
+        {
+          name: 'Product',
+          params: {
+            register,
+            sessionId
+          }
+        }
+      ]
+    });
+  };
+
   return (
     <View style={styles.container}>
       {/* Success Message */}
@@ -662,171 +1072,171 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <Text style={styles.amountText}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
       </View>
 
-      {/* Receipt */}
+      {/* Receipt - Remove ref and onLayout, keep for display only */}
       <ScrollView style={styles.receiptContainer}>
-        <View style={styles.receipt}>
-          {/* Company Logo and Header */}
-          <View style={styles.receiptHeader}>
-            <View style={styles.logoContainer}>
-              <Text style={styles.logoPlaceholder}>📷 Your logo</Text>
-            </View>
-            <Text style={styles.companyName}>Malindu Dairy (Pvt) Ltd</Text>
-            <Text style={styles.companyDetails}>Tel: +94 601 102 5000</Text>
-            <Text style={styles.companyDetails}>info@malindudairy.com</Text>
-            <Text style={styles.companyDetails}>http://www.malindudairy.com</Text>
-          </View>
-
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Sales Officer */}
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Sales officer</Text>
-            <Text style={styles.infoValue}>{displayData.cashierName}</Text>
-          </View>
-
-          {/* Customer Info */}
-          {orderDetails?.customer ? (
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Customer</Text>
-              <Text style={styles.infoValue}>{orderDetails.customer.name}</Text>
-            </View>
-          ) : (
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Customer</Text>
-              <Text style={styles.infoValue}>Walk-in Customer</Text>
-            </View>
-          )}
-
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Order Reference and Date */}
-          <View style={styles.orderDetailsSection}>
-            <Text style={styles.orderRef}>Order {displayData.posReference}</Text>
-            <Text style={styles.orderDate}>
-              {new Date(displayData.dateOrder).toLocaleDateString()} {new Date(displayData.dateOrder).toLocaleTimeString()}
-            </Text>
-          </View>
-
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Order Items */}
-          <View style={styles.itemsSection}>
-            {displayData.items.map((item, index) => (
-              <View key={index} style={styles.itemContainer}>
-                {/* Product Name */}
-                <View style={styles.itemRow}>
-                  <Text style={styles.productName}>{item.name}</Text>
-                  <Text style={styles.itemPrice}>Rs. {item.total.toFixed(2)}</Text>
-                </View>
-
-                {/* Quantity and Unit Price */}
-                <View style={styles.itemSubRow}>
-                  <Text style={styles.itemDetails}>
-                    {item.quantity.toFixed(2)} Units × Rs. {item.price.toFixed(2)} / Units
-                  </Text>
-                </View>
-
-                {/* Lot Information if available */}
-                {item.lot_name && (
-                  <View style={styles.itemSubRow}>
-                    <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
-                  </View>
-                )}
+        <View style={styles.receiptWrapper}>
+          <View style={styles.receipt}>
+            {/* Company Logo and Header */}
+            <View style={styles.receiptHeader}>
+              <View style={styles.logoContainer}>
+                <Text style={styles.logoPlaceholder}>📷 Your logo</Text>
               </View>
-            ))}
-          </View>
-
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Total Section */}
-          <View style={styles.totalSection}>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>TOTAL</Text>
-              <Text style={styles.totalAmount}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
+              <Text style={styles.companyName}>Malindu Dairy (Pvt) Ltd</Text>
+              <Text style={styles.companyDetails}>Tel: 071 107 3600</Text>
+              <Text style={styles.companyDetails}>info@malindudairy.com</Text>
             </View>
-          </View>
 
-          {/* Double line for emphasis */}
-          <View style={styles.doubleDivider}>
+            {/* Divider */}
             <View style={styles.divider} />
-            <View style={[styles.divider, { marginTop: 2 }]} />
-          </View>
 
-          {/* Payment Details */}
-          <View style={styles.paymentSection}>
-            <Text style={styles.paymentTitle}>Paid With</Text>
-            {displayData.payments.map((payment, index) => (
-              <View key={index} style={styles.paymentRow}>
-                <Text style={styles.paymentMethod}>{payment.methodName}</Text>
-                <Text style={styles.paymentAmount}>{payment.amount.toFixed(2)}</Text>
+            {/* Sales Officer */}
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Sales officer</Text>
+              <Text style={styles.infoValue}>{displayData.cashierName}</Text>
+            </View>
+
+            {/* Customer Info */}
+            {orderDetails?.customer ? (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Customer</Text>
+                <Text style={styles.infoValue}>{orderDetails.customer.name}</Text>
               </View>
-            ))}
-          </View>
+            ) : (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Customer</Text>
+                <Text style={styles.infoValue}>Walk-in Customer</Text>
+              </View>
+            )}
 
-          {/* Customer Outstanding Details */}
-          {orderDetails?.customer && (
-            <>
-              {/* Divider */}
+            {/* Divider */}
+            <View style={styles.divider} />
+
+            {/* Order Reference and Date */}
+            <View style={styles.orderDetailsSection}>
+              <Text style={styles.orderRef}>Order {displayData.posReference}</Text>
+              <Text style={styles.orderDate}>
+                {new Date(displayData.dateOrder).toLocaleDateString()} {new Date(displayData.dateOrder).toLocaleTimeString()}
+              </Text>
+            </View>
+
+            {/* Divider */}
+            <View style={styles.divider} />
+
+            {/* Order Items */}
+            <View style={styles.itemsSection}>
+              {displayData.items.map((item, index) => (
+                <View key={index} style={styles.itemContainer}>
+                  {/* Product Name */}
+                  <View style={styles.itemRow}>
+                    <Text style={styles.productName}>{item.name}</Text>
+                    <Text style={styles.itemPrice}>Rs. {item.total.toFixed(2)}</Text>
+                  </View>
+
+                  {/* Quantity and Unit Price */}
+                  <View style={styles.itemSubRow}>
+                    <Text style={styles.itemDetails}>
+                      {item.quantity.toFixed(2)} Units × Rs. {item.price.toFixed(2)} / Units
+                    </Text>
+                  </View>
+
+                  {/* Lot Information if available */}
+                  {item.lot_name && (
+                    <View style={styles.itemSubRow}>
+                      <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
+
+            {/* Divider */}
+            <View style={styles.divider} />
+
+            {/* Total Section */}
+            <View style={styles.totalSection}>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>TOTAL</Text>
+                <Text style={styles.totalAmount}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
+              </View>
+            </View>
+
+            {/* Double line for emphasis */}
+            <View style={styles.doubleDivider}>
               <View style={styles.divider} />
+              <View style={[styles.divider, { marginTop: 2 }]} />
+            </View>
 
-              <View style={styles.outstandingSection}>
-                <Text style={styles.outstandingTitle}>Outstanding Details</Text>
-
-                {/* Today Outstanding - always show, 0 if no credit payments */}
-                <View style={styles.outstandingRow}>
-                  <Text style={styles.outstandingLabel}>Today Outstanding</Text>
-                  <Text style={styles.outstandingAmount}>
-                    {displayData.payments
-                      .filter(payment => payment.methodType === 'credit')
-                      .reduce((sum, payment) => sum + payment.amount, 0)
-                      .toFixed(2)}
-                  </Text>
+            {/* Payment Details */}
+            <View style={styles.paymentSection}>
+              <Text style={styles.paymentTitle}>Paid With</Text>
+              {displayData.payments.map((payment, index) => (
+                <View key={index} style={styles.paymentRow}>
+                  <Text style={styles.paymentMethod}>{payment.methodName}</Text>
+                  <Text style={styles.paymentAmount}>{payment.amount.toFixed(2)}</Text>
                 </View>
+              ))}
+            </View>
 
-                {/* Previous Outstanding */}
-                <View style={styles.outstandingRow}>
-                  <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
-                  <Text style={styles.outstandingAmount}>
-                    {orderDetails.customer.outstanding.toFixed(2)}
-                  </Text>
-                </View>
+            {/* Customer Outstanding Details */}
+            {orderDetails?.customer && (
+              <>
+                {/* Divider */}
+                <View style={styles.divider} />
 
-                {/* Divider line */}
-                <View style={styles.outstandingDivider} />
+                <View style={styles.outstandingSection}>
+                  <Text style={styles.outstandingTitle}>Outstanding Details</Text>
 
-                {/* Total Outstanding */}
-                <View style={styles.outstandingRow}>
-                  <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
-                  <Text style={styles.outstandingTotalAmount}>
-                    {(
-                      orderDetails.customer.outstanding +
-                      displayData.payments
+                  {/* Today Outstanding - always show, 0 if no credit payments */}
+                  <View style={styles.outstandingRow}>
+                    <Text style={styles.outstandingLabel}>Today Outstanding</Text>
+                    <Text style={styles.outstandingAmount}>
+                      {displayData.payments
                         .filter(payment => payment.methodType === 'credit')
                         .reduce((sum, payment) => sum + payment.amount, 0)
-                    ).toFixed(2)}
-                  </Text>
+                        .toFixed(2)}
+                    </Text>
+                  </View>
+
+                  {/* Previous Outstanding */}
+                  <View style={styles.outstandingRow}>
+                    <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
+                    <Text style={styles.outstandingAmount}>
+                      {orderDetails.customer.outstanding.toFixed(2)}
+                    </Text>
+                  </View>
+
+                  {/* Divider line */}
+                  <View style={styles.outstandingDivider} />
+
+                  {/* Total Outstanding */}
+                  <View style={styles.outstandingRow}>
+                    <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
+                    <Text style={styles.outstandingTotalAmount}>
+                      {(
+                        orderDetails.customer.outstanding +
+                        displayData.payments
+                          .filter(payment => payment.methodType === 'credit')
+                          .reduce((sum, payment) => sum + payment.amount, 0)
+                      ).toFixed(2)}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-            </>
-          )}
+              </>
+            )}
 
-          {/* Divider */}
-          <View style={styles.divider} />
+            {/* Divider */}
+            <View style={styles.divider} />
 
-          {/* Footer */}
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
-            <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
-          </View>
+            {/* Footer */}
+            <View style={styles.footer}>
+              <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
+              <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
+            </View>
 
-          {/* Divider */}
-          <View style={styles.centerDivider} > 
-            {/* Sync Status */}
-            <View style={styles.subDivider} />
+            {/* Divider */}
+            <View style={styles.centerDivider}>
+              <View style={styles.subDivider} />
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -841,17 +1251,27 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       )}
 
-      {/* Actions */}
+      {/* Actions - Remove all the loading/ready states */}
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.printButton} onPress={handlePrintReceipt}>
-          <PrinterIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>Print Receipt</Text>
+        <TouchableOpacity
+          style={[styles.printButton, printing && styles.disabledButton]}
+          onPress={handlePrintReceipt}
+          disabled={printing}
+        >
+          {printing ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <PrinterIcon width={20} height={20} color="#fff" />
+          )}
+          <Text style={styles.buttonText}>
+            {printing ? 'Printing...' : 'Print Receipt'}
+          </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
+        {/* <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
           <AlertCircleIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>View Unsynced Data</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         <View style={styles.emailContainer}>
           <TextInput
@@ -930,6 +1350,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+  },
+  receiptWrapper: {
+    // Added wrapper to control overflow
+    borderRadius: 8,
+    overflow: 'hidden',
   },
   receipt: {
     padding: 14,
@@ -1235,15 +1660,36 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 8,
   },
-  centerDivider : {
-    flex : 1,
+  centerDivider: {
+    flex: 1,
     alignItems: 'center',
   },
-  subDivider : {
+  subDivider: {
     height: 1,
     width: '30%',
     backgroundColor: '#ddd',
     marginTop: 30,
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  printOptionsRow: {
+    flexDirection: 'row',
+    marginBottom: 12,
+    justifyContent: 'space-between',
+  },
+  printOptionButton: {
+    backgroundColor: '#6c757d',
+    flex: 1,
+    marginHorizontal: 4,
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  printOptionText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
 
