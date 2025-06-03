@@ -9,9 +9,7 @@ import {Q} from '@nozbe/watermelondb';
 export class OdooSyncService {
   static async syncUnsyncedOrders() {
     try {
-      console.log(
-        '🔄 Starting sync of unsynced orders with lot information...',
-      );
+      console.log('🔄 Starting sync of unsynced orders with Odoo 18...');
 
       const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
 
@@ -45,66 +43,49 @@ export class OdooSyncService {
             order.id,
           );
 
-          // Prepare order data for Odoo with lot information
+          // Step 1: Create the POS order
           const odooOrderData = await this.prepareOrderDataForOdoo(
             order,
             orderDetails,
           );
-
-          console.log('📦 Order data prepared for Odoo:', {
-            posReference: odooOrderData.data.name,
-            itemsCount: odooOrderData.data.lines.length,
-            paymentsCount: odooOrderData.data.statement_ids.length,
-            hasLotInfo: odooOrderData.data.lines.some(
-              (line: any) =>
-                line[2].pack_lot_ids && line[2].pack_lot_ids.length > 0,
-            ),
-          });
-
-          // Send to Odoo
-          const response = await fetch(
-            `${serverAddress}/web/dataset/call_kw/pos.order/create_from_ui`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Cookie: `session_id=${sessionId}`,
-              },
-              body: JSON.stringify({
-                jsonrpc: '2.0',
-                method: 'call',
-                params: {
-                  model: 'pos.order',
-                  method: 'create_from_ui',
-                  args: [[odooOrderData]],
-                },
-              }),
-            },
+          const createdOrderId = await this.createPosOrder(
+            serverAddress,
+            sessionId,
+            odooOrderData,
           );
 
-          const result = await response.json();
-
-          if (result.error) {
-            console.error(
-              `❌ Odoo API error for order ${order.posReference}:`,
-              result.error,
-            );
-            results.failed++;
-            results.errors.push(
-              `${order.posReference}: ${
-                result.error.message || 'Unknown error'
-              }`,
-            );
-          } else {
-            console.log(
-              `✅ Order ${order.posReference} synced successfully with Odoo ID:`,
-              result.result,
-            );
-
-            // Mark order as synced
-            await PosOrderService.markOrderAsSynced(order.id, result.result);
-            results.success++;
+          if (!createdOrderId) {
+            throw new Error('Failed to create POS order in Odoo');
           }
+
+          console.log(
+            `✅ Order ${order.posReference} created with Odoo ID: ${createdOrderId}`,
+          );
+
+          // Step 2: Create the payments for the order
+          await this.createPosPayments(
+            serverAddress,
+            sessionId,
+            createdOrderId,
+            orderDetails.paymentLines,
+            order,
+          );
+
+          console.log(`✅ Payments created for order ${order.posReference}`);
+
+          // Step 3: Create invoice for the order
+          await this.createInvoiceForOrder(
+            serverAddress,
+            sessionId,
+            createdOrderId,
+            order,
+          );
+
+          console.log(`✅ Invoice created for order ${order.posReference}`);
+
+          // Mark order as synced
+          await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
+          results.success++;
         } catch (error) {
           console.error(`❌ Error syncing order ${order.posReference}:`, error);
           results.failed++;
@@ -124,89 +105,193 @@ export class OdooSyncService {
     }
   }
 
+  private static async createPosOrder(
+    serverAddress: string,
+    sessionId: string,
+    orderData: any,
+  ): Promise<number | null> {
+    try {
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/create`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'create',
+              args: [orderData],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.error('❌ Error creating POS order:', result.error);
+        throw new Error(
+          result.error.message || result.error.data?.message || 'Unknown error',
+        );
+      }
+
+      return result.result; // This should be the ID of the created order
+    } catch (error) {
+      console.error('❌ Error in createPosOrder:', error);
+      throw error;
+    }
+  }
+
+  private static async createPosPayments(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    paymentLines: PaymentLine[],
+    order: Order,
+  ): Promise<void> {
+    try {
+      for (const payment of paymentLines) {
+        const paymentData = {
+          pos_order_id: orderId,
+          amount: payment.amount,
+          payment_method_id: payment.paymentMethodId,
+          payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          session_id: order.sessionId,
+          partner_id: order.partnerId || false,
+        };
+
+        const response = await fetch(
+          `${serverAddress}/web/dataset/call_kw/pos.payment/create`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'pos.payment',
+                method: 'create',
+                args: [paymentData],
+                kwargs: {},
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const result = await response.json();
+
+        if (result.error) {
+          console.error('❌ Error creating payment:', result.error);
+          throw new Error(
+            `Payment creation failed: ${
+              result.error.message || 'Unknown error'
+            }`,
+          );
+        }
+
+        console.log(`✅ Payment created with ID: ${result.result}`);
+      }
+    } catch (error) {
+      console.error('❌ Error creating payments:', error);
+      throw error;
+    }
+  }
+
   private static async prepareOrderDataForOdoo(
     order: Order,
     orderDetails: any,
   ) {
-    console.log('📦 Preparing order data with lot information for Odoo...');
+    console.log('📦 Preparing order data for Odoo...');
 
-    // Prepare order lines with lot information
-    const lines = orderDetails.orderLines.map((line: OrderLine) => {
-      const lineData: any = {
-        product_id: line.productId,
-        qty: line.qty,
-        price_unit: line.priceUnit,
-        discount: line.discount,
-        pack_lot_ids: [],
-      };
+    // Prepare order lines in Odoo format: [0, 0, line_data]
+    const lines = orderDetails.orderLines.map(
+      (line: OrderLine, index: number) => {
+        const lineData = {
+          product_id: line.productId,
+          qty: line.qty,
+          price_unit: line.priceUnit,
+          price_subtotal: line.priceSubtotal,
+          price_subtotal_incl: line.priceSubtotalIncl,
+          discount: line.discount || 0,
+          pack_lot_ids:
+            line.hasLot && line.packLotIds
+              ? this.prepareLotData(line.packLotIds)
+              : [],
+        };
 
-      // 🆕 Add lot/serial information if available
-      if (line.hasLot && line.packLotIds) {
-        try {
-          const packLotIds = JSON.parse(line.packLotIds);
-          lineData.pack_lot_ids = packLotIds.map((lot: any) => [
-            0,
-            0,
-            {
-              lot_name: lot.lot_name,
-              quantity: lot.quantity,
-            },
-          ]);
-
-          console.log(`📦 Line ${line.productName} has lot info:`, {
-            lotId: line.lotId,
-            lotName: line.lotName,
-            packLotIds: lineData.pack_lot_ids,
-          });
-        } catch (error) {
-          console.error('❌ Error parsing lot data:', error);
-          lineData.pack_lot_ids = [];
-        }
-      }
-
-      return [0, 0, lineData];
-    });
-
-    // Prepare payment statements with journal information
-    const statementIds = orderDetails.paymentLines.map(
-      (payment: PaymentLine) => {
-        return [
-          0,
-          0,
-          {
-            name: payment.paymentMethodName,
-            payment_method_id: payment.paymentMethodId,
-            amount: payment.amount,
-            journal_id: payment.journalId, // 🆕 Include journal ID
-          },
-        ];
+        return [0, 0, lineData]; // [operation, id, data] format for Odoo
       },
     );
 
-    return {
-      data: {
-        name: order.posReference,
-        partner_id: order.partnerId,
-        session_id: order.sessionId,
-        user_id: order.userId,
-        amount_total: order.amountTotal,
-        amount_tax: order.amountTax,
-        amount_paid: order.amountPaid,
-        amount_return: order.amountReturn,
-        date_order: order.dateOrder
-          .toISOString()
-          .replace('T', ' ')
-          .slice(0, 19),
-        fiscal_position_id: order.fiscalPositionId,
-        pricelist_id: order.pricelistId,
-        sequence_number: order.sequenceNumber,
-        note: order.note,
-        lines: lines, // 🆕 Includes lot information
-        statement_ids: statementIds, // 🆕 Includes journal IDs
-        pos_session_id: order.sessionId,
-        config_id: order.configId,
-      },
+    // Return the order data with all required fields
+    const orderData = {
+      pos_reference: order.posReference,
+      partner_id: order.partnerId || false,
+      session_id: order.sessionId,
+      config_id: order.configId,
+      cashier: order.cashierName,
+      amount_tax: order.amountTax,
+      amount_total: order.amountTotal,
+      amount_paid: order.amountPaid,
+      amount_return: order.amountReturn || 0.0,
+      date_order: order.dateOrder.toISOString().replace('T', ' ').slice(0, 19),
+      state: 'paid',
+      lines: lines,
+      fiscal_position_id: order.fiscalPositionId || false,
+      // Fix: Only include pricelist_id if it's valid, otherwise let Odoo use default
+      ...(order.pricelistId && order.pricelistId > 1
+        ? {pricelist_id: order.pricelistId}
+        : {}),
+      user_id: order.userId,
+      company_id: order.companyId,
+      nb_print: 0,
+      sequence_number: Math.floor(Math.random() * 999999) + 1,
     };
+
+    console.log('📋 Prepared order data structure:', {
+      posReference: orderData.pos_reference,
+      linesCount: orderData.lines.length,
+      sessionId: orderData.session_id,
+      configId: orderData.config_id,
+      partnerId: orderData.partner_id,
+      amountTotal: orderData.amount_total,
+      amountPaid: orderData.amount_paid,
+      amountReturn: orderData.amount_return,
+      amountTax: orderData.amount_tax,
+      pricelistId: orderData.pricelist_id || 'default', // Log pricelist status
+    });
+
+    return orderData;
+  }
+
+  // Helper method to parse pack lot IDs in Odoo format
+  private static prepareLotData(packLotIdsStr: string) {
+    try {
+      const packLotIds = JSON.parse(packLotIdsStr);
+      return packLotIds.map((lot: any) => [
+        0,
+        0,
+        {
+          lot_name: lot.lot_name,
+          // For pos.pack.operation.lot in Odoo 18, only lot_name is typically needed
+          // The quantity is usually handled at the order line level
+        },
+      ]);
+    } catch (error) {
+      console.error('❌ Error parsing lot data:', error);
+      return [];
+    }
   }
 
   static async getSyncStatus() {
@@ -275,6 +360,65 @@ export class OdooSyncService {
           errors: [error instanceof Error ? error.message : 'Unknown error'],
         },
       };
+    }
+  }
+
+  // New method to create invoice for POS order
+  private static async createInvoiceForOrder(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`📄 Creating invoice for order ID: ${orderId}`);
+
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/action_pos_order_invoice`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'action_pos_order_invoice',
+              args: [[orderId]], // Pass the order ID as a list
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.error('❌ Error creating invoice:', result.error);
+        throw new Error(
+          `Invoice creation failed: ${
+            result.error.message ||
+            result.error.data?.message ||
+            'Unknown error'
+          }`,
+        );
+      }
+
+      console.log(
+        `✅ Invoice action triggered successfully for order ${order.posReference}`,
+      );
+
+      // The result might contain invoice information
+      if (result.result) {
+        console.log('📄 Invoice creation result:', result.result);
+      }
+    } catch (error) {
+      console.error('❌ Error creating invoice:', error);
+      throw error;
     }
   }
 }

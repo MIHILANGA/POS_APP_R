@@ -1273,6 +1273,18 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.buttonText}>View Unsynced Data</Text>
         </TouchableOpacity>
 
+        {/* 🆕 Temporary Manual Sync Button */}
+        <TouchableOpacity
+          style={[styles.testSyncButton, autoSyncStatus.isSyncing && styles.disabledButton]}
+          onPress={handleManualSync}
+          disabled={autoSyncStatus.isSyncing}
+        >
+          <SyncIcon width={20} height={20} color="#fff" />
+          <Text style={styles.buttonText}>
+            {autoSyncStatus.isSyncing ? 'Syncing...' : 'Sync to Server'}
+          </Text>
+        </TouchableOpacity>
+
         <View style={styles.emailContainer}>
           <TextInput
             style={styles.emailInput}

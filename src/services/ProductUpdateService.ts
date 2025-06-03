@@ -1,224 +1,184 @@
 import database from '../database';
 import Product from '../database/models/Product';
-import ProductLot from '../database/models/Lot';
 import Customer from '../database/models/Customer';
+import {Q} from '@nozbe/watermelondb';
 
 export class ProductUpdateService {
-  /**
-   * Update product quantity (add or subtract)
-   */
-  static async updateProductQuantity(
-    productId: number,
-    quantityChange: number,
-  ): Promise<Product | null> {
-    try {
-      const productsCollection = database.get<Product>('products');
-
-      // 🔧 FIX: Use .where() instead of .filter()
-      const products = await productsCollection
-        .query()
-        .where('odoo_id', productId)
-        .fetch();
-
-      if (products.length > 0) {
-        const product = products[0];
-
-        await database.write(async () => {
-          await product.update((productRecord: Product) => {
-            const newQuantity: number =
-              (productRecord.qty_available || 0) + quantityChange;
-            productRecord.qty_available = Math.max(0, newQuantity);
-          });
-        });
-
-        console.log(
-          `✅ Updated product ${product.name} (Odoo ID: ${productId}) quantity by ${quantityChange}. New qty: ${product.qty_available}`,
-        );
-        return product;
-      }
-
-      console.log(
-        `⚠️ Product with Odoo ID ${productId} not found in local database`,
-      );
-      return null;
-    } catch (error) {
-      console.error(`❌ Error updating product ${productId}:`, error);
-      throw error;
-    }
-  }
-
-  /**
-   * Update lot quantity (add or subtract)
-   */
-  static async updateLotQuantity(
-    lotId: number,
-    quantityChange: number,
-  ): Promise<ProductLot | null> {
-    try {
-      const lotsCollection = database.get<ProductLot>('product_lots');
-
-      // 🔧 FIX: Use .where() instead of .filter()
-      const lots = await lotsCollection.query().where('odoo_id', lotId).fetch();
-
-      if (lots.length > 0) {
-        const lot = lots[0];
-
-        await database.write(async () => {
-          await lot.update(lotRecord => {
-            const currentQty =
-              lotRecord.qty_available || lotRecord.quantity || 0;
-            const newQuantity = currentQty + quantityChange;
-
-            // Update both quantity fields
-            lotRecord.quantity = Math.max(0, newQuantity);
-            lotRecord.qty_available = Math.max(0, newQuantity);
-            lotRecord.updated_at = Date.now();
-          });
-        });
-
-        console.log(
-          `✅ Updated lot ${lot.name} (Odoo ID: ${lotId}) quantity by ${quantityChange}. New qty: ${lot.qty_available}`,
-        );
-        return lot;
-      }
-
-      console.log(`⚠️ Lot with Odoo ID ${lotId} not found in local database`);
-      return null;
-    } catch (error) {
-      console.error(`❌ Error updating lot ${lotId}:`, error);
-      throw error;
-    }
-  }
-
-  /**
-   * Update customer outstanding balance (add or subtract)
-   */
-  static async updateCustomerOutstanding(
-    customerId: number,
-    outstandingChange: number,
-  ): Promise<Customer | null> {
-    try {
-      const customersCollection = database.get<Customer>('customers');
-
-      // 🔧 FIX: Use .where() instead of .filter()
-      const customers = await customersCollection
-        .query()
-        .where('odoo_id', customerId)
-        .fetch();
-
-      if (customers.length > 0) {
-        const customer = customers[0];
-
-        await database.write(async () => {
-          await customer.update(customerRecord => {
-            const currentOutstanding = customerRecord.outstanding || 0;
-            const newOutstanding = currentOutstanding + outstandingChange;
-            customerRecord.outstanding = Math.max(0, newOutstanding);
-          });
-        });
-
-        console.log(
-          `✅ Updated customer ${customer.name} (Odoo ID: ${customerId}) outstanding by ${outstandingChange}. New balance: ${customer.outstanding}`,
-        );
-        return customer;
-      }
-
-      console.log(
-        `⚠️ Customer with Odoo ID ${customerId} not found in local database`,
-      );
-      return null;
-    } catch (error) {
-      console.error(`❌ Error updating customer ${customerId}:`, error);
-      throw error;
-    }
-  }
-
-  /**
-   * Batch update inventory for multiple items
-   */
+  // Update inventory quantities for multiple products
   static async updateInventoryBatch(
-    items: Array<{
+    inventoryItems: Array<{
       productId: number;
       quantity: number;
-      lot_id?: number;
-      lot_name?: string;
+      lot_id?: number | null;
+      lot_name?: string | null;
       has_lot?: boolean;
     }>,
   ): Promise<void> {
     try {
-      console.log('📦 Starting batch inventory updates...');
+      console.log(
+        '📦 Starting batch inventory update for',
+        inventoryItems.length,
+        'items',
+      );
 
-      for (const item of items) {
-        console.log(
-          `📦 Processing item: Product Odoo ID ${item.productId}, Quantity: -${item.quantity}`,
-        );
-
-        // Update product quantity
-        try {
-          await this.updateProductQuantity(item.productId, -item.quantity);
-        } catch (productError) {
-          console.error(
-            `❌ Error updating product ${item.productId}:`,
-            productError,
-          );
-          // Continue with other items even if one fails
-        }
-
-        // Update lot quantity if applicable
-        if (item.has_lot && item.lot_id) {
+      await database.write(async () => {
+        for (const item of inventoryItems) {
           try {
-            await this.updateLotQuantity(item.lot_id, -item.quantity);
-          } catch (lotError) {
-            console.error(`❌ Error updating lot ${item.lot_id}:`, lotError);
-            // Continue with other items even if one fails
+            console.log(
+              `📦 Updating inventory for product ${item.productId}, quantity: ${item.quantity}`,
+            );
+
+            // Find the product by odoo_id
+            const product = await database
+              .get<Product>('products')
+              .query(Q.where('odoo_id', item.productId))
+              .fetch();
+
+            if (product.length > 0) {
+              const productToUpdate = product[0];
+
+              await productToUpdate.update(record => {
+                const newQuantity = Math.max(
+                  0,
+                  record.qtyAvailable - item.quantity,
+                );
+                record.qtyAvailable = newQuantity;
+
+                console.log(
+                  `📦 Product ${item.productId}: ${
+                    record.qtyAvailable + item.quantity
+                  } → ${newQuantity}`,
+                );
+              });
+
+              console.log(
+                `✅ Updated inventory for product: ${productToUpdate.name}`,
+              );
+            } else {
+              console.warn(
+                `⚠️ Product with odoo_id ${item.productId} not found in local database`,
+              );
+            }
+          } catch (error) {
+            console.error(
+              `❌ Error updating product ${item.productId}:`,
+              error,
+            );
           }
         }
-      }
+      });
 
-      console.log('✅ Batch inventory updates completed');
+      console.log('✅ Batch inventory update completed');
     } catch (error) {
-      console.error('❌ Error during batch inventory updates:', error);
+      console.error('❌ Error in batch inventory update:', error);
       throw error;
     }
   }
 
-  /**
-   * 🆕 Helper method to check if a product exists by Odoo ID
-   */
-  static async checkProductExists(productId: number): Promise<boolean> {
+  // Update customer outstanding balance
+  static async updateCustomerOutstanding(
+    customerId: number,
+    creditAmount: number,
+  ): Promise<void> {
     try {
-      const productsCollection = database.get<Product>('products');
-      const products = await productsCollection
-        .query()
-        .where('odoo_id', productId)
-        .fetch();
+      console.log(
+        `👤 Updating customer ${customerId} outstanding by +${creditAmount}`,
+      );
 
-      return products.length > 0;
+      await database.write(async () => {
+        // Find the customer by odoo_id using Q.where
+        const customers = await database
+          .get<Customer>('customers')
+          .query(Q.where('odoo_id', customerId))
+          .fetch();
+
+        if (customers.length > 0) {
+          const customer = customers[0];
+
+          await customer.update(record => {
+            const newOutstanding = (record.outstanding || 0) + creditAmount;
+            record.outstanding = newOutstanding;
+
+            console.log(
+              `👤 Customer ${customerId}: ${
+                (record.outstanding || 0) - creditAmount
+              } → ${newOutstanding}`,
+            );
+          });
+
+          console.log(`✅ Updated customer outstanding: ${customer.name}`);
+        } else {
+          console.warn(
+            `⚠️ Customer with odoo_id ${customerId} not found in local database`,
+          );
+        }
+      });
+
+      console.log('✅ Customer outstanding update completed');
     } catch (error) {
-      console.error(`❌ Error checking product ${productId}:`, error);
-      return false;
+      console.error('❌ Error updating customer outstanding:', error);
+      throw error;
     }
   }
 
-  /**
-   * 🆕 Helper method to get current product quantity
-   */
-  static async getProductQuantity(productId: number): Promise<number | null> {
+  // Update single product inventory
+  static async updateProductInventory(
+    productId: number,
+    quantityUsed: number,
+  ): Promise<void> {
     try {
-      const productsCollection = database.get<Product>('products');
-      const products = await productsCollection
-        .query()
-        .where('odoo_id', productId)
+      console.log(
+        `📦 Updating single product ${productId} inventory by -${quantityUsed}`,
+      );
+
+      await database.write(async () => {
+        // Find the product by odoo_id
+        const products = await database
+          .get<Product>('products')
+          .query(Q.where('odoo_id', productId))
+          .fetch();
+
+        if (products.length > 0) {
+          const product = products[0];
+
+          await product.update(record => {
+            const newQuantity = Math.max(0, record.qtyAvailable - quantityUsed);
+            record.qtyAvailable = newQuantity;
+
+            console.log(
+              `📦 Product ${productId}: ${
+                record.qtyAvailable + quantityUsed
+              } → ${newQuantity}`,
+            );
+          });
+
+          console.log(`✅ Updated product inventory: ${product.name}`);
+        } else {
+          console.warn(`⚠️ Product with odoo_id ${productId} not found`);
+        }
+      });
+    } catch (error) {
+      console.error(`❌ Error updating product ${productId} inventory:`, error);
+      throw error;
+    }
+  }
+
+  // Get customer current outstanding
+  static async getCustomerOutstanding(customerId: number): Promise<number> {
+    try {
+      const customers = await database
+        .get<Customer>('customers')
+        .query(Q.where('odoo_id', customerId))
         .fetch();
 
-      if (products.length > 0) {
-        return products[0].qty_available || 0;
+      if (customers.length > 0) {
+        return customers[0].outstanding || 0;
       }
 
-      return null;
+      return 0;
     } catch (error) {
-      console.error(`❌ Error getting product ${productId} quantity:`, error);
-      return null;
+      console.error('❌ Error getting customer outstanding:', error);
+      return 0;
     }
   }
 }
