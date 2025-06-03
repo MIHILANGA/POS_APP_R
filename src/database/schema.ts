@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 8, // Increment version for schema changes
+  version: 10,
   tables: [
     tableSchema({
       name: 'customers',
@@ -96,8 +96,16 @@ export default appSchema({
         {name: 'full_product_name', type: 'string'},
         {name: 'tax_ids', type: 'string'},
         {name: 'pack_lot_ids', type: 'string', isOptional: true},
+        {name: 'lot_id', type: 'number', isOptional: true},
+        {name: 'lot_name', type: 'string', isOptional: true},
+        {name: 'lot_qty_available', type: 'number', isOptional: true},
+        {name: 'has_lot', type: 'boolean'},
+        {name: 'tracking', type: 'string', isOptional: true},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
       ],
     }),
+
     tableSchema({
       name: 'payment_lines',
       columns: [
@@ -105,15 +113,19 @@ export default appSchema({
         {name: 'odoo_id', type: 'number', isOptional: true},
         {name: 'payment_method_id', type: 'number'},
         {name: 'payment_method_name', type: 'string'},
+        {name: 'payment_method_type', type: 'string'}, // 🆕 Added
         {name: 'amount', type: 'number'},
         {name: 'payment_date', type: 'string'},
         {name: 'card_type', type: 'string', isOptional: true},
         {name: 'cardholder_name', type: 'string', isOptional: true},
         {name: 'transaction_id', type: 'string', isOptional: true},
         {name: 'payment_status', type: 'string'},
-        {name: 'journal_id', type: 'number'},
+        {name: 'journal_id', type: 'number'}, // 🆕 Added
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
       ],
     }),
+
     tableSchema({
       name: 'products',
       columns: [

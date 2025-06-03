@@ -1,7 +1,7 @@
-import { POSOrder } from '../@types/pos';
-import { StorageService } from './StorageService';
-import { NetworkService } from './NetworkService';
-import { StatsService } from './StatsService';
+import {POSOrder} from '../@types/pos';
+import {StorageService} from './StorageService';
+import {NetworkService} from './NetworkService';
+import {StatsService} from './StatsService';
 
 export class OrderService {
   private static instance: OrderService;
@@ -27,7 +27,7 @@ export class OrderService {
       const orders = await this.storageService.getOrders<POSOrder>();
       orders.push(order);
       await this.storageService.saveOrders(orders);
-      
+
       // Try to sync with server if online
       if (await this.networkService.isConnected()) {
         await this.syncWithServer();
@@ -46,19 +46,29 @@ export class OrderService {
     try {
       // Get current date and first day of month for filtering
       const today = new Date();
-      const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-      
+      const firstDayOfMonth = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        1,
+      );
+
       // Format dates for Odoo (YYYY-MM-DD format)
-      const startDate = firstDayOfMonth.toISOString().split('T')[0] + ' 00:00:00';
+      const startDate =
+        firstDayOfMonth.toISOString().split('T')[0] + ' 00:00:00';
       const endDate = today.toISOString().split('T')[0] + ' 23:59:59';
 
       // Fetch orders from server
-      const serverOrders = await this.networkService.fetchOrders(startDate, endDate);
-      
+      const serverOrders = await this.networkService.fetchOrders(
+        startDate,
+        endDate,
+      );
+
       if (serverOrders.length > 0) {
         // Save server orders to local storage
         await this.storageService.saveOrders(serverOrders);
-        await this.storageService.setLastSyncTimestamp(new Date().toISOString());
+        await this.storageService.setLastSyncTimestamp(
+          new Date().toISOString(),
+        );
       }
     } catch (error) {
       console.error('Error syncing with server:', error);
@@ -79,8 +89,10 @@ export class OrderService {
   }
 
   async clearOrders(): Promise<void> {
-    await this.storageService.removeItem(this.storageService.STORAGE_KEYS.ORDERS);
+    await this.storageService.removeItem(
+      this.storageService.STORAGE_KEYS.ORDERS,
+    );
   }
 }
 
-export default OrderService; 
+export default OrderService;

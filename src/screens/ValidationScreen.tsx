@@ -263,7 +263,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
-      console.log('💳 Processing payment with complete order data...');
+      console.log('💳 Processing payment with lot information...');
 
       // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
@@ -275,14 +275,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         if (amountNum > 0) {
           const method = paymentMethods.find(pm => pm.odooId === methodId);
           if (method) {
-            // 🆕 Get journal ID from the payment method
-            console.log(`💳 Payment method details:`, {
-              id: method.odooId,
-              name: method.name,
-              type: method.type,
-              journalId: method.journalId
-            });
-
             paymentData.push({
               methodId: method.odooId,
               methodName: method.name,
@@ -299,9 +291,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         return;
       }
 
-      console.log('💳 Payment data prepared with journal IDs:', paymentData);
-
-      // Create comprehensive order data for WatermelonDB storage
+      // 🆕 Enhanced order data with lot information
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
@@ -316,56 +306,120 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           lst_price: item.price,
           total: item.total,
           discount: 0,
-          taxIds: '[]'
+          taxIds: '[]',
+          // 🆕 Include lot information from Redux
+          lot_id: item.lot_id || null,
+          lot_name: item.lot_name || null,
+          lot_qty_available: item.lot_qty_available || null,
+          has_lot: item.has_lot || false,
+          tracking: item.tracking || 'none',
+          pack_lot_ids: item.pack_lot_ids || []
         })),
-        paymentDetails: paymentData, // 🆕 Now includes journal IDs
+        paymentDetails: paymentData,
         totalAmount: totalAmount,
-        // Customer information (only partnerId, no customerName)
         partnerId: customer?.id || null,
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer'
       };
 
-      console.log('💾 Creating order with payment journal mapping:', {
+      console.log('💾 Complete Order Data Being Created:', {
+        sessionId: orderData.sessionId,
+        configId: orderData.configId,
+        userId: orderData.userId,
+        cashierName: orderData.cashierName,
         totalAmount: orderData.totalAmount,
         partnerId: orderData.partnerId,
+        note: orderData.note,
         itemsCount: orderData.items.length,
-        paymentsCount: paymentData.length,
-        paymentBreakdown: paymentData.map(p => ({
-          method: p.methodName,
-          amount: p.amount,
-          journalId: p.journalId
+        paymentsCount: orderData.paymentDetails.length,
+
+        // Detailed items data
+        items: orderData.items.map((item, index) => ({
+          index: index,
+          productId: item.productId,
+          name: item.name,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.total,
+          lot_id: item.lot_id,
+          lot_name: item.lot_name,
+          has_lot: item.has_lot,
+          pack_lot_ids: item.pack_lot_ids
         })),
-        hasCustomer: !!customer
+
+        // Payment details
+        payments: orderData.paymentDetails.map((payment, index) => ({
+          index: index,
+          methodId: payment.methodId,
+          methodName: payment.methodName,
+          methodType: payment.methodType,
+          amount: payment.amount,
+          journalId: payment.journalId
+        })),
+
+        // Customer info
+        customer: customer ? {
+          id: customer.id,
+          name: customer.name,
+          address: customer.address,
+          outstanding: customer.outstanding,
+        } : null,
       });
 
-      // Create the order in WatermelonDB with all data including journal IDs
+      // Create the order in WatermelonDB with lot information
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
-        console.log('✅ Order created successfully in WatermelonDB:', {
+        console.log('✅ Order created successfully with lot information:', {
           id: order.id,
           posReference: order.posReference,
           needsSync: order.needsSync,
           isSynced: order.isSynced,
-          dateOrder: order.dateOrder
+          dateOrder: order.dateOrder,
         });
 
-        // Show success message with order reference
         Alert.alert(
           'Order Created Successfully',
-          `Order Reference: ${order.posReference}\n\nThe order has been saved and will be synced to Odoo.`,
+          `Order Reference: ${order.posReference}\n\nThe order has been saved with lot information and will be synced to Odoo.`,
           [
             {
               text: 'View Receipt',
               onPress: () => {
-                // Navigate to receipt with all order details
                 navigation.navigate('Receipt', {
                   orderDetails: {
-                    ...orderData,
-                    posReference: order.posReference,
-                    dateOrder: order.dateOrder,
                     orderId: order.id,
-                    customer: customer
+                    posReference: order.posReference,
+                    // 🔧 Convert Date to string to avoid serialization error
+                    dateOrder: order.dateOrder.toISOString(),
+                    cashierName: orderData.cashierName,
+                    totalAmount: orderData.totalAmount,
+                    partnerId: customer?.id || null,
+                    note: orderData.note,
+                    // 🔧 Convert items to serializable format
+                    items: orderData.items.map(item => ({
+                      id: item.id,
+                      name: item.name,
+                      quantity: item.quantity,
+                      price: item.price,
+                      total: item.total,
+                      lot_id: item.lot_id,
+                      lot_name: item.lot_name,
+                      has_lot: item.has_lot,
+                      pack_lot_ids: item.pack_lot_ids
+                    })),
+                    // 🔧 Convert payment details to serializable format
+                    paymentDetails: paymentData.map(payment => ({
+                      methodId: payment.methodId,
+                      methodName: payment.methodName,
+                      methodType: payment.methodType,
+                      amount: payment.amount,
+                      journalId: payment.journalId
+                    })),
+                    customer: customer ? {
+                      id: customer.id,
+                      name: customer.name,
+                      address: customer.address,
+                      outstanding: customer.outstanding
+                    } : null
                   },
                   register,
                   sessionId

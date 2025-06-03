@@ -13,6 +13,7 @@ export default class PaymentLine extends Model {
   @field('odoo_id') odooId!: number | null;
   @field('payment_method_id') paymentMethodId!: number;
   @field('payment_method_name') paymentMethodName!: string;
+  @field('payment_method_type') paymentMethodType!: string;
   @field('amount') amount!: number;
   @field('payment_date') paymentDate!: string;
   @field('card_type') cardType!: string | null;

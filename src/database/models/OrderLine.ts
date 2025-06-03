@@ -20,6 +20,11 @@ export default class OrderLine extends Model {
   @field('price_subtotal_incl') priceSubtotalIncl!: number;
   @field('discount') discount!: number;
   @field('full_product_name') fullProductName!: string;
-  @field('tax_ids') taxIds!: string; // JSON string of tax IDs
-  @field('pack_lot_ids') packLotIds!: string | null; // JSON string
+  @field('tax_ids') taxIds!: string;
+  @field('pack_lot_ids') packLotIds!: string | null;
+  @field('lot_id') lotId!: number | null;
+  @field('lot_name') lotName!: string | null;
+  @field('lot_qty_available') lotQtyAvailable!: number | null;
+  @field('has_lot') hasLot!: boolean;
+  @field('tracking') tracking!: string | null;
 }

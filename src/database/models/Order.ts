@@ -1,13 +1,13 @@
-import { Model } from '@nozbe/watermelondb';
-import { field, date, json, children } from '@nozbe/watermelondb/decorators';
+import {Model} from '@nozbe/watermelondb';
+import {field, date, json, children} from '@nozbe/watermelondb/decorators';
 import OrderLine from './OrderLine';
 import PaymentLine from './PaymentLine';
 
 export default class Order extends Model {
   static table = 'orders';
   static associations = {
-    order_lines: { type: 'has_many' as const, foreignKey: 'order_id' },
-    payment_lines: { type: 'has_many' as const, foreignKey: 'order_id' },
+    order_lines: {type: 'has_many' as const, foreignKey: 'order_id'},
+    payment_lines: {type: 'has_many' as const, foreignKey: 'order_id'},
   };
 
   @children('order_lines') orderLinesRelation!: OrderLine[];
@@ -35,8 +35,8 @@ export default class Order extends Model {
   @field('needs_sync') needsSync!: boolean;
   @date('created_at') createdAt!: Date;
   @date('updated_at') updatedAt!: Date;
-  
-  @json('order_lines', (json) => json) orderLines!: any[];
-  @json('payment_lines', (json) => json) paymentLines!: any[];
-  @json('statement_ids', (json) => json) statementIds!: any[];
+
+  @json('order_lines', value => value) orderLines!: any[];
+  @json('payment_lines', value => value) paymentLines!: any[];
+  @json('statement_ids', value => value) statementIds!: any[];
 }
