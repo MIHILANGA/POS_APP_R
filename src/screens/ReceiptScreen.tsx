@@ -822,6 +822,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
             <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
           </View>
+
+          {/* Divider */}
+          <View style={styles.centerDivider} > 
+            {/* Sync Status */}
+            <View style={styles.subDivider} />
+          </View>
         </View>
       </ScrollView>
 
@@ -1045,13 +1051,13 @@ const styles = StyleSheet.create({
 
   // Total Section
   totalSection: {
-    alignItems: 'center',
-    marginVertical: 6, // 🔧 Reduced from 12 to 6
+    alignItems: 'flex-end',
+    marginVertical: 6,
   },
   totalRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
   },
   totalLabel: {
     fontSize: 18,
@@ -1067,18 +1073,18 @@ const styles = StyleSheet.create({
 
   // Payment Section
   paymentSection: {
-    marginVertical: 6, // 🔧 Reduced from 12 to 6
+    marginVertical: 6,
   },
   paymentTitle: {
     fontSize: 14,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 4, // 🔧 Reduced from 8 to 4
+    marginBottom: 4,
   },
   paymentRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 2, // 🔧 Reduced from 4 to 2
+    marginBottom: 2,
   },
   paymentMethod: {
     fontSize: 14,
@@ -1228,6 +1234,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 8,
+  },
+  centerDivider : {
+    flex : 1,
+    alignItems: 'center',
+  },
+  subDivider : {
+    height: 1,
+    width: '30%',
+    backgroundColor: '#ddd',
+    marginTop: 30,
   },
 });
 
