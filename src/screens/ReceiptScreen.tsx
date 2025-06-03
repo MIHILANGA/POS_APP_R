@@ -665,116 +665,175 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       {/* Receipt */}
       <ScrollView style={styles.receiptContainer}>
         <View style={styles.receipt}>
-          {/* Receipt Header */}
+          {/* Company Logo and Header */}
           <View style={styles.receiptHeader}>
-            <ReceiptIcon width={32} height={32} color="#875A7B" />
-            <Text style={styles.headerTitle}>Malindu Dairy (Pvt) Ltd</Text>
-            <Text style={styles.headerSubtitle}>POS Receipt</Text>
-            <Text style={styles.companyInfo}>Tel: 0601 102 5000</Text>
-            <Text style={styles.companyInfo}>http://www.malindudairy.com/</Text>
+            <View style={styles.logoContainer}>
+              <Text style={styles.logoPlaceholder}>📷 Your logo</Text>
+            </View>
+            <Text style={styles.companyName}>Malindu Dairy (Pvt) Ltd</Text>
+            <Text style={styles.companyDetails}>Tel: +94 601 102 5000</Text>
+            <Text style={styles.companyDetails}>info@malindudairy.com</Text>
+            <Text style={styles.companyDetails}>http://www.malindudairy.com</Text>
           </View>
 
-          {/* Order Details */}
-          <View style={styles.orderInfo}>
-            <View style={styles.orderInfoRow}>
-              <Text style={styles.orderInfoLabel}>Order Reference:</Text>
-              <Text style={styles.orderInfoValue}>{displayData.posReference}</Text>
-            </View>
-            <View style={styles.orderInfoRow}>
-              <Text style={styles.orderInfoLabel}>Sales Person:</Text>
-              <Text style={styles.orderInfoValue}>{displayData.cashierName}</Text>
-            </View>
-            <View style={styles.orderInfoRow}>
-              <Text style={styles.orderInfoLabel}>Date:</Text>
-              <Text style={styles.orderInfoValue}>
-                {new Date(displayData.dateOrder).toLocaleString()}
-              </Text>
-            </View>
-            {displayData.partnerId && (
-              <View style={styles.orderInfoRow}>
-                <Text style={styles.orderInfoLabel}>Customer ID:</Text>
-                <Text style={styles.orderInfoValue}>{displayData.partnerId}</Text>
-              </View>
-            )}
-            {displayData.note && (
-              <View style={styles.orderInfoRow}>
-                <Text style={styles.orderInfoLabel}>Note:</Text>
-                <Text style={styles.orderInfoValue}>{displayData.note}</Text>
-              </View>
-            )}
+          {/* Divider */}
+          <View style={styles.divider} />
+
+          {/* Sales Officer */}
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Sales officer</Text>
+            <Text style={styles.infoValue}>{displayData.cashierName}</Text>
           </View>
+
+          {/* Customer Info */}
+          {orderDetails?.customer ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Customer</Text>
+              <Text style={styles.infoValue}>{orderDetails.customer.name}</Text>
+            </View>
+          ) : (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Customer</Text>
+              <Text style={styles.infoValue}>Walk-in Customer</Text>
+            </View>
+          )}
+
+          {/* Divider */}
+          <View style={styles.divider} />
+
+          {/* Order Reference and Date */}
+          <View style={styles.orderDetailsSection}>
+            <Text style={styles.orderRef}>Order {displayData.posReference}</Text>
+            <Text style={styles.orderDate}>
+              {new Date(displayData.dateOrder).toLocaleDateString()} {new Date(displayData.dateOrder).toLocaleTimeString()}
+            </Text>
+          </View>
+
+          {/* Divider */}
+          <View style={styles.divider} />
 
           {/* Order Items */}
-          <View style={styles.itemsContainer}>
-            <View style={styles.itemsHeader}>
-              <Text style={styles.itemHeaderText}>Product</Text>
-              <Text style={styles.itemHeaderText}>Qty × Price</Text>
-              <Text style={styles.itemHeaderText}>Total</Text>
-            </View>
+          <View style={styles.itemsSection}>
             {displayData.items.map((item, index) => (
-              <View key={index} style={styles.item}>
-                <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
-                <View style={styles.itemDetails}>
-                  <Text style={styles.itemQuantity}>
-                    {item.quantity} × Rs. {item.price.toFixed(2)}
-                  </Text>
-                  {'discount' in item && item.discount > 0 && (
-                    <Text style={styles.itemDiscount}>(-{item.discount}%)</Text>
-                  )}
+              <View key={index} style={styles.itemContainer}>
+                {/* Product Name */}
+                <View style={styles.itemRow}>
+                  <Text style={styles.productName}>{item.name}</Text>
+                  <Text style={styles.itemPrice}>Rs. {item.total.toFixed(2)}</Text>
                 </View>
-                <Text style={styles.itemTotal}>Rs. {item.total.toFixed(2)}</Text>
+
+                {/* Quantity and Unit Price */}
+                <View style={styles.itemSubRow}>
+                  <Text style={styles.itemDetails}>
+                    {item.quantity.toFixed(2)} Units × Rs. {item.price.toFixed(2)} / Units
+                  </Text>
+                </View>
+
+                {/* Lot Information if available */}
+                {item.lot_name && (
+                  <View style={styles.itemSubRow}>
+                    <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
+                  </View>
+                )}
               </View>
             ))}
           </View>
 
-          {/* Payment Details */}
-          {displayData.payments.length > 0 && (
-            <View style={styles.paymentContainer}>
-              <Text style={styles.sectionTitle}>Payment Details</Text>
-              {displayData.payments.map((payment, index) => (
-                <View key={index} style={styles.paymentRow}>
-                  <Text style={styles.paymentMethod}>{payment.methodName}</Text>
-                  <Text style={styles.paymentAmount}>Rs. {payment.amount.toFixed(2)}</Text>
-                </View>
-              ))}
-            </View>
-          )}
+          {/* Divider */}
+          <View style={styles.divider} />
 
-          {/* Total */}
-          <View style={styles.totalContainer}>
+          {/* Total Section */}
+          <View style={styles.totalSection}>
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Subtotal:</Text>
-              <Text style={styles.totalValue}>Rs. {(displayData.amountTotal - displayData.amountTax).toFixed(2)}</Text>
-            </View>
-            {displayData.amountTax > 0 && (
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Tax:</Text>
-                <Text style={styles.totalValue}>Rs. {displayData.amountTax.toFixed(2)}</Text>
-              </View>
-            )}
-            <View style={styles.totalRowFinal}>
-              <Text style={styles.totalLabelFinal}>Total:</Text>
-              <Text style={styles.totalAmountFinal}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Paid:</Text>
-              <Text style={styles.totalValue}>Rs. {displayData.amountPaid.toFixed(2)}</Text>
+              <Text style={styles.totalLabel}>TOTAL</Text>
+              <Text style={styles.totalAmount}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
             </View>
           </View>
 
-          {/* Database Info (for debugging) */}
-          {dbOrderDetails.order && (
-            <View style={styles.debugInfo}>
-              <Text style={styles.debugTitle}>Order Details</Text>
-              <Text style={styles.debugText}>Database ID: {dbOrderDetails.order.id}</Text>
-              <Text style={styles.debugText}>Session ID: {dbOrderDetails.order.sessionId}</Text>
-              <Text style={styles.debugText}>Config ID: {dbOrderDetails.order.configId}</Text>
-              <Text style={styles.debugText}>Items Count: {displayData.items.length}</Text>
-              <Text style={styles.debugText}>Payments Count: {displayData.payments.length}</Text>
-            </View>
+          {/* Double line for emphasis */}
+          <View style={styles.doubleDivider}>
+            <View style={styles.divider} />
+            <View style={[styles.divider, { marginTop: 2 }]} />
+          </View>
+
+          {/* Payment Details */}
+          <View style={styles.paymentSection}>
+            <Text style={styles.paymentTitle}>Paid With</Text>
+            {displayData.payments.map((payment, index) => (
+              <View key={index} style={styles.paymentRow}>
+                <Text style={styles.paymentMethod}>{payment.methodName}</Text>
+                <Text style={styles.paymentAmount}>{payment.amount.toFixed(2)}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Customer Outstanding Details */}
+          {orderDetails?.customer && (
+            <>
+              {/* Divider */}
+              <View style={styles.divider} />
+
+              <View style={styles.outstandingSection}>
+                <Text style={styles.outstandingTitle}>Outstanding Details</Text>
+
+                {/* Today Outstanding - always show, 0 if no credit payments */}
+                <View style={styles.outstandingRow}>
+                  <Text style={styles.outstandingLabel}>Today Outstanding</Text>
+                  <Text style={styles.outstandingAmount}>
+                    {displayData.payments
+                      .filter(payment => payment.methodType === 'credit')
+                      .reduce((sum, payment) => sum + payment.amount, 0)
+                      .toFixed(2)}
+                  </Text>
+                </View>
+
+                {/* Previous Outstanding */}
+                <View style={styles.outstandingRow}>
+                  <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
+                  <Text style={styles.outstandingAmount}>
+                    {orderDetails.customer.outstanding.toFixed(2)}
+                  </Text>
+                </View>
+
+                {/* Divider line */}
+                <View style={styles.outstandingDivider} />
+
+                {/* Total Outstanding */}
+                <View style={styles.outstandingRow}>
+                  <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
+                  <Text style={styles.outstandingTotalAmount}>
+                    {(
+                      orderDetails.customer.outstanding +
+                      displayData.payments
+                        .filter(payment => payment.methodType === 'credit')
+                        .reduce((sum, payment) => sum + payment.amount, 0)
+                    ).toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            </>
           )}
+
+          {/* Divider */}
+          <View style={styles.divider} />
+
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
+            <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
+          </View>
         </View>
       </ScrollView>
+
+      {/* Auto-sync Status */}
+      {(autoSyncStatus.isChecking || autoSyncStatus.isSyncing) && (
+        <View style={styles.syncStatusContainer}>
+          <ActivityIndicator size="small" color="#875A7B" />
+          <Text style={styles.syncStatusText}>
+            {autoSyncStatus.isChecking ? 'Checking for sync...' : 'Syncing to server...'}
+          </Text>
+        </View>
+      )}
 
       {/* Actions */}
       <View style={styles.actions}>
@@ -783,7 +842,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.buttonText}>Print Receipt</Text>
         </TouchableOpacity>
 
-        {/* 🆕 Temporary Test Sync Button */}
         <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
           <AlertCircleIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>View Unsynced Data</Text>
@@ -861,189 +919,258 @@ const styles = StyleSheet.create({
     margin: 16,
     backgroundColor: '#fff',
     borderRadius: 8,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   receipt: {
-    padding: 16,
+    padding: 14,
   },
+
   receiptHeader: {
     alignItems: 'center',
-    marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    marginBottom: 6,
   },
-  headerTitle: {
-    fontSize: 22,
+  logoContainer: {
+    marginBottom: 6,
+  },
+  logoPlaceholder: {
+    fontSize: 16,
+    color: '#999',
+    backgroundColor: '#f0f0f0',
+    padding: 6,
+    borderRadius: 4,
+  },
+  companyName: {
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginTop: 8,
+    marginBottom: 4,
+    textAlign: 'center',
   },
-  headerSubtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 4,
-  },
-  companyInfo: {
+  companyDetails: {
     fontSize: 12,
     color: '#666',
-    marginTop: 2,
+    textAlign: 'center',
+    marginBottom: 1,
   },
-  orderInfo: {
-    marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+
+  // Divider
+  divider: {
+    height: 1,
+    backgroundColor: '#ddd',
+    marginVertical: 6,
   },
-  orderInfoRow: {
+  doubleDivider: {
+    marginVertical: 6,
+  },
+
+  // Info Rows
+  infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginVertical: 2,
   },
-  orderInfoLabel: {
+  infoLabel: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  infoValue: {
+    fontSize: 14,
+    color: '#333',
+    textAlign: 'right',
+    flex: 1,
+    marginLeft: 20,
+  },
+
+  // Order Details
+  orderDetailsSection: {
+    alignItems: 'center',
+    marginVertical: 4, // 🔧 Reduced from 8 to 4
+  },
+  orderRef: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 2, // 🔧 Reduced from 4 to 2
+  },
+  orderDate: {
     fontSize: 14,
     color: '#666',
-    flex: 1,
   },
-  orderInfoValue: {
+
+  // Items Section
+  itemsSection: {
+    marginVertical: 4, // 🔧 Reduced from 8 to 4
+  },
+  itemContainer: {
+    marginBottom: 8, // 🔧 Reduced from 16 to 8
+  },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 2, // 🔧 Reduced from 4 to 2
+  },
+  productName: {
     fontSize: 14,
     color: '#333',
     fontWeight: '500',
     flex: 1,
-    textAlign: 'right',
+    lineHeight: 16, // 🔧 Reduced from 18 to 16
   },
-  itemsContainer: {
-    marginBottom: 16,
-  },
-  itemsHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
-    marginBottom: 8,
-  },
-  itemHeaderText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#666',
-    flex: 1,
-    textAlign: 'center',
-  },
-  item: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-    paddingVertical: 4,
-  },
-  itemName: {
-    flex: 2,
+  itemPrice: {
     fontSize: 14,
     color: '#333',
+    fontWeight: 'bold',
+    marginLeft: 12,
+  },
+  itemSubRow: {
+    flexDirection: 'row',
+    marginBottom: 1, // 🔧 Reduced from 2 to 1
   },
   itemDetails: {
-    flex: 1.5,
-    alignItems: 'center',
-  },
-  itemQuantity: {
     fontSize: 12,
     color: '#666',
-    textAlign: 'center',
+    fontStyle: 'italic',
   },
-  itemDiscount: {
-    fontSize: 10,
-    color: '#dc3545',
-    textAlign: 'center',
-  },
-  itemTotal: {
-    flex: 1,
-    fontSize: 14,
-    textAlign: 'right',
+  lotInfo: {
+    fontSize: 11,
+    color: '#007bff',
     fontWeight: '500',
-    color: '#333',
   },
-  paymentContainer: {
-    marginBottom: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
+
+  // Total Section
+  totalSection: {
+    alignItems: 'center',
+    marginVertical: 6, // 🔧 Reduced from 12 to 6
   },
-  sectionTitle: {
-    fontSize: 16,
+  totalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  totalLabel: {
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 8,
+    marginRight: 20,
+  },
+  totalAmount: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+
+  // Payment Section
+  paymentSection: {
+    marginVertical: 6, // 🔧 Reduced from 12 to 6
+  },
+  paymentTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 4, // 🔧 Reduced from 8 to 4
   },
   paymentRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 2, // 🔧 Reduced from 4 to 2
   },
   paymentMethod: {
     fontSize: 14,
-    color: '#666',
+    color: '#333',
   },
   paymentAmount: {
     fontSize: 14,
     color: '#333',
     fontWeight: '500',
   },
-  totalContainer: {
-    paddingTop: 16,
-    borderTopWidth: 2,
-    borderTopColor: '#ddd',
+
+  // Outstanding Section
+  outstandingSection: {
+    marginVertical: 6,
   },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  outstandingTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
     marginBottom: 4,
   },
-  totalRowFinal: {
+  outstandingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: 8,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#ddd',
-  },
-  totalLabel: {
-    fontSize: 14,
-    color: '#666',
-  },
-  totalValue: {
-    fontSize: 14,
-    color: '#333',
-  },
-  totalLabelFinal: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  totalAmountFinal: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  debugInfo: {
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-  },
-  debugTitle: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#666',
-    marginBottom: 4,
-  },
-  debugText: {
-    fontSize: 10,
-    color: '#666',
     marginBottom: 2,
   },
+  outstandingLabel: {
+    fontSize: 14,
+    color: '#333',
+  },
+  outstandingAmount: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  outstandingDivider: {
+    height: 1,
+    backgroundColor: '#ddd',
+    marginVertical: 4,
+    marginHorizontal: 20,
+  },
+  outstandingTotalLabel: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: 'bold',
+  },
+  outstandingTotalAmount: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: 'bold',
+  },
+
+  // Footer
+  footer: {
+    alignItems: 'center',
+    marginVertical: 6, // 🔧 Reduced from 12 to 6
+  },
+  footerText: {
+    fontSize: 11,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 1, // 🔧 Reduced from 2 to 1
+  },
+
+  // Sync Info
+  syncInfo: {
+    alignItems: 'center',
+    marginTop: 4, // 🔧 Reduced from 8 to 4
+  },
+  syncText: {
+    fontSize: 10,
+    color: '#666',
+    marginBottom: 1, // 🔧 Reduced from 2 to 1
+  },
+
+  // Sync Status
+  syncStatusContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 8,
+    backgroundColor: '#e3f2fd',
+    marginHorizontal: 16,
+    borderRadius: 4,
+  },
+  syncStatusText: {
+    marginLeft: 8,
+    fontSize: 12,
+    color: '#1976d2',
+  },
+
+  // Actions
   actions: {
     padding: 16,
     borderTopWidth: 1,
@@ -1060,7 +1187,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   testSyncButton: {
-    backgroundColor: '#17a2b8', // Info blue color
+    backgroundColor: '#17a2b8',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1095,7 +1222,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     borderRadius: 8,
-    marginBottom: 12,
   },
   buttonText: {
     color: '#fff',
