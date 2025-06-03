@@ -83,6 +83,19 @@ export class OdooSyncService {
 
           console.log(`✅ Invoice created for order ${order.posReference}`);
 
+          // Step 4: Create stock picking (inventory transfer)
+          await this.createStockPicking(
+            serverAddress,
+            sessionId,
+            createdOrderId,
+            order,
+            orderDetails,
+          );
+
+          console.log(
+            `✅ Stock picking created for order ${order.posReference}`,
+          );
+
           // Mark order as synced
           await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
           results.success++;
@@ -419,6 +432,488 @@ export class OdooSyncService {
     } catch (error) {
       console.error('❌ Error creating invoice:', error);
       throw error;
+    }
+  }
+
+  // New method to create stock picking (inventory transfer)
+  private static async createStockPicking(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+    orderDetails: any,
+  ): Promise<void> {
+    try {
+      console.log(`📦 Creating stock picking for order ID: ${orderId}`);
+
+      // First, get the session location and customer location
+      const sessionInfo = await this.getSessionInfo(
+        serverAddress,
+        sessionId,
+        order.sessionId,
+      );
+
+      if (!sessionInfo) {
+        throw new Error('Could not retrieve session information');
+      }
+
+      console.log('📍 Using session info for stock picking:', sessionInfo);
+
+      // Prepare stock moves for each order line
+      const stockMoves = orderDetails.orderLines.map((line: OrderLine) => {
+        const moveData = {
+          name: `${line.productName || 'Product'} - ${order.posReference}`,
+          product_id: line.productId,
+          product_uom_qty: line.qty,
+          product_uom: 1, // Use standard UOM
+          location_id: sessionInfo.stock_location_id,
+          location_dest_id: sessionInfo.customer_location_id,
+          state: 'draft',
+          // Remove picking_type_id from move as it's set on the picking
+        };
+
+        console.log(
+          `📦 Prepared stock move for product ${line.productId}:`,
+          moveData,
+        );
+        return [0, 0, moveData];
+      });
+
+      // Create the stock picking with minimal required fields
+      const pickingData = {
+        partner_id: order.partnerId || false,
+        move_type: 'direct',
+        date: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        pos_session_id: order.sessionId,
+        pos_order_id: orderId,
+        location_id: sessionInfo.stock_location_id,
+        location_dest_id: sessionInfo.customer_location_id,
+        picking_type_id: sessionInfo.picking_type_id,
+        state: 'draft',
+        origin: order.posReference,
+        move_ids_without_package: stockMoves, // Use move_ids_without_package instead of move_ids
+      };
+
+      console.log('📦 Creating stock picking with data:', {
+        partner_id: pickingData.partner_id,
+        move_type: pickingData.move_type,
+        pos_session_id: pickingData.pos_session_id,
+        pos_order_id: pickingData.pos_order_id,
+        location_id: pickingData.location_id,
+        location_dest_id: pickingData.location_dest_id,
+        picking_type_id: pickingData.picking_type_id,
+        movesCount: stockMoves.length,
+      });
+
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/create`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'create',
+              args: [pickingData],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.error('❌ Error creating stock picking:', result.error);
+        console.error(
+          '❌ Full error details:',
+          JSON.stringify(result.error, null, 2),
+        );
+        throw new Error(
+          `Stock picking creation failed: ${
+            result.error.message ||
+            result.error.data?.message ||
+            result.error.data?.arguments?.[0] ||
+            'Unknown error'
+          }`,
+        );
+      }
+
+      const pickingId = result.result;
+      console.log(`✅ Stock picking created with ID: ${pickingId}`);
+
+      // Confirm the picking (mark as done)
+      await this.confirmStockPicking(
+        serverAddress,
+        sessionId,
+        pickingId,
+        order,
+      );
+    } catch (error) {
+      console.error('❌ Error creating stock picking:', error);
+      // Log the full error for debugging
+      if (error instanceof Error) {
+        console.error('❌ Stock picking error details:', error.message);
+      }
+      throw error;
+    }
+  }
+
+  // Helper method to get session information including locations
+  private static async getSessionInfo(
+    serverAddress: string,
+    sessionId: string,
+    posSessionId: number,
+  ): Promise<any> {
+    try {
+      console.log(`📍 Getting session info for session: ${posSessionId}`);
+
+      // Get session data
+      const sessionResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.session/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.session',
+              method: 'read',
+              args: [[posSessionId], ['config_id']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const sessionResult = await sessionResponse.json();
+      if (
+        sessionResult.error ||
+        !sessionResult.result ||
+        sessionResult.result.length === 0
+      ) {
+        throw new Error('Failed to get session info');
+      }
+
+      const sessionData = sessionResult.result[0];
+
+      // Get config information to find the picking type
+      const configResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.config/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.config',
+              method: 'read',
+              args: [
+                [sessionData.config_id[0]],
+                ['picking_type_id'], // Get picking type from config
+              ],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const configResult = await configResponse.json();
+      if (
+        configResult.error ||
+        !configResult.result ||
+        configResult.result.length === 0
+      ) {
+        throw new Error('Failed to get config info');
+      }
+
+      const configData = configResult.result[0];
+
+      // Now get the picking type details to find the source location
+      let stockLocationId = null;
+      let pickingTypeId = null;
+
+      if (configData.picking_type_id) {
+        pickingTypeId = configData.picking_type_id[0];
+
+        const pickingTypeResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/stock.picking.type/read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'stock.picking.type',
+                method: 'read',
+                args: [
+                  [pickingTypeId],
+                  ['default_location_src_id', 'default_location_dest_id'],
+                ],
+                kwargs: {},
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const pickingTypeResult = await pickingTypeResponse.json();
+        if (pickingTypeResult.result && pickingTypeResult.result.length > 0) {
+          const pickingTypeData = pickingTypeResult.result[0];
+          stockLocationId = pickingTypeData.default_location_src_id
+            ? pickingTypeData.default_location_src_id[0]
+            : null;
+
+          console.log(
+            `📍 Found stock location from picking type: ${stockLocationId}`,
+          );
+        }
+      }
+
+      // If no picking type found in config, search for default outgoing picking type
+      if (!pickingTypeId) {
+        const defaultPickingResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/stock.picking.type/search`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'stock.picking.type',
+                method: 'search',
+                args: [[['code', '=', 'outgoing']]],
+                kwargs: {limit: 1},
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const defaultPickingResult = await defaultPickingResponse.json();
+        if (
+          defaultPickingResult.result &&
+          defaultPickingResult.result.length > 0
+        ) {
+          pickingTypeId = defaultPickingResult.result[0];
+
+          // Get the location from this default picking type
+          const defaultPickingDetailsResponse = await fetch(
+            `${serverAddress}/web/dataset/call_kw/stock.picking.type/read`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: `session_id=${sessionId}`,
+              },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                method: 'call',
+                params: {
+                  model: 'stock.picking.type',
+                  method: 'read',
+                  args: [
+                    [pickingTypeId],
+                    ['default_location_src_id', 'default_location_dest_id'],
+                  ],
+                  kwargs: {},
+                },
+                id: Date.now().toString(),
+              }),
+            },
+          );
+
+          const defaultPickingDetailsResult =
+            await defaultPickingDetailsResponse.json();
+          if (
+            defaultPickingDetailsResult.result &&
+            defaultPickingDetailsResult.result.length > 0
+          ) {
+            const pickingTypeData = defaultPickingDetailsResult.result[0];
+            stockLocationId = pickingTypeData.default_location_src_id
+              ? pickingTypeData.default_location_src_id[0]
+              : null;
+
+            console.log(
+              `📍 Found stock location from default picking type: ${stockLocationId}`,
+            );
+          }
+        }
+      }
+
+      // Get customer location (destination for delivery)
+      const customerLocationResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.location/search`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.location',
+              method: 'search',
+              args: [[['usage', '=', 'customer']]],
+              kwargs: {limit: 1},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const customerLocationResult = await customerLocationResponse.json();
+      const customerLocationId =
+        customerLocationResult.result &&
+        customerLocationResult.result.length > 0
+          ? customerLocationResult.result[0]
+          : 5;
+
+      const sessionInfo = {
+        stock_location_id: stockLocationId || 8, // Fallback to default
+        customer_location_id: customerLocationId,
+        picking_type_id: pickingTypeId || 2, // Fallback to default
+      };
+
+      console.log(`📍 Session info resolved:`, sessionInfo);
+
+      return sessionInfo;
+    } catch (error) {
+      console.error('❌ Error getting session info:', error);
+      // Return default values
+      return {
+        stock_location_id: 8, // Default stock location
+        customer_location_id: 5, // Default customer location
+        picking_type_id: 2, // Default delivery picking type
+      };
+    }
+  }
+
+  // Helper method to prepare stock move lines for lots
+  private static prepareStockMoveLines(
+    packLotIdsStr: string,
+    qty: number,
+    sessionInfo: any,
+  ) {
+    try {
+      const packLotIds = JSON.parse(packLotIdsStr);
+      return packLotIds.map((lot: any) => [
+        0,
+        0,
+        {
+          lot_name: lot.lot_name,
+          qty_done: lot.quantity || qty,
+          location_id: sessionInfo.stock_location_id,
+          location_dest_id: sessionInfo.customer_location_id,
+        },
+      ]);
+    } catch (error) {
+      console.error('❌ Error preparing stock move lines:', error);
+      return [];
+    }
+  }
+
+  // Method to confirm the stock picking
+  private static async confirmStockPicking(
+    serverAddress: string,
+    sessionId: string,
+    pickingId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`✅ Confirming stock picking ID: ${pickingId}`);
+
+      // First, confirm the picking
+      const confirmResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/action_confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'action_confirm',
+              args: [[pickingId]],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const confirmResult = await confirmResponse.json();
+
+      if (confirmResult.error) {
+        console.warn('⚠️ Could not confirm picking:', confirmResult.error);
+      }
+
+      // Then, mark as done
+      const doneResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/button_validate`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'button_validate',
+              args: [[pickingId]],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const doneResult = await doneResponse.json();
+
+      if (doneResult.error) {
+        console.warn('⚠️ Could not validate picking:', doneResult.error);
+      } else {
+        console.log(
+          `✅ Stock picking confirmed and validated for order ${order.posReference}`,
+        );
+      }
+    } catch (error) {
+      console.error('❌ Error confirming stock picking:', error);
+      // Don't throw error to prevent sync failure
+      console.log('⚠️ Continuing without picking confirmation');
     }
   }
 }
