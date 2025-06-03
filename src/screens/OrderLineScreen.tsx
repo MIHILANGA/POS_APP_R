@@ -117,7 +117,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const getSessionInfo = async () => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
-    if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
+    if (!serverAddress || !session_id) { throw new Error('Missing server or session info'); }
     return { serverAddress, session_id };
   };
 
@@ -181,10 +181,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setInputValue('');
       if (selectedItemKey) {
         // Find the selected item
-        const selectedItemIndex = orderItems.findIndex((item, index) => 
+        const selectedItemIndex = orderItems.findIndex((item, index) =>
           getItemKey(item, index) === selectedItemKey
         );
-        
+
         if (selectedItemIndex >= 0) {
           const selectedItem = orderItems[selectedItemIndex];
           switch (inputMode) {
@@ -221,7 +221,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             break;
           case 'disc':
             // Find the selected item to get its original price
-            const selectedItemIndex = orderItems.findIndex((item, index) => 
+            const selectedItemIndex = orderItems.findIndex((item, index) =>
               getItemKey(item, index) === selectedItemKey
             );
             if (selectedItemIndex >= 0) {
@@ -270,14 +270,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const itemKey = getItemKey(item, index);
     setSelectedItemKey(itemKey);
     setInputValue(''); // Start with empty input when selecting item
-    
+
     // Debug: log product ID and name when selected
-    console.log('Product selected:', { 
-      id: item.id, 
-      name: item.name, 
-      lot_id: item.lot_id, 
+    console.log('Product selected:', {
+      id: item.id,
+      name: item.name,
+      lot_id: item.lot_id,
       lot_name: item.lot_name,
-      itemKey: itemKey 
+      itemKey: itemKey
     });
   };
 
@@ -359,10 +359,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleRemoveItem = () => {
     if (selectedItemKey) {
-      const selectedItemIndex = orderItems.findIndex((item, index) => 
+      const selectedItemIndex = orderItems.findIndex((item, index) =>
         getItemKey(item, index) === selectedItemKey
       );
-      
+
       if (selectedItemIndex >= 0) {
         const updatedItems = orderItems.filter((item, index) => index !== selectedItemIndex);
         dispatch(setCurrentItems(updatedItems));
@@ -378,9 +378,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     </TouchableOpacity>
   );
 
+  // Add useEffect to handle when order is cleared
+  useEffect(() => {
+    if (orderItems.length === 0) {
+      // Order has been cleared, reset local state
+      setSelectedItemKey(null);
+      setInputValue('');
+      setSelectedCustomer(null);
+      setHasFreeItems(false);
+      console.log('🧹 OrderLineScreen - Order cleared, reset local state');
+    }
+  }, [orderItems]);
+
+  // Update the clearSavedData function to be more comprehensive
   const clearSavedData = async () => {
     try {
       await AsyncStorage.removeItem('orderLineData');
+      await AsyncStorage.removeItem('currentOrderItems');
+      await AsyncStorage.removeItem('pendingChanges');
+      console.log('🧹 OrderLineScreen - Cleared all saved data');
     } catch (error) {
       console.error('Error clearing saved data:', error);
     }
@@ -547,7 +563,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const renderOrderItem = ({ item, index }: { item: any; index: number }) => {
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
-    
+
     return (
       <TouchableOpacity
         style={[
@@ -662,11 +678,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               </TouchableOpacity>
               <TouchableOpacity
                 style={[
-                  styles.modeButton, 
+                  styles.modeButton,
                   styles.disabledModeButton, // Add disabled style
                   inputMode === 'disc' && styles.activeModeButton
                 ]}
-                onPress={() => {}} // Empty function - no action
+                onPress={() => { }} // Empty function - no action
                 disabled={true} // Disable the button
               >
                 <PercentIcon width={20} height={20} color="#ccc" />
@@ -679,7 +695,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                   styles.disabledModeButton, // Add disabled style
                   inputMode === 'price' && styles.activeModeButton
                 ]}
-                onPress={() => {}} // Empty function - no action
+                onPress={() => { }} // Empty function - no action
                 disabled={true} // Disable the button
               >
                 <DollarSignIcon width={20} height={20} color="#ccc" />

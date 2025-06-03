@@ -263,11 +263,23 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  // Add a function to handle "New Order" navigation
   const handleNewOrder = () => {
+    // Clear any remaining data
     dispatch(clearOrder());
-    navigation.replace('Product', {
-      register,
-      sessionId
+
+    // Navigate back to ProductScreen
+    navigation.reset({
+      index: 0,
+      routes: [
+        {
+          name: 'Product',
+          params: {
+            register,
+            sessionId
+          }
+        }
+      ]
     });
   };
 
@@ -307,7 +319,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         setAutoSyncStatus(prev => ({
           ...prev,
           isChecking: false,
-          syncResult: { success: 0, failed: 0, errors: ['No internet connection'] }
+          syncResult: { success: 0, failed: 0, errors: ['No internet connection'] },
         }));
         return;
       }
@@ -437,18 +449,18 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       // Get all unsynced orders with their details
       const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
-      
+
       console.log('📋 UNSYNCED ORDERS DETAILED VIEW:');
       console.log('=====================================');
-      
+
       for (let i = 0; i < unsyncedOrders.length; i++) {
         const order = unsyncedOrders[i];
         console.log(`\n📦 ORDER ${i + 1}/${unsyncedOrders.length}:`);
         console.log('=====================================');
-        
+
         // Get order details with lines and payments
         const orderWithDetails = await PosOrderService.getOrderWithDetails(order.id);
-        
+
         // Log main order information
         console.log('🏷️ ORDER DETAILS:', {
           id: order.id,
@@ -548,11 +560,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Overall summary
       console.log('\n🎯 UNSYNCED DATA SUMMARY:');
       console.log('=====================================');
-      
+
       const totalAmount = unsyncedOrders.reduce((sum, order) => sum + order.amountTotal, 0);
       const ordersWithCustomers = unsyncedOrders.filter(order => order.partnerId).length;
       const ordersWithLots = [];
-      
+
       for (const order of unsyncedOrders) {
         const details = await PosOrderService.getOrderWithDetails(order.id);
         if (details.orderLines.some(line => line.hasLot)) {
@@ -567,10 +579,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         ordersWithLotTracking: ordersWithLots.length,
         ordersWithLotTrackingRefs: ordersWithLots,
         averageOrderValue: totalAmount / unsyncedOrders.length,
-        oldestUnsyncedOrder: unsyncedOrders.reduce((oldest, order) => 
+        oldestUnsyncedOrder: unsyncedOrders.reduce((oldest, order) =>
           order.dateOrder < oldest.dateOrder ? order : oldest
         ).posReference,
-        newestUnsyncedOrder: unsyncedOrders.reduce((newest, order) => 
+        newestUnsyncedOrder: unsyncedOrders.reduce((newest, order) =>
           order.dateOrder > newest.dateOrder ? order : newest
         ).posReference
       });
@@ -1078,11 +1090,12 @@ const styles = StyleSheet.create({
   },
   newOrderButton: {
     backgroundColor: '#28a745',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: 16,
     borderRadius: 8,
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'center',
+    marginBottom: 12,
   },
   buttonText: {
     color: '#fff',

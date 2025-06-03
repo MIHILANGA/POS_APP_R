@@ -156,6 +156,7 @@ export const orderSlice = createSlice({
       );
     },
     clearOrder: state => {
+      console.log('🧹 Redux - Clearing order state');
       state.currentItems = [];
       state.sessionId = null;
       state.register = null;

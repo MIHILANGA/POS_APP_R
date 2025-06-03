@@ -9,7 +9,7 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../store/store';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
@@ -22,6 +22,8 @@ import {
   ArrowLeftIcon,
   UserIcon
 } from '../components/common/SvgIcons';
+import { clearOrder } from '../store/orderSlice'; // Add clearOrder import
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface ValidationScreenProps {
   route: {
@@ -57,6 +59,7 @@ interface PaymentData {
 }
 
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
+  const dispatch = useDispatch(); // Add dispatch
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
@@ -307,7 +310,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           total: item.total,
           discount: 0,
           taxIds: '[]',
-          // 🆕 Include lot information from Redux
           lot_id: item.lot_id || null,
           lot_name: item.lot_name || null,
           lot_qty_available: item.lot_qty_available || null,
@@ -377,57 +379,62 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           dateOrder: order.dateOrder,
         });
 
-        Alert.alert(
-          'Order Created Successfully',
-          `Order Reference: ${order.posReference}\n\nThe order has been saved with lot information and will be synced to Odoo.`,
-          [
-            {
-              text: 'View Receipt',
-              onPress: () => {
-                navigation.navigate('Receipt', {
-                  orderDetails: {
-                    orderId: order.id,
-                    posReference: order.posReference,
-                    // 🔧 Convert Date to string to avoid serialization error
-                    dateOrder: order.dateOrder.toISOString(),
-                    cashierName: orderData.cashierName,
-                    totalAmount: orderData.totalAmount,
-                    partnerId: customer?.id || null,
-                    note: orderData.note,
-                    // 🔧 Convert items to serializable format
-                    items: orderData.items.map(item => ({
-                      id: item.id,
-                      name: item.name,
-                      quantity: item.quantity,
-                      price: item.price,
-                      total: item.total,
-                      lot_id: item.lot_id,
-                      lot_name: item.lot_name,
-                      has_lot: item.has_lot,
-                      pack_lot_ids: item.pack_lot_ids
-                    })),
-                    // 🔧 Convert payment details to serializable format
-                    paymentDetails: paymentData.map(payment => ({
-                      methodId: payment.methodId,
-                      methodName: payment.methodName,
-                      methodType: payment.methodType,
-                      amount: payment.amount,
-                      journalId: payment.journalId
-                    })),
-                    customer: customer ? {
-                      id: customer.id,
-                      name: customer.name,
-                      address: customer.address,
-                      outstanding: customer.outstanding
-                    } : null
-                  },
-                  register,
-                  sessionId
-                });
-              }
-            }
-          ]
-        );
+        // 🆕 Clear the order from Redux after successful creation
+        dispatch(clearOrder());
+        console.log('🧹 Order cleared from Redux state');
+
+        // 🆕 Clear saved data from AsyncStorage
+        try {
+          await AsyncStorage.removeItem('orderLineData');
+          await AsyncStorage.removeItem('currentOrderItems');
+          await AsyncStorage.removeItem('pendingChanges');
+          console.log('🧹 Cleared saved order data from AsyncStorage');
+        } catch (error) {
+          console.error('❌ Error clearing saved data:', error);
+        }
+
+        // 🔧 Directly navigate to ReceiptScreen without alert
+        console.log('📄 Navigating to ReceiptScreen with order data');
+        navigation.navigate('Receipt', {
+          orderDetails: {
+            orderId: order.id,
+            posReference: order.posReference,
+            // 🔧 Convert Date to string to avoid serialization error
+            dateOrder: order.dateOrder.toISOString(),
+            cashierName: orderData.cashierName,
+            totalAmount: orderData.totalAmount,
+            partnerId: customer?.id || null,
+            note: orderData.note,
+            // 🔧 Convert items to serializable format
+            items: orderData.items.map(item => ({
+              id: item.id,
+              name: item.name,
+              quantity: item.quantity,
+              price: item.price,
+              total: item.total,
+              lot_id: item.lot_id,
+              lot_name: item.lot_name,
+              has_lot: item.has_lot,
+              pack_lot_ids: item.pack_lot_ids
+            })),
+            // 🔧 Convert payment details to serializable format
+            paymentDetails: paymentData.map(payment => ({
+              methodId: payment.methodId,
+              methodName: payment.methodName,
+              methodType: payment.methodType,
+              amount: payment.amount,
+              journalId: payment.journalId
+            })),
+            customer: customer ? {
+              id: customer.id,
+              name: customer.name,
+              address: customer.address,
+              outstanding: customer.outstanding
+            } : null
+          },
+          register,
+          sessionId
+        });
 
       } else {
         Alert.alert('Error', 'Failed to create order in database');
@@ -605,7 +612,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       <TouchableOpacity
         style={[
           styles.validateButton,
-          Math.abs(remainingAmount) > 0.01 && styles.validateButtonDisabled
+          Math.abs(remainingAmount) > 0.01 && styles.validateButtonDisabled,
         ]}
         onPress={handleValidate}
         disabled={Math.abs(remainingAmount) > 0.01}
