@@ -558,7 +558,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       min_quantity: r.min_quantity,
       free_quantity: r.free_quantity
     })));
-    
+
     setShowFreeIssueModal(true); // 🔥 SIMPLIFIED: Just open the modal
   };
 
@@ -638,7 +638,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {selectedCustomer ? selectedCustomer.name : 'Customer'}
             </Text>
           </TouchableOpacity>
-          
+
           {/* 🆕 Make Free Issue button optional with visual indicator */}
           <TouchableOpacity
             style={[
@@ -683,29 +683,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                 <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[
-                  styles.modeButton,
-                  styles.disabledModeButton, // Add disabled style
-                  inputMode === 'disc' && styles.activeModeButton
-                ]}
-                onPress={() => { }} // Empty function - no action
-                disabled={true} // Disable the button
+                style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
+                onPress={() => handleModeChange('disc')}
               >
-                <PercentIcon width={20} height={20} color="#ccc" />
-                <Text style={[styles.modeButtonText, styles.disabledModeButtonText]}>Disc</Text>
+                <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
+                <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
               </TouchableOpacity>
-              {/* Price Button - DISABLED */}
               <TouchableOpacity
-                style={[
-                  styles.modeButton,
-                  styles.disabledModeButton, // Add disabled style
-                  inputMode === 'price' && styles.activeModeButton
-                ]}
-                onPress={() => { }} // Empty function - no action
-                disabled={true} // Disable the button
+                style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
+                onPress={() => handleModeChange('price')}
               >
-                <DollarSignIcon width={20} height={20} color="#ccc" />
-                <Text style={[styles.modeButtonText, styles.disabledModeButtonText]}>Price</Text>
+                <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
+                <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.clearButton}
@@ -738,9 +727,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               { color: '#fff' }
             ]}>
               {/* 🆕 Dynamic button text based on requirements */}
-              {!selectedCustomer 
-                ? 'Select Customer to Pay' 
-                : orderItems.length === 0 
+              {!selectedCustomer
+                ? 'Select Customer to Pay'
+                : orderItems.length === 0
                   ? 'Add Items to Pay'
                   : 'Payment'
               }
@@ -969,7 +958,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   removeButtonDisabled: {
-    backgroundColor: 'green',
+    backgroundColor: '#cccccc',
   },
   removeButtonText: {
     fontSize: 14,
