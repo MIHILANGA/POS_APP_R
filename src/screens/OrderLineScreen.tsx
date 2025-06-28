@@ -11,14 +11,15 @@ import {
 
 import CustomerListModal from '../components/CustomerListModal';
 import FreeIssueModal from '../components/FreeIssueModal';
+import RefundProductModal from '../components/RefundProductModal';
+import LotNumberModal from '../components/LotNumberModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
-import { RootState } from '../store/store';
 import {
   setCurrentItems,
   selectSessionInfo,
   selectCurrentItems,
-  selectCurrentItemsForSync
+  selectCurrentItemsForSync,
 } from '../store/orderSlice';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import {
@@ -32,7 +33,7 @@ import {
   WifiOffIcon,
   SyncIcon,
   CreditCardIcon,
-  MenuIcon
+  MenuIcon,
 } from '../components/common/SvgIcons';
 import FreeIssueService from '../services/FreeIssueService';
 
@@ -103,6 +104,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [showFreeIssueModal, setShowFreeIssueModal] = useState(false);
   const [hasFreeItems, setHasFreeItems] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
+  const [showMoreDropdown, setShowMoreDropdown] = useState(false);
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [showLotModal, setShowLotModal] = useState(false);
+  const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
+  const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
   const [pendingChanges, setPendingChanges] = useState<{
     adds: OrderItem[],
     updates: OrderItem[],
@@ -387,6 +393,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setInputValue('');
       setSelectedCustomer(null);
       setHasFreeItems(false);
+      setShowMoreDropdown(false);
+      setShowRefundModal(false);
+      setShowLotModal(false);
+      setSelectedRefundProduct(null);
       console.log('🧹 OrderLineScreen - Order cleared, reset local state');
     }
   }, [orderItems]);
@@ -562,9 +572,77 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowFreeIssueModal(true); // 🔥 SIMPLIFIED: Just open the modal
   };
 
+  // Refund Functions
+  const handleItemRefundOnly = () => {
+    setRefundType('item');
+    setShowRefundModal(true);
+    setShowMoreDropdown(false);
+  };
+
+  const handleCashRefund = () => {
+    setRefundType('cash');
+    setShowRefundModal(true);
+    setShowMoreDropdown(false);
+  };
+
+  const handleRefundProductSelect = (product: any) => {
+    setSelectedRefundProduct(product);
+    
+    // Check if product requires lot tracking
+    if (product.tracking && product.tracking !== 'none') {
+      setShowLotModal(true);
+    } else {
+      // Add refund item directly with default quantity of 1
+      addRefundItemToOrder(product, '', 1);
+    }
+  };
+
+  const handleLotNumberConfirm = (lotNumber: string, quantity: number) => {
+    if (selectedRefundProduct) {
+      addRefundItemToOrder(selectedRefundProduct, lotNumber, quantity);
+    }
+  };
+
+  const addRefundItemToOrder = (product: any, lotNumber: string, quantity: number) => {
+    const refundItem: OrderItem = {
+      id: product.odoo_id,
+      name: `[REFUND] ${product.name}`,
+      quantity: -quantity, // Negative quantity for refund
+      lst_price: refundType === 'cash' ? product.lst_price : 0, // Price only for cash refunds
+      total: refundType === 'cash' ? -(quantity * product.lst_price) : 0, // Negative total for cash refunds
+      image_128: product.image_128,
+      lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
+      lot_name: lotNumber || null,
+      lot_qty_available: null,
+      pack_lot_ids: lotNumber ? [{
+        lot_id: Date.now(),
+        lot_name: lotNumber,
+        quantity: quantity,
+      }] : undefined,
+    };
+
+    const updatedItems = [...orderItems, refundItem];
+    dispatch(setCurrentItems(updatedItems));
+
+    // Reset states
+    setSelectedRefundProduct(null);
+    setShowRefundModal(false);
+    setShowLotModal(false);
+
+    Alert.alert(
+      'Refund Item Added',
+      `${refundType === 'cash' ? 'Cash refund' : 'Item refund'} for ${product.name} has been added to the order.`,
+    );
+  };
+
+  const handleMoreButtonPress = () => {
+    setShowMoreDropdown(!showMoreDropdown);
+  };
+
   const renderOrderItem = ({ item, index }: { item: any; index: number }) => {
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
+    const isRefund = item.quantity < 0;
 
     return (
       <TouchableOpacity
@@ -575,10 +653,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         onPress={() => handleItemPress(item, index)}
       >
         <View style={styles.itemDetails}>
-          <Text style={styles.itemName}>{item.name}</Text>
+          <Text style={styles.itemName}>
+            {item.name}
+          </Text>
           {item.lot_name && (
             <Text style={styles.lotInfoText}>
               Lot: {item.lot_name}
+            </Text>
+          )}
+          {isRefund && (
+            <Text style={styles.refundBadge}>
+              {item.total < 0 ? 'CASH REFUND' : 'ITEM REFUND'}
             </Text>
           )}
         </View>
@@ -652,14 +737,46 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               styles.actionButtonText,
               hasFreeItems && styles.selectedActionButtonText
             ]}>
-              {hasFreeItems ? '✓ Free' : 'Free (Optional)'} {/* 🆕 Show status */}
+              {hasFreeItems ? '✓ Free' : 'Free'} {/* 🆕 Show status */}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButtonContainer}>
-            <MenuIcon width={24} height={24} color="#875A7B" />
-            <Text style={styles.actionButtonText}> More..</Text>
+          <TouchableOpacity
+            style={[
+              styles.actionButtonContainer,
+              showMoreDropdown && styles.selectedActionButton
+            ]}
+            onPress={handleMoreButtonPress}
+          >
+            <MenuIcon width={24} height={24} color={showMoreDropdown ? '#fff' : '#875A7B'} />
+            <Text style={[
+              styles.actionButtonText,
+              showMoreDropdown && styles.selectedActionButtonText
+            ]}> More..</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Dropdown Menu for More Options */}
+        {showMoreDropdown && (
+          <View style={styles.dropdownContainer}>
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={handleItemRefundOnly}
+            >
+              <Text style={styles.dropdownItemText}>
+                🔄 Item Refund Only
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={handleCashRefund}
+            >
+              <Text style={styles.dropdownItemText}>
+                💰 Cash Refund
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Keypad */}
         <View style={styles.keypadContainer}>
@@ -685,6 +802,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               <TouchableOpacity
                 style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
                 onPress={() => handleModeChange('disc')}
+                disabled={true}
               >
                 <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
                 <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
@@ -692,6 +810,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               <TouchableOpacity
                 style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
                 onPress={() => handleModeChange('price')}
+                disabled={true}
               >
                 <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
                 <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
@@ -751,6 +870,23 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         onClose={() => setShowFreeIssueModal(false)}
         onApplyFreeItems={handleFreeItemsApply}
         orderLines={orderItems.map(item => ({ productId: item.id, quantity: item.quantity }))}
+      />
+
+      {/* Refund Product Modal */}
+      <RefundProductModal
+        visible={showRefundModal}
+        onClose={() => setShowRefundModal(false)}
+        onSelectProduct={handleRefundProductSelect}
+        refundType={refundType}
+      />
+
+      {/* Lot Number Modal */}
+      <LotNumberModal
+        visible={showLotModal}
+        onClose={() => setShowLotModal(false)}
+        onConfirm={handleLotNumberConfirm}
+        productName={selectedRefundProduct?.name || ''}
+        hasLotTracking={selectedRefundProduct?.tracking && selectedRefundProduct.tracking !== 'none'}
       />
     </SafeAreaView>
   );
@@ -979,6 +1115,51 @@ const styles = StyleSheet.create({
   clearButtonText: {
     fontSize: 16,
     color: '#212529',
+    fontWeight: 'bold',
+  },
+  dropdownContainer: {
+    backgroundColor: '#fff',
+    marginHorizontal: 8,
+    marginTop: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#dee2e6',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  dropdownItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  dropdownItemDisabled: {
+    backgroundColor: '#f8f9fa',
+    opacity: 0.6,
+  },
+  dropdownItemText: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
+  },
+  dropdownItemTextDisabled: {
+    color: '#999',
+  },
+  refundBadge: {
+    fontSize: 10,
+    color: '#fff',
+    backgroundColor: '#875A7B',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+    marginTop: 4,
     fontWeight: 'bold',
   },
 });

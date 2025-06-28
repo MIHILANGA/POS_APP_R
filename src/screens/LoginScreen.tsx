@@ -162,6 +162,8 @@ const LoginScreen = () => {
         if (data.result && data.result.uid && session_id) {
           dispatch(login(username));
           await AsyncStorage.setItem('username', username);
+          await AsyncStorage.setItem('user_id', data.result.uid.toString());
+          await AsyncStorage.setItem('company_id', (data.result.company_id || 1).toString());
           await AsyncStorage.setItem('lastServerAddress', formattedAddress);
           await AsyncStorage.setItem('lastDatabase', database);
           await AsyncStorage.setItem('session_id', session_id);

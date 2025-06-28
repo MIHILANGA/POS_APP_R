@@ -6,6 +6,7 @@ import OfflineCustomer from './models/OfflineCustomer';
 import PaymentMethod from './models/PaymentMethod';
 import Product from './models/Product';
 import Lot from './models/Lot';
+import CustomerPayment from './models/CustomerPayment';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -26,6 +27,7 @@ const database = new Database({
     PaymentLine,
     Product,
     Lot,
+    CustomerPayment,
   ],
   actionsEnabled: true,
 } as any);

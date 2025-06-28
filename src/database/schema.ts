@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 10,
+  version: 11,
   tables: [
     tableSchema({
       name: 'customers',
@@ -167,6 +167,29 @@ export default appSchema({
         {name: 'use_date', type: 'string', isOptional: true},
         {name: 'removal_date', type: 'string', isOptional: true},
         {name: 'alert_date', type: 'string', isOptional: true},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'customer_payments',
+      columns: [
+        {name: 'odoo_id', type: 'number', isOptional: true},
+        {name: 'reference', type: 'string'},
+        {name: 'customer_id', type: 'number', isIndexed: true},
+        {name: 'customer_name', type: 'string'},
+        {name: 'amount', type: 'number'},
+        {name: 'payment_method_id', type: 'number'},
+        {name: 'payment_method_name', type: 'string'},
+        {name: 'payment_date', type: 'number'},
+        {name: 'description', type: 'string', isOptional: true},
+        {name: 'status', type: 'string'}, // 'draft', 'validated', 'cancelled'
+        {name: 'user_id', type: 'number'},
+        {name: 'user_name', type: 'string'},
+        {name: 'session_id', type: 'number'},
+        {name: 'company_id', type: 'number'},
+        {name: 'is_synced', type: 'boolean'},
+        {name: 'needs_sync', type: 'boolean'},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],

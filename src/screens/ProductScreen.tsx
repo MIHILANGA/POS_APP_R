@@ -1367,6 +1367,16 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('PaymentList');
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Direct Payment</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={{
                 padding: 20,
                 borderBottomWidth: 1,
@@ -2080,7 +2090,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#e8f5e8',
     color: '#28a745',
     marginTop: 4,
-  }
+  },
+  trackingContainer: {
+    marginTop: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  trackingText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  disabledButton: {
+    backgroundColor: '#ccc',
+    opacity: 0.6,
+  },
 });
 
 // Add helper function to convert tracking type to display text

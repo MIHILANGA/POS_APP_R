@@ -13,6 +13,10 @@ import ProductScreen from './src/screens/ProductScreen';
 import OrderLineScreen from './src/screens/OrderLineScreen';
 import ValidationScreen from './src/screens/ValidationScreen';
 import ReceiptScreen from './src/screens/ReceiptScreen';
+import { PaymentListScreen } from './src/screens/PaymentListScreen';
+import { CreatePaymentScreen } from './src/screens/CreatePaymentScreen';
+import { PaymentValidationScreen } from './src/screens/PaymentValidationScreen';
+import { PaymentReceiptScreen } from './src/screens/PaymentReceiptScreen';
 
 // Define the navigation param list types
 export type RootStackParamList = {
@@ -52,6 +56,14 @@ export type RootStackParamList = {
     register: any;
     sessionId: number;
   };
+  PaymentList: undefined;
+  CreatePayment: undefined;
+  PaymentValidation: {
+    paymentId: string;
+  };
+  PaymentReceipt: {
+    receiptData: any;
+  };
 };
 
 const Stack = createStackNavigator<RootStackParamList>();
@@ -77,51 +89,81 @@ const MainNavigator = () => {
     checkLogin();
   }, [dispatch]);
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) {
+    return <LoadingScreen />;
+  }
 
   return (
-    <Stack.Navigator 
-      screenOptions={{ 
+    <Stack.Navigator
+      screenOptions={{
         headerShown: false,
-        gestureEnabled: false // Disable swipe back gesture
+        gestureEnabled: false, // Disable swipe back gesture
       }}
     >
       {username ? (
         <>
-          <Stack.Screen 
-            name="Dashboard" 
+          <Stack.Screen
+            name="Dashboard"
             component={DashboardScreen}
             options={{
-              presentation: 'modal'
+              presentation: 'modal',
             }}
           />
-          <Stack.Screen 
-            name="Product" 
+          <Stack.Screen
+            name="Product"
             component={ProductScreen}
             options={{
-              presentation: 'card'
+              presentation: 'card',
             }}
           />
-          <Stack.Screen 
-            name="OrderLine" 
+          <Stack.Screen
+            name="OrderLine"
             component={OrderLineScreen}
             options={{
-              presentation: 'card'
+              presentation: 'card',
             }}
           />
-          <Stack.Screen 
-            name="Validation" 
+          <Stack.Screen
+            name="Validation"
             component={ValidationScreen}
             options={{
-              presentation: 'modal'
+              presentation: 'modal',
             }}
           />
-          <Stack.Screen 
-            name="Receipt" 
+          <Stack.Screen
+            name="Receipt"
             component={ReceiptScreen}
             options={{
               presentation: 'modal',
-              gestureEnabled: false
+              gestureEnabled: false,
+            }}
+          />
+          <Stack.Screen
+            name="PaymentList"
+            component={PaymentListScreen}
+            options={{
+              presentation: 'card',
+            }}
+          />
+          <Stack.Screen
+            name="CreatePayment"
+            component={CreatePaymentScreen}
+            options={{
+              presentation: 'card',
+            }}
+          />
+          <Stack.Screen
+            name="PaymentValidation"
+            component={PaymentValidationScreen}
+            options={{
+              presentation: 'card',
+            }}
+          />
+          <Stack.Screen
+            name="PaymentReceipt"
+            component={PaymentReceiptScreen}
+            options={{
+              presentation: 'modal',
             }}
           />
         </>
