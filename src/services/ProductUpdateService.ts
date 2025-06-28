@@ -1,6 +1,7 @@
 import database from '../database';
 import Product from '../database/models/Product';
 import Customer from '../database/models/Customer';
+import ProductLot from '../database/models/Lot';
 import {Q} from '@nozbe/watermelondb';
 
 export class ProductUpdateService {
@@ -40,13 +41,13 @@ export class ProductUpdateService {
               await productToUpdate.update(record => {
                 const newQuantity = Math.max(
                   0,
-                  record.qtyAvailable - item.quantity,
+                  (record.qty_available || 0) - item.quantity,
                 );
-                record.qtyAvailable = newQuantity;
+                record.qty_available = newQuantity;
 
                 console.log(
                   `📦 Product ${item.productId}: ${
-                    record.qtyAvailable + item.quantity
+                    ((record.qty_available || 0) + item.quantity)
                   } → ${newQuantity}`,
                 );
               });
@@ -96,12 +97,12 @@ export class ProductUpdateService {
           const customer = customers[0];
 
           await customer.update(record => {
-            const newOutstanding = (record.outstanding || 0) + creditAmount;
-            record.outstanding = newOutstanding;
+            const newOutstanding = (record.credit || 0) + creditAmount;
+            record.credit = newOutstanding;
 
             console.log(
               `👤 Customer ${customerId}: ${
-                (record.outstanding || 0) - creditAmount
+                (record.credit || 0) - creditAmount
               } → ${newOutstanding}`,
             );
           });
@@ -142,12 +143,12 @@ export class ProductUpdateService {
           const product = products[0];
 
           await product.update(record => {
-            const newQuantity = Math.max(0, record.qtyAvailable - quantityUsed);
-            record.qtyAvailable = newQuantity;
+            const newQuantity = Math.max(0, (record.qty_available || 0) - quantityUsed);
+            record.qty_available = newQuantity;
 
             console.log(
               `📦 Product ${productId}: ${
-                record.qtyAvailable + quantityUsed
+                ((record.qty_available || 0) + quantityUsed)
               } → ${newQuantity}`,
             );
           });
@@ -172,13 +173,80 @@ export class ProductUpdateService {
         .fetch();
 
       if (customers.length > 0) {
-        return customers[0].outstanding || 0;
+        return customers[0].credit || 0;
       }
 
       return 0;
     } catch (error) {
       console.error('❌ Error getting customer outstanding:', error);
       return 0;
+    }
+  }
+
+  // Update lot quantities for products with lot tracking
+  static async updateLotQuantities(
+    lotUpdates: Array<{
+      lotId: number;
+      productId: number;
+      quantity: number;
+    }>,
+  ): Promise<void> {
+    try {
+      console.log(
+        '📦 Starting lot quantities update for',
+        lotUpdates.length,
+        'lots',
+      );
+
+      await database.write(async () => {
+        for (const lotUpdate of lotUpdates) {
+          try {
+            console.log(
+              `📦 Updating lot ${lotUpdate.lotId} for product ${lotUpdate.productId}, quantity: ${lotUpdate.quantity}`,
+            );
+
+            // Find the lot by odoo_id
+            const lots = await database
+              .get<ProductLot>('product_lots')
+              .query(Q.where('odoo_id', lotUpdate.lotId))
+              .fetch();
+
+            if (lots.length > 0) {
+              const lot = lots[0];
+
+              await lot.update(record => {
+                const newQuantity = Math.max(
+                  0,
+                  (record.quantity || 0) - lotUpdate.quantity,
+                );
+                record.quantity = newQuantity;
+
+                console.log(
+                  `📦 Lot ${lotUpdate.lotId}: ${
+                    ((record.quantity || 0) + lotUpdate.quantity)
+                  } → ${newQuantity}`,
+                );
+              });
+
+              console.log(`✅ Updated lot quantity: ${lot.name}`);
+            } else {
+              console.warn(
+                `⚠️ Lot with odoo_id ${lotUpdate.lotId} not found in local database`,
+              );
+            }
+          } catch (error) {
+            console.error(
+              `❌ Error updating lot ${lotUpdate.lotId}:`,
+              error,
+            );
+          }
+        }
+      });
+
+      console.log('✅ Lot quantities update completed');
+    } catch (error) {
+      console.error('❌ Error in lot quantities update:', error);
+      throw error;
     }
   }
 }

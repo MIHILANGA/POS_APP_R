@@ -14,6 +14,7 @@ import { RootState } from '../store/store';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
+import { OdooSyncService } from '../services/SyncService'; // 🆕 Import sync service
 import PaymentMethod from '../database/models/PaymentMethod';
 import {
   DollarSignIcon,
@@ -36,6 +37,12 @@ interface ValidationScreenProps {
         quantity: number;
         price: number;
         total: number;
+        lot_id?: number | null;
+        lot_name?: string | null;
+        lot_qty_available?: number | null;
+        has_lot?: boolean;
+        tracking?: string;
+        pack_lot_ids?: any[];
       }>;
       cashierName: string;
       register: any;
@@ -45,6 +52,7 @@ interface ValidationScreenProps {
         name: string;
         address?: string;
         outstanding?: number;
+        credit?: number; // 🆕 Add credit field from database
       } | null;
     };
   };
@@ -267,14 +275,37 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
-      console.log('💳 Processing payment with inventory and customer updates...');
+      console.log('💳 Starting payment validation with sync and inventory updates...');
+
+      // 🆕 Step 1: Check and sync unsynced data first
+      console.log('🔄 Checking for unsynced data...');
+      const syncStatus = await OdooSyncService.getSyncStatus();
+      
+      if (syncStatus.unsyncedOrders > 0) {
+        console.log(`🔄 Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing first...`);
+        
+        Alert.alert(
+          'Syncing Data',
+          `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing before payment...`,
+          [{ text: 'OK' }]
+        );
+
+        const syncResult = await OdooSyncService.syncUnsyncedOrders();
+        console.log('🔄 Sync completed:', syncResult);
+
+        if (syncResult.failed > 0) {
+          console.warn('⚠️ Some orders failed to sync, but continuing with payment...');
+        }
+      } else {
+        console.log('✅ No unsynced data found. Proceeding with payment...');
+      }
 
       // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
       let creditAmount = 0;
 
       for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
-        const methodId = parseInt(methodIdStr);
+        const methodId = parseInt(methodIdStr, 10);
         const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
 
         if (amountNum > 0) {
@@ -285,7 +316,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               methodName: method.name,
               methodType: method.type,
               amount: amountNum,
-              journalId: method.journalId
+              journalId: method.journalId,
             });
 
             // Track credit payments for outstanding calculation
@@ -303,19 +334,36 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log('💰 Credit amount to add to outstanding:', creditAmount);
 
-      // 🆕 Step 1: Update inventory quantities
+      // 🆕 Step 2: Update inventory quantities (products and lots)
       console.log('📦 Starting inventory updates...');
+      
+      // Prepare inventory items for product quantity updates
       const inventoryItems = items.map(item => ({
         productId: item.id,
         quantity: item.quantity,
         lot_id: item.lot_id,
         lot_name: item.lot_name,
-        has_lot: item.has_lot || false
+        has_lot: item.has_lot || false,
       }));
 
+      // Update product quantities
       await ProductUpdateService.updateInventoryBatch(inventoryItems);
 
-      // 🆕 Step 2: Update customer outstanding if there's credit payment
+      // 🆕 Update lot quantities for items with lots
+      const lotUpdates = items
+        .filter(item => item.has_lot && item.lot_id)
+        .map(item => ({
+          lotId: item.lot_id!,
+          productId: item.id,
+          quantity: item.quantity,
+        }));
+
+      if (lotUpdates.length > 0) {
+        console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots...');
+        await ProductUpdateService.updateLotQuantities(lotUpdates);
+      }
+
+      // 🆕 Step 3: Update customer outstanding if there's credit payment
       if (customer && creditAmount > 0) {
         console.log('👤 Updating customer outstanding balance...');
         await ProductUpdateService.updateCustomerOutstanding(customer.id, creditAmount);
@@ -342,12 +390,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           lot_qty_available: item.lot_qty_available || null,
           has_lot: item.has_lot || false,
           tracking: item.tracking || 'none',
-          pack_lot_ids: item.pack_lot_ids || []
+          pack_lot_ids: item.pack_lot_ids || [],
         })),
         paymentDetails: paymentData,
         totalAmount: totalAmount,
         partnerId: customer?.id || null,
-        note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer'
+        note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer',
       };
 
       console.log('💾 Complete Order Data Being Created:', {
@@ -368,8 +416,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           name: customer.name,
           address: customer.address,
           outstanding: customer.outstanding,
+          credit: customer.credit,
           creditAdded: creditAmount,
-          newOutstanding: (customer.outstanding || 0) + creditAmount
+          newOutstanding: (customer.outstanding || customer.credit || 0) + creditAmount,
         } : null,
       });
 
@@ -419,24 +468,24 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               lot_id: item.lot_id,
               lot_name: item.lot_name,
               has_lot: item.has_lot,
-              pack_lot_ids: item.pack_lot_ids
+              pack_lot_ids: item.pack_lot_ids,
             })),
             paymentDetails: paymentData.map(payment => ({
               methodId: payment.methodId,
               methodName: payment.methodName,
               methodType: payment.methodType,
               amount: payment.amount,
-              journalId: payment.journalId
+              journalId: payment.journalId,
             })),
             customer: customer ? {
               id: customer.id,
               name: customer.name,
               address: customer.address,
-              outstanding: (customer.outstanding || 0) + creditAmount // 🆕 Updated outstanding
-            } : null
+              outstanding: (customer.outstanding || customer.credit || 0) + creditAmount, // 🆕 Updated outstanding
+            } : null,
           },
           register,
-          sessionId
+          sessionId,
         });
 
       } else {
@@ -528,23 +577,23 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
               <Text style={[
                 styles.customerOutstanding,
-                (customer.outstanding || 0) > 0 ? styles.outstandingPositive : styles.outstandingZero
+                ((customer.outstanding || customer.credit || 0) > 0) ? styles.outstandingPositive : styles.outstandingZero,
               ]}>
-                Rs. {(customer.outstanding || 0).toFixed(2)}
+                Rs. {(customer.outstanding || customer.credit || 0).toFixed(2)}
               </Text>
             </View>
 
             {/* Additional warning for customers with outstanding */}
-            {(customer.outstanding || 0) > 0 && (
+            {((customer.outstanding || customer.credit || 0) > 0) && (
               <View style={styles.outstandingWarning}>
                 <Text style={styles.outstandingWarningText}>
-                  ⚠️ Customer has pending payments of Rs. {(customer.outstanding || 0).toFixed(2)}
+                  ⚠️ Customer has pending payments of Rs. {(customer.outstanding || customer.credit || 0).toFixed(2)}
                 </Text>
               </View>
             )}
 
             {/* Success message for customers with no outstanding */}
-            {(customer.outstanding || 0) === 0 && (
+            {((customer.outstanding || customer.credit || 0) === 0) && (
               <View style={styles.outstandingSuccess}>
                 <Text style={styles.outstandingSuccessText}>
                   ✅ No outstanding balance
@@ -897,6 +946,18 @@ const styles = StyleSheet.create({
   outstandingSuccessText: {
     fontSize: 12,
     color: '#2D5F2D',
+    fontWeight: '500',
+  },
+  walkInSection: {
+    backgroundColor: '#F0F4F8',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  walkInText: {
+    fontSize: 16,
+    color: '#4A5568',
     fontWeight: '500',
   },
 
