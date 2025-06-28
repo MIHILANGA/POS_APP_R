@@ -1,0 +1,516 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Q} from '@nozbe/watermelondb';
+import database from '../database';
+import CustomerPayment from '../database/models/CustomerPayment';
+import PaymentRepository from '../database/repo/PaymentRepository';
+import Journal from '../database/models/Journal';
+import PaymentMethod from '../database/models/PaymentMethod';
+
+export interface DirectPaymentData {
+  customerId: number;
+  customerName: string;
+  amount: number;
+  journalId: number;
+  paymentMethodId: number;
+  memo?: string;
+  paymentType?: 'inbound' | 'outbound';
+  partnerType?: 'customer' | 'supplier';
+}
+
+export interface DirectPaymentResult {
+  success: boolean;
+  paymentId?: string;
+  odooId?: number;
+  error?: string;
+  isOffline?: boolean;
+}
+
+export class DirectPaymentService {
+  /**
+   * Get all available journals for payment selection
+   */
+  static async getAvailableJournals(): Promise<Journal[]> {
+    try {
+      // Get active journals that can be used for payments
+      const journals = await PaymentRepository.getActiveJournals();
+
+      // Filter for payment-relevant journal types (cash, bank)
+      const paymentJournals = journals.filter(
+        journal =>
+          journal.type === 'cash' ||
+          journal.type === 'bank' ||
+          journal.isPosJournal,
+      );
+
+      console.log('💳 Available payment journals:', paymentJournals.length);
+      return paymentJournals;
+    } catch (error) {
+      console.error('Error fetching available journals:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get all available payment methods
+   */
+  static async getAvailablePaymentMethods(): Promise<PaymentMethod[]> {
+    try {
+      const paymentMethods = await PaymentRepository.getActivePaymentMethods();
+      console.log('💳 Available payment methods:', paymentMethods.length);
+      return paymentMethods;
+    } catch (error) {
+      console.error('Error fetching available payment methods:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get journal by ID for validation
+   */
+  static async getJournalById(journalId: number): Promise<Journal | null> {
+    try {
+      return await PaymentRepository.getJournalByOdooId(journalId);
+    } catch (error) {
+      console.error('Error fetching journal by ID:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get payment method by ID for validation
+   */
+  static async getPaymentMethodById(
+    paymentMethodId: number,
+  ): Promise<PaymentMethod | null> {
+    try {
+      return await PaymentRepository.getPaymentMethodByOdooId(paymentMethodId);
+    } catch (error) {
+      console.error('Error fetching payment method by ID:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Check network connection
+   */
+  private static async checkNetworkConnection(): Promise<boolean> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      if (!serverAddress) {
+        return false;
+      }
+
+      const response = await fetch(`${serverAddress}/web/database/list`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {},
+          id: 1,
+        }),
+        timeout: 5000,
+      } as any);
+
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Create a direct payment using account.payment model
+   */
+  static async createDirectPayment(
+    paymentData: DirectPaymentData,
+  ): Promise<DirectPaymentResult> {
+    try {
+      console.log('💰 Creating direct payment...', paymentData);
+
+      // Validate payment method and journal
+      const paymentMethod = await PaymentRepository.getPaymentMethodByOdooId(
+        paymentData.paymentMethodId,
+      );
+      const journal = await PaymentRepository.getJournalByOdooId(
+        paymentData.journalId,
+      );
+
+      if (!paymentMethod) {
+        return {
+          success: false,
+          error: 'Payment method not found',
+        };
+      }
+
+      if (!journal) {
+        return {
+          success: false,
+          error: 'Journal not found',
+        };
+      }
+
+      // Get current user info
+      const userId = await AsyncStorage.getItem('user_id');
+      const userName = await AsyncStorage.getItem('username');
+      const companyId = await AsyncStorage.getItem('company_id');
+
+      if (!userId || !userName || !companyId) {
+        throw new Error('Missing user session data');
+      }
+
+      // Generate reference
+      const reference = `PAY/${new Date().getFullYear()}/${String(
+        Date.now(),
+      ).slice(-6)}`;
+
+      // Create local payment record first
+      const localPayment = await database.write(async () => {
+        return await database.collections
+          .get<CustomerPayment>('customer_payments')
+          .create(payment => {
+            payment.reference = reference;
+            payment.customerId = paymentData.customerId;
+            payment.customerName = paymentData.customerName;
+            payment.amount = paymentData.amount;
+            payment.paymentMethodId = paymentData.paymentMethodId;
+            payment.paymentMethodName = paymentMethod.name;
+            payment.paymentDate = Date.now();
+            payment.description = paymentData.memo || '';
+            payment.status = 'draft';
+            payment.userId = parseInt(userId, 10);
+            payment.userName = userName;
+            payment.sessionId = 0;
+            payment.companyId = parseInt(companyId, 10);
+            payment.isSynced = false;
+            payment.needsSync = true;
+          });
+      });
+
+      // Try to sync with Odoo if online
+      const isOnline = await this.checkNetworkConnection();
+      let odooId: number | undefined;
+
+      if (isOnline) {
+        try {
+          odooId = await this.syncPaymentToOdoo(
+            localPayment,
+            journal,
+            paymentData,
+          );
+
+          // Update local record with Odoo ID and sync status
+          await database.write(async () => {
+            await localPayment.update(payment => {
+              payment.odooId = odooId;
+              payment.isSynced = true;
+              payment.needsSync = false;
+              payment.status = 'posted'; // Odoo payments are usually posted immediately
+            });
+          });
+
+          console.log('✅ Payment synced with Odoo:', {
+            localId: localPayment.id,
+            odooId,
+            reference,
+          });
+        } catch (syncError) {
+          console.warn(
+            '⚠️ Failed to sync payment to Odoo, will retry later:',
+            syncError,
+          );
+          // Keep as unsynced, will be synced later
+        }
+      }
+
+      return {
+        success: true,
+        paymentId: localPayment.id,
+        odooId,
+        isOffline: !isOnline,
+      };
+    } catch (error) {
+      console.error('❌ Error creating direct payment:', error);
+      return {
+        success: false,
+        error:
+          error instanceof Error ? error.message : 'Failed to create payment',
+      };
+    }
+  }
+
+  /**
+   * Sync payment to Odoo using account.payment model
+   */
+  private static async syncPaymentToOdoo(
+    payment: CustomerPayment,
+    journal: any,
+    paymentData: DirectPaymentData,
+  ): Promise<number> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const sessionId = await AsyncStorage.getItem('session_id');
+
+      if (!serverAddress || !sessionId) {
+        throw new Error('Server address or session ID not found');
+      }
+
+      // Prepare payment data for Odoo account.payment model
+      const odooPaymentData = {
+        partner_id: paymentData.customerId,
+        amount: paymentData.amount,
+        payment_type: paymentData.paymentType || 'inbound',
+        partner_type: paymentData.partnerType || 'customer',
+        journal_id: paymentData.journalId,
+        payment_method_line_id: paymentData.paymentMethodId,
+        memo: paymentData.memo || payment.reference, // Use 'memo' field for payment reference/notes
+        date: new Date().toISOString().split('T')[0], // YYYY-MM-DD format
+      };
+
+      console.log('📤 Syncing payment to Odoo:', odooPaymentData);
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${sessionId}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'account.payment',
+            method: 'create',
+            args: [odooPaymentData],
+            kwargs: {},
+          },
+          id: new Date().getTime(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.error) {
+        console.error('💥 Odoo API Error Details:', {
+          error: data.error,
+          paymentData: odooPaymentData,
+        });
+        throw new Error(data.error.message || data.error.data?.message || 'Odoo API error');
+      }
+
+      const paymentId = data.result;
+
+      // Post the payment (confirm it)
+      await this.postPaymentInOdoo(paymentId);
+
+      return paymentId;
+    } catch (error) {
+      console.error('❌ Error syncing payment to Odoo:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Post (confirm) payment in Odoo
+   */
+  private static async postPaymentInOdoo(paymentId: number): Promise<void> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const sessionId = await AsyncStorage.getItem('session_id');
+
+      if (!serverAddress || !sessionId) {
+        throw new Error('Server address or session ID not found');
+      }
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${sessionId}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'account.payment',
+            method: 'action_post',
+            args: [[paymentId]],
+            kwargs: {},
+          },
+          id: new Date().getTime(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.error) {
+        throw new Error(data.error.message || 'Failed to post payment');
+      }
+
+      console.log('✅ Payment posted in Odoo:', paymentId);
+    } catch (error) {
+      console.error('❌ Error posting payment in Odoo:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get available journals for payments (alias for getAvailableJournals)
+   */
+  static async getPaymentJournals(): Promise<Journal[]> {
+    return await this.getAvailableJournals();
+  }
+
+  /**
+   * Get payment methods for a specific journal
+   */
+  static async getPaymentMethodsForJournal(
+    journalId: number,
+  ): Promise<PaymentMethod[]> {
+    try {
+      const paymentMethods = await PaymentRepository.getPaymentMethodsByJournal(
+        journalId,
+      );
+
+      const activeMethods = paymentMethods.filter(method => method.isActive);
+      return activeMethods;
+    } catch (error) {
+      console.error('Error fetching payment methods for journal:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Sync all unsynced payments to Odoo
+   */
+  static async syncUnsyncedPayments(): Promise<number> {
+    try {
+      console.log('🔄 Syncing unsynced payments...');
+
+      const unsyncedPayments = await database.collections
+        .get<CustomerPayment>('customer_payments')
+        .query(Q.where('needs_sync', true))
+        .fetch();
+
+      if (unsyncedPayments.length === 0) {
+        console.log('No unsynced payments found');
+        return 0;
+      }
+
+      let syncedCount = 0;
+
+      for (const payment of unsyncedPayments) {
+        try {
+          // Get journal for this payment
+          const paymentMethod =
+            await PaymentRepository.getPaymentMethodByOdooId(
+              payment.paymentMethodId,
+            );
+          if (!paymentMethod) {
+            continue;
+          }
+
+          const journal = await PaymentRepository.getJournalByOdooId(
+            paymentMethod.journalId,
+          );
+          if (!journal) {
+            continue;
+          }
+
+          // Prepare payment data
+          const paymentData: DirectPaymentData = {
+            customerId: payment.customerId,
+            customerName: payment.customerName,
+            amount: payment.amount,
+            journalId: journal.odooId,
+            paymentMethodId: payment.paymentMethodId,
+            memo: payment.description || '',
+          };
+
+          // Sync to Odoo
+          const odooId = await this.syncPaymentToOdoo(
+            payment,
+            journal,
+            paymentData,
+          );
+
+          // Update local record
+          await database.write(async () => {
+            await payment.update(record => {
+              record.odooId = odooId;
+              record.isSynced = true;
+              record.needsSync = false;
+              record.status = 'posted';
+            });
+          });
+
+          syncedCount++;
+          console.log(`✅ Synced payment ${payment.reference}`);
+        } catch (error) {
+          console.error(
+            `❌ Failed to sync payment ${payment.reference}:`,
+            error,
+          );
+        }
+      }
+
+      console.log(
+        `✅ Synced ${syncedCount} of ${unsyncedPayments.length} payments`,
+      );
+      return syncedCount;
+    } catch (error) {
+      console.error('❌ Error syncing unsynced payments:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Get payment by ID
+   */
+  static async getPaymentById(
+    paymentId: string,
+  ): Promise<CustomerPayment | null> {
+    try {
+      return await database.collections
+        .get<CustomerPayment>('customer_payments')
+        .find(paymentId);
+    } catch (error) {
+      console.error('Error fetching payment by ID:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get all payments
+   */
+  static async getAllPayments(): Promise<CustomerPayment[]> {
+    try {
+      return await database.collections
+        .get<CustomerPayment>('customer_payments')
+        .query()
+        .fetch();
+    } catch (error) {
+      console.error('Error fetching all payments:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get unsynced payments count
+   */
+  static async getUnsyncedPaymentsCount(): Promise<number> {
+    try {
+      const unsynced = await database.collections
+        .get<CustomerPayment>('customer_payments')
+        .query(Q.where('needs_sync', true))
+        .fetchCount();
+      return unsynced;
+    } catch (error) {
+      console.error('Error getting unsynced payments count:', error);
+      return 0;
+    }
+  }
+
+
+}
+
+export default DirectPaymentService;

@@ -15,6 +15,7 @@ import {
   LogOutIcon,
   UserIcon,
   CalendarIcon,
+  CreditCardIcon,
 } from '../components/common/SvgIcons';
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
 import { PaymentMethodService } from '../services/PaymentMethodService';

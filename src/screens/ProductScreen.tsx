@@ -1395,10 +1395,20 @@ const ProductScreen = ({ route, navigation }: any) => {
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
                 setShowActionModal(false);
-                navigation.navigate('PaymentList');
+                navigation.navigate('PaymentValidation');
               }}
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Direct Payment</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('PaymentList');
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payment History</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

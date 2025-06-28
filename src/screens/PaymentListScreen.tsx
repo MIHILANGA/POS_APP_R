@@ -7,8 +7,10 @@ import {
   FlatList,
   SafeAreaView,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import {CustomerPaymentService} from '../services/CustomerPaymentService';
+import DirectPaymentService from '../services/DirectPaymentService';
 import CustomerPayment from '../database/models/CustomerPayment';
 import NetInfo from '@react-native-community/netinfo';
 import {
@@ -47,15 +49,23 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
 
   const syncPayments = useCallback(async () => {
     if (!isOnline) {
+      Alert.alert('Offline', 'Cannot sync payments while offline');
       return;
     }
 
     try {
-      await CustomerPaymentService.syncPaymentsToOdoo();
+      // Sync both types of payments
+      await Promise.all([
+        CustomerPaymentService.syncPaymentsToOdoo(),
+        DirectPaymentService.syncUnsyncedPayments(),
+      ]);
+      
       // Reload payments after sync
       await loadPayments();
+      Alert.alert('Success', 'Payments synced successfully');
     } catch (error) {
       console.error('Sync error:', error);
+      Alert.alert('Sync Error', 'Failed to sync some payments');
     }
   }, [isOnline, loadPayments]);
 
@@ -163,7 +173,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
       <Text style={styles.emptySubtitle}>Create your first customer payment</Text>
       <TouchableOpacity
         style={styles.createFirstButton}
-        onPress={() => navigation.navigate('CreatePayment')}
+        onPress={() => navigation.navigate('PaymentValidation')}
       >
         <Text style={styles.createFirstButtonText}>Create Payment</Text>
       </TouchableOpacity>
@@ -224,7 +234,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
       {/* Floating Action Button */}
       <TouchableOpacity
         style={styles.fab}
-        onPress={() => navigation.navigate('CreatePayment')}
+        onPress={() => navigation.navigate('PaymentValidation')}
       >
         <AddIcon width={24} height={24} color="#fff" />
       </TouchableOpacity>

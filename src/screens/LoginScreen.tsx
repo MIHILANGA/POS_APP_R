@@ -17,6 +17,7 @@ import {
   CloseIcon
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
+import { JournalService } from '../services/JournalService';
 
 const LoginScreen = () => {
   const [serverAddress, setServerAddress] = useState('');
@@ -177,6 +178,16 @@ const LoginScreen = () => {
           } catch (error) {
             console.warn('⚠️ Failed to fetch company details:', error);
             // Don't fail login if company fetch fails
+          }
+
+          // Fetch and store payment data (journals and payment methods)
+          try {
+            console.log('💳 Fetching payment data after login...');
+            await JournalService.syncAllPaymentData();
+            console.log('✅ Payment data stored successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch payment data:', error);
+            // Don't fail login if payment data fetch fails
           }
 
           saveToHistory('serverHistory', serverAddress);

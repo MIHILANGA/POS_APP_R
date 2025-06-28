@@ -59,7 +59,7 @@ export type RootStackParamList = {
   PaymentList: undefined;
   CreatePayment: undefined;
   PaymentValidation: {
-    paymentId: string;
+    paymentId?: string;
   };
   PaymentReceipt: {
     receiptData: any;

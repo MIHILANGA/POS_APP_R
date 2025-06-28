@@ -4,6 +4,7 @@ import schema from './schema';
 import Customer from './models/Customer';
 import OfflineCustomer from './models/OfflineCustomer';
 import PaymentMethod from './models/PaymentMethod';
+import Journal from './models/Journal';
 import Product from './models/Product';
 import Lot from './models/Lot';
 import CustomerPayment from './models/CustomerPayment';
@@ -23,6 +24,7 @@ const database = new Database({
     Customer,
     OfflineCustomer,
     PaymentMethod,
+    Journal,
     Order,
     OrderLine,
     PaymentLine,

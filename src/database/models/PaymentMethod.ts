@@ -1,8 +1,13 @@
 import {Model} from '@nozbe/watermelondb';
-import {field, readonly, date} from '@nozbe/watermelondb/decorators';
+import {field, readonly, date, relation} from '@nozbe/watermelondb/decorators';
+import Journal from './Journal';
 
 export default class PaymentMethod extends Model {
   static table = 'payment_methods';
+
+  static associations = {
+    journals: {type: 'belongs_to' as const, key: 'journal_id'},
+  };
 
   @field('odoo_id') odooId!: number;
   @field('name') name!: string;
@@ -17,4 +22,7 @@ export default class PaymentMethod extends Model {
 
   @readonly @date('created_at') createdAt!: Date;
   @readonly @date('updated_at') updatedAt!: Date;
+
+  // Relationships
+  journal = relation('journals', 'journal_id');
 }

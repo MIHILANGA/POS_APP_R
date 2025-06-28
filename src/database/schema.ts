@@ -1,8 +1,26 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 12,
+  version: 13,
   tables: [
+    tableSchema({
+      name: 'journals',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'code', type: 'string'},
+        {name: 'type', type: 'string'}, // 'cash', 'bank', 'sale', 'purchase', etc.
+        {name: 'sequence', type: 'number', isOptional: true},
+        {name: 'is_pos_journal', type: 'boolean'},
+        {name: 'currency_id', type: 'number', isOptional: true},
+        {name: 'currency_name', type: 'string', isOptional: true},
+        {name: 'currency_symbol', type: 'string', isOptional: true},
+        {name: 'company_id', type: 'number'},
+        {name: 'is_active', type: 'boolean'},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
     tableSchema({
       name: 'customers',
       columns: [
