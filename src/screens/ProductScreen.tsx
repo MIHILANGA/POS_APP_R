@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -8,8 +8,8 @@ import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
+import { OdooSyncService } from '../services/SyncService';
 import {
-  ArrowLeftIcon,
   WifiOffIcon,
   MenuIcon,
   PlusIcon,
@@ -33,6 +33,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const { register, sessionId } = route.params;
   const dispatch = useDispatch();
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
+  const username = useSelector((state: RootState) => state.auth.username);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
@@ -49,7 +50,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [username, setUsername] = useState('');
   const [showActionModal, setShowActionModal] = useState(false);
   const [showTargetsModal, setShowTargetsModal] = useState(false);
   const [todayCompleted, setTodayCompleted] = useState(0);
@@ -104,6 +104,16 @@ const ProductScreen = ({ route, navigation }: any) => {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // Hardware back button handler
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBackPress();
+      return true; // Prevent default back behavior
+    });
+
+    return () => backHandler.remove();
   }, []);
 
   const loadData = async () => {
@@ -212,18 +222,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   // Initial load
   useEffect(() => {
     loadData();
-    // Load username from AsyncStorage
-    const loadUsername = async () => {
-      try {
-        const savedUsername = await AsyncStorage.getItem('username');
-        if (savedUsername) {
-          setUsername(savedUsername);
-        }
-      } catch (error) {
-        console.error('Error loading username:', error);
-      }
-    };
-    loadUsername();
   }, []);
 
   const onRefresh = React.useCallback(async () => {
@@ -341,7 +339,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     navigation.navigate('OrderLine', {
       orderItems,
       totalAmount,
-      cashierName: register.name.split(' ')[1]
+      cashierName: username || 'Admin'
     });
   };
 
@@ -363,12 +361,54 @@ const ProductScreen = ({ route, navigation }: any) => {
     return { serverAddress, session_id };
   };
 
-  // Handle closing register
+  // Handle closing register with sync validation
   const handleCloseRegister = async () => {
     setClosing(true);
     try {
+      // 1. Check internet connection first
+      const netInfo = await NetInfo.fetch();
+      if (!netInfo.isConnected) {
+        Alert.alert(
+          'No Internet Connection',
+          'Cannot close session while offline. Please connect to the internet and try again.',
+          [{ text: 'OK' }]
+        );
+        setClosing(false);
+        return;
+      }
+
+      // 2. Check for unsynced data
+      console.log('🔍 Checking for unsynced data before closing session...');
+      const syncStatus = await OdooSyncService.getSyncStatus();
+      
+      if (syncStatus.unsyncedOrders > 0) {
+        Alert.alert(
+          'Unsynced Data Found',
+          `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
+          [{ text: 'OK' }]
+        );
+
+        // 3. Sync unsynced orders
+        console.log('🔄 Syncing unsynced orders before closing...');
+        const syncResult = await OdooSyncService.syncUnsyncedOrders();
+        
+        if (syncResult.failed > 0) {
+          Alert.alert(
+            'Sync Failed',
+            `Failed to sync ${syncResult.failed} orders. Cannot close session with unsynced data. Please try again.`,
+            [{ text: 'OK' }]
+          );
+          setClosing(false);
+          return;
+        }
+
+        console.log(`✅ Successfully synced ${syncResult.success} orders`);
+      }
+
+      // 4. Proceed with normal session closing process
       const { serverAddress, session_id } = await getSessionInfo();
-      // 1. post_closing_cash_details
+      
+      // 4.1. post_closing_cash_details
       const postCashPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -380,6 +420,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
+      
       const postCashResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/post_closing_cash_details`, {
         method: 'POST',
         headers: {
@@ -389,13 +430,15 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(postCashPayload),
         credentials: 'include',
       });
+      
       const postCashData = await postCashResponse.json();
       if (postCashData.error) {
         Alert.alert('Error', postCashData.error.data && postCashData.error.data.message ? postCashData.error.data.message : 'Failed to post closing cash.');
         setClosing(false);
         return;
       }
-      // 2. update_closing_control_state_session
+
+      // 4.2. update_closing_control_state_session
       const updateNotePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -407,6 +450,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
+      
       const updateNoteResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/update_closing_control_state_session`, {
         method: 'POST',
         headers: {
@@ -416,13 +460,15 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(updateNotePayload),
         credentials: 'include',
       });
+      
       const updateNoteData = await updateNoteResponse.json();
       if (updateNoteData.error) {
         Alert.alert('Error', updateNoteData.error.data && updateNoteData.error.data.message ? updateNoteData.error.data.message : 'Failed to update closing note.');
         setClosing(false);
         return;
       }
-      // 3. close_session_from_ui
+
+      // 4.3. close_session_from_ui
       const closeSessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -434,6 +480,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
+      
       const closeSessionResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/close_session_from_ui`, {
         method: 'POST',
         headers: {
@@ -443,6 +490,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(closeSessionPayload),
         credentials: 'include',
       });
+      
       const closeSessionData = await closeSessionResponse.json();
       if (closeSessionData.error || (closeSessionData.result && closeSessionData.result.successful === false)) {
         Alert.alert('Error', closeSessionData.error?.data?.message || closeSessionData.result?.message || 'Failed to close session.');
@@ -450,11 +498,15 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // Clear the current order items and session info from Redux and AsyncStorage
+      // 5. Clear the current order items and session info from Redux and AsyncStorage
       dispatch(clearOrder());
+      await AsyncStorage.removeItem('currentOrderItems');
+      await AsyncStorage.removeItem('currentSessionInfo');
+      
       setShowCloseModal(false);
       setClosing(false);
-      Alert.alert('Success', 'Register closed successfully.', [
+      
+      Alert.alert('Success', 'Session closed successfully. All data has been synced.', [
         {
           text: 'OK',
           onPress: () => navigation.reset({
@@ -463,8 +515,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           })
         }
       ]);
-    } catch (e) {
-      Alert.alert('Error', 'Failed to close register.');
+      
+    } catch (error) {
+      console.error('❌ Error closing session:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      Alert.alert('Error', `Failed to close session: ${errorMessage}`);
       setClosing(false);
     }
   };
@@ -525,33 +580,11 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handleBackPress = () => {
-    // If there are items in the cart, show confirmation
-    if (currentItems.length > 0) {
-      Alert.alert(
-        'Unsaved Changes',
-        'You have items in your cart. Are you sure you want to leave?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Leave',
-            style: 'destructive',
-            onPress: () => {
-              dispatch(clearOrder());
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Dashboard' }],
-              });
-            }
-          },
-        ]
-      );
-    } else {
-      dispatch(clearOrder());
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Dashboard' }],
-      });
-    }
+    Alert.alert(
+      'Session Active',
+      'You cannot go back while a session is active. Please close the session first.',
+      [{ text: 'OK' }]
+    );
   };
 
   useEffect(() => {
@@ -708,13 +741,12 @@ const ProductScreen = ({ route, navigation }: any) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleBackPress}
+            style={styles.closeSessionButton}
+            onPress={() => setShowCloseModal(true)}
           >
-            <ArrowLeftIcon width={24} height={24} color="#875A7B" />
-            <Text style={styles.backButtonText}>Back</Text>
+            <Text style={styles.closeSessionButtonText}>Close Session</Text>
           </TouchableOpacity>
-          <Text style={styles.cashierName}>hi, {register.name.split(' ')[1]}</Text>
+          <Text style={styles.cashierName}>hi, {username}</Text>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
               <WifiOffIcon width={24} height={24} color="#fff" />
@@ -1353,16 +1385,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
                 setShowActionModal(false);
-                setShowCloseModal(true);
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Close Register</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
-              onPress={() => {
-                setShowActionModal(false);
                 setShowOrdersModal(true);
               }}
             >
@@ -1553,16 +1575,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  backButton: {
-    display: 'flex',
-    flexDirection: 'row',
+  closeSessionButton: {
+    backgroundColor: '#dc3545',
     paddingVertical: 8,
     paddingHorizontal: 12,
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  backButtonText: {
-    fontSize: 16,
-    color: '#875A7B',
-    fontWeight: '500',
+  closeSessionButtonText: {
+    fontSize: 14,
+    color: '#fff',
+    fontWeight: '600',
   },
   cashierName: {
     fontSize: 14,

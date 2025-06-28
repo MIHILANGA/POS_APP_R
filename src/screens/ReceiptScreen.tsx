@@ -8,12 +8,11 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Image,
   BackHandler,
 } from 'react-native';
-import { useSelector, useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
-import { RootState } from '../store/store';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
@@ -36,6 +35,7 @@ import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
 import { captureRef } from 'react-native-view-shot';
 import RNPrint from 'react-native-print';
+import { CompanyService } from '../services/CompanyService';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -145,6 +145,16 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     isSyncing: false,
     syncResult: null
   });
+  const [companyData, setCompanyData] = useState<{
+    name: string;
+    address: string[];
+    phone: string | null;
+    email: string | null;
+    website: string | null;
+    vat: string | null;
+    logo: string | null;
+    currencySymbol: string;
+  } | null>(null);
 
   const dispatch = useDispatch();
 
@@ -152,6 +162,30 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     loadOrderFromDatabase();
   }, [orderDetails]);
+
+  // Load company data
+  useEffect(() => {
+    const loadCompanyData = async () => {
+      try {
+        const company = await CompanyService.getCompanyForReceipt();
+        setCompanyData(company);
+      } catch (error) {
+        console.error('❌ Error loading company data:', error);
+        // Use fallback company data
+        setCompanyData({
+          name: 'Your Company Name',
+          address: ['Your Company Address'],
+          phone: null,
+          email: null,
+          website: null,
+          vat: null,
+          logo: null,
+          currencySymbol: 'Rs',
+        });
+      }
+    };
+    loadCompanyData();
+  }, []);
 
   const loadOrderFromDatabase = async () => {
     try {
@@ -338,29 +372,41 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <style>
             body { 
               font-family: Arial, sans-serif;
-              max-width: 300px;
+              max-width: 280px;
               margin: 0 auto;
-              padding: 20px;
-              font-size: 14px;
-              line-height: 1.4;
+              padding: 16px;
+              font-size: 12px;
+              line-height: 1.3;
             }
             .receipt-header {
               text-align: center;
-              margin-bottom: 16px;
+              margin-bottom: 12px;
+            }
+            .company-logo {
+              width: 50px;
+              height: 50px;
+              margin: 0 auto 4px auto;
+              border-radius: 4px;
+              object-fit: contain;
             }
             .company-name {
-              font-size: 18px;
+              font-size: 16px;
               font-weight: bold;
-              margin-bottom: 8px;
+              margin-bottom: 4px;
+            }
+            .address-line {
+              font-size: 10px;
+              color: #666;
+              margin-bottom: 1px;
             }
             .company-details {
-              font-size: 12px;
+              font-size: 10px;
               color: #666;
-              margin-bottom: 2px;
+              margin-bottom: 1px;
             }
             .divider {
               border-top: 1px solid #ddd;
-              margin: 16px 0;
+              margin: 12px 0;
             }
             .info-row {
               display: flex;
@@ -432,10 +478,17 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <body>
           <!-- Company Header -->
           <div class="receipt-header">
-            <div class="company-name">Malindu Dairy (Pvt) Ltd</div>
-            <div class="company-details">Tel: 071 107 3600</div>
-            <div class="company-details">info@malindudairy.com</div>
-            <div class="company-details">http://www.malindudairy.com</div>
+            ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
+            <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
+            ${companyData?.address && companyData.address.length > 0 ? (() => {
+              const firstHalf = companyData.address.slice(0, Math.ceil(companyData.address.length / 2));
+              const secondHalf = companyData.address.slice(Math.ceil(companyData.address.length / 2));
+              return `<div class="address-line">${firstHalf.join(', ')}</div>` + 
+                     (secondHalf.length > 0 ? `<div class="address-line">${secondHalf.join(', ')}</div>` : '');
+            })() : ''}
+            ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
+            ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@malindudairy.com</div>'}
+            ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : '<div class="company-details">http://www.malindudairy.com</div>'}
           </div>
 
           <div class="divider"></div>
@@ -630,7 +683,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <body>
             <div class="container">
               <div class="header">
-                <h2>Receipt from Malindu Dairy (Pvt) Ltd</h2>
+                <h2>Receipt from ${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</h2>
                 <p>${displayData.posReference}</p>
               </div>
               <div class="content">
@@ -643,8 +696,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 </div>
               </div>
               <div class="footer">
-                <p>Malindu Dairy (Pvt) Ltd</p>
-                <p>Tel: +94 601 102 5000 | info@malindudairy.com</p>
+                <p>${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</p>
+                <p>${companyData?.phone ? `Tel: ${companyData.phone}` : 'Tel: +94 601 102 5000'} | ${companyData?.email || 'info@malindudairy.com'}</p>
                 <p>Software Solutions by Cygnusone | www.cygnusonesl.com</p>
               </div>
             </div>
@@ -1078,12 +1131,37 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.receipt}>
             {/* Company Logo and Header */}
             <View style={styles.receiptHeader}>
-              <View style={styles.logoContainer}>
-                <Text style={styles.logoPlaceholder}>📷 Your logo</Text>
-              </View>
-              <Text style={styles.companyName}>Malindu Dairy (Pvt) Ltd</Text>
-              <Text style={styles.companyDetails}>Tel: 071 107 3600</Text>
-              <Text style={styles.companyDetails}>info@malindudairy.com</Text>
+              {companyData?.logo ? (
+                <View style={styles.logoContainer}>
+                  <Image 
+                    source={{ uri: `data:image/png;base64,${companyData.logo}` }}
+                    style={styles.companyLogo}
+                    resizeMode="contain"
+                  />
+                </View>
+              ) : (
+                <View style={styles.logoContainer}>
+                  <Text style={styles.logoPlaceholder}>📷</Text>
+                </View>
+              )}
+              <Text style={styles.companyName}>{companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</Text>
+              {companyData?.address && companyData.address.length > 0 && (
+                <View style={styles.addressContainer}>
+                  <Text style={styles.addressLine}>
+                    {companyData.address.slice(0, Math.ceil(companyData.address.length / 2)).join(', ')}
+                  </Text>
+                  {companyData.address.length > 1 && (
+                    <Text style={styles.addressLine}>
+                      {companyData.address.slice(Math.ceil(companyData.address.length / 2)).join(', ')}
+                    </Text>
+                  )}
+                </View>
+              )}
+              {companyData?.phone && <Text style={styles.companyDetails}>Tel: {companyData.phone}</Text>}
+              {!companyData?.phone && <Text style={styles.companyDetails}>Tel: 071 107 3600</Text>}
+              {companyData?.email && <Text style={styles.companyDetails}>{companyData.email}</Text>}
+              {!companyData?.email && <Text style={styles.companyDetails}>info@malindudairy.com</Text>}
+              {companyData?.website && <Text style={styles.companyDetails}>{companyData.website}</Text>}
             </View>
 
             {/* Divider */}
@@ -1378,23 +1456,42 @@ const styles = StyleSheet.create({
   },
   logoContainer: {
     marginBottom: 6,
+    alignItems: 'center',
+  },
+  companyLogo: {
+    width: 50,
+    height: 50,
+    borderRadius: 4,
   },
   logoPlaceholder: {
     fontSize: 16,
     color: '#999',
     backgroundColor: '#f0f0f0',
-    padding: 6,
+    padding: 8,
     borderRadius: 4,
+    width: 50,
+    height: 50,
+    textAlign: 'center',
+    textAlignVertical: 'center',
   },
   companyName: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 4,
+    marginBottom: 2,
     textAlign: 'center',
   },
+  addressContainer: {
+    marginBottom: 2,
+  },
+  addressLine: {
+    fontSize: 10,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 1,
+  },
   companyDetails: {
-    fontSize: 12,
+    fontSize: 10,
     color: '#666',
     textAlign: 'center',
     marginBottom: 1,

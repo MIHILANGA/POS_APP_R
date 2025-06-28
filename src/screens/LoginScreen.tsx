@@ -16,6 +16,7 @@ import {
   CheckIcon,
   CloseIcon
 } from '../components/common/SvgIcons';
+import { CompanyService } from '../services/CompanyService';
 
 const LoginScreen = () => {
   const [serverAddress, setServerAddress] = useState('');
@@ -167,6 +168,16 @@ const LoginScreen = () => {
           await AsyncStorage.setItem('lastServerAddress', formattedAddress);
           await AsyncStorage.setItem('lastDatabase', database);
           await AsyncStorage.setItem('session_id', session_id);
+
+          // Fetch and store company details
+          try {
+            console.log('🏢 Fetching company details after login...');
+            await CompanyService.fetchAndStoreCompanyDetails(data.result.company_id || 1);
+            console.log('✅ Company details stored successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch company details:', error);
+            // Don't fail login if company fetch fails
+          }
 
           saveToHistory('serverHistory', serverAddress);
           saveToHistory('usernameHistory', username);

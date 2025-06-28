@@ -7,6 +7,7 @@ import PaymentMethod from './models/PaymentMethod';
 import Product from './models/Product';
 import Lot from './models/Lot';
 import CustomerPayment from './models/CustomerPayment';
+import Company from './models/Company';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -28,6 +29,7 @@ const database = new Database({
     Product,
     Lot,
     CustomerPayment,
+    Company,
   ],
   actionsEnabled: true,
 } as any);

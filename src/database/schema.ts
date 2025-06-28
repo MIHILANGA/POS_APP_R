@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 11,
+  version: 12,
   tables: [
     tableSchema({
       name: 'customers',
@@ -192,6 +192,30 @@ export default appSchema({
         {name: 'needs_sync', type: 'boolean'},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'companies',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'street', type: 'string', isOptional: true},
+        {name: 'street2', type: 'string', isOptional: true},
+        {name: 'city', type: 'string', isOptional: true},
+        {name: 'state_id', type: 'number', isOptional: true},
+        {name: 'zip', type: 'string', isOptional: true},
+        {name: 'country_id', type: 'number', isOptional: true},
+        {name: 'phone', type: 'string', isOptional: true},
+        {name: 'mobile', type: 'string', isOptional: true},
+        {name: 'email', type: 'string', isOptional: true},
+        {name: 'website', type: 'string', isOptional: true},
+        {name: 'vat', type: 'string', isOptional: true},
+        {name: 'company_registry', type: 'string', isOptional: true},
+        {name: 'logo', type: 'string', isOptional: true},
+        {name: 'currency_id', type: 'number', isOptional: true},
+        {name: 'currency_name', type: 'string', isOptional: true},
+        {name: 'currency_symbol', type: 'string', isOptional: true},
+        {name: 'is_active', type: 'boolean'},
       ],
     }),
   ],
