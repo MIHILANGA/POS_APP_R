@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
-import {CustomerPaymentService} from '../services/CustomerPaymentService';
+import { CustomerPaymentService } from '../services/CustomerPaymentService';
 import DirectPaymentService from '../services/DirectPaymentService';
 import CustomerPayment from '../database/models/CustomerPayment';
 import NetInfo from '@react-native-community/netinfo';
@@ -23,13 +23,14 @@ import {
   CancelIcon,
   PendingIcon,
   PersonIcon,
+  PrintIcon,
 } from '../components/common/SvgIcons';
 
 interface PaymentListScreenProps {
   navigation: any;
 }
 
-export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}) => {
+export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation }) => {
   const [payments, setPayments] = useState<CustomerPayment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,7 +60,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
         CustomerPaymentService.syncPaymentsToOdoo(),
         DirectPaymentService.syncUnsyncedPayments(),
       ]);
-      
+
       // Reload payments after sync
       await loadPayments();
       Alert.alert('Success', 'Payments synced successfully');
@@ -71,7 +72,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
 
   useEffect(() => {
     loadPayments();
-    
+
     // Monitor network status
     const unsubscribe = NetInfo.addEventListener(state => {
       const online = state.isConnected ?? false;
@@ -94,7 +95,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
   }, [isOnline, loadPayments, syncPayments]);
 
   const handlePaymentPress = (payment: CustomerPayment) => {
-    navigation.navigate('PaymentValidation', {paymentId: payment.id});
+    navigation.navigate('PaymentValidation', { paymentId: payment.id });
   };
 
   const getStatusColor = (status: string): string => {
@@ -119,9 +120,9 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
     }
   };
 
-  const renderPaymentItem = ({item}: {item: CustomerPayment}) => {
+  const renderPaymentItem = ({ item }: { item: CustomerPayment }) => {
     const formattedPayment = CustomerPaymentService.formatPaymentForDisplay(item);
-    
+
     return (
       <TouchableOpacity
         style={styles.paymentCard}
@@ -136,8 +137,8 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
               </View>
             )}
           </View>
-          <View style={[styles.statusBadge, {backgroundColor: getStatusColor(formattedPayment.status)}]}>
-            {React.createElement(getStatusIcon(formattedPayment.status), {width: 14, height: 14, color: '#fff'})}
+          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(formattedPayment.status) }]}>
+            {React.createElement(getStatusIcon(formattedPayment.status), { width: 14, height: 14, color: '#fff' })}
             <Text style={styles.statusText}>{formattedPayment.status.toUpperCase()}</Text>
           </View>
         </View>
@@ -149,18 +150,27 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
           </View>
 
           <View style={styles.amountInfo}>
-            <Text style={styles.amount}>${formattedPayment.amount}</Text>
+            <Text style={styles.amount}>LKR {formattedPayment.amount}</Text>
             <Text style={styles.paymentMethod}>{formattedPayment.paymentMethodName}</Text>
           </View>
         </View>
 
         <View style={styles.cardFooter}>
-          <Text style={styles.date}>{formattedPayment.paymentDate}</Text>
-          {formattedPayment.description && (
-            <Text style={styles.description} numberOfLines={1}>
-              {formattedPayment.description}
-            </Text>
-          )}
+          <View style={styles.footerLeft}>
+            <Text style={styles.date}>{formattedPayment.paymentDate}</Text>
+            {formattedPayment.description && (
+              <Text style={styles.description} numberOfLines={1}>
+                {formattedPayment.description}
+              </Text>
+            )}
+          </View>
+          <TouchableOpacity
+            style={styles.printButton}
+            onPress={() => navigation.navigate('PaySlip', { paymentId: item.id })}
+          >
+            <PrintIcon width={16} height={16} color="#875A7B" />
+            <Text style={styles.printButtonText}>Print</Text>
+          </TouchableOpacity>
         </View>
       </TouchableOpacity>
     );
@@ -192,7 +202,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
           </TouchableOpacity>
           <Text style={styles.title}>Customer Payments</Text>
         </View>
-        
+
         <View style={styles.headerRight}>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
@@ -290,7 +300,7 @@ const styles = StyleSheet.create({
     padding: 15,
     elevation: 2,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 2,
   },
@@ -361,6 +371,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  footerLeft: {
+    flex: 1,
+  },
   date: {
     fontSize: 12,
     color: '#999',
@@ -369,9 +382,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     fontStyle: 'italic',
-    flex: 1,
-    textAlign: 'right',
-    marginLeft: 10,
+    marginTop: 2,
+  },
+  printButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: '#f0f0f0',
+    gap: 4,
+  },
+  printButtonText: {
+    fontSize: 12,
+    color: '#875A7B',
+    fontWeight: '500',
   },
   emptyContainer: {
     flex: 1,
@@ -420,7 +445,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     elevation: 6,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 3},
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.3,
     shadowRadius: 5,
   },

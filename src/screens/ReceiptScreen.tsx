@@ -318,10 +318,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       <div style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span style="font-weight: 500; flex: 1;">${item.name}</span>
-          <span style="font-weight: bold;">Rs. ${item.total.toFixed(2)}</span>
+          <span style="font-weight: bold;">LKR ${item.total.toFixed(2)}</span>
         </div>
         <div style="font-size: 12px; color: #666; font-style: italic;">
-          ${item.quantity.toFixed(2)} Units × Rs. ${item.price.toFixed(2)} / Units
+          ${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units
         </div>
         ${item.lot_name ? `<div style="font-size: 11px; color: #007bff; font-weight: 500;">Lot: ${item.lot_name}</div>` : ''}
       </div>
@@ -341,9 +341,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <span>Today Outstanding</span>
           <span style="font-weight: 500;">
             ${displayData.payments
-              .filter(payment => payment.methodType === 'credit')
-              .reduce((sum, payment) => sum + payment.amount, 0)
-              .toFixed(2)}
+        .filter(payment => payment.methodType === 'credit')
+        .reduce((sum, payment) => sum + payment.amount, 0)
+        .toFixed(2)}
           </span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -355,10 +355,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <span style="font-weight: bold;">Total Outstanding</span>
             <span style="font-weight: bold;">
               ${(orderDetails.customer.outstanding +
-                displayData.payments
-                  .filter(payment => payment.methodType === 'credit')
-                  .reduce((sum, payment) => sum + payment.amount, 0)
-              ).toFixed(2)}
+        displayData.payments
+          .filter(payment => payment.methodType === 'credit')
+          .reduce((sum, payment) => sum + payment.amount, 0)
+      ).toFixed(2)}
             </span>
           </div>
         </div>
@@ -481,11 +481,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
             <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
             ${companyData?.address && companyData.address.length > 0 ? (() => {
-              const firstHalf = companyData.address.slice(0, Math.ceil(companyData.address.length / 2));
-              const secondHalf = companyData.address.slice(Math.ceil(companyData.address.length / 2));
-              return `<div class="address-line">${firstHalf.join(', ')}</div>` + 
-                     (secondHalf.length > 0 ? `<div class="address-line">${secondHalf.join(', ')}</div>` : '');
-            })() : ''}
+        const firstHalf = companyData.address.slice(0, Math.ceil(companyData.address.length / 2));
+        const secondHalf = companyData.address.slice(Math.ceil(companyData.address.length / 2));
+        return `<div class="address-line">${firstHalf.join(', ')}</div>` +
+          (secondHalf.length > 0 ? `<div class="address-line">${secondHalf.join(', ')}</div>` : '');
+      })() : ''}
             ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
             ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@malindudairy.com</div>'}
             ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : '<div class="company-details">http://www.malindudairy.com</div>'}
@@ -526,7 +526,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="total-section">
             <div class="total-row">
               <span class="total-label">TOTAL</span>
-              <span class="total-amount">Rs. ${displayData.amountTotal.toFixed(2)}</span>
+              <span class="total-amount">LKR ${displayData.amountTotal.toFixed(2)}</span>
             </div>
           </div>
 
@@ -689,7 +689,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               <div class="content">
                 <p>Thank you for your purchase!</p>
                 <p><strong>Order Date:</strong> ${new Date(displayData.dateOrder).toLocaleDateString()}</p>
-                <p><strong>Total Amount:</strong> Rs. ${displayData.amountTotal.toFixed(2)}</p>
+                <p><strong>Total Amount:</strong> LKR ${displayData.amountTotal.toFixed(2)}</p>
                 
                 <div style="border: 1px solid #ddd; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
                   ${receiptHTML}
@@ -1034,7 +1034,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Show user-friendly alert
       Alert.alert(
         'Unsynced Data View',
-        `Found ${syncStatus.unsyncedOrders} unsynced orders.\n\nTotal Value: Rs. ${totalAmount.toFixed(2)}\nWith Customers: ${ordersWithCustomers}\nWith Lot Tracking: ${ordersWithLots.length}\n\nDetailed data has been logged to console.\nCheck the developer console for complete information.`,
+        `Found ${syncStatus.unsyncedOrders} unsynced orders.\n\nTotal Value: LKR ${totalAmount.toFixed(2)}\nWith Customers: ${ordersWithCustomers}\nWith Lot Tracking: ${ordersWithLots.length}\n\nDetailed data has been logged to console.\nCheck the developer console for complete information.`,
         [
           {
             text: 'View Console',
@@ -1122,7 +1122,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       <View style={styles.successContainer}>
         <CheckCircleIcon width={32} height={32} color="#28a745" />
         <Text style={styles.successText}>Payment Successful</Text>
-        <Text style={styles.amountText}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
+        <Text style={styles.amountText}>LKR {displayData.amountTotal.toFixed(2)}</Text>
       </View>
 
       {/* Receipt - Remove ref and onLayout, keep for display only */}
@@ -1133,7 +1133,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.receiptHeader}>
               {companyData?.logo ? (
                 <View style={styles.logoContainer}>
-                  <Image 
+                  <Image
                     source={{ uri: `data:image/png;base64,${companyData.logo}` }}
                     style={styles.companyLogo}
                     resizeMode="contain"
@@ -1207,13 +1207,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   {/* Product Name */}
                   <View style={styles.itemRow}>
                     <Text style={styles.productName}>{item.name}</Text>
-                    <Text style={styles.itemPrice}>Rs. {item.total.toFixed(2)}</Text>
+                    <Text style={styles.itemPrice}>LKR {item.total.toFixed(2)}</Text>
                   </View>
 
                   {/* Quantity and Unit Price */}
                   <View style={styles.itemSubRow}>
                     <Text style={styles.itemDetails}>
-                      {item.quantity.toFixed(2)} Units × Rs. {item.price.toFixed(2)} / Units
+                      {item.quantity.toFixed(2)} Units × LKR {item.price.toFixed(2)} / Units
                     </Text>
                   </View>
 
@@ -1234,7 +1234,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.totalSection}>
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>TOTAL</Text>
-                <Text style={styles.totalAmount}>Rs. {displayData.amountTotal.toFixed(2)}</Text>
+                <Text style={styles.totalAmount}>LKR {displayData.amountTotal.toFixed(2)}</Text>
               </View>
             </View>
 

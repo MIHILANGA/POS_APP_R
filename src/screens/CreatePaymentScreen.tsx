@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,9 @@ import {
   ScrollView,
   SafeAreaView,
 } from 'react-native';
-import {CustomerPaymentService} from '../services/CustomerPaymentService';
-import {PaymentMethodService} from '../services/PaymentMethodService';
-import {Customer} from '../services/CustomerService';
+import { CustomerPaymentService } from '../services/CustomerPaymentService';
+import { PaymentMethodService } from '../services/PaymentMethodService';
+import { Customer } from '../services/CustomerService';
 import PaymentMethod from '../database/models/PaymentMethod';
 import CustomerListModal from '../components/CustomerListModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,7 +20,7 @@ interface CreatePaymentScreenProps {
   navigation: any;
 }
 
-export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({navigation}) => {
+export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ navigation }) => {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
   const [amount, setAmount] = useState('');
@@ -39,7 +39,7 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({navigat
       if (!sessionId) {
         throw new Error('No session found');
       }
-      
+
       const methods = await PaymentMethodService.getActivePaymentMethods(parseInt(sessionId, 10));
       setPaymentMethods(methods);
       if (methods.length > 0) {
@@ -98,7 +98,7 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({navigat
         [
           {
             text: 'View Payment',
-            onPress: () => navigation.navigate('PaymentValidation', {paymentId: payment.id}),
+            onPress: () => navigation.navigate('PaymentValidation', { paymentId: payment.id }),
           },
           {
             text: 'Create Another',
@@ -208,7 +208,7 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({navigat
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Amount:</Text>
-                <Text style={styles.summaryValue}>${parseFloat(amount || '0').toFixed(2)}</Text>
+                <Text style={styles.summaryValue}>LKR {parseFloat(amount || '0').toFixed(2)}</Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Payment Method:</Text>
@@ -233,7 +233,7 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({navigat
         >
           <Text style={styles.cancelButtonText}>Cancel</Text>
         </TouchableOpacity>
-        
+
         <TouchableOpacity
           style={[styles.button, styles.createButton, isLoading && styles.buttonDisabled]}
           onPress={handleCreatePayment}

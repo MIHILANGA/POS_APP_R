@@ -256,6 +256,7 @@ export class DirectPaymentService {
 
       // Prepare payment data for Odoo account.payment model
       const odooPaymentData = {
+        name: payment.reference, // Payslip reference in the name field
         partner_id: paymentData.customerId,
         amount: paymentData.amount,
         payment_type: paymentData.paymentType || 'inbound',
@@ -294,7 +295,9 @@ export class DirectPaymentService {
           error: data.error,
           paymentData: odooPaymentData,
         });
-        throw new Error(data.error.message || data.error.data?.message || 'Odoo API error');
+        throw new Error(
+          data.error.message || data.error.data?.message || 'Odoo API error',
+        );
       }
 
       const paymentId = data.result;
@@ -509,8 +512,6 @@ export class DirectPaymentService {
       return 0;
     }
   }
-
-
 }
 
 export default DirectPaymentService;

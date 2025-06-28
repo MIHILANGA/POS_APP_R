@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -24,7 +24,7 @@ import {
   SearchIcon,
   CloudOffIcon,
 } from '../components/common/SvgIcons';
-import DirectPaymentService, {DirectPaymentData} from '../services/DirectPaymentService';
+import DirectPaymentService, { DirectPaymentData } from '../services/DirectPaymentService';
 import CustomerService from '../services/CustomerService';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
@@ -184,8 +184,16 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         const message = result.isOffline
           ? 'Payment created successfully (will sync when online)'
           : 'Payment created and synced successfully';
-        
+
         Alert.alert('Success', message, [
+          {
+            text: 'View Pay Slip',
+            onPress: () => {
+              if (result.paymentId) {
+                navigation.navigate('PaySlip', { paymentId: result.paymentId });
+              }
+            },
+          },
           {
             text: 'Create Another',
             onPress: () => {
@@ -230,7 +238,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     }
   };
 
-  const renderCustomerItem = ({item}: {item: any}) => (
+  const renderCustomerItem = ({ item }: { item: any }) => (
     <TouchableOpacity
       style={styles.modalItem}
       onPress={() => {
@@ -244,7 +252,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     </TouchableOpacity>
   );
 
-  const renderJournalItem = ({item}: {item: Journal}) => (
+  const renderJournalItem = ({ item }: { item: Journal }) => (
     <TouchableOpacity
       style={styles.modalItem}
       onPress={() => {
@@ -263,7 +271,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     </TouchableOpacity>
   );
 
-  const renderPaymentMethodItem = ({item}: {item: PaymentMethod}) => (
+  const renderPaymentMethodItem = ({ item }: { item: PaymentMethod }) => (
     <TouchableOpacity
       style={styles.modalItem}
       onPress={() => {
@@ -375,7 +383,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 !selectedJournal && styles.disabledText,
               ]}>
                 {selectedPaymentMethod ? selectedPaymentMethod.name :
-                 selectedJournal ? 'Select payment method' : 'Select journal first'}
+                  selectedJournal ? 'Select payment method' : 'Select journal first'}
               </Text>
               <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#666' : '#ccc'} />
             </TouchableOpacity>
@@ -431,7 +439,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 <Text style={styles.modalClose}>✕</Text>
               </TouchableOpacity>
             </View>
-            
+
             <View style={styles.searchContainer}>
               <SearchIcon width={20} height={20} color="#666" />
               <TextInput
@@ -557,7 +565,7 @@ const styles = StyleSheet.create({
     padding: 20,
     elevation: 2,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 2,
   },
@@ -620,7 +628,7 @@ const styles = StyleSheet.create({
     padding: 20,
     elevation: 2,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 2,
   },
@@ -678,7 +686,7 @@ const styles = StyleSheet.create({
     padding: 20,
     elevation: 2,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 2,
   },

@@ -380,7 +380,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       // 2. Check for unsynced data
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
-      
+
       if (syncStatus.unsyncedOrders > 0) {
         Alert.alert(
           'Unsynced Data Found',
@@ -391,7 +391,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         // 3. Sync unsynced orders
         console.log('🔄 Syncing unsynced orders before closing...');
         const syncResult = await OdooSyncService.syncUnsyncedOrders();
-        
+
         if (syncResult.failed > 0) {
           Alert.alert(
             'Sync Failed',
@@ -407,7 +407,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       // 4. Proceed with normal session closing process
       const { serverAddress, session_id } = await getSessionInfo();
-      
+
       // 4.1. post_closing_cash_details
       const postCashPayload = {
         jsonrpc: '2.0',
@@ -420,7 +420,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
-      
+
       const postCashResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/post_closing_cash_details`, {
         method: 'POST',
         headers: {
@@ -430,7 +430,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(postCashPayload),
         credentials: 'include',
       });
-      
+
       const postCashData = await postCashResponse.json();
       if (postCashData.error) {
         Alert.alert('Error', postCashData.error.data && postCashData.error.data.message ? postCashData.error.data.message : 'Failed to post closing cash.');
@@ -450,7 +450,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
-      
+
       const updateNoteResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/update_closing_control_state_session`, {
         method: 'POST',
         headers: {
@@ -460,7 +460,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(updateNotePayload),
         credentials: 'include',
       });
-      
+
       const updateNoteData = await updateNoteResponse.json();
       if (updateNoteData.error) {
         Alert.alert('Error', updateNoteData.error.data && updateNoteData.error.data.message ? updateNoteData.error.data.message : 'Failed to update closing note.');
@@ -480,7 +480,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         },
         id: new Date().getTime(),
       };
-      
+
       const closeSessionResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/close_session_from_ui`, {
         method: 'POST',
         headers: {
@@ -490,7 +490,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         body: JSON.stringify(closeSessionPayload),
         credentials: 'include',
       });
-      
+
       const closeSessionData = await closeSessionResponse.json();
       if (closeSessionData.error || (closeSessionData.result && closeSessionData.result.successful === false)) {
         Alert.alert('Error', closeSessionData.error?.data?.message || closeSessionData.result?.message || 'Failed to close session.');
@@ -502,10 +502,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       dispatch(clearOrder());
       await AsyncStorage.removeItem('currentOrderItems');
       await AsyncStorage.removeItem('currentSessionInfo');
-      
+
       setShowCloseModal(false);
       setClosing(false);
-      
+
       Alert.alert('Success', 'Session closed successfully. All data has been synced.', [
         {
           text: 'OK',
@@ -515,7 +515,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           })
         }
       ]);
-      
+
     } catch (error) {
       console.error('❌ Error closing session:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);

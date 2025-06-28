@@ -765,7 +765,7 @@ const DashboardScreen = ({ navigation }: any) => {
         register.current_session_state === 'opening_control');
 
     const lastBalance = register.last_session_closing_cash !== undefined
-      ? `Last balance: ${register.last_session_closing_cash.toFixed(2)} Rs`
+      ? `Last balance: LKR ${register.last_session_closing_cash.toFixed(2)}`
       : 'No previous session';
 
     const getSessionStatusText = () => {
@@ -868,18 +868,18 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       const sessionInfo = await AsyncStorage.getItem('session_id');
       const configInfo = await AsyncStorage.getItem('config_id');
-      
+
       const sessionId = sessionInfo ? parseInt(sessionInfo, 10) : 1;
       const configId = configInfo ? parseInt(configInfo, 10) : 1;
 
       console.log('🔢 Testing order reference generation...');
-      
+
       // Generate a test reference
       const newReference = await OrderReferenceService.generateOrderReference(sessionId, configId);
-      
+
       // Get current stats
       const referenceStats = await OrderReferenceService.getReferenceStats();
-      
+
       Alert.alert(
         'Order Reference Test',
         `Generated Reference: ${newReference}\n\n` +

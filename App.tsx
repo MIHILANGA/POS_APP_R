@@ -17,6 +17,7 @@ import { PaymentListScreen } from './src/screens/PaymentListScreen';
 import { CreatePaymentScreen } from './src/screens/CreatePaymentScreen';
 import { PaymentValidationScreen } from './src/screens/PaymentValidationScreen';
 import { PaymentReceiptScreen } from './src/screens/PaymentReceiptScreen';
+import PaySlipScreen from './src/screens/PaySlipScreen';
 
 // Define the navigation param list types
 export type RootStackParamList = {
@@ -63,6 +64,9 @@ export type RootStackParamList = {
   };
   PaymentReceipt: {
     receiptData: any;
+  };
+  PaySlip: {
+    paymentId: string;
   };
 };
 
@@ -164,6 +168,13 @@ const MainNavigator = () => {
             component={PaymentReceiptScreen}
             options={{
               presentation: 'modal',
+            }}
+          />
+          <Stack.Screen
+            name="PaySlip"
+            component={PaySlipScreen}
+            options={{
+              presentation: 'card',
             }}
           />
         </>

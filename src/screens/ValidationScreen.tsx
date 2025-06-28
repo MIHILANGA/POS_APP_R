@@ -268,7 +268,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     } else {
       Alert.alert(
         'Payment Incomplete',
-        `Remaining amount: Rs. ${remainingAmount.toFixed(2)}\nPlease complete the payment.`
+        `Remaining amount: LKR ${remainingAmount.toFixed(2)}\nPlease complete the payment.`
       );
     }
   };
@@ -280,10 +280,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       // 🆕 Step 1: Check and sync unsynced data first
       console.log('🔄 Checking for unsynced data...');
       const syncStatus = await OdooSyncService.getSyncStatus();
-      
+
       if (syncStatus.unsyncedOrders > 0) {
         console.log(`🔄 Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing first...`);
-        
+
         Alert.alert(
           'Syncing Data',
           `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing before payment...`,
@@ -336,7 +336,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       // 🆕 Step 2: Update inventory quantities (products and lots)
       console.log('📦 Starting inventory updates...');
-      
+
       // Prepare inventory items for product quantity updates
       const inventoryItems = items.map(item => ({
         productId: item.id,
@@ -550,13 +550,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         {/* Total Amount Section */}
         <View style={styles.totalSection}>
           <Text style={styles.label}>Total</Text>
-          <Text style={styles.totalAmount}>Rs. {totalAmount.toFixed(2)}</Text>
+          <Text style={styles.totalAmount}>LKR {totalAmount.toFixed(2)}</Text>
           <Text style={styles.label}>Remaining</Text>
           <Text style={[
             styles.remainingAmount,
             Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError
           ]}>
-            Rs. {remainingAmount.toFixed(2)}
+            LKR {remainingAmount.toFixed(2)}
           </Text>
         </View>
 
@@ -579,7 +579,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
                 styles.customerOutstanding,
                 ((customer.outstanding || customer.credit || 0) > 0) ? styles.outstandingPositive : styles.outstandingZero,
               ]}>
-                Rs. {(customer.outstanding || customer.credit || 0).toFixed(2)}
+                LKR {(customer.outstanding || customer.credit || 0).toFixed(2)}
               </Text>
             </View>
 
@@ -587,7 +587,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             {((customer.outstanding || customer.credit || 0) > 0) && (
               <View style={styles.outstandingWarning}>
                 <Text style={styles.outstandingWarningText}>
-                  ⚠️ Customer has pending payments of Rs. {(customer.outstanding || customer.credit || 0).toFixed(2)}
+                  ⚠️ Customer has pending payments of LKR {(customer.outstanding || customer.credit || 0).toFixed(2)}
                 </Text>
               </View>
             )}
@@ -645,7 +645,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
                 return (
                   <View key={methodId} style={styles.summaryRow}>
                     <Text style={styles.summaryMethod}>{method?.name}</Text>
-                    <Text style={styles.summaryAmount}>Rs. {amountNum.toFixed(2)}</Text>
+                    <Text style={styles.summaryAmount}>LKR {amountNum.toFixed(2)}</Text>
                   </View>
                 );
               }
@@ -654,7 +654,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.summaryTotalLabel}>Total Paid:</Text>
-              <Text style={styles.summaryTotalAmount}>Rs. {getTotalPaid().toFixed(2)}</Text>
+              <Text style={styles.summaryTotalAmount}>LKR {getTotalPaid().toFixed(2)}</Text>
             </View>
           </View>
         )}
@@ -672,7 +672,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         <CheckCircleIcon width={20} height={20} color="#fff" />
         <Text style={styles.validateButtonText}>
           {Math.abs(remainingAmount) > 0.01 ?
-            `Remaining: Rs. ${remainingAmount.toFixed(2)}` :
+            `Remaining: LKR ${remainingAmount.toFixed(2)}` :
             'Validate Payment'
           }
         </Text>
