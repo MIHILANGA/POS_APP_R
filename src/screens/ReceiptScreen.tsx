@@ -454,7 +454,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           <!-- Order Details -->
           <div class="order-details">
-            <div class="order-ref">Order ${displayData.posReference}</div>
+            <div class="order-ref">${displayData.posReference}</div>
             <div class="order-date">
               ${new Date(displayData.dateOrder).toLocaleDateString()} ${new Date(displayData.dateOrder).toLocaleTimeString()}
             </div>
@@ -631,7 +631,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <div class="container">
               <div class="header">
                 <h2>Receipt from Malindu Dairy (Pvt) Ltd</h2>
-                <p>Order ${displayData.posReference}</p>
+                <p>${displayData.posReference}</p>
               </div>
               <div class="content">
                 <p>Thank you for your purchase!</p>
@@ -1113,7 +1113,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {/* Order Reference and Date */}
             <View style={styles.orderDetailsSection}>
-              <Text style={styles.orderRef}>Order {displayData.posReference}</Text>
+              <Text style={styles.orderRef}>{displayData.posReference}</Text>
               <Text style={styles.orderDate}>
                 {new Date(displayData.dateOrder).toLocaleDateString()} {new Date(displayData.dateOrder).toLocaleTimeString()}
               </Text>

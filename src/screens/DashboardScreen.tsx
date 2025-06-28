@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
@@ -19,6 +19,7 @@ import {
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import ProductService from '../services/ProductService';
+import { OrderReferenceService } from '../services/OrderReferenceService';
 
 
 
@@ -858,6 +859,51 @@ const DashboardScreen = ({ navigation }: any) => {
       console.error(e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 🆕 Test function for new order reference format
+  const testOrderReference = async () => {
+    try {
+      const sessionInfo = await AsyncStorage.getItem('session_id');
+      const configInfo = await AsyncStorage.getItem('config_id');
+      
+      const sessionId = sessionInfo ? parseInt(sessionInfo, 10) : 1;
+      const configId = configInfo ? parseInt(configInfo, 10) : 1;
+
+      console.log('🔢 Testing order reference generation...');
+      
+      // Generate a test reference
+      const newReference = await OrderReferenceService.generateOrderReference(sessionId, configId);
+      
+      // Get current stats
+      const referenceStats = await OrderReferenceService.getReferenceStats();
+      
+      Alert.alert(
+        'Order Reference Test',
+        `Generated Reference: ${newReference}\n\n` +
+        `Current Day Sequence: ${referenceStats.daySequence}\n` +
+        `Last Date: ${referenceStats.lastDate || 'None'}\n` +
+        `Today's Orders: ${referenceStats.todayOrderCount}\n\n` +
+        'Format: Order [Session]-[Day]-[OrderNum]\n' +
+        `Session: ${String(sessionId).padStart(5, '0')}\n` +
+        `Day: ${String(referenceStats.daySequence).padStart(3, '0')}\n` +
+        `Order: ${String(referenceStats.todayOrderCount + 1).padStart(4, '0')}`,
+        [
+          {
+            text: 'Reset Day Sequence',
+            style: 'destructive',
+            onPress: async () => {
+              await OrderReferenceService.resetDaySequence();
+              Alert.alert('Success', 'Day sequence reset to 001');
+            },
+          },
+          { text: 'OK', style: 'default' },
+        ]
+      );
+    } catch (error) {
+      console.error('❌ Error testing order reference:', error);
+      Alert.alert('Error', 'Failed to test order reference generation');
     }
   };
 

@@ -1,8 +1,8 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import database from '../database';
 import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
+import { OrderReferenceService } from './OrderReferenceService';
 import {Q} from '@nozbe/watermelondb';
 
 export class PosOrderService {
@@ -50,37 +50,40 @@ export class PosOrderService {
       });
 
       const order = await database.write(async () => {
-        // Generate POS reference
-        const posReference = `POS${Date.now()}`;
+        // Generate custom POS reference using new format: "Order 00043-001-0001"
+        const posReference = await OrderReferenceService.generateOrderReference(
+          orderData.sessionId,
+          orderData.configId
+        );
 
         console.log(
-          '📝 Creating main order record with reference:',
+          '📝 Creating main order record with custom reference:',
           posReference,
         );
 
         // Create the main order
-        const newOrder = await database.get<Order>('orders').create(order => {
-          order.posReference = posReference;
-          order.partnerId = orderData.partnerId;
-          order.sessionId = orderData.sessionId;
-          order.configId = orderData.configId;
-          order.userId = orderData.userId;
-          order.cashierName = orderData.cashierName;
-          order.amountTotal = orderData.totalAmount;
-          order.amountTax = orderData.amountTax || 0;
-          order.amountPaid = orderData.totalAmount;
-          order.amountReturn = 0;
-          order.state = 'paid';
-          order.fiscalPositionId = null;
-          order.pricelistId = 1;
-          order.companyId = 1;
-          order.dateOrder = new Date();
-          order.sequenceNumber = Date.now();
-          order.note = orderData.note;
-          order.isSynced = false;
-          order.needsSync = true;
-          order.createdAt = new Date();
-          order.updatedAt = new Date();
+        const newOrder = await database.get<Order>('orders').create(orderRecord => {
+          orderRecord.posReference = posReference;
+          orderRecord.partnerId = orderData.partnerId;
+          orderRecord.sessionId = orderData.sessionId;
+          orderRecord.configId = orderData.configId;
+          orderRecord.userId = orderData.userId;
+          orderRecord.cashierName = orderData.cashierName;
+          orderRecord.amountTotal = orderData.totalAmount;
+          orderRecord.amountTax = orderData.amountTax || 0;
+          orderRecord.amountPaid = orderData.totalAmount;
+          orderRecord.amountReturn = 0;
+          orderRecord.state = 'paid';
+          orderRecord.fiscalPositionId = null;
+          orderRecord.pricelistId = 1;
+          orderRecord.companyId = 1;
+          orderRecord.dateOrder = new Date();
+          orderRecord.sequenceNumber = Date.now();
+          orderRecord.note = orderData.note;
+          orderRecord.isSynced = false;
+          orderRecord.needsSync = true;
+          orderRecord.createdAt = new Date();
+          orderRecord.updatedAt = new Date();
         });
 
         console.log('✅ Main order created:', {
@@ -283,11 +286,11 @@ export class PosOrderService {
     try {
       await database.write(async () => {
         const order = await database.get<Order>('orders').find(orderId);
-        await order.update(order => {
-          order.isSynced = true;
-          order.needsSync = false;
-          order.odooId = odooId;
-          order.updatedAt = new Date();
+        await order.update(orderRecord => {
+          orderRecord.isSynced = true;
+          orderRecord.needsSync = false;
+          orderRecord.odooId = odooId;
+          orderRecord.updatedAt = new Date();
         });
       });
       console.log(
