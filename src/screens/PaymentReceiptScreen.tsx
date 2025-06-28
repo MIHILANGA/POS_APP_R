@@ -8,7 +8,11 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import {
+  ArrowLeftIcon,
+  ShareIcon,
+  PrintIcon,
+} from '../components/common/SvgIcons';
 
 interface PaymentReceiptScreenProps {
   navigation: any;
@@ -56,15 +60,15 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <Icon name="arrow-back" size={24} color="#fff" />
+          <ArrowLeftIcon width={24} height={24} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.title}>Payment Receipt</Text>
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerButton} onPress={handleShare}>
-            <Icon name="share" size={20} color="#fff" />
+            <ShareIcon width={20} height={20} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerButton} onPress={handlePrint}>
-            <Icon name="print" size={20} color="#fff" />
+            <PrintIcon width={20} height={20} color="#fff" />
           </TouchableOpacity>
         </View>
       </View>
@@ -140,7 +144,7 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
         {/* Action Buttons */}
         <View style={styles.actions}>
           <TouchableOpacity style={styles.actionButton} onPress={handlePrint}>
-            <Icon name="print" size={20} color="#fff" />
+            <PrintIcon width={20} height={20} color="#fff" />
             <Text style={styles.actionButtonText}>Print Receipt</Text>
           </TouchableOpacity>
 
@@ -148,7 +152,7 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
             style={[styles.actionButton, styles.shareButton]}
             onPress={handleShare}
           >
-            <Icon name="share" size={20} color="#fff" />
+            <ShareIcon width={20} height={20} color="#fff" />
             <Text style={styles.actionButtonText}>Share Receipt</Text>
           </TouchableOpacity>
         </View>

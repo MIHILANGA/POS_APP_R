@@ -8,10 +8,20 @@ import {
   SafeAreaView,
   RefreshControl,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import {CustomerPaymentService} from '../services/CustomerPaymentService';
 import CustomerPayment from '../database/models/CustomerPayment';
 import NetInfo from '@react-native-community/netinfo';
+import {
+  ArrowLeftIcon,
+  CloudOffIcon,
+  SyncIcon,
+  AddIcon,
+  PaymentIcon,
+  CheckCircleIcon,
+  CancelIcon,
+  PendingIcon,
+  PersonIcon,
+} from '../components/common/SvgIcons';
 
 interface PaymentListScreenProps {
   navigation: any;
@@ -88,14 +98,14 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
     }
   };
 
-  const getStatusIcon = (status: string): string => {
+  const getStatusIcon = (status: string) => {
     switch (status) {
       case 'validated':
-        return 'check-circle';
+        return CheckCircleIcon;
       case 'cancelled':
-        return 'cancel';
+        return CancelIcon;
       default:
-        return 'pending';
+        return PendingIcon;
     }
   };
 
@@ -112,19 +122,19 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
             <Text style={styles.reference}>{formattedPayment.reference}</Text>
             {!formattedPayment.isSynced && (
               <View style={styles.unsyncedBadge}>
-                <Icon name="cloud-off" size={12} color="#fff" />
+                <CloudOffIcon width={12} height={12} color="#fff" />
               </View>
             )}
           </View>
           <View style={[styles.statusBadge, {backgroundColor: getStatusColor(formattedPayment.status)}]}>
-            <Icon name={getStatusIcon(formattedPayment.status)} size={14} color="#fff" />
+            {React.createElement(getStatusIcon(formattedPayment.status), {width: 14, height: 14, color: '#fff'})}
             <Text style={styles.statusText}>{formattedPayment.status.toUpperCase()}</Text>
           </View>
         </View>
 
         <View style={styles.cardBody}>
           <View style={styles.customerInfo}>
-            <Icon name="person" size={16} color="#666" />
+            <PersonIcon width={16} height={16} color="#666" />
             <Text style={styles.customerName}>{formattedPayment.customerName}</Text>
           </View>
 
@@ -148,7 +158,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <Icon name="payment" size={64} color="#ccc" />
+      <PaymentIcon width={64} height={64} color="#ccc" />
       <Text style={styles.emptyTitle}>No Payments Yet</Text>
       <Text style={styles.emptySubtitle}>Create your first customer payment</Text>
       <TouchableOpacity
@@ -168,7 +178,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
             style={styles.backButton}
             onPress={() => navigation.goBack()}
           >
-            <Icon name="arrow-back" size={24} color="#fff" />
+            <ArrowLeftIcon width={24} height={24} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.title}>Customer Payments</Text>
         </View>
@@ -176,7 +186,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
         <View style={styles.headerRight}>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
-              <Icon name="cloud-off" size={20} color="#fff" />
+              <CloudOffIcon width={20} height={20} color="#fff" />
             </View>
           )}
           <TouchableOpacity
@@ -184,7 +194,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
             onPress={syncPayments}
             disabled={!isOnline}
           >
-            <Icon name="sync" size={20} color={isOnline ? '#fff' : '#ccc'} />
+            <SyncIcon width={20} height={20} color={isOnline ? '#fff' : '#ccc'} />
           </TouchableOpacity>
         </View>
       </View>
@@ -216,7 +226,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({navigation}
         style={styles.fab}
         onPress={() => navigation.navigate('CreatePayment')}
       >
-        <Icon name="add" size={24} color="#fff" />
+        <AddIcon width={24} height={24} color="#fff" />
       </TouchableOpacity>
     </SafeAreaView>
   );

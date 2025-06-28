@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
 import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import OrderService from '../services/OrderService';
+import { OrderState } from '../utils/constants';
 import {
   ArrowLeftIcon,
   WifiOffIcon,
@@ -16,6 +16,10 @@ import {
   MinusIcon,
   ShoppingCartIcon,
   CheckIcon,
+  RefreshIcon,
+  ChevronUpIcon,
+  ChevronDownIcon,
+  PackageIcon,
 } from '../components/common/SvgIcons';
 import database from '../database';
 import Product from '../database/models/Product';
@@ -37,7 +41,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [quantities, setQuantities] = useState<{ [id: number]: number }>({});
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
-  const [selectedProducts, setSelectedProducts] = useState<{ [id: number]: boolean }>({});
   const [categories, setCategories] = useState<POSCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [showQuantityModal, setShowQuantityModal] = useState(false);
@@ -193,9 +196,10 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       // Show error message
       setTimeout(() => {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         Alert.alert(
           'Sync Failed',
-          `Failed to sync with server: ${error.message || 'Unknown error'}. Please try again.`,
+          `Failed to sync with server: ${errorMessage}. Please try again.`,
           [{ text: 'OK' }]
         );
       }, 100);
@@ -327,10 +331,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       name: `Order ${Date.now()}`,
       date_order: new Date().toISOString(),
       amount_total: totalAmount,
-      state: 'draft',
+      state: 'draft' as OrderState,
       config_id: [register.id, register.name] as [number, string],
       session_id: [sessionId, register.name] as [number, string],
-      user_id: [1, username || 'Admin'] as [number, string]
+      user_id: [1, username || 'Admin'] as [number, string],
     };
     await orderService.saveOrder(order);
 
@@ -483,7 +487,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       if (productLots.length > 0) {
         // Format lots properly - use correct field names from your model
-        const formattedLots = productLots.map(lot => ({
+        const formattedLots = productLots.map((lot: any) => ({
           id: lot._raw.odoo_id, // Use odoo_id as the identifier
           name: lot._raw.name, // Use 'name' field, not 'lot_name'
           quantity: lot._raw.quantity || 0,
@@ -583,7 +587,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     const dbProducts = await productsCollection.query().fetch();
 
     // Convert WatermelonDB models to plain JS objects with proper field mapping
-    const convertedProducts = dbProducts.map(p => ({
+    const convertedProducts = dbProducts.map((p: any) => ({
       id: p._raw.odoo_id || p._raw.id,
       name: p._raw.name || '',
       display_name: p._raw.display_name || '',
@@ -800,10 +804,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       ) : !products || products.length === 0 ? (
         <View style={styles.noProductsContainer}>
-          <Icon name="inventory" size={48} color="#ccc" />
+          <PackageIcon width={48} height={48} color="#ccc" />
           <Text style={styles.noProductsText}>No products found</Text>
           <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-            <Icon name="refresh" size={20} color="#875A7B" />
+            <RefreshIcon width={20} height={20} color="#875A7B" />
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -970,11 +974,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <Text style={styles.dropdownButtonText}>
                     {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
                   </Text>
-                  <Icon
-                    name={showLotDropdown ? "keyboard-arrow-up" : "keyboard-arrow-down"}
-                    size={24}
-                    color="#666"
-                  />
+                  {showLotDropdown ?
+                    <ChevronUpIcon width={24} height={24} color="#666" /> :
+                    <ChevronDownIcon width={24} height={24} color="#666" />
+                  }
                 </TouchableOpacity>
 
                 {showLotDropdown && (

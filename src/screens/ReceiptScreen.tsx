@@ -18,7 +18,7 @@ import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
   CheckCircleIcon,
-  PrinterIcon,
+  PrintIcon,
   MailIcon,
   ShoppingCartIcon,
   ReceiptIcon,
@@ -1261,7 +1261,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           {printing ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
-            <PrinterIcon width={20} height={20} color="#fff" />
+            <PrintIcon width={20} height={20} color="#fff" />
           )}
           <Text style={styles.buttonText}>
             {printing ? 'Printing...' : 'Print Receipt'}

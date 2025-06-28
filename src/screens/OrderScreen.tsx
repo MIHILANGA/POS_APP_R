@@ -9,7 +9,13 @@ import {
     ActivityIndicator,
     Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import {
+    ArrowLeftIcon,
+    RefreshIcon,
+    ShoppingCartIcon,
+    ChevronUpIcon,
+    ChevronDownIcon,
+} from '../components/common/SvgIcons';
 import SessionOrderService from '../services/SessionOrderService';
 import SessionOrder from '../database/models/SessionOrder';
 import SessionOrderLine from '../database/models/SessionOrderLine';
@@ -101,11 +107,11 @@ const SessionOrdersScreen: React.FC<SessionOrdersScreenProps> = ({ navigation, r
                             <Text style={styles.statusText}>{item.state.toUpperCase()}</Text>
                         </View>
                     </View>
-                    <Icon
-                        name={isExpanded ? 'expand-less' : 'expand-more'}
-                        size={24}
-                        color="#666"
-                    />
+                    {isExpanded ? (
+                        <ChevronUpIcon width={24} height={24} color="#666" />
+                    ) : (
+                        <ChevronDownIcon width={24} height={24} color="#666" />
+                    )}
                 </TouchableOpacity>
 
                 {isExpanded && (
@@ -144,14 +150,14 @@ const SessionOrdersScreen: React.FC<SessionOrdersScreenProps> = ({ navigation, r
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <Icon name="arrow-back" size={24} color="#fff" />
+                    <ArrowLeftIcon width={24} height={24} color="#fff" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Session Orders</Text>
                 <TouchableOpacity
                     style={styles.refreshButton}
                     onPress={refreshOrders}
                 >
-                    <Icon name="refresh" size={24} color="#fff" />
+                    <RefreshIcon width={24} height={24} color="#fff" />
                 </TouchableOpacity>
             </View>
 
@@ -173,7 +179,7 @@ const SessionOrdersScreen: React.FC<SessionOrdersScreenProps> = ({ navigation, r
                 }
                 ListEmptyComponent={
                     <View style={styles.emptyContainer}>
-                        <Icon name="receipt" size={64} color="#ccc" />
+                        <ShoppingCartIcon width={64} height={64} color="#ccc" />
                         <Text style={styles.emptyText}>No orders found</Text>
                         <Text style={styles.emptySubtext}>Pull to refresh or check your connection</Text>
                     </View>

@@ -6,22 +6,15 @@ import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
-import Icon from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import {
-  DashboardIcon,
-  StatsIcon,
-  CalendarIcon,
-  TrendingUpIcon,
-  LogOutIcon,
-  RefreshIcon,
   WifiOffIcon,
-  CheckCircleIcon,
-  AlertCircleIcon,
   ShoppingCartIcon,
-  UserIcon
+  LogOutIcon,
+  UserIcon,
+  CalendarIcon,
 } from '../components/common/SvgIcons';
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
 import { PaymentMethodService } from '../services/PaymentMethodService';
@@ -880,7 +873,7 @@ const DashboardScreen = ({ navigation }: any) => {
         <View style={styles.headerRight}>
           {!isOnline && (
             <View style={styles.offlineIndicator}>
-              <Icon name="cloud-off" size={16} color="#fff" />
+              <WifiOffIcon width={16} height={16} color="#fff" />
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -946,7 +939,7 @@ const DashboardScreen = ({ navigation }: any) => {
           ))
         ) : (
           <View style={styles.noRegistersContainer}>
-            <Icon name="point-of-sale" size={48} color="#ccc" />
+            <ShoppingCartIcon width={48} height={48} color="#ccc" />
             <Text style={styles.noRegistersText}>No registers found</Text>
           </View>
         )}

@@ -8,7 +8,14 @@ import {
   ScrollView,
   SafeAreaView,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import {
+  ArrowLeftIcon,
+  CloudOffIcon,
+  CheckCircleIcon,
+  CancelIcon,
+  PendingIcon,
+  PrintIcon,
+} from '../components/common/SvgIcons';
 import {CustomerPaymentService} from '../services/CustomerPaymentService';
 import CustomerPayment from '../database/models/CustomerPayment';
 
@@ -130,14 +137,14 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     }
   };
 
-  const getStatusIcon = (status: string): string => {
+  const getStatusIcon = (status: string) => {
     switch (status) {
       case 'validated':
-        return 'check-circle';
+        return CheckCircleIcon;
       case 'cancelled':
-        return 'cancel';
+        return CancelIcon;
       default:
-        return 'pending';
+        return PendingIcon;
     }
   };
 
@@ -172,13 +179,13 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             style={styles.backButton}
             onPress={() => navigation.goBack()}
           >
-            <Icon name="arrow-back" size={24} color="#fff" />
+            <ArrowLeftIcon width={24} height={24} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.title}>Payment Details</Text>
           <View style={styles.headerRight}>
             {!formattedPayment.isSynced && (
               <View style={styles.unsyncedBadge}>
-                <Icon name="cloud-off" size={16} color="#fff" />
+                <CloudOffIcon width={16} height={16} color="#fff" />
                 <Text style={styles.unsyncedText}>Offline</Text>
               </View>
             )}
@@ -190,7 +197,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           <View style={styles.cardHeader}>
             <Text style={styles.reference}>{formattedPayment.reference}</Text>
             <View style={[styles.statusBadge, {backgroundColor: getStatusColor(formattedPayment.status)}]}>
-              <Icon name={getStatusIcon(formattedPayment.status)} size={16} color="#fff" />
+              {React.createElement(getStatusIcon(formattedPayment.status), {width: 16, height: 16, color: '#fff'})}
               <Text style={styles.statusText}>{formattedPayment.status.toUpperCase()}</Text>
             </View>
           </View>
@@ -232,7 +239,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 onPress={handleValidate}
                 disabled={isValidating}
               >
-                <Icon name="check-circle" size={20} color="#fff" />
+                <CheckCircleIcon width={20} height={20} color="#fff" />
                 <Text style={styles.actionButtonText}>
                   {isValidating ? 'Validating...' : 'Validate Payment'}
                 </Text>
@@ -243,7 +250,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 onPress={handleCancel}
                 disabled={isCancelling}
               >
-                <Icon name="cancel" size={20} color="#fff" />
+                <CancelIcon width={20} height={20} color="#fff" />
                 <Text style={styles.actionButtonText}>
                   {isCancelling ? 'Cancelling...' : 'Cancel Payment'}
                 </Text>
@@ -255,7 +262,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             style={[styles.actionButton, styles.printButton]}
             onPress={handlePrint}
           >
-            <Icon name="print" size={20} color="#fff" />
+            <PrintIcon width={20} height={20} color="#fff" />
             <Text style={styles.actionButtonText}>Print Receipt</Text>
           </TouchableOpacity>
         </View>
