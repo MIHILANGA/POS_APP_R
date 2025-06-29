@@ -42,6 +42,7 @@ interface POSRegister {
   current_session_state: 'opening_control' | 'opened' | 'closing_control' | 'closed' | false;
   last_session_closing_cash: number;
   cash_control: boolean;
+  session_route_id: [number, string] | false;
 }
 
 interface DashboardStats {
@@ -63,7 +64,7 @@ const formatDate = (date: Date) => {
 };
 
 const ODOO_CONFIG_FIELDS = [
-  'id', 'name', 'current_session_id', 'current_session_state', 'pos_session_username', 'pos_session_state', 'pos_session_duration', 'last_session_closing_date', 'last_session_closing_cash', 'currency_id', 'cash_control'
+  'id', 'name', 'current_session_id', 'current_session_state', 'pos_session_username', 'pos_session_state', 'pos_session_duration', 'last_session_closing_date', 'last_session_closing_cash', 'currency_id', 'cash_control', 'session_route_id',
 ];
 
 const DashboardScreen = ({ navigation }: any) => {
@@ -199,7 +200,7 @@ const DashboardScreen = ({ navigation }: any) => {
           method: 'search_read',
           args: [],
           kwargs: {
-            fields: ['id', 'name', 'current_session_id', 'current_session_state', 'pos_session_username', 'last_session_closing_cash', 'cash_control']
+            fields: ['id', 'name', 'current_session_id', 'current_session_state', 'pos_session_username', 'last_session_closing_cash', 'cash_control', 'session_route_id'],
           },
         },
         id: new Date().getTime(),
@@ -338,6 +339,14 @@ const DashboardScreen = ({ navigation }: any) => {
 
       // Store the config_id for this register
       await AsyncStorage.setItem('config_id', register.id.toString());
+      
+      // Store the session_route_id if available
+      if (register.session_route_id) {
+        await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
+        console.log('✅ Stored session_route_id:', register.session_route_id[0]);
+      } else {
+        console.log('⚠️ No session_route_id found for register:', register.name);
+      }
 
       // If no session, open one
       if (!sessionId) {
@@ -818,10 +827,17 @@ const DashboardScreen = ({ navigation }: any) => {
             if (hasActiveSession && register.current_session_id) {
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
+              
+              // Store the session_route_id when continuing a session
+              if (register.session_route_id) {
+                await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
+                console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
+              }
+              
               await syncProductsAndCategories();
               navigation.navigate('Product', {
                 register,
-                sessionId: register.current_session_id[0]
+                sessionId: register.current_session_id[0],
               });
             } else {
               await handleRegisterAction(register);
