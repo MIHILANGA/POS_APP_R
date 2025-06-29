@@ -1,706 +1,1207 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Alert,
-  ActivityIndicator,
-  Image,
-  SafeAreaView,
-  TextInput,
+    View,
+    Text,
+    StyleSheet,
+    TouchableOpacity,
+    ScrollView,
+    Alert,
+    ActivityIndicator,
+    Image,
+    SafeAreaView,
+    TextInput,
 } from 'react-native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
-  ArrowLeftIcon,
-  PrintIcon,
-  MailIcon,
-  ShareIcon,
+    ArrowLeftIcon,
+    PrintIcon,
+    MailIcon,
+    ShareIcon,
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
+import { NetworkService } from '../services/NetworkService';
 import { captureRef } from 'react-native-view-shot';
 import RNPrint from 'react-native-print';
+import OrderRepository from '../database/repo/OrderRepository';
 
 type Props = StackScreenProps<RootStackParamList, 'ReprintReceipt'>;
 
 interface CompanyData {
-  name: string;
-  address: string[];
-  phone: string | null;
-  email: string | null;
-  website: string | null;
-  vat: string | null;
-  logo: string | null;
-  currencySymbol: string;
+    name: string;
+    address: string[];
+    phone: string | null;
+    email: string | null;
+    website: string | null;
+    vat: string | null;
+    logo: string | null;
+    currencySymbol: string;
 }
 
 const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { order } = route.params;
-  const [loading, setLoading] = useState(true);
-  const [printing, setPrinting] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [email, setEmail] = useState('');
-  const [companyData, setCompanyData] = useState<CompanyData | null>(null);
-  const receiptRef = useRef<View>(null);
+    const { order } = route.params;
+    const [loading, setLoading] = useState(true);
+    const [printing, setPrinting] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [email, setEmail] = useState('');
+    const [companyData, setCompanyData] = useState<CompanyData | null>(null);
+    const [fetchedOrderData, setFetchedOrderData] = useState<any>(null);
+    const [orderLines, setOrderLines] = useState<any[]>([]);
+    const [paymentLines, setPaymentLines] = useState<any[]>([]);
+    const receiptRef = useRef<View>(null);
 
-  // Load company data
-  useEffect(() => {
-    const loadCompanyData = async () => {
-      try {
-        const company = await CompanyService.getCompanyForReceipt();
-        setCompanyData(company);
-      } catch (error) {
-        console.error('❌ Error loading company data:', error);
-        // Use fallback company data
-        setCompanyData({
-          name: 'Your Company Name',
-          address: ['Your Company Address'],
-          phone: null,
-          email: null,
-          website: null,
-          vat: null,
-          logo: null,
-          currencySymbol: 'Rs',
-        });
-      } finally {
-        setLoading(false);
-      }
+    // Load complete order data including lines
+    useEffect(() => {
+        // Fetch complete order details from server
+        const fetchOrderDetails = async (orderId: number) => {
+            try {
+                const networkService = NetworkService.getInstance();
+
+                // Check if connected to server
+                if (!(await networkService.isConnected())) {
+                    throw new Error('No internet connection');
+                }
+
+                // Get session info
+                const sessionInfo = await (networkService as any).getSessionInfo();
+                const { serverAddress, session_id } = sessionInfo;
+
+                // Create payload to fetch order with lines
+                const payload = {
+                    jsonrpc: '2.0',
+                    method: 'call',
+                    params: {
+                        model: 'pos.order',
+                        method: 'read',
+                        args: [orderId],
+                        kwargs: {
+                            fields: [
+                                'id', 'name', 'date_order', 'amount_total', 'state', 'partner_id',
+                                'user_id', 'create_uid', 'session_id', 'config_id', 'amount_tax', 'amount_paid',
+                                'amount_return', 'pos_reference', 'lines',
+                            ],
+                        },
+                    },
+                    id: new Date().getTime(),
+                };
+
+                const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/read`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Cookie': `session_id=${session_id}`,
+                    },
+                    body: JSON.stringify(payload),
+                    credentials: 'include',
+                });
+
+                const data = await response.json();
+                if (data.error) {
+                    throw new Error(data.error.data?.message || 'Failed to fetch order details');
+                }
+
+                const orderData = data.result[0];
+
+                // If order has lines, fetch line details
+                let fetchedOrderLines = [];
+                if (orderData.lines && orderData.lines.length > 0) {
+                    console.log('🔍 Attempting to fetch line details for IDs:', orderData.lines);
+
+                    const linePayload = {
+                        jsonrpc: '2.0',
+                        method: 'call',
+                        params: {
+                            model: 'pos.order.line',
+                            method: 'read',
+                            args: [orderData.lines],
+                            kwargs: {
+                                fields: [
+                                    'id', 'product_id', 'qty', 'price_unit', 'price_subtotal',
+                                    'price_subtotal_incl', 'pack_lot_ids', 'full_product_name',
+                                    'product_uom_id', 'discount', 'tax_ids', 'order_id',
+                                    'create_date', 'write_date',
+                                ],
+                            },
+                        },
+                        id: new Date().getTime(),
+                    };
+
+                    console.log('📤 Sending line fetch request:', JSON.stringify(linePayload, null, 2));
+
+                    const lineResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/read`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Cookie': `session_id=${session_id}`,
+                        },
+                        body: JSON.stringify(linePayload),
+                        credentials: 'include',
+                    });
+
+                    const lineData = await lineResponse.json();
+                    console.log('📥 Line fetch response:', JSON.stringify(lineData, null, 2));
+
+                    if (lineData.error) {
+                        console.error('❌ Error fetching lines:', lineData.error);
+                        // Try alternative method - search_read instead of read
+                        console.log('🔄 Trying search_read method for lines...');
+
+                        const alternativePayload = {
+                            jsonrpc: '2.0',
+                            method: 'call',
+                            params: {
+                                model: 'pos.order.line',
+                                method: 'search_read',
+                                args: [
+                                    [['id', 'in', orderData.lines]],
+                                ],
+                                kwargs: {
+                                    fields: [
+                                        'id', 'product_id', 'qty', 'price_unit', 'price_subtotal',
+                                        'price_subtotal_incl', 'pack_lot_ids', 'full_product_name',
+                                        'product_uom_id', 'discount', 'tax_ids', 'order_id',
+                                        'create_date', 'write_date',
+                                    ],
+                                },
+                            },
+                            id: new Date().getTime(),
+                        };
+
+                        const altResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Cookie': `session_id=${session_id}`,
+                            },
+                            body: JSON.stringify(alternativePayload),
+                            credentials: 'include',
+                        });
+
+                        const altData = await altResponse.json();
+                        console.log('📥 Alternative line fetch response:', JSON.stringify(altData, null, 2));
+
+                        if (!altData.error && altData.result) {
+                            fetchedOrderLines = altData.result;
+                            console.log('✅ Successfully fetched lines using search_read method');
+                        }
+                    } else if (lineData.result) {
+                        fetchedOrderLines = lineData.result;
+                        console.log('✅ Successfully fetched lines using read method');
+                    }
+
+                    if (fetchedOrderLines.length === 0) {
+                        console.warn('⚠️ Still no lines found. Trying to fetch by order_id...');
+
+                        // Try fetching by order_id as last resort
+                        const orderIdPayload = {
+                            jsonrpc: '2.0',
+                            method: 'call',
+                            params: {
+                                model: 'pos.order.line',
+                                method: 'search_read',
+                                args: [
+                                    [['order_id', '=', orderId]],
+                                ],
+                                kwargs: {
+                                    fields: [
+                                        'id', 'product_id', 'qty', 'price_unit', 'price_subtotal',
+                                        'price_subtotal_incl', 'pack_lot_ids', 'full_product_name',
+                                        'product_uom_id', 'discount', 'tax_ids', 'order_id',
+                                        'create_date', 'write_date',
+                                    ],
+                                },
+                            },
+                            id: new Date().getTime(),
+                        };
+
+                        const orderIdResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Cookie': `session_id=${session_id}`,
+                            },
+                            body: JSON.stringify(orderIdPayload),
+                            credentials: 'include',
+                        });
+
+                        const orderIdData = await orderIdResponse.json();
+                        console.log('📥 Order ID line fetch response:', JSON.stringify(orderIdData, null, 2));
+
+                        if (!orderIdData.error && orderIdData.result) {
+                            fetchedOrderLines = orderIdData.result;
+                            console.log('✅ Successfully fetched lines using order_id search');
+                        }
+                    }
+                }
+
+                // Fetch payment details for this order
+                let paymentData = [];
+                const paymentSearchPayload = {
+                    jsonrpc: '2.0',
+                    method: 'call',
+                    params: {
+                        model: 'pos.payment',
+                        method: 'search_read',
+                        args: [
+                            [['pos_order_id', '=', orderId]],
+                        ],
+                        kwargs: {
+                            fields: [
+                                'id', 'amount', 'payment_method_id', 'payment_date', 'payment_status',
+                            ],
+                        },
+                    },
+                    id: new Date().getTime(),
+                };
+
+                const paymentResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.payment/search_read`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Cookie': `session_id=${session_id}`,
+                    },
+                    body: JSON.stringify(paymentSearchPayload),
+                    credentials: 'include',
+                });
+
+                const paymentResponseData = await paymentResponse.json();
+                if (!paymentResponseData.error && paymentResponseData.result) {
+                    paymentData = paymentResponseData.result;
+                }
+
+                return { order: orderData, lines: fetchedOrderLines, payments: paymentData };
+            } catch (error) {
+                console.error('Error fetching order details:', error);
+                throw error;
+            }
+        };
+
+        const loadOrderData = async () => {
+            try {
+                setLoading(true);
+
+                // Load company data
+                const company = await CompanyService.getCompanyForReceipt();
+                setCompanyData(company);
+
+                // Try to fetch detailed order lines from server
+                let lines = [];
+                let payments = [];
+
+                try {
+                    const serverData = await fetchOrderDetails(order.id);
+
+                    console.log('🔍 Server response:', JSON.stringify(serverData, null, 2));
+
+                    // Store the fetched order data
+                    setFetchedOrderData(serverData.order);
+
+                    // Handle order lines
+                    if (serverData.lines && serverData.lines.length > 0) {
+                        lines = serverData.lines.map((line: any) => ({
+                            id: line.id,
+                            name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                            quantity: line.qty || 1,
+                            price: line.price_unit || 0,
+                            total: line.price_subtotal_incl || line.price_subtotal || 0,
+                            lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null,
+                            has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
+                            discount: line.discount || 0,
+                            product_uom: Array.isArray(line.product_uom_id) ? line.product_uom_id[1] : 'Units',
+                            order_id: line.order_id,
+                            create_date: line.create_date,
+                            pack_lot_ids: line.pack_lot_ids || [],
+                        }));
+
+                        console.log('✅ Fetched order lines from server:', lines.length, 'lines with lots:', lines.filter((l: any) => l.has_lot).length);
+                        console.log('📦 Mapped lines:', JSON.stringify(lines, null, 2));
+
+                        // Store complete order data in WatermelonDB for future access
+                        try {
+                            const fetchedOrder = serverData.order;
+                            await OrderRepository.saveOrderWithDetails({
+                                odoo_id: fetchedOrder.id,
+                                pos_reference: fetchedOrder.pos_reference || fetchedOrder.name,
+                                partner_id: Array.isArray(fetchedOrder.partner_id) ? fetchedOrder.partner_id[0] : undefined,
+                                session_id: Array.isArray(fetchedOrder.session_id) ? fetchedOrder.session_id[0] : fetchedOrder.session_id,
+                                config_id: Array.isArray(fetchedOrder.config_id) ? fetchedOrder.config_id[0] : fetchedOrder.config_id,
+                                user_id: Array.isArray(fetchedOrder.user_id) ? fetchedOrder.user_id[0] : fetchedOrder.user_id,
+                                cashier_name: Array.isArray(fetchedOrder.create_uid) ? fetchedOrder.create_uid[1] : (Array.isArray(fetchedOrder.user_id) ? fetchedOrder.user_id[1] : 'Unknown'),
+                                amount_total: fetchedOrder.amount_total,
+                                amount_tax: fetchedOrder.amount_tax || 0,
+                                amount_paid: fetchedOrder.amount_paid || fetchedOrder.amount_total,
+                                amount_return: fetchedOrder.amount_return || 0,
+                                state: fetchedOrder.state,
+                                company_id: 1, // Default company ID
+                                date_order: new Date(fetchedOrder.date_order),
+                                sequence_number: 1,
+                                orderLines: serverData.lines.map((line: any) => ({
+                                    odoo_id: line.id,
+                                    product_id: Array.isArray(line.product_id) ? line.product_id[0] : line.product_id,
+                                    product_name: Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product',
+                                    product_uom_id: Array.isArray(line.product_uom_id) ? line.product_uom_id[0] : undefined,
+                                    qty: line.qty || 1,
+                                    price_unit: line.price_unit || 0,
+                                    price_subtotal: line.price_subtotal || 0,
+                                    price_subtotal_incl: line.price_subtotal_incl || line.price_subtotal || 0,
+                                    discount: line.discount || 0,
+                                    full_product_name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                    tax_ids: JSON.stringify(line.tax_ids || []),
+                                    lot_id: line.lot_id || undefined,
+                                    lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : undefined,
+                                    has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
+                                    tracking: line.tracking || undefined,
+                                    pack_lot_ids: JSON.stringify(line.pack_lot_ids || []),
+                                })),
+                                paymentLines: serverData.payments.map((payment: any) => ({
+                                    odoo_id: payment.id,
+                                    payment_method_id: Array.isArray(payment.payment_method_id) ? payment.payment_method_id[0] : payment.payment_method_id,
+                                    payment_method_name: Array.isArray(payment.payment_method_id) ? payment.payment_method_id[1] : 'Unknown Method',
+                                    payment_method_type: 'server_payment',
+                                    amount: payment.amount || 0,
+                                    payment_date: payment.payment_date || new Date().toISOString(),
+                                    payment_status: payment.payment_status || 'paid',
+                                    journal_id: 1, // Default journal ID
+                                })),
+                            });
+                            console.log('💾 Saved order data to WatermelonDB');
+                        } catch (dbError) {
+                            console.warn('⚠️ Failed to save to WatermelonDB:', dbError);
+                            // Continue without failing the display
+                        }
+                    } else {
+                        console.warn('⚠️ No lines received from server, serverData.lines:', serverData.lines);
+
+                        // If order has line IDs but no line data fetched, log for debugging
+                        if (order.lines && Array.isArray(order.lines) && order.lines.length > 0) {
+                            console.warn('📋 Order has line IDs but server fetch failed to get line details:', order.lines);
+                        }
+                    }
+
+                    // Handle payment lines - update the order with server payment data
+                    if (serverData.payments && serverData.payments.length > 0) {
+                        payments = serverData.payments.map((payment: any) => ({
+                            id: payment.id,
+                            methodName: payment.payment_method_id?.[1] || payment.payment_method_id || 'Unknown Method',
+                            methodType: 'server_payment', // Mark as server payment
+                            amount: payment.amount || 0,
+                            payment_date: payment.payment_date,
+                            payment_status: payment.payment_status,
+                        }));
+                    }
+                } catch (serverError) {
+                    console.warn('❌ Could not fetch from server, checking WatermelonDB first:', serverError);
+
+                    // Try to get data from WatermelonDB first
+                    try {
+                        const dbOrderData = await OrderRepository.getOrderByOdooId(order.id);
+                        if (dbOrderData) {
+                            console.log('📱 Found order data in WatermelonDB');
+
+                            lines = dbOrderData.orderLines.map((line: any) => ({
+                                id: line.odooId || line.id,
+                                name: line.fullProductName || line.productName,
+                                quantity: line.qty,
+                                price: line.priceUnit,
+                                total: line.priceSubtotalIncl || line.priceSubtotal,
+                                lot_name: line.lotName,
+                                has_lot: line.hasLot,
+                                discount: line.discount,
+                                product_uom: 'Units', // Could be enhanced to get from product_uom_id
+                            }));
+
+                            payments = dbOrderData.paymentLines.map((payment: any) => ({
+                                id: payment.odooId || payment.id,
+                                methodName: payment.paymentMethodName,
+                                methodType: payment.paymentMethodType,
+                                amount: payment.amount,
+                                payment_date: payment.paymentDate,
+                                payment_status: payment.paymentStatus,
+                            }));
+
+                            console.log('✅ Using WatermelonDB data - lines:', lines.length, 'payments:', payments.length);
+                        } else {
+                            console.log('📱 No WatermelonDB data found, falling back to local order data');
+                            throw new Error('No WatermelonDB data');
+                        }
+                    } catch (dbError) {
+                        console.log('📋 Local order data:', JSON.stringify(order, null, 2));
+
+                        // Fallback to local order data
+                        if (order.lines && Array.isArray(order.lines) && order.lines.length > 0) {
+                            console.log('🔄 Processing local order lines:', order.lines.length);
+                            lines = order.lines.map((line: any, index: number) => {
+                                console.log(`🔍 Processing line ${index}:`, JSON.stringify(line, null, 2));
+
+                                if (Array.isArray(line)) {
+                                    const lineData = line[2] || {};
+                                    return {
+                                        id: lineData.id || index,
+                                        name: lineData.product_id?.[1] || lineData.name || lineData.full_product_name || 'Unknown Product',
+                                        quantity: lineData.qty || lineData.quantity || 1,
+                                        price: lineData.price_unit || lineData.price || 0,
+                                        total: (lineData.qty || lineData.quantity || 1) * (lineData.price_unit || lineData.price || 0),
+                                        lot_name: lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0 ? `${lineData.pack_lot_ids.length} lot(s)` : null,
+                                        has_lot: !!(lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0),
+                                        discount: lineData.discount || 0,
+                                        product_uom: 'Units',
+                                        pack_lot_ids: lineData.pack_lot_ids || [],
+                                    };
+                                } else {
+                                    return {
+                                        id: line.id || index,
+                                        name: line.name || line.product_name || line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                        quantity: line.quantity || line.qty || 1,
+                                        price: line.price_unit || line.price || 0,
+                                        total: (line.quantity || line.qty || 1) * (line.price_unit || line.price || 0),
+                                        lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null,
+                                        has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
+                                        discount: line.discount || 0,
+                                        product_uom: 'Units',
+                                        pack_lot_ids: line.pack_lot_ids || [],
+                                    };
+                                }
+                            });
+                            console.log('✅ Processed local order lines:', JSON.stringify(lines, null, 2));
+                        } else {
+                            console.warn('⚠️ No local order lines found, order.lines:', order.lines);
+                        }
+
+                        // Fallback to local payment data if available
+                        if (order.payment_ids && Array.isArray(order.payment_ids) && order.payment_ids.length > 0) {
+                            payments = order.payment_ids.map((payment: any, index: number) => {
+                                if (Array.isArray(payment)) {
+                                    const paymentData = payment[2] || {};
+                                    return {
+                                        id: paymentData.id || index,
+                                        methodName: paymentData.payment_method_id?.[1] || paymentData.name || 'Payment Method',
+                                        methodType: 'local_payment',
+                                        amount: paymentData.amount || 0,
+                                    };
+                                } else {
+                                    return {
+                                        id: payment.id || index,
+                                        methodName: payment.payment_method_id?.[1] || payment.name || 'Payment Method',
+                                        methodType: 'local_payment',
+                                        amount: payment.amount || 0,
+                                    };
+                                }
+                            });
+                        }
+                    }
+                }
+
+                // If still no lines, create a default item only as absolute last resort
+                if (lines.length === 0) {
+                    console.warn('🚨 ABSOLUTE FALLBACK: No lines found anywhere, creating default line. Order data:', {
+                        id: order.id,
+                        name: order.name,
+                        pos_reference: order.pos_reference,
+                        amount_total: order.amount_total,
+                        hasLines: !!order.lines,
+                        linesLength: order.lines?.length,
+                        linesType: typeof order.lines,
+                        linesData: order.lines,
+                    });
+
+                    lines = [{
+                        id: 1,
+                        name: `Order ${order.pos_reference || order.name} - Items Not Available`,
+                        quantity: 1,
+                        price: order.amount_total,
+                        total: order.amount_total,
+                        lot_name: null,
+                        has_lot: false,
+                        discount: 0,
+                        product_uom: 'Units',
+                    }];
+
+                    console.log('🚨 Created fallback line:', lines);
+                } else {
+                    console.log('✅ Final order lines to display:', lines.length, 'lines');
+                }
+
+                // If still no payments, create a default payment
+                if (payments.length === 0) {
+                    payments = [{
+                        methodName: 'Payment',
+                        methodType: 'cash',
+                        amount: order.amount_paid || order.amount_total,
+                    }];
+                }
+
+                setOrderLines(lines);
+                setPaymentLines(payments);
+
+            } catch (error) {
+                console.error('❌ Error loading order data:', error);
+                // Use fallback company data
+                setCompanyData({
+                    name: 'Your Company Name',
+                    address: ['Your Company Address'],
+                    phone: null,
+                    email: null,
+                    website: null,
+                    vat: null,
+                    logo: null,
+                    currencySymbol: 'Rs',
+                });
+
+                // Fallback order lines
+                setOrderLines([{
+                    id: 1,
+                    name: 'Order Items',
+                    quantity: 1,
+                    price: order.amount_total,
+                    total: order.amount_total,
+                    lot_name: null,
+                    has_lot: false,
+                    discount: 0,
+                    product_uom: 'Units',
+                }]);
+
+                setPaymentLines([{
+                    methodName: 'Payment',
+                    methodType: 'cash',
+                    amount: order.amount_paid || order.amount_total,
+                }]);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        loadOrderData();
+    }, [order]);
+
+    const handlePrint = async () => {
+        if (!receiptRef.current) {
+            Alert.alert('Error', 'Receipt not ready for printing');
+            return;
+        }
+
+        setPrinting(true);
+        try {
+            const uri = await captureRef(receiptRef.current, {
+                format: 'png',
+                quality: 1,
+            });
+
+            await RNPrint.print({
+                filePath: uri,
+            });
+
+            Alert.alert('Success', 'Receipt printed successfully');
+        } catch (error) {
+            console.error('Print error:', error);
+            Alert.alert('Error', 'Failed to print receipt');
+        } finally {
+            setPrinting(false);
+        }
     };
-    loadCompanyData();
-  }, []);
 
-  const handlePrint = async () => {
-    if (!receiptRef.current) {
-      Alert.alert('Error', 'Receipt not ready for printing');
-      return;
+    const handleShare = async () => {
+        if (!receiptRef.current) {
+            Alert.alert('Error', 'Receipt not ready for sharing');
+            return;
+        }
+
+        try {
+            const uri = await captureRef(receiptRef.current, {
+                format: 'png',
+                quality: 1,
+            });
+
+            // Here you can implement sharing logic with the uri
+            // For example, using React Native Share or similar
+            console.log('Receipt captured:', uri);
+            Alert.alert('Success', 'Receipt image captured successfully');
+        } catch (error) {
+            console.error('Share error:', error);
+            Alert.alert('Error', 'Failed to capture receipt');
+        }
+    };
+
+    const handleSendEmail = () => {
+        if (!email.trim()) {
+            Alert.alert('Error', 'Please enter an email address');
+            return;
+        }
+
+        setSending(true);
+        // Simulate email sending
+        setTimeout(() => {
+            setSending(false);
+            Alert.alert('Success', `Receipt sent to ${email}`);
+            setEmail('');
+        }, 2000);
+    };
+
+    const formatCurrency = (amount: number): string => {
+        return `LKR ${amount.toFixed(2)}`;
+    };
+
+    const formatDate = (dateString: string): string => {
+        const date = new Date(dateString);
+        return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+    };
+
+    if (loading) {
+        return (
+            <SafeAreaView style={styles.container}>
+                <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="large" color="#875A7B" />
+                    <Text style={styles.loadingText}>Loading receipt...</Text>
+                </View>
+            </SafeAreaView>
+        );
     }
 
-    setPrinting(true);
-    try {
-      const uri = await captureRef(receiptRef.current, {
-        format: 'png',
-        quality: 1,
-      });
-
-      await RNPrint.print({
-        filePath: uri,
-      });
-
-      Alert.alert('Success', 'Receipt printed successfully');
-    } catch (error) {
-      console.error('Print error:', error);
-      Alert.alert('Error', 'Failed to print receipt');
-    } finally {
-      setPrinting(false);
-    }
-  };
-
-  const handleShare = async () => {
-    if (!receiptRef.current) {
-      Alert.alert('Error', 'Receipt not ready for sharing');
-      return;
-    }
-
-    try {
-      const uri = await captureRef(receiptRef.current, {
-        format: 'png',
-        quality: 1,
-      });
-
-      // Here you can implement sharing logic with the uri
-      // For example, using React Native Share or similar
-      console.log('Receipt captured:', uri);
-      Alert.alert('Success', 'Receipt image captured successfully');
-    } catch (error) {
-      console.error('Share error:', error);
-      Alert.alert('Error', 'Failed to capture receipt');
-    }
-  };
-
-  const handleSendEmail = () => {
-    if (!email.trim()) {
-      Alert.alert('Error', 'Please enter an email address');
-      return;
-    }
-
-    setSending(true);
-    // Simulate email sending
-    setTimeout(() => {
-      setSending(false);
-      Alert.alert('Success', `Receipt sent to ${email}`);
-      setEmail('');
-    }, 2000);
-  };
-
-  const formatCurrency = (amount: number): string => {
-    return `${companyData?.currencySymbol || 'Rs'} ${amount.toFixed(2)}`;
-  };
-
-  const formatDate = (dateString: string): string => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
-  };
-
-  if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#875A7B" />
-          <Text style={styles.loadingText}>Loading receipt...</Text>
-        </View>
-      </SafeAreaView>
+        <SafeAreaView style={styles.container}>
+            {/* Header */}
+            <View style={styles.header}>
+                <TouchableOpacity
+                    style={styles.backButton}
+                    onPress={() => navigation.goBack()}
+                >
+                    <ArrowLeftIcon width={24} height={24} color="#875A7B" />
+                </TouchableOpacity>
+                <Text style={styles.headerTitle}>Receipt Reprint</Text>
+                <View style={styles.headerActions}>
+                    <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={handleShare}
+                    >
+                        <ShareIcon width={20} height={20} color="#875A7B" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.actionButton, printing && styles.disabledButton]}
+                        onPress={handlePrint}
+                        disabled={printing}
+                    >
+                        <PrintIcon width={20} height={20} color={printing ? '#ccc' : '#875A7B'} />
+                    </TouchableOpacity>
+                </View>
+            </View>
+
+            <ScrollView style={styles.receiptContainer} showsVerticalScrollIndicator={false}>
+                {/* Receipt Container */}
+                <View style={styles.receiptWrapper}>
+                    <View ref={receiptRef} style={styles.receipt}>
+                        {/* Company Logo and Header */}
+                        <View style={styles.receiptHeader}>
+                            {companyData?.logo ? (
+                                <View style={styles.logoContainer}>
+                                    <Image
+                                        source={{ uri: `data:image/png;base64,${companyData.logo}` }}
+                                        style={styles.companyLogo}
+                                        resizeMode="contain"
+                                    />
+                                </View>
+                            ) : (
+                                <View style={styles.logoContainer}>
+                                    <Text style={styles.logoPlaceholder}>📷</Text>
+                                </View>
+                            )}
+                            <Text style={styles.companyName}>{companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</Text>
+                            {companyData?.address && companyData.address.length > 0 && (
+                                <View style={styles.addressContainer}>
+                                    <Text style={styles.addressLine}>
+                                        {companyData.address.slice(0, Math.ceil(companyData.address.length / 2)).join(', ')}
+                                    </Text>
+                                    {companyData.address.length > 1 && (
+                                        <Text style={styles.addressLine}>
+                                            {companyData.address.slice(Math.ceil(companyData.address.length / 2)).join(', ')}
+                                        </Text>
+                                    )}
+                                </View>
+                            )}
+                            {companyData?.phone && <Text style={styles.companyDetails}>Tel: {companyData.phone}</Text>}
+                            {!companyData?.phone && <Text style={styles.companyDetails}>Tel: 071 107 3600</Text>}
+                            {companyData?.email && <Text style={styles.companyDetails}>{companyData.email}</Text>}
+                            {!companyData?.email && <Text style={styles.companyDetails}>info@malindudairy.com</Text>}
+                            {companyData?.website && <Text style={styles.companyDetails}>{companyData.website}</Text>}
+                        </View>
+
+                        {/* Divider */}
+                        <View style={styles.divider} />
+
+                        {/* Sales Officer */}
+                        <View style={styles.infoRow}>
+                            <Text style={styles.infoLabel}>Sales officer</Text>
+                            <Text style={styles.infoValue}>
+                                {fetchedOrderData && Array.isArray(fetchedOrderData.create_uid)
+                                    ? fetchedOrderData.create_uid[1]
+                                    : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown')}
+                            </Text>
+                        </View>
+
+                        {/* Customer Info */}
+                        {order.partner_id && Array.isArray(order.partner_id) ? (
+                            <View style={styles.infoRow}>
+                                <Text style={styles.infoLabel}>Customer</Text>
+                                <Text style={styles.infoValue}>{order.partner_id[1]}</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.infoRow}>
+                                <Text style={styles.infoLabel}>Customer</Text>
+                                <Text style={styles.infoValue}>Walk-in Customer</Text>
+                            </View>
+                        )}
+
+                        {/* Divider */}
+                        <View style={styles.divider} />
+
+                        {/* Order Reference and Date */}
+                        <View style={styles.orderDetailsSection}>
+                            <Text style={styles.orderRef}>{order.pos_reference || order.name}</Text>
+                            <Text style={styles.orderDate}>
+                                {formatDate(order.date_order)}
+                            </Text>
+                        </View>
+
+                        {/* Divider */}
+                        <View style={styles.divider} />
+
+                        {/* Order Items */}
+                        <View style={styles.itemsSection}>
+                            {orderLines.map((item, index) => (
+                                <View key={index} style={styles.itemContainer}>
+                                    {/* Product Name */}
+                                    <View style={styles.itemRow}>
+                                        <Text style={styles.productName}>{item.name}</Text>
+                                        <Text style={styles.itemPrice}>{formatCurrency(item.total)}</Text>
+                                    </View>
+
+                                    {/* Quantity and Unit Price */}
+                                    <View style={styles.itemSubRow}>
+                                        <Text style={styles.itemDetails}>
+                                            {item.quantity.toFixed(2)} {item.product_uom || 'Units'} × {formatCurrency(item.price)} / {item.product_uom || 'Units'}
+                                        </Text>
+                                        {item.discount > 0 && (
+                                            <Text style={styles.discountInfo}>
+                                                Discount: {item.discount}%
+                                            </Text>
+                                        )}
+                                    </View>
+
+                                    {/* Lot Information if available */}
+                                    {item.lot_name && (
+                                        <View style={styles.itemSubRow}>
+                                            <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
+                                        </View>
+                                    )}
+                                </View>
+                            ))}
+                        </View>
+
+                        {/* Divider */}
+                        <View style={styles.divider} />
+
+                        {/* Total Section */}
+                        <View style={styles.totalSection}>
+                            <View style={styles.totalRow}>
+                                <Text style={styles.totalLabel}>TOTAL</Text>
+                                <Text style={styles.totalAmount}>{formatCurrency(order.amount_total)}</Text>
+                            </View>
+                        </View>
+
+                        {/* Double line for emphasis */}
+                        <View style={styles.doubleDivider}>
+                            <View style={styles.divider} />
+                            <View style={styles.dividerSpaced} />
+                        </View>
+
+                        {/* Payment Details */}
+                        <View style={styles.paymentSection}>
+                            <Text style={styles.paymentTitle}>Paid With</Text>
+                            {paymentLines.map((payment, index) => (
+                                <View key={index} style={styles.paymentRow}>
+                                    <Text style={styles.paymentMethod}>{payment.methodName}</Text>
+                                    <Text style={styles.paymentAmount}>{formatCurrency(payment.amount)}</Text>
+                                </View>
+                            ))}
+                        </View>
+
+                        {/* Divider */}
+                        <View style={styles.divider} />
+
+                        {/* Footer */}
+                        <View style={styles.footer}>
+                            <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
+                            <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
+                            <Text style={styles.footerText}>
+                                Reprinted on: {new Date().toLocaleDateString()} {new Date().toLocaleTimeString()}
+                            </Text>
+                            <Text style={styles.footerText}>Status: {order.state.toUpperCase()}</Text>
+                        </View>
+
+                        {/* Divider */}
+                        <View style={styles.centerDivider}>
+                            <View style={styles.subDivider} />
+                        </View>
+                    </View>
+                </View>
+
+                {/* Email Section */}
+                <View style={styles.emailSection}>
+                    <Text style={styles.emailTitle}>Send Receipt via Email</Text>
+                    <View style={styles.emailInputContainer}>
+                        <MailIcon width={20} height={20} color="#666" />
+                        <TextInput
+                            style={styles.emailInput}
+                            placeholder="Enter email address"
+                            value={email}
+                            onChangeText={setEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                        />
+                        <TouchableOpacity
+                            style={[styles.sendButton, sending && styles.disabledButton]}
+                            onPress={handleSendEmail}
+                            disabled={sending}
+                        >
+                            {sending ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <Text style={styles.sendButtonText}>Send</Text>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </ScrollView>
+
+            {/* Action Buttons */}
+            <View style={styles.actionBar}>
+                <TouchableOpacity
+                    style={[styles.printButton, printing && styles.disabledButton]}
+                    onPress={handlePrint}
+                    disabled={printing}
+                >
+                    <PrintIcon width={24} height={24} color="#fff" />
+                    <Text style={styles.actionButtonText}>
+                        {printing ? 'Printing...' : 'Print Receipt'}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+        </SafeAreaView>
     );
-  }
-
-  return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <ArrowLeftIcon width={24} height={24} color="#875A7B" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Receipt Reprint</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleShare}
-          >
-            <ShareIcon width={20} height={20} color="#875A7B" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionButton, printing && styles.disabledButton]}
-            onPress={handlePrint}
-            disabled={printing}
-          >
-            <PrintIcon width={20} height={20} color={printing ? '#ccc' : '#875A7B'} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {/* Receipt Container */}
-        <View style={styles.receiptContainer}>
-          <View ref={receiptRef} style={styles.receipt}>
-            {/* Company Header */}
-            <View style={styles.companyHeader}>
-              {companyData?.logo && (
-                <Image
-                  source={{ uri: `data:image/png;base64,${companyData.logo}` }}
-                  style={styles.logo}
-                />
-              )}
-              <Text style={styles.companyName}>{companyData?.name}</Text>
-              {companyData?.address.map((line, index) => (
-                <Text key={index} style={styles.companyAddress}>{line}</Text>
-              ))}
-              {companyData?.phone && (
-                <Text style={styles.companyContact}>Tel: {companyData.phone}</Text>
-              )}
-              {companyData?.email && (
-                <Text style={styles.companyContact}>Email: {companyData.email}</Text>
-              )}
-              {companyData?.vat && (
-                <Text style={styles.companyContact}>VAT: {companyData.vat}</Text>
-              )}
-            </View>
-
-            {/* Receipt Header */}
-            <View style={styles.receiptHeader}>
-              <Text style={styles.receiptTitle}>RECEIPT</Text>
-              <View style={styles.separator} />
-            </View>
-
-            {/* Order Details */}
-            <View style={styles.orderDetails}>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Order #:</Text>
-                <Text style={styles.detailValue}>{order.pos_reference || order.name}</Text>
-              </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Date:</Text>
-                <Text style={styles.detailValue}>{formatDate(order.date_order)}</Text>
-              </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Cashier:</Text>
-                <Text style={styles.detailValue}>
-                  {Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown'}
-                </Text>
-              </View>
-              {order.partner_id && Array.isArray(order.partner_id) && (
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Customer:</Text>
-                  <Text style={styles.detailValue}>{order.partner_id[1]}</Text>
-                </View>
-              )}
-              {order.session_id && Array.isArray(order.session_id) && (
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Session:</Text>
-                  <Text style={styles.detailValue}>{order.session_id[1]}</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.separator} />
-
-            {/* Items */}
-            <View style={styles.itemsHeader}>
-              <Text style={[styles.itemHeaderText, styles.itemName]}>Item</Text>
-              <Text style={[styles.itemHeaderText, styles.itemQty]}>Qty</Text>
-              <Text style={[styles.itemHeaderText, styles.itemPrice]}>Price</Text>
-              <Text style={[styles.itemHeaderText, styles.itemTotal]}>Total</Text>
-            </View>
-
-            <View style={styles.itemsSeparator} />
-
-            {order.lines && Array.isArray(order.lines) && order.lines.length > 0 ? (
-              order.lines.map((line: any, index: number) => {
-                const quantity = line.quantity || line[2] || 1;
-                const price = line.price_unit || line[3] || 0;
-                const total = quantity * price;
-                const name = line.name || line[1] || 'Item';
-
-                return (
-                  <View key={index} style={styles.itemRow}>
-                    <Text style={[styles.itemText, styles.itemNameText]} numberOfLines={2}>
-                      {name}
-                      {line.lot_name && `\nLot: ${line.lot_name}`}
-                    </Text>
-                    <Text style={[styles.itemText, styles.itemQtyText]}>
-                      {quantity}
-                    </Text>
-                    <Text style={[styles.itemText, styles.itemPriceText]}>
-                      {formatCurrency(price)}
-                    </Text>
-                    <Text style={[styles.itemText, styles.itemTotalText]}>
-                      {formatCurrency(total)}
-                    </Text>
-                  </View>
-                );
-              })
-            ) : (
-              <View style={styles.itemRow}>
-                <Text style={styles.noItemsText}>No items found</Text>
-              </View>
-            )}
-
-            <View style={styles.separator} />
-
-            {/* Totals */}
-            <View style={styles.totalsSection}>
-              {order.amount_tax && order.amount_tax > 0 && (
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Subtotal:</Text>
-                  <Text style={styles.totalValue}>
-                    {formatCurrency(order.amount_total - order.amount_tax)}
-                  </Text>
-                </View>
-              )}
-              {order.amount_tax && order.amount_tax > 0 && (
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Tax:</Text>
-                  <Text style={styles.totalValue}>
-                    {formatCurrency(order.amount_tax)}
-                  </Text>
-                </View>
-              )}
-              <View style={[styles.totalRow, styles.grandTotalRow]}>
-                <Text style={styles.grandTotalLabel}>TOTAL:</Text>
-                <Text style={styles.grandTotalValue}>
-                  {formatCurrency(order.amount_total)}
-                </Text>
-              </View>
-            </View>
-
-            {/* Payment Information */}
-            <View style={styles.separator} />
-            <View style={styles.paymentSection}>
-              <Text style={styles.paymentTitle}>PAYMENT</Text>
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Amount Paid:</Text>
-                <Text style={styles.totalValue}>
-                  {formatCurrency(order.amount_paid || order.amount_total)}
-                </Text>
-              </View>
-              {order.amount_return && order.amount_return > 0 && (
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Change:</Text>
-                  <Text style={styles.totalValue}>
-                    {formatCurrency(order.amount_return)}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Footer */}
-            <View style={styles.receiptFooter}>
-              <Text style={styles.footerText}>Thank you for your business!</Text>
-              <Text style={styles.footerText}>
-                This is a reprinted receipt - {new Date().toLocaleDateString()}
-              </Text>
-              <Text style={styles.footerText}>Status: {order.state.toUpperCase()}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Email Section */}
-        <View style={styles.emailSection}>
-          <Text style={styles.emailTitle}>Send Receipt via Email</Text>
-          <View style={styles.emailInputContainer}>
-            <MailIcon width={20} height={20} color="#666" />
-            <TextInput
-              style={styles.emailInput}
-              placeholder="Enter email address"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            <TouchableOpacity
-              style={[styles.sendButton, sending && styles.disabledButton]}
-              onPress={handleSendEmail}
-              disabled={sending}
-            >
-              {sending ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.sendButtonText}>Send</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-
-      {/* Action Buttons */}
-      <View style={styles.actionBar}>
-        <TouchableOpacity
-          style={[styles.printButton, printing && styles.disabledButton]}
-          onPress={handlePrint}
-          disabled={printing}
-        >
-          <PrintIcon width={24} height={24} color="#fff" />
-          <Text style={styles.actionButtonText}>
-            {printing ? 'Printing...' : 'Print Receipt'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
-  );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#666',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    elevation: 2,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#212529',
-    flex: 1,
-    textAlign: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-  },
-  actionButton: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  disabledButton: {
-    opacity: 0.5,
-  },
-  scrollContainer: {
-    flex: 1,
-  },
-  receiptContainer: {
-    padding: 16,
-  },
-  receipt: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 8,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  companyHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  logo: {
-    width: 80,
-    height: 80,
-    marginBottom: 10,
-    borderRadius: 8,
-  },
-  companyName: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#212529',
-    marginBottom: 4,
-    textAlign: 'center',
-  },
-  companyAddress: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  companyContact: {
-    fontSize: 12,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  receiptHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  receiptTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#212529',
-    marginBottom: 10,
-  },
-  separator: {
-    height: 1,
-    backgroundColor: '#e9ecef',
-    marginVertical: 10,
-  },
-  orderDetails: {
-    marginBottom: 10,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 2,
-  },
-  detailLabel: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
-  detailValue: {
-    fontSize: 14,
-    color: '#212529',
-    fontWeight: '500',
-  },
-  itemsHeader: {
-    flexDirection: 'row',
-    paddingVertical: 8,
-  },
-  itemHeaderText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#212529',
-  },
-  itemsSeparator: {
-    height: 1,
-    backgroundColor: '#dee2e6',
-    marginBottom: 8,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f8f9fa',
-  },
-  itemText: {
-    fontSize: 13,
-    color: '#212529',
-    lineHeight: 18,
-  },
-  lotText: {
-    fontSize: 11,
-    color: '#666',
-    fontStyle: 'italic',
-  },
-  noItemsText: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
-  totalsSection: {
-    marginTop: 10,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  totalLabel: {
-    fontSize: 14,
-    color: '#666',
-  },
-  totalValue: {
-    fontSize: 14,
-    color: '#212529',
-    fontWeight: '500',
-  },
-  grandTotalRow: {
-    borderTopWidth: 2,
-    borderTopColor: '#212529',
-    marginTop: 8,
-    paddingTop: 8,
-  },
-  grandTotalLabel: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#212529',
-  },
-  grandTotalValue: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#875A7B',
-  },
-  paymentSection: {
-    marginTop: 10,
-  },
-  paymentTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#212529',
-    marginBottom: 8,
-  },
-  receiptFooter: {
-    alignItems: 'center',
-    marginTop: 20,
-    paddingTop: 15,
-    borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
-  },
-  footerText: {
-    fontSize: 12,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 16,
-    marginBottom: 2,
-  },
-  emailSection: {
-    margin: 16,
-    padding: 16,
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    elevation: 2,
-  },
-  emailTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#212529',
-    marginBottom: 12,
-  },
-  emailInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    backgroundColor: '#f8f9fa',
-  },
-  emailInput: {
-    flex: 1,
-    marginLeft: 8,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: '#212529',
-  },
-  sendButton: {
-    backgroundColor: '#875A7B',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 6,
-    marginLeft: 8,
-  },
-  sendButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  actionBar: {
-    padding: 16,
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
-  },
-  printButton: {
-    backgroundColor: '#875A7B',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    borderRadius: 8,
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginLeft: 8,
-  },
-  // Item header styles
-  itemName: {
-    flex: 2,
-  },
-  itemQty: {
-    flex: 1,
-    textAlign: 'center',
-  },
-  itemPrice: {
-    flex: 1,
-    textAlign: 'right',
-  },
-  itemTotal: {
-    flex: 1,
-    textAlign: 'right',
-  },
-  // Item text styles
-  itemNameText: {
-    flex: 2,
-  },
-  itemQtyText: {
-    flex: 1,
-    textAlign: 'center',
-  },
-  itemPriceText: {
-    flex: 1,
-    textAlign: 'right',
-  },
-  itemTotalText: {
-    flex: 1,
-    textAlign: 'right',
-  },
+    container: {
+        flex: 1,
+        backgroundColor: '#f8f9fa',
+    },
+    loadingContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    loadingText: {
+        marginTop: 12,
+        fontSize: 16,
+        color: '#666',
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: '#e9ecef',
+        elevation: 2,
+    },
+    backButton: {
+        padding: 8,
+    },
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#212529',
+        flex: 1,
+        textAlign: 'center',
+    },
+    headerActions: {
+        flexDirection: 'row',
+    },
+    actionButton: {
+        padding: 8,
+        marginLeft: 8,
+    },
+    disabledButton: {
+        opacity: 0.5,
+    },
+    receiptContainer: {
+        flex: 1,
+    },
+    receiptWrapper: {
+        padding: 8,
+    },
+    receipt: {
+        backgroundColor: '#fff',
+        padding: 12,
+        borderRadius: 8,
+        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+    },
+    receiptHeader: {
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    logoContainer: {
+        marginBottom: 4,
+        alignItems: 'center',
+    },
+    companyLogo: {
+        width: 40,
+        height: 40,
+        borderRadius: 4,
+    },
+    logoPlaceholder: {
+        fontSize: 20,
+        textAlign: 'center',
+    },
+    companyName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#212529',
+        textAlign: 'center',
+        marginBottom: 2,
+    },
+    addressContainer: {
+        alignItems: 'center',
+        marginBottom: 2,
+    },
+    addressLine: {
+        fontSize: 11,
+        color: '#666',
+        textAlign: 'center',
+        lineHeight: 14,
+    },
+    companyDetails: {
+        fontSize: 10,
+        color: '#666',
+        textAlign: 'center',
+        lineHeight: 12,
+    },
+    divider: {
+        height: 1,
+        backgroundColor: '#ddd',
+        marginVertical: 6,
+    },
+    dividerSpaced: {
+        height: 1,
+        backgroundColor: '#ddd',
+        marginTop: 1,
+    },
+    infoRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 2,
+    },
+    infoLabel: {
+        fontSize: 12,
+        color: '#666',
+        fontWeight: '500',
+    },
+    infoValue: {
+        fontSize: 12,
+        color: '#212529',
+        fontWeight: '600',
+    },
+    orderDetailsSection: {
+        alignItems: 'center',
+        paddingVertical: 4,
+    },
+    orderRef: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: '#212529',
+        marginBottom: 2,
+    },
+    orderDate: {
+        fontSize: 11,
+        color: '#666',
+    },
+    itemsSection: {
+        marginVertical: 4,
+    },
+    itemContainer: {
+        marginBottom: 6,
+    },
+    itemRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+    },
+    productName: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: '#212529',
+        flex: 1,
+        lineHeight: 15,
+    },
+    itemPrice: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: '#212529',
+        textAlign: 'right',
+    },
+    itemSubRow: {
+        marginTop: 1,
+    },
+    itemDetails: {
+        fontSize: 10,
+        color: '#666',
+        lineHeight: 12,
+    },
+    lotInfo: {
+        fontSize: 10,
+        color: '#666',
+        fontStyle: 'italic',
+        lineHeight: 12,
+    },
+    discountInfo: {
+        fontSize: 10,
+        color: '#e74c3c',
+        fontStyle: 'italic',
+        lineHeight: 12,
+        marginTop: 1,
+    },
+    totalSection: {
+        marginVertical: 4,
+    },
+    totalRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 2,
+    },
+    totalLabel: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: '#212529',
+    },
+    totalAmount: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: '#212529',
+    },
+    doubleDivider: {
+        marginVertical: 4,
+    },
+    paymentSection: {
+        marginVertical: 4,
+    },
+    paymentTitle: {
+        fontSize: 12,
+        fontWeight: 'bold',
+        color: '#212529',
+        marginBottom: 4,
+    },
+    paymentRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 1,
+    },
+    paymentMethod: {
+        fontSize: 11,
+        color: '#666',
+    },
+    paymentAmount: {
+        fontSize: 11,
+        color: '#212529',
+        fontWeight: '500',
+    },
+    footer: {
+        alignItems: 'center',
+        marginTop: 8,
+        paddingTop: 6,
+        borderTopWidth: 1,
+        borderTopColor: '#ddd',
+    },
+    footerText: {
+        fontSize: 9,
+        color: '#666',
+        textAlign: 'center',
+        lineHeight: 11,
+        marginBottom: 1,
+    },
+    centerDivider: {
+        alignItems: 'center',
+        marginTop: 6,
+    },
+    subDivider: {
+        width: 40,
+        height: 1,
+        backgroundColor: '#ddd',
+    },
+    emailSection: {
+        margin: 16,
+        padding: 16,
+        backgroundColor: '#fff',
+        borderRadius: 8,
+        elevation: 2,
+    },
+    emailTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#212529',
+        marginBottom: 12,
+    },
+    emailInputContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: '#e9ecef',
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        backgroundColor: '#f8f9fa',
+    },
+    emailInput: {
+        flex: 1,
+        marginLeft: 8,
+        paddingVertical: 12,
+        fontSize: 16,
+        color: '#212529',
+    },
+    sendButton: {
+        backgroundColor: '#875A7B',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 6,
+        marginLeft: 8,
+    },
+    sendButtonText: {
+        color: '#fff',
+        fontSize: 14,
+        fontWeight: '500',
+    },
+    actionBar: {
+        padding: 16,
+        backgroundColor: '#fff',
+        borderTopWidth: 1,
+        borderTopColor: '#e9ecef',
+    },
+    printButton: {
+        backgroundColor: '#875A7B',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 16,
+        borderRadius: 8,
+    },
+    actionButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: 'bold',
+        marginLeft: 8,
+    },
 });
 
 export default ReprintReceiptScreen;
