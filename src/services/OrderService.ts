@@ -39,7 +39,14 @@ export class OrderService {
   }
 
   async getOrders(): Promise<POSOrder[]> {
-    return this.storageService.getOrders<POSOrder>();
+    const storedOrders = await this.storageService.getOrders<POSOrder>();
+    
+    // Map any orders that might not have create_uid to ensure they have it
+    return storedOrders.map(order => ({
+      ...order,
+      // If create_uid is missing but user_id exists, use user_id as create_uid
+      create_uid: order.create_uid || order.user_id,
+    }));
   }
 
   async syncWithServer(): Promise<void> {

@@ -300,7 +300,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     if (serverData.lines && serverData.lines.length > 0) {
                         lines = serverData.lines.map((line: any) => ({
                             id: line.id,
-                            name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                            name: cleanProductName(line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
                             quantity: line.qty || 1,
                             price: line.price_unit || 0,
                             total: line.price_subtotal_incl || line.price_subtotal || 0,
@@ -338,14 +338,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 orderLines: serverData.lines.map((line: any) => ({
                                     odoo_id: line.id,
                                     product_id: Array.isArray(line.product_id) ? line.product_id[0] : line.product_id,
-                                    product_name: Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product',
+                                    product_name: cleanProductName(Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
                                     product_uom_id: Array.isArray(line.product_uom_id) ? line.product_uom_id[0] : undefined,
                                     qty: line.qty || 1,
                                     price_unit: line.price_unit || 0,
                                     price_subtotal: line.price_subtotal || 0,
                                     price_subtotal_incl: line.price_subtotal_incl || line.price_subtotal || 0,
                                     discount: line.discount || 0,
-                                    full_product_name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                    full_product_name: cleanProductName(line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
                                     tax_ids: JSON.stringify(line.tax_ids || []),
                                     lot_id: line.lot_id || undefined,
                                     lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : undefined,
@@ -400,7 +400,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                             lines = dbOrderData.orderLines.map((line: any) => ({
                                 id: line.odooId || line.id,
-                                name: line.fullProductName || line.productName,
+                                name: cleanProductName(line.fullProductName || line.productName),
                                 quantity: line.qty,
                                 price: line.priceUnit,
                                 total: line.priceSubtotalIncl || line.priceSubtotal,
@@ -437,7 +437,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     const lineData = line[2] || {};
                                     return {
                                         id: lineData.id || index,
-                                        name: lineData.product_id?.[1] || lineData.name || lineData.full_product_name || 'Unknown Product',
+                                        name: cleanProductName(lineData.product_id?.[1] || lineData.name || lineData.full_product_name || 'Unknown Product'),
                                         quantity: lineData.qty || lineData.quantity || 1,
                                         price: lineData.price_unit || lineData.price || 0,
                                         total: (lineData.qty || lineData.quantity || 1) * (lineData.price_unit || lineData.price || 0),
@@ -450,7 +450,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 } else {
                                     return {
                                         id: line.id || index,
-                                        name: line.name || line.product_name || line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                        name: cleanProductName(line.name || line.product_name || line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
                                         quantity: line.quantity || line.qty || 1,
                                         price: line.price_unit || line.price || 0,
                                         total: (line.quantity || line.qty || 1) * (line.price_unit || line.price || 0),
@@ -859,6 +859,31 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
     };
 
+    // Helper function to clean product name by removing reference numbers
+    const cleanProductName = (productName: string): string => {
+        if (!productName || typeof productName !== 'string') {
+            return 'Unknown Product';
+        }
+        
+        // Remove patterns like [REF123], (REF123), REF123 at the beginning/end
+        // Also remove patterns like "Product Name [REF]" or "Product Name (REF)"
+        let cleaned = productName
+            .replace(/^\[[\w\d\-_]+\]\s*/i, '') // Remove [REF] at start
+            .replace(/^\([\w\d\-_]+\)\s*/i, '') // Remove (REF) at start
+            .replace(/^[\w\d\-_]+\s+/i, '') // Remove REF at start followed by space
+            .replace(/\s*\[[\w\d\-_]+\]$/i, '') // Remove [REF] at end
+            .replace(/\s*\([\w\d\-_]+\)$/i, '') // Remove (REF) at end
+            .replace(/\s*[\w\d\-_]+$/i, '') // Remove REF at end
+            .trim();
+
+        // If the cleaning removed everything, return the original
+        if (!cleaned || cleaned.length < 3) {
+            return productName;
+        }
+        
+        return cleaned;
+    };
+
     if (loading) {
         return (
             <SafeAreaView style={styles.container}>
@@ -990,7 +1015,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     {/* Quantity and Unit Price */}
                                     <View style={styles.itemSubRow}>
                                         <Text style={styles.itemDetails}>
-                                            {item.quantity.toFixed(2)} {item.product_uom || 'Units'} × {formatCurrency(item.price)} / {item.product_uom || 'Units'}
+                                            ${item.quantity.toFixed(2)} ${item.product_uom || 'Units'} × ${formatCurrency(item.price)} / ${item.product_uom || 'Units'}
                                         </Text>
                                         {item.discount > 0 && (
                                             <Text style={styles.discountInfo}>

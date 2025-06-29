@@ -148,9 +148,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     return true;
                 }
 
-                // Search by cashier name
-                if (order.user_id && Array.isArray(order.user_id) &&
-                    order.user_id[1]?.toLowerCase().includes(query)) {
+                // Search by cashier name (use create_uid first, fallback to user_id)
+                const cashierField = order.create_uid || order.user_id;
+                if (cashierField && Array.isArray(cashierField) &&
+                    cashierField[1]?.toLowerCase().includes(query)) {
                     return true;
                 }
 
@@ -214,10 +215,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     </View>
                 )}
 
-                {item.user_id && Array.isArray(item.user_id) && (
+                {(item.create_uid || item.user_id) && Array.isArray(item.create_uid || item.user_id) && (
                     <View style={styles.detailRow}>
                         <UserIcon width={16} height={16} color="#666" />
-                        <Text style={styles.detailText}>Cashier: {item.user_id[1]}</Text>
+                        <Text style={styles.detailText}>Cashier: {(item.create_uid || item.user_id)[1]}</Text>
                     </View>
                 )}
 

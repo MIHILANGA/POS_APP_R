@@ -28,6 +28,7 @@ export const ORDER_FIELDS = [
   'state',
   'partner_id',
   'user_id',
+  'create_uid',
   'session_id',
   'config_id',
   'amount_tax',

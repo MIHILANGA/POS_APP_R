@@ -8,6 +8,7 @@ export interface POSOrder {
   state: OrderState;
   partner_id?: [number, string] | false;
   user_id: [number, string];
+  create_uid?: [number, string];
   session_id: [number, string];
   config_id: [number, string];
   amount_tax?: number;
@@ -26,4 +27,4 @@ export interface SessionInfo {
   serverAddress: string;
   session_id: string;
   config_id: number;
-} 
+}
