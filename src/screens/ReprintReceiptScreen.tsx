@@ -574,29 +574,243 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }, [order]);
 
     const handlePrint = async () => {
-        if (!receiptRef.current) {
-            Alert.alert('Error', 'Receipt not ready for printing');
-            return;
-        }
-
         setPrinting(true);
         try {
-            const uri = await captureRef(receiptRef.current, {
-                format: 'png',
-                quality: 1,
-            });
+            console.log('🖨️ Starting HTML-based print...');
+
+            const htmlContent = generateReceiptHTML();
 
             await RNPrint.print({
-                filePath: uri,
+                html: htmlContent,
+                isLandscape: false,
+                jobName: `Receipt_${order.pos_reference || order.name || 'Order'}`,
             });
 
+            console.log('✅ Print dialog opened successfully');
             Alert.alert('Success', 'Receipt printed successfully');
         } catch (error) {
-            console.error('Print error:', error);
-            Alert.alert('Error', 'Failed to print receipt');
+            console.error('❌ Print error:', error);
+            Alert.alert('Print Error', 'Failed to print receipt. Please try again.');
         } finally {
             setPrinting(false);
         }
+    };
+
+    // Generate HTML receipt content
+    const generateReceiptHTML = () => {
+        const items = orderLines.map(item => `
+            <div style="margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="font-weight: 500; flex: 1;">${item.name}</span>
+                    <span style="font-weight: bold;">${formatCurrency(item.total)}</span>
+                </div>
+                <div style="font-size: 12px; color: #666; font-style: italic;">
+                    ${item.quantity.toFixed(2)} ${item.product_uom || 'Units'} × ${formatCurrency(item.price)} / ${item.product_uom || 'Units'}
+                    ${item.discount > 0 ? `<br>Discount: ${item.discount}%` : ''}
+                </div>
+                ${item.lot_name ? `<div style="font-size: 11px; color: #007bff; font-weight: 500;">Lot: ${item.lot_name}</div>` : ''}
+            </div>
+        `).join('');
+
+        const payments = paymentLines.map(payment => `
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>${payment.methodName}</span>
+                <span style="font-weight: 500;">${formatCurrency(payment.amount)}</span>
+            </div>
+        `).join('');
+
+        return `
+            <html>
+                <head>
+                    <title>Receipt ${order.pos_reference || order.name}</title>
+                    <style>
+                        body { 
+                            font-family: Arial, sans-serif;
+                            max-width: 280px;
+                            margin: 0 auto;
+                            padding: 16px;
+                            font-size: 12px;
+                            line-height: 1.3;
+                        }
+                        .receipt-header {
+                            text-align: center;
+                            margin-bottom: 12px;
+                        }
+                        .company-logo {
+                            width: 50px;
+                            height: 50px;
+                            margin: 0 auto 4px auto;
+                            border-radius: 4px;
+                            object-fit: contain;
+                        }
+                        .company-name {
+                            font-size: 16px;
+                            font-weight: bold;
+                            margin-bottom: 4px;
+                        }
+                        .address-line {
+                            font-size: 10px;
+                            color: #666;
+                            margin-bottom: 1px;
+                        }
+                        .company-details {
+                            font-size: 10px;
+                            color: #666;
+                            margin-bottom: 1px;
+                        }
+                        .divider {
+                            border-top: 1px solid #ddd;
+                            margin: 12px 0;
+                        }
+                        .info-row {
+                            display: flex;
+                            justify-content: space-between;
+                            margin-bottom: 4px;
+                        }
+                        .order-details {
+                            text-align: center;
+                            margin: 16px 0;
+                        }
+                        .order-ref {
+                            font-size: 16px;
+                            font-weight: bold;
+                            margin-bottom: 4px;
+                        }
+                        .order-date {
+                            font-size: 14px;
+                            color: #666;
+                        }
+                        .total-section {
+                            text-align: right;
+                            margin: 16px 0;
+                        }
+                        .total-row {
+                            display: flex;
+                            justify-content: flex-end;
+                            align-items: center;
+                        }
+                        .total-label {
+                            font-size: 18px;
+                            font-weight: bold;
+                            margin-right: 20px;
+                        }
+                        .total-amount {
+                            font-size: 18px;
+                            font-weight: bold;
+                        }
+                        .double-divider {
+                            border-top: 1px solid #ddd;
+                            margin: 16px 0 2px 0;
+                        }
+                        .payment-section {
+                            margin: 16px 0;
+                        }
+                        .payment-title {
+                            font-weight: bold;
+                            margin-bottom: 8px;
+                        }
+                        .footer {
+                            text-align: center;
+                            margin-top: 20px;
+                        }
+                        .footer-text {
+                            font-size: 11px;
+                            color: #666;
+                            margin-bottom: 2px;
+                        }
+                        .center-divider {
+                            text-align: center;
+                            margin-top: 30px;
+                        }
+                        .sub-divider {
+                            display: inline-block;
+                            width: 30%;
+                            border-top: 1px solid #ddd;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <!-- Company Header -->
+                    <div class="receipt-header">
+                        ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
+                        <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
+                        ${companyData?.address && companyData.address.length > 0 ? (() => {
+                            const firstHalf = companyData.address.slice(0, Math.ceil(companyData.address.length / 2));
+                            const secondHalf = companyData.address.slice(Math.ceil(companyData.address.length / 2));
+                            return `<div class="address-line">${firstHalf.join(', ')}</div>` +
+                                (secondHalf.length > 0 ? `<div class="address-line">${secondHalf.join(', ')}</div>` : '');
+                        })() : ''}
+                        ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
+                        ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@malindudairy.com</div>'}
+                        ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : ''}
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <!-- Sales Officer and Customer -->
+                    <div class="info-row">
+                        <span style="font-weight: 500;">Sales officer</span>
+                        <span>${fetchedOrderData && Array.isArray(fetchedOrderData.create_uid)
+                            ? fetchedOrderData.create_uid[1]
+                            : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown')}</span>
+                    </div>
+                    <div class="info-row">
+                        <span style="font-weight: 500;">Customer</span>
+                        <span>${order.partner_id && Array.isArray(order.partner_id)
+                            ? order.partner_id[1]
+                            : 'Walk-in Customer'}</span>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <!-- Order Details -->
+                    <div class="order-details">
+                        <div class="order-ref">${order.pos_reference || order.name}</div>
+                        <div class="order-date">${formatDate(order.date_order)}</div>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <!-- Items -->
+                    <div style="margin: 16px 0;">
+                        ${items}
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <!-- Total -->
+                    <div class="total-section">
+                        <div class="total-row">
+                            <span class="total-label">TOTAL</span>
+                            <span class="total-amount">${formatCurrency(order.amount_total)}</span>
+                        </div>
+                    </div>
+
+                    <div class="double-divider"></div>
+                    <div style="border-top: 1px solid #ddd; margin-top: 2px;"></div>
+
+                    <!-- Payments -->
+                    <div class="payment-section">
+                        <div class="payment-title">Paid With</div>
+                        ${payments}
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <!-- Footer -->
+                    <div class="footer">
+                        <div class="footer-text">Software Solutions by Cygnusone</div>
+                        <div class="footer-text">www.cygnusonesl.com | 0755105531</div>
+                        <div class="footer-text">Reprinted on: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</div>
+                        <div class="footer-text">Status: ${order.state.toUpperCase()}</div>
+                    </div>
+
+                    <div class="center-divider">
+                        <div class="sub-divider"></div>
+                    </div>
+                </body>
+            </html>
+        `;
     };
 
     const handleShare = async () => {
