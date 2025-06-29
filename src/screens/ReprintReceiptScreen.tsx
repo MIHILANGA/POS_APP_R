@@ -268,9 +268,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View key={index} style={styles.itemRow}>
                     <Text style={[styles.itemText, styles.itemNameText]} numberOfLines={2}>
                       {name}
-                      {line.lot_name && (
-                        <Text style={styles.lotText}>{'\n'}Lot: {line.lot_name}</Text>
-                      )}
+                      {line.lot_name && `\nLot: ${line.lot_name}`}
                     </Text>
                     <Text style={[styles.itemText, styles.itemQtyText]}>
                       {quantity}

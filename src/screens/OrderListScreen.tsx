@@ -196,7 +196,8 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     </Text>
                 </View>
                 <View style={styles.orderAmount}>
-                    <Text style={styles.amountText}>Rs {item.amount_total.toFixed(2)}</Text>        <View style={[
+                    <Text style={styles.amountText}>Rs {item.amount_total.toFixed(2)}</Text>
+                    <View style={[
                         styles.statusBadge,
                         { backgroundColor: getStatusColor(item.state) },
                     ]}>
