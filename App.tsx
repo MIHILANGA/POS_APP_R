@@ -18,6 +18,8 @@ import { CreatePaymentScreen } from './src/screens/CreatePaymentScreen';
 import { PaymentValidationScreen } from './src/screens/PaymentValidationScreen';
 import { PaymentReceiptScreen } from './src/screens/PaymentReceiptScreen';
 import PaySlipScreen from './src/screens/PaySlipScreen';
+import OrderListScreen from './src/screens/OrderListScreen';
+import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
 
 // Define the navigation param list types
 export type RootStackParamList = {
@@ -67,6 +69,13 @@ export type RootStackParamList = {
   };
   PaySlip: {
     paymentId: string;
+  };
+  OrderList: {
+    register?: any;
+    sessionId?: number;
+  };
+  ReprintReceipt: {
+    order: any; // POSOrder type
   };
 };
 
@@ -175,6 +184,20 @@ const MainNavigator = () => {
             component={PaySlipScreen}
             options={{
               presentation: 'card',
+            }}
+          />
+          <Stack.Screen
+            name="OrderList"
+            component={OrderListScreen}
+            options={{
+              presentation: 'card',
+            }}
+          />
+          <Stack.Screen
+            name="ReprintReceipt"
+            component={ReprintReceiptScreen}
+            options={{
+              presentation: 'modal',
             }}
           />
         </>

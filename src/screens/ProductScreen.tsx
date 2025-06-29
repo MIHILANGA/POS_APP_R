@@ -56,9 +56,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [monthCompleted, setMonthCompleted] = useState(0);
   const dailyTarget = 10;
   const monthlyTarget = 200;
-  const [showOrdersModal, setShowOrdersModal] = useState(false);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
   const [showLotDropdown, setShowLotDropdown] = useState(false);
@@ -598,21 +595,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       fetchStats();
     }
   }, [showTargetsModal]);
-
-  // Fetch all orders when modal opens
-  useEffect(() => {
-    if (showOrdersModal) {
-      setOrdersLoading(true);
-      const fetchOrders = async () => {
-        const allOrders = await OrderService.getInstance().getOrders();
-        // Sort by date descending
-        allOrders.sort((a, b) => new Date(b.date_order).getTime() - new Date(a.date_order).getTime());
-        setOrders(allOrders);
-        setOrdersLoading(false);
-      };
-      fetchOrders();
-    }
-  }, [showOrdersModal]);
 
   const loadProductsFromDB = async () => {
     // Fetch all products from WatermelonDB
@@ -1385,7 +1367,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
                 setShowActionModal(false);
-                setShowOrdersModal(true);
+                navigation.navigate('OrderList', { register, sessionId });
               }}
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
@@ -1486,55 +1468,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Orders Modal */}
-      <Modal
-        visible={showOrdersModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowOrdersModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.reviewModalContent}>
-            <Text style={styles.modalTitle}>All Orders</Text>
-            {ordersLoading ? (
-              <View style={{ alignItems: 'center', marginVertical: 24 }}>
-                <ActivityIndicator size="large" color="#875A7B" />
-                <Text style={{ marginTop: 12, color: '#666' }}>Loading orders...</Text>
-              </View>
-            ) : orders.length === 0 ? (
-              <Text style={{ textAlign: 'center', color: '#666', marginVertical: 16 }}>No orders found.</Text>
-            ) : (
-              <FlatList
-                data={orders}
-                keyExtractor={item => item.id.toString()}
-                renderItem={({ item }) => (
-                  <View style={styles.orderListItem}>
-                    <Text style={{ fontWeight: 'bold', fontSize: 16 }}>{item.name}</Text>
-                    <Text>Amount: <Text style={{ fontWeight: 'bold' }}>{item.amount_total} Rs</Text></Text>
-                    <Text>Date: {new Date(item.date_order).toLocaleString()}</Text>
-                    <Text>Status: <Text style={{ color: item.state === 'paid' ? '#28a745' : '#C77BAD' }}>{item.state}</Text></Text>
-                    {item.user_id && <Text>Cashier: {Array.isArray(item.user_id) ? item.user_id[1] : item.user_id}</Text>}
-                    {item.session_id && <Text>Session: {Array.isArray(item.session_id) ? item.session_id[1] : item.session_id}</Text>}
-                    {item.config_id && <Text>Register: {Array.isArray(item.config_id) ? item.config_id[1] : item.config_id}</Text>}
-                    {item.lines && Array.isArray(item.lines) && item.lines.length > 0 && (
-                      <View style={{ marginTop: 6 }}>
-                        <Text style={{ fontWeight: 'bold' }}>Items:</Text>
-                        {item.lines.map((line: any, idx: number) => (
-                          <Text key={idx} style={styles.orderLineItemText}>- {line.name || line[1] || 'Item'} x{line.quantity || line[2]}</Text>
-                        ))}
-                      </View>
-                    )}
-                  </View>
-                )}
-                style={styles.ordersList}
-              />
-            )}
-            <TouchableOpacity style={styles.closeButton} onPress={() => setShowOrdersModal(false)}>
-              <Text style={styles.closeButtonText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 };

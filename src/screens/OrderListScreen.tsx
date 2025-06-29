@@ -1,0 +1,580 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+    View,
+    Text,
+    StyleSheet,
+    TouchableOpacity,
+    TextInput,
+    FlatList,
+    ActivityIndicator,
+    SafeAreaView,
+    RefreshControl,
+    Alert,
+} from 'react-native';
+import { StackScreenProps } from '@react-navigation/stack';
+import { RootStackParamList } from '../../App';
+import OrderService from '../services/OrderService';
+import { POSOrder } from '../@types/pos';
+import {
+    SearchIcon,
+    ReceiptIcon,
+    ArrowLeftIcon,
+    RefreshIcon,
+    UserIcon,
+} from '../components/common/SvgIcons';
+
+type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
+
+
+const FilterButton = ({
+    type,
+    label,
+    filterType,
+    onPress,
+}: {
+    type: 'all' | 'today' | 'week' | 'month';
+    label: string;
+    filterType: 'all' | 'today' | 'week' | 'month';
+    onPress: (type: 'all' | 'today' | 'week' | 'month') => void;
+}) => (
+    <TouchableOpacity
+        style={[
+            styles.filterButton,
+            filterType === type && styles.activeFilterButton,
+        ]}
+        onPress={() => onPress(type)}
+    >
+        <Text style={[
+            styles.filterButtonText,
+            filterType === type && styles.activeFilterButtonText,
+        ]}>
+            {label}
+        </Text>
+    </TouchableOpacity>
+);
+
+const OrderListScreen: React.FC<Props> = ({ navigation }) => {
+    const [orders, setOrders] = useState<POSOrder[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
+
+    // Load orders from OrderService
+    const loadOrders = async () => {
+        try {
+            const allOrders = await OrderService.getInstance().getOrders();
+            // Sort by date descending (newest first)
+            allOrders.sort((a, b) => new Date(b.date_order).getTime() - new Date(a.date_order).getTime());
+            setOrders(allOrders);
+        } catch (error) {
+            console.error('Error loading orders:', error);
+            Alert.alert('Error', 'Failed to load orders');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Initial load
+    useEffect(() => {
+        loadOrders();
+    }, []);
+
+    // Refresh handler
+    const onRefresh = async () => {
+        setRefreshing(true);
+        try {
+            // Try to sync with server if online
+            await OrderService.getInstance().syncWithServer();
+            await loadOrders();
+        } catch (error) {
+            console.error('Error refreshing orders:', error);
+            // Still load local orders even if sync fails
+            await loadOrders();
+        } finally {
+            setRefreshing(false);
+        }
+    };
+
+    // Filter and search orders
+    const filteredOrders = useMemo(() => {
+        let filtered = [...orders];
+
+        // Apply date filter
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const weekStart = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+        switch (filterType) {
+            case 'today':
+                filtered = filtered.filter(order => {
+                    const orderDate = new Date(order.date_order);
+                    return orderDate >= today;
+                });
+                break;
+            case 'week':
+                filtered = filtered.filter(order => {
+                    const orderDate = new Date(order.date_order);
+                    return orderDate >= weekStart;
+                });
+                break;
+            case 'month':
+                filtered = filtered.filter(order => {
+                    const orderDate = new Date(order.date_order);
+                    return orderDate >= monthStart;
+                });
+                break;
+            default:
+                // 'all' - no additional filtering
+                break;
+        }
+
+        // Apply search filter
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase().trim();
+            filtered = filtered.filter(order => {
+                // Search by order name/reference
+                if (order.name?.toLowerCase().includes(query)) {
+                    return true;
+                }
+                if (order.pos_reference?.toLowerCase().includes(query)) {
+                    return true;
+                }
+
+                // Search by customer name
+                if (order.partner_id && Array.isArray(order.partner_id) &&
+                    order.partner_id[1]?.toLowerCase().includes(query)) {
+                    return true;
+                }
+
+                // Search by cashier name
+                if (order.user_id && Array.isArray(order.user_id) &&
+                    order.user_id[1]?.toLowerCase().includes(query)) {
+                    return true;
+                }
+
+                // Search by date (formatted)
+                const dateStr = new Date(order.date_order).toLocaleDateString();
+                if (dateStr.includes(query)) {
+                    return true;
+                }
+
+                // Search by amount
+                if (order.amount_total.toString().includes(query)) {
+                    return true;
+                }
+
+                return false;
+            });
+        }
+
+        return filtered;
+    }, [orders, searchQuery, filterType]);
+
+    // Handle order press - navigate to reprint receipt screen
+    const handleOrderPress = (order: POSOrder) => {
+        navigation.navigate('ReprintReceipt', {
+            order,
+        });
+    };
+
+    // Remove unused renderFilterButton function
+
+    // Render order item
+    const renderOrderItem = ({ item }: { item: POSOrder }) => (
+        <TouchableOpacity
+            style={styles.orderCard}
+            onPress={() => handleOrderPress(item)}
+            activeOpacity={0.7}
+        >
+            <View style={styles.orderHeader}>
+                <View style={styles.orderInfo}>
+                    <Text style={styles.orderReference}>{item.pos_reference || item.name}</Text>
+                    <Text style={styles.orderDate}>
+                        {new Date(item.date_order).toLocaleDateString()} {new Date(item.date_order).toLocaleTimeString()}
+                    </Text>
+                </View>
+                <View style={styles.orderAmount}>
+                    <Text style={styles.amountText}>Rs {item.amount_total.toFixed(2)}</Text>        <View style={[
+                        styles.statusBadge,
+                        { backgroundColor: getStatusColor(item.state) },
+                    ]}>
+                        <Text style={styles.statusText}>{item.state.toUpperCase()}</Text>
+                    </View>
+                </View>
+            </View>
+
+            <View style={styles.orderDetails}>
+                {item.partner_id && Array.isArray(item.partner_id) && (
+                    <View style={styles.detailRow}>
+                        <UserIcon width={16} height={16} color="#666" />
+                        <Text style={styles.detailText}>Customer: {item.partner_id[1]}</Text>
+                    </View>
+                )}
+
+                {item.user_id && Array.isArray(item.user_id) && (
+                    <View style={styles.detailRow}>
+                        <UserIcon width={16} height={16} color="#666" />
+                        <Text style={styles.detailText}>Cashier: {item.user_id[1]}</Text>
+                    </View>
+                )}
+
+                {item.lines && Array.isArray(item.lines) && item.lines.length > 0 && (
+                    <Text style={styles.itemsText}>
+                        {item.lines.length} item{item.lines.length > 1 ? 's' : ''}
+                    </Text>
+                )}
+            </View>
+
+            <View style={styles.orderFooter}>
+                <ReceiptIcon width={16} height={16} color="#875A7B" />
+                <Text style={styles.reprintText}>Tap to reprint receipt</Text>
+            </View>
+        </TouchableOpacity>
+    );
+
+    return (
+        <SafeAreaView style={styles.container}>
+            {/* Header */}
+            <View style={styles.header}>
+                <TouchableOpacity
+                    style={styles.backButton}
+                    onPress={() => navigation.goBack()}
+                >
+                    <ArrowLeftIcon width={24} height={24} color="#875A7B" />
+                </TouchableOpacity>
+                <Text style={styles.headerTitle}>Order History</Text>
+                <TouchableOpacity
+                    style={styles.refreshButton}
+                    onPress={onRefresh}
+                    disabled={refreshing}
+                >
+                    <RefreshIcon
+                        width={24}
+                        height={24}
+                        color={refreshing ? '#ccc' : '#875A7B'}
+                    />
+                </TouchableOpacity>
+            </View>
+
+            {/* Search Bar */}
+            <View style={styles.searchContainer}>
+                <View style={styles.searchBar}>
+                    <SearchIcon width={20} height={20} color="#666" />
+                    <TextInput
+                        style={styles.searchInput}
+                        placeholder="Search by order ref, customer, date..."
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        returnKeyType="search"
+                    />
+                </View>
+            </View>
+
+            {/* Filter Buttons */}
+            <View style={styles.filtersContainer}>
+                <FilterButton
+                    type="all"
+                    label="All"
+                    filterType={filterType}
+                    onPress={setFilterType}
+                />
+                <FilterButton
+                    type="today"
+                    label="Today"
+                    filterType={filterType}
+                    onPress={setFilterType}
+                />
+                <FilterButton
+                    type="week"
+                    label="This Week"
+                    filterType={filterType}
+                    onPress={setFilterType}
+                />
+                <FilterButton
+                    type="month"
+                    label="This Month"
+                    filterType={filterType}
+                    onPress={setFilterType}
+                />
+            </View>
+
+            {/* Results Summary */}
+            <View style={styles.summaryContainer}>
+                <Text style={styles.summaryText}>
+                    {filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found
+                    {searchQuery ? ` for "${searchQuery}"` : ''}
+                </Text>
+            </View>
+
+            {/* Orders List */}
+            {loading ? (
+                <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="large" color="#875A7B" />
+                    <Text style={styles.loadingText}>Loading orders...</Text>
+                </View>
+            ) : filteredOrders.length === 0 ? (
+                <View style={styles.emptyContainer}>
+                    <ReceiptIcon width={48} height={48} color="#ccc" />
+                    <Text style={styles.emptyText}>
+                        {searchQuery ? 'No orders found matching your search' : 'No orders found'}
+                    </Text>
+                    {!searchQuery && (
+                        <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
+                            <RefreshIcon width={20} height={20} color="#875A7B" />
+                            <Text style={styles.retryText}>Refresh</Text>
+                        </TouchableOpacity>
+                    )}
+                </View>
+            ) : (
+                <FlatList
+                    data={filteredOrders}
+                    keyExtractor={item => item.id.toString()}
+                    renderItem={renderOrderItem}
+                    contentContainerStyle={styles.listContainer}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={onRefresh}
+                            colors={['#875A7B']}
+                        />
+                    }
+                    showsVerticalScrollIndicator={false}
+                />
+            )}
+        </SafeAreaView>
+    );
+};
+
+// Helper function to get status color
+const getStatusColor = (status: string): string => {
+    switch (status.toLowerCase()) {
+        case 'paid':
+            return '#28a745';
+        case 'draft':
+            return '#6c757d';
+        case 'invoiced':
+            return '#007bff';
+        case 'cancel':
+            return '#dc3545';
+        default:
+            return '#875A7B';
+    }
+};
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: '#f8f9fa',
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: '#e9ecef',
+        elevation: 2,
+    },
+    backButton: {
+        padding: 8,
+    },
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#212529',
+        flex: 1,
+        textAlign: 'center',
+    },
+    refreshButton: {
+        padding: 8,
+    },
+    searchContainer: {
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: '#fff',
+    },
+    searchBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#f8f9fa',
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderWidth: 1,
+        borderColor: '#e9ecef',
+    },
+    searchInput: {
+        flex: 1,
+        marginLeft: 8,
+        fontSize: 16,
+        color: '#212529',
+    },
+    filtersContainer: {
+        flexDirection: 'row',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: '#e9ecef',
+    },
+    filterButton: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        marginRight: 8,
+        borderRadius: 20,
+        backgroundColor: '#f8f9fa',
+        borderWidth: 1,
+        borderColor: '#e9ecef',
+    },
+    activeFilterButton: {
+        backgroundColor: '#875A7B',
+        borderColor: '#875A7B',
+    },
+    filterButtonText: {
+        fontSize: 14,
+        color: '#6c757d',
+        fontWeight: '500',
+    },
+    activeFilterButtonText: {
+        color: '#fff',
+    },
+    summaryContainer: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: '#fff',
+    },
+    summaryText: {
+        fontSize: 14,
+        color: '#6c757d',
+    },
+    loadingContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    loadingText: {
+        marginTop: 12,
+        fontSize: 16,
+        color: '#666',
+    },
+    emptyContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 32,
+    },
+    emptyText: {
+        marginTop: 16,
+        fontSize: 16,
+        color: '#666',
+        textAlign: 'center',
+    },
+    retryButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#fff',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 20,
+        marginTop: 16,
+        borderWidth: 1,
+        borderColor: '#875A7B',
+    },
+    retryText: {
+        marginLeft: 8,
+        color: '#875A7B',
+        fontSize: 14,
+        fontWeight: '500',
+    },
+    listContainer: {
+        paddingBottom: 20,
+    },
+    orderCard: {
+        backgroundColor: '#fff',
+        marginHorizontal: 16,
+        marginVertical: 6,
+        borderRadius: 12,
+        padding: 16,
+        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+    },
+    orderHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: 12,
+    },
+    orderInfo: {
+        flex: 1,
+    },
+    orderReference: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#212529',
+        marginBottom: 4,
+    },
+    orderDate: {
+        fontSize: 14,
+        color: '#6c757d',
+    },
+    orderAmount: {
+        alignItems: 'flex-end',
+    },
+    amountText: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#875A7B',
+        marginBottom: 4,
+    },
+    statusBadge: {
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 12,
+    },
+    statusText: {
+        fontSize: 10,
+        fontWeight: 'bold',
+        color: '#fff',
+    },
+    orderDetails: {
+        marginBottom: 12,
+    },
+    detailRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    detailText: {
+        marginLeft: 6,
+        fontSize: 14,
+        color: '#666',
+    },
+    itemsText: {
+        fontSize: 14,
+        color: '#666',
+        fontStyle: 'italic',
+    },
+    orderFooter: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: '#f8f9fa',
+    },
+    reprintText: {
+        marginLeft: 6,
+        fontSize: 14,
+        color: '#875A7B',
+        fontWeight: '500',
+    },
+});
+
+export default OrderListScreen;
