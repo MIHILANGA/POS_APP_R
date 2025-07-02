@@ -546,6 +546,18 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Header with Back Button */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <ArrowLeftIcon width={24} height={24} color="#2D3748" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Payment Validation</Text>
+        <View style={styles.headerSpacer} />
+      </View>
+
       <ScrollView style={styles.content}>
         {/* Total Amount Section */}
         <View style={styles.totalSection}>
@@ -554,7 +566,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           <Text style={styles.label}>Remaining</Text>
           <Text style={[
             styles.remainingAmount,
-            Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError
+            Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError,
           ]}>
             LKR {remainingAmount.toFixed(2)}
           </Text>
@@ -637,7 +649,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           <View style={styles.summarySection}>
             <Text style={styles.sectionTitle}>Payment Summary</Text>
             {Object.entries(paymentAmounts).map(([methodIdStr, amount]) => {
-              const methodId = parseInt(methodIdStr);
+              const methodId = parseInt(methodIdStr, 10);
               const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
 
               if (amountNum > 0) {
@@ -685,6 +697,28 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fff',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#fff',
+  },
+  backButton: {
+    padding: 8,
+    borderRadius: 8,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2D3748',
+  },
+  headerSpacer: {
+    width: 40, // Same width as back button to center the title
   },
   content: {
     flex: 1,
