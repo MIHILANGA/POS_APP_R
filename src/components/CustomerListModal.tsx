@@ -215,11 +215,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
                 <UserIcon width={24} height={24} color="#875A7B" />
               </View>
               <View>
-                <Text style={styles.title}>Customer List</Text>
-                <Text style={styles.customerCount}>
-                  {customerCount} customer{customerCount !== 1 ? 's' : ''}
-                  {isRouteFiltered ? ' (route filtered)' : ''}
-                </Text>
+                <Text style={styles.title}>Customers ({customerCount})</Text>
               </View>
             </View>
             <TouchableOpacity
