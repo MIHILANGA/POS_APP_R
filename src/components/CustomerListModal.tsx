@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
-
   ActivityIndicator,
   Alert,
 } from 'react-native';
@@ -32,6 +31,25 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);  // Load session route from AsyncStorage
+  useEffect(() => {
+    const loadSessionRoute = async () => {
+      try {
+        const routeId = await AsyncStorage.getItem('session_route_id');
+        if (routeId) {
+          setSessionRouteId(parseInt(routeId, 10));
+        } else {
+          setSessionRouteId(null);
+        }
+      } catch (error) {
+        console.error('Error loading session route:', error);
+      }
+    };
+
+    if (visible) {
+      loadSessionRoute();
+    }
+  }, [visible]);
 
   // Load customers when modal becomes visible
   useEffect(() => {
@@ -40,43 +58,10 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [visible]);
 
-  // Monitor network status
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener(state => {
-      const online = state.isConnected ?? false;
-      setIsOnline(online);
-      if (online) {
-        syncWithServer();
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      // First load local data
-      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.initialize();
-      setCustomers(localCustomers);
-      setPendingCustomers(localPending.map(p => ({
-        ...p,
-        id: parseInt(p.tempId.replace('temp_', ''), 10),
-      })));
-
-      // Get last sync time
-      const lastSync = await CustomerService.getLastSyncTimestamp();
-      setLastSyncTime(lastSync);
-    } catch (error) {
-      console.error('Error loading customers:', error);
-      Alert.alert('Error', 'Failed to load customers');
-    } finally {
-      setLoading(false);
+  const syncWithServer = useCallback(async () => {
+    if (!isOnline) {
+      return;
     }
-  };
-
-  const syncWithServer = async () => {
-    if (!isOnline) return;
 
     setLoading(true);
     try {
@@ -91,6 +76,40 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       setLastSyncTime(lastSync);
     } catch (error) {
       console.error('Error syncing customers:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [isOnline]);
+
+  // Monitor network status
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener(state => {
+      const online = state.isConnected ?? false;
+      setIsOnline(online);
+      if (online) {
+        syncWithServer();
+      }
+    });
+
+    return () => unsubscribe();
+  }, [syncWithServer]); const loadData = async () => {
+    setLoading(true);
+    try {
+      // First load local data
+      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.initialize();
+
+      setCustomers(localCustomers);
+      setPendingCustomers(localPending.map(p => ({
+        ...p,
+        id: parseInt(p.tempId.replace('temp_', ''), 10),
+      })));
+
+      // Get last sync time
+      const lastSync = await CustomerService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
+    } catch (error) {
+      console.error('Error loading customers:', error);
+      Alert.alert('Error', 'Failed to load customers');
     } finally {
       setLoading(false);
     }
@@ -110,20 +129,39 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     setShowCreateModal(false);
   };
 
-  const handleCustomerSelect = (customer: any) => {
-    console.log('👤 CustomerListModal - Selected customer data:', customer);
-    console.log('💰 CustomerListModal - Customer total_due:', customer.total_due);
-    console.log('🛣️ CustomerListModal - Customer route:', customer.route_name);
-
+  const handleCustomerSelect = useCallback((customer: any) => {
     // Pass the complete customer object
     onSelectCustomer(customer);
-  };
+  }, [onSelectCustomer]);
 
-  const filteredCustomers = [...customers, ...pendingCustomers].filter(customer =>
-    customer.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredCustomers = useMemo(() => {
+    return [...customers, ...pendingCustomers].filter(customer => {
+      // Extract the actual route ID from the route_id field (which can be number or [number, string])
+      const customerRouteId = Array.isArray(customer.route_id) ? customer.route_id[0] : customer.route_id;
 
-  const renderCustomerItem = ({ item }: { item: Customer }) => {
+      // First filter by route if sessionRouteId is set
+      if (sessionRouteId && customerRouteId !== sessionRouteId) {
+        return false;
+      }
+
+      // Then filter by search query
+      const query = searchQuery.toLowerCase();
+      return (
+        customer.name.toLowerCase().includes(query) ||
+        (customer.route_name && customer.route_name.toLowerCase().includes(query)) ||
+        (customer.street && customer.street.toLowerCase().includes(query)) ||
+        (customer.street2 && customer.street2.toLowerCase().includes(query)) ||
+        (customer.city && customer.city.toLowerCase().includes(query)) ||
+        (customer.phone && customer.phone.toLowerCase().includes(query)) ||
+        (customer.email && customer.email.toLowerCase().includes(query))
+      );
+    });
+  }, [customers, pendingCustomers, sessionRouteId, searchQuery]);
+
+  const customerCount = filteredCustomers.length;
+  const isRouteFiltered = sessionRouteId !== null;
+
+  const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const addressParts = [item.street, item.street2, item.city].filter(Boolean);
 
@@ -157,7 +195,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         )}
       </TouchableOpacity>
     );
-  };
+  }, [pendingCustomers, handleCustomerSelect]);
 
   return (
     <Modal
@@ -172,11 +210,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <ArrowLeftIcon width={24} height={24} color="#000" />
             </TouchableOpacity>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <View style={{ marginRight: 8 }}>
+            <View style={styles.headerTitleContainer}>
+              <View style={styles.iconContainer}>
                 <UserIcon width={24} height={24} color="#875A7B" />
               </View>
-              <Text style={styles.title}>Customer List</Text>
+              <View>
+                <Text style={styles.title}>Customer List</Text>
+                <Text style={styles.customerCount}>
+                  {customerCount} customer{customerCount !== 1 ? 's' : ''}
+                  {isRouteFiltered ? ' (route filtered)' : ''}
+                </Text>
+              </View>
             </View>
             <TouchableOpacity
               style={styles.createButton}
@@ -192,12 +236,11 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             </View>
             <TextInput
               style={styles.searchInput}
-              placeholder="Search Customer..."
+              placeholder="Search by name, route, address..."
               value={searchQuery}
               onChangeText={setSearchQuery}
-              autoFocus
             />
-            <TouchableOpacity style={{ marginLeft: 8 }}>
+            <TouchableOpacity style={styles.gridButton}>
               <GridIcon width={32} height={32} color="#bbb" />
             </TouchableOpacity>
             {!isOnline && (
@@ -221,6 +264,15 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               renderItem={renderCustomerItem}
               keyExtractor={item => item.id.toString()}
               contentContainerStyle={styles.listContainer}
+              removeClippedSubviews={true}
+              maxToRenderPerBatch={10}
+              initialNumToRender={10}
+              windowSize={10}
+              getItemLayout={(_, index) => ({
+                length: 85, // Approximate height of each item
+                offset: 85 * index,
+                index,
+              })}
             />
           )}
 
@@ -379,6 +431,22 @@ const styles = StyleSheet.create({
   lastSyncText: {
     fontSize: 12,
     color: '#666',
+    marginLeft: 8,
+  },
+  headerTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  iconContainer: {
+    marginRight: 8,
+  },
+  customerCount: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
+  },
+  gridButton: {
     marginLeft: 8,
   },
 });
