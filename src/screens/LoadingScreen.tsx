@@ -4,16 +4,16 @@ import { View, Text, StyleSheet, ActivityIndicator, Image } from 'react-native';
 const LoadingScreen = () => {
   return (
     <View style={styles.container}>
-      {/* <Image 
-        source={require('./assets/odoo_logo.png')} 
+      {/* <Image
+        source={require('./assets/odoo_logo.png')}
         style={styles.logo}
       /> */}
       <Text style={styles.title}>Odoo POS</Text>
       <Text style={styles.subtitle}>By Cygnus One</Text>
-      <ActivityIndicator 
-        style={styles.loader} 
-        size="large" 
-        color="#C77BAD" 
+      <ActivityIndicator
+        style={styles.loader}
+        size="large"
+        color="#C77BAD"
       />
     </View>
   );

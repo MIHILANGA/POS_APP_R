@@ -71,7 +71,7 @@ class CustomerService {
 
   async fetchCustomers(): Promise<Customer[]> {
     const { serverAddress, session_id } = await this.getSessionInfo();
-    
+
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -111,7 +111,7 @@ class CustomerService {
 
     const data = await response.json();
     const customers = data.result || [];
-    
+
     // Process route_id field to extract route name
     return customers.map((customer: any) => ({
       ...customer,
@@ -122,7 +122,7 @@ class CustomerService {
   async createCustomer(customerData: Omit<Customer, 'id'>): Promise<Customer | null> {
     try {
       const isConnected = (await NetInfo.fetch()).isConnected;
-      
+
       if (!isConnected) {
         // Store customer locally with a temporary ID
         const pendingCustomer: PendingCustomer = {
@@ -135,7 +135,7 @@ class CustomerService {
         const pendingCustomers = await this.getPendingCustomers();
         pendingCustomers.push(pendingCustomer);
         await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
-        
+
         return {
           ...customerData,
           id: parseInt(pendingCustomer.tempId.replace('temp_', ''), 10),
@@ -144,7 +144,7 @@ class CustomerService {
 
       // If online, create customer on server
       const { serverAddress, session_id } = await this.getSessionInfo();
-      
+
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -232,7 +232,7 @@ class CustomerService {
     }
 
     const updatedPendingCustomers = [...pendingCustomers];
-    
+
     for (let i = 0; i < pendingCustomers.length; i++) {
       const customer = pendingCustomers[i];
       if (customer.status === 'pending') {
@@ -286,7 +286,7 @@ class CustomerService {
   async initialize(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     // First load local data
     const localData = await this.loadLocalData();
-    
+
     // Then try to sync with server in background
     this.syncWithServer().then(({ customers }) => {
       if (customers.length > 0) {

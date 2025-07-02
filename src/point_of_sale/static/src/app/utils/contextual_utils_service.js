@@ -1,23 +1,23 @@
-import { formatCurrency as webFormatCurrency } from "@web/core/currency";
+import { formatCurrency as webFormatCurrency } from '@web/core/currency';
 import {
     formatFloat,
     roundDecimals,
     floatIsZero as genericFloatIsZero,
-} from "@web/core/utils/numbers";
-import { escapeRegExp } from "@web/core/utils/strings";
-import { registry } from "@web/core/registry";
-import { parseFloat } from "@web/views/fields/parsers";
+} from '@web/core/utils/numbers';
+import { escapeRegExp } from '@web/core/utils/strings';
+import { registry } from '@web/core/registry';
+import { parseFloat } from '@web/views/fields/parsers';
 
 /**
  * This service introduces `utils` namespace in the `env` which can contain
  * functions that are parameterized by the data in `pos` service.
  */
 export const contextualUtilsService = {
-    dependencies: ["pos", "localization"],
+    dependencies: ['pos', 'localization'],
     start(env, { pos, localization }) {
         const res_currency = pos.currency;
-        const productUoMDecimals = pos.data.models["decimal.precision"].find(
-            (dp) => dp.name === "Product Unit of Measure"
+        const productUoMDecimals = pos.data.models['decimal.precision'].find(
+            (dp) => dp.name === 'Product Unit of Measure'
         ).digits;
         const decimalPoint = localization.decimalPoint;
         const thousandsSep = localization.thousandsSep;
@@ -54,7 +54,7 @@ export const contextualUtilsService = {
         };
 
         const isValidFloat = (inputValue) => {
-            return ![decimalPoint, "-"].includes(inputValue) && floatRegex.test(inputValue);
+            return ![decimalPoint, '-'].includes(inputValue) && floatRegex.test(inputValue);
         };
 
         const parseValidFloat = (inputValue) => {
@@ -71,4 +71,4 @@ export const contextualUtilsService = {
         };
     },
 };
-registry.category("services").add("contextual_utils_service", contextualUtilsService);
+registry.category('services').add('contextual_utils_service', contextualUtilsService);

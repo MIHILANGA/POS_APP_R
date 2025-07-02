@@ -1,10 +1,10 @@
-import { HWPrinter } from "@point_of_sale/app/printer/hw_printer";
-import { EventBus, reactive } from "@odoo/owl";
-import { browser } from "@web/core/browser/browser";
-import { rpc } from "@web/core/network/rpc";
-import { registry } from "@web/core/registry";
-import { deduceUrl } from "@point_of_sale/utils";
-import { effect } from "@web/core/utils/reactive";
+import { HWPrinter } from '@point_of_sale/app/printer/hw_printer';
+import { EventBus, reactive } from '@odoo/owl';
+import { browser } from '@web/core/browser/browser';
+import { rpc } from '@web/core/network/rpc';
+import { registry } from '@web/core/registry';
+import { deduceUrl } from '@point_of_sale/utils';
+import { effect } from '@web/core/utils/reactive';
 
 /**
  * This object interfaces with the local proxy to communicate to the various hardware devices
@@ -19,12 +19,12 @@ export class HardwareProxy extends EventBus {
         this.setup(...arguments);
     }
     setup() {
-        this.host = "";
+        this.host = '';
         this.keptalive = false;
-        this.connectionInfo = reactive({ status: "init", drivers: {} });
+        this.connectionInfo = reactive({ status: 'init', drivers: {} });
         effect(
             (info) => {
-                if (info.status === "connected" && this.printer) {
+                if (info.status === 'connected' && this.printer) {
                     this.printer.printReceipt();
                 }
             },
@@ -34,15 +34,15 @@ export class HardwareProxy extends EventBus {
 
     setConnectionInfo(info) {
         Object.assign(this.connectionInfo, info);
-        if (!info.drivers && this.connectionInfo.status === "disconnected") {
+        if (!info.drivers && this.connectionInfo.status === 'disconnected') {
             this.connectionInfo.drivers = {};
         }
     }
 
     disconnect() {
-        if (this.connectionInfo.status !== "disconnected") {
+        if (this.connectionInfo.status !== 'disconnected') {
             this.host = null;
-            this.setConnectionInfo({ status: "disconnected" });
+            this.setConnectionInfo({ status: 'disconnected' });
         }
     }
 
@@ -51,17 +51,17 @@ export class HardwareProxy extends EventBus {
             this.connectToPrinter();
         }
         try {
-            if (await this.message("handshake")) {
-                this.setConnectionInfo({ status: "connected" });
+            if (await this.message('handshake')) {
+                this.setConnectionInfo({ status: 'connected' });
                 localStorage.hw_proxy_url = this.host;
                 this.keepalive();
             } else {
-                this.setConnectionInfo({ status: "disconnected" });
-                console.error("Connection refused by the Proxy");
+                this.setConnectionInfo({ status: 'disconnected' });
+                console.error('Connection refused by the Proxy');
             }
         } catch {
-            this.setConnectionInfo({ status: "disconnected" });
-            console.error("Could not connect to the Proxy");
+            this.setConnectionInfo({ status: 'disconnected' });
+            console.error('Could not connect to the Proxy');
         }
     }
 
@@ -78,7 +78,7 @@ export class HardwareProxy extends EventBus {
      * @returns {Promise}
      */
     async autoconnect(options) {
-        this.setConnectionInfo({ status: "connecting", drivers: {} });
+        this.setConnectionInfo({ status: 'connecting', drivers: {} });
         let url = options.force_ip || localStorage.hw_proxy_url;
         // Return a pending promise if there is no url to connect to
         // FIXME POSREF do something useful instead if this condition can happen, remove if not
@@ -102,10 +102,10 @@ export class HardwareProxy extends EventBus {
             xhr.timeout = 2500;
             rpc(`${this.host}/hw_proxy/status_json`, {}, { silent: true, xhr })
                 .then(
-                    (drivers) => this.setConnectionInfo({ status: "connected", drivers }),
+                    (drivers) => this.setConnectionInfo({ status: 'connected', drivers }),
                     () => {
-                        if (this.connectionInfo.status !== "connecting") {
-                            this.setConnectionInfo({ status: "disconnected" });
+                        if (this.connectionInfo.status !== 'connecting') {
+                            this.setConnectionInfo({ status: 'disconnected' });
                         }
                     }
                 )
@@ -125,7 +125,7 @@ export class HardwareProxy extends EventBus {
      */
     message(name, params) {
         this.dispatchEvent(new CustomEvent(`send_message:${name}`));
-        if (this.connectionInfo.status === "disconnected") {
+        if (this.connectionInfo.status === 'disconnected') {
             return Promise.reject();
         }
         return rpc(`${this.host}/hw_proxy/${name}`, params, { silent: true });
@@ -139,7 +139,7 @@ export class HardwareProxy extends EventBus {
      * @returns {Promise<void>}
      */
     async checkProxyAvailability(url) {
-        this.setConnectionInfo({ status: "connecting" });
+        this.setConnectionInfo({ status: 'connecting' });
         const maxRetries = 3;
         for (let i = 0; i <= maxRetries; i++) {
             const timeoutController = new AbortController();
@@ -153,7 +153,7 @@ export class HardwareProxy extends EventBus {
                 return true;
             }
         }
-        this.setConnectionInfo({ status: "disconnected" });
+        this.setConnectionInfo({ status: 'disconnected' });
         return false;
     }
 
@@ -161,11 +161,11 @@ export class HardwareProxy extends EventBus {
         if (
             this.pos.config.iface_cashdrawer &&
             this.printer &&
-            ["connected", "init"].includes(this.connectionInfo.status)
+            ['connected', 'init'].includes(this.connectionInfo.status)
         ) {
             this.printer.openCashbox();
             if (action) {
-                this.pos.logEmployeeMessage(action, "CASH_DRAWER_ACTION");
+                this.pos.logEmployeeMessage(action, 'CASH_DRAWER_ACTION');
             }
         }
     }
@@ -178,4 +178,4 @@ export const hardwareProxyService = {
     },
 };
 
-registry.category("services").add("hardware_proxy", hardwareProxyService);
+registry.category('services').add('hardware_proxy', hardwareProxyService);

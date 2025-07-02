@@ -24,7 +24,7 @@ import {
   LoaderIcon,
   SyncIcon,
   AlertCircleIcon,
-  WifiOffIcon
+  WifiOffIcon,
 } from '../components/common/SvgIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { PosOrderService } from '../services/PosOrderService';
@@ -130,7 +130,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   const [dbOrderDetails, setDbOrderDetails] = useState<OrderDetails>({
     order: null,
     orderLines: [],
-    paymentLines: []
+    paymentLines: [],
   });
   const [autoSyncStatus, setAutoSyncStatus] = useState<{
     isChecking: boolean;
@@ -143,7 +143,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   }>({
     isChecking: false,
     isSyncing: false,
-    syncResult: null
+    syncResult: null,
   });
   const [companyData, setCompanyData] = useState<{
     name: string;
@@ -202,10 +202,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             posReference: orderWithDetails.order.posReference,
             partnerId: orderWithDetails.order.partnerId,
             needsSync: orderWithDetails.order.needsSync,
-            isSynced: orderWithDetails.order.isSynced
+            isSynced: orderWithDetails.order.isSynced,
           } : null,
           orderLinesCount: orderWithDetails.orderLines.length,
-          paymentLinesCount: orderWithDetails.paymentLines.length
+          paymentLinesCount: orderWithDetails.paymentLines.length,
         });
 
         setDbOrderDetails(orderWithDetails);
@@ -214,7 +214,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         setDbOrderDetails({
           order: null,
           orderLines: [],
-          paymentLines: []
+          paymentLines: [],
         });
       }
     } catch (error) {
@@ -249,14 +249,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           lot_id: line.lotId,
           lot_name: line.lotName,
           has_lot: line.hasLot,
-          pack_lot_ids: line.packLotIds ? JSON.parse(line.packLotIds) : []
+          pack_lot_ids: line.packLotIds ? JSON.parse(line.packLotIds) : [],
         })),
         payments: dbOrderDetails.paymentLines.map(payment => ({
           methodName: payment.paymentMethodName,
           methodType: payment.paymentMethodType,
           amount: payment.amount,
-          journalId: payment.journalId
-        }))
+          journalId: payment.journalId,
+        })),
       };
     } else {
       // Fallback to route params
@@ -274,7 +274,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         isSynced: false,
         odooId: null,
         items: orderDetails?.items || [],
-        payments: orderDetails?.paymentDetails || []
+        payments: orderDetails?.paymentDetails || [],
       };
     }
   };
@@ -290,8 +290,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         [
           {
             text: 'OK',
-            onPress: () => navigation.replace('Dashboard')
-          }
+            onPress: () => navigation.replace('Dashboard'),
+          },
         ]
       );
       return;
@@ -304,8 +304,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         [
           {
             text: 'OK',
-            onPress: () => navigation.replace('Dashboard')
-          }
+            onPress: () => navigation.replace('Dashboard'),
+          },
         ]
       );
       return;
@@ -743,7 +743,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       console.log('📊 Sync status check:', {
         totalOrders: syncStatus.totalOrders,
-        unsyncedOrders: syncStatus.unsyncedOrders
+        unsyncedOrders: syncStatus.unsyncedOrders,
       });
 
       if (syncStatus.unsyncedOrders === 0) {
@@ -751,7 +751,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         setAutoSyncStatus(prev => ({
           ...prev,
           isChecking: false,
-          syncResult: { success: 0, failed: 0, errors: [] }
+          syncResult: { success: 0, failed: 0, errors: [] },
         }));
         return;
       }
@@ -779,7 +779,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       setAutoSyncStatus(prev => ({
         ...prev,
         isSyncing: false,
-        syncResult: syncResult
+        syncResult: syncResult,
       }));
 
       // Show sync result notification
@@ -807,7 +807,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         ...prev,
         isChecking: false,
         isSyncing: false,
-        syncResult: { success: 0, failed: 1, errors: [errorMessage] }
+        syncResult: { success: 0, failed: 1, errors: [errorMessage] },
       }));
     }
   };
@@ -830,7 +830,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       setAutoSyncStatus(prev => ({
         ...prev,
         isSyncing: false,
-        syncResult: result.details
+        syncResult: result.details,
       }));
 
       if (result.success) {
@@ -846,12 +846,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           [
             {
               text: 'Retry',
-              onPress: () => handleManualSync()
+              onPress: () => handleManualSync(),
             },
             {
               text: 'Cancel',
-              style: 'cancel'
-            }
+              style: 'cancel',
+            },
           ]
         );
       }
@@ -872,7 +872,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       console.log('🌐 Internet connection status:', {
         isConnected: netInfo.isConnected,
         type: netInfo.type,
-        isInternetReachable: netInfo.isInternetReachable
+        isInternetReachable: netInfo.isInternetReachable,
       });
 
       // Get sync status
@@ -929,7 +929,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           isSynced: order.isSynced,
           odooId: order.odooId,
           createdAt: order.createdAt?.toISOString(),
-          updatedAt: order.updatedAt?.toISOString()
+          updatedAt: order.updatedAt?.toISOString(),
         });
 
         // Log order lines with lot information
@@ -954,7 +954,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             lotQtyAvailable: line.lotQtyAvailable,
             hasLot: line.hasLot,
             tracking: line.tracking,
-            packLotIds: line.packLotIds
+            packLotIds: line.packLotIds,
           });
 
           // Parse and display pack_lot_ids if available
@@ -984,7 +984,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             cardholderName: payment.cardholderName,
             transactionId: payment.transactionId,
             paymentStatus: payment.paymentStatus,
-            journalId: payment.journalId
+            journalId: payment.journalId,
           });
         });
 
@@ -995,7 +995,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           totalAmount: order.amountTotal,
           hasLotTracking: orderWithDetails.orderLines.some(line => line.hasLot),
           lotTrackedLines: orderWithDetails.orderLines.filter(line => line.hasLot).length,
-          paymentMethods: orderWithDetails.paymentLines.map(p => p.paymentMethodName).join(', ')
+          paymentMethods: orderWithDetails.paymentLines.map(p => p.paymentMethodName).join(', '),
         });
 
         console.log('\n=====================================');
@@ -1028,7 +1028,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         ).posReference,
         newestUnsyncedOrder: unsyncedOrders.reduce((newest, order) =>
           order.dateOrder > newest.dateOrder ? order : newest
-        ).posReference
+        ).posReference,
       });
 
       // Show user-friendly alert
@@ -1044,12 +1044,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               console.log('2. Go to Console tab');
               console.log('3. Look for "UNSYNCED ORDERS DETAILED VIEW" section');
               console.log('4. Expand the logged objects to see all details');
-            }
+            },
           },
           {
             text: 'OK',
-            style: 'cancel'
-          }
+            style: 'cancel',
+          },
         ]
       );
 
@@ -1109,10 +1109,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           name: 'Product',
           params: {
             register,
-            sessionId
-          }
-        }
-      ]
+            sessionId,
+          },
+        },
+      ],
     });
   };
 

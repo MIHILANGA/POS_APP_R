@@ -36,7 +36,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   visible,
   onClose,
   onSelectProduct,
-  refundType
+  refundType,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);

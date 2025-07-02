@@ -1,5 +1,5 @@
-import { reactive, toRaw } from "@odoo/owl";
-import { uuidv4 } from "@point_of_sale/utils";
+import { reactive, toRaw } from '@odoo/owl';
+import { uuidv4 } from '@point_of_sale/utils';
 
 const ID_CONTAINER = {};
 
@@ -22,9 +22,9 @@ function mapObj(obj, fn) {
     return Object.fromEntries(Object.entries(obj).map(([k, v], i) => [k, fn(k, v, i)]));
 }
 
-const RELATION_TYPES = new Set(["many2many", "many2one", "one2many"]);
-const X2MANY_TYPES = new Set(["many2many", "one2many"]);
-const AVAILABLE_EVENT = ["create", "update", "delete"];
+const RELATION_TYPES = new Set(['many2many', 'many2one', 'one2many']);
+const X2MANY_TYPES = new Set(['many2many', 'one2many']);
+const AVAILABLE_EVENT = ['create', 'update', 'delete'];
 
 function processModelDefs(modelDefs) {
     modelDefs = clone(modelDefs);
@@ -63,7 +63,7 @@ function processModelDefs(modelDefs) {
                 // throw new Error(`Model ${field.relation} not found`);
             }
 
-            if (field.type === "many2many") {
+            if (field.type === 'many2many') {
                 let [inverseField, ...others] = Object.values(comodel).filter(
                     (f) =>
                         model === f.relation &&
@@ -71,13 +71,13 @@ function processModelDefs(modelDefs) {
                         field.name !== f.name
                 );
                 if (others.length > 0) {
-                    throw new Error("Many2many relation must have only one inverse");
+                    throw new Error('Many2many relation must have only one inverse');
                 }
                 if (!inverseField) {
                     const backRefName = getBackRef(model, field.name);
                     inverseField = {
                         name: backRefName,
-                        type: "many2many",
+                        type: 'many2many',
                         relation: model,
                         inverse_name: field.name,
                         dummy: true,
@@ -86,7 +86,7 @@ function processModelDefs(modelDefs) {
                 }
                 inverseMap.set(field, inverseField);
                 inverseMap.set(inverseField, field);
-            } else if (field.type === "one2many") {
+            } else if (field.type === 'one2many') {
                 let inverseField = Object.values(comodel).find(
                     (f) => f.relation === model && f.name === field.inverse_name
                 );
@@ -94,7 +94,7 @@ function processModelDefs(modelDefs) {
                     const backRefName = getBackRef(model, field.name);
                     inverseField = {
                         name: backRefName,
-                        type: "many2one",
+                        type: 'many2one',
                         relation: model,
                         inverse_name: field.name,
                         dummy: true,
@@ -103,7 +103,7 @@ function processModelDefs(modelDefs) {
                 }
                 inverseMap.set(field, inverseField);
                 inverseMap.set(inverseField, field);
-            } else if (field.type === "many2one") {
+            } else if (field.type === 'many2one') {
                 many2oneFields.push([model, field]);
             }
         }
@@ -123,7 +123,7 @@ function processModelDefs(modelDefs) {
         const dummyName = getBackRef(model, field.name);
         const dummyField = {
             name: dummyName,
-            type: "one2many",
+            type: 'one2many',
             relation: model,
             inverse_name: field.name,
             dummy: true,
@@ -156,14 +156,14 @@ export class Base {
                 continue;
             }
 
-            if (key.startsWith("_") && !key.startsWith("__")) {
+            if (key.startsWith('_') && !key.startsWith('__')) {
                 this[key] = val;
             }
         }
     }
 
     setDirty() {
-        if (typeof this.id === "number") {
+        if (typeof this.id === 'number') {
             this.models.commands[this.model.modelName].update.add(this.id);
         }
     }
@@ -213,24 +213,24 @@ export class Base {
 
                             if (
                                 !this._dynamicModels.includes(params.relation) &&
-                                typeof id === "number"
+                                typeof id === 'number'
                             ) {
                                 return [4, id];
                             } else if (!this._dynamicModels.includes(params.relation)) {
                                 throw new Error(
-                                    "Trying to create a non serializable record" + params.relation
+                                    'Trying to create a non serializable record' + params.relation
                                 );
                             }
 
                             if (params.relation !== params.model) {
                                 data = this.records[params.relation].get(id).serialize(options);
-                                data.id = typeof id === "number" ? id : parseInt(id.split("_")[1]);
+                                data.id = typeof id === 'number' ? id : parseInt(id.split('_')[1]);
                             } else {
-                                return typeof id === "number" ? id : parseInt(id.split("_")[1]);
+                                return typeof id === 'number' ? id : parseInt(id.split('_')[1]);
                             }
 
                             if (
-                                typeof id === "number" &&
+                                typeof id === 'number' &&
                                 this.models.commands[params.relation].update.has(id)
                             ) {
                                 serData = [1, id, data];
@@ -238,7 +238,7 @@ export class Base {
                                 if (clear) {
                                     this.models.commands[params.relation].update.delete(id);
                                 }
-                            } else if (typeof id !== "number") {
+                            } else if (typeof id !== 'number') {
                                 serData = [0, 0, data];
                             }
 
@@ -246,9 +246,9 @@ export class Base {
                                 for (const [key, value] of Object.entries(serData[2])) {
                                     if (
                                         this.models[params.relation].modelFields[key]?.relation &&
-                                        typeof value === "string"
+                                        typeof value === 'string'
                                     ) {
-                                        serData[2][key] = parseInt(value.split("_")[1]);
+                                        serData[2][key] = parseInt(value.split('_')[1]);
                                     }
                                 }
                             }
@@ -276,8 +276,8 @@ export class Base {
                     }
                 } else {
                     let value = serializedData[name];
-                    if (name === "id" && typeof value === "string") {
-                        value = serializedData[name].split("_")[1];
+                    if (name === 'id' && typeof value === 'string') {
+                        value = serializedData[name].split('_')[1];
                     }
                     serializedDataOrm[name] = value !== undefined ? value : false;
                 }
@@ -319,9 +319,9 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
         // We always want an index by id
         if (!indexes[model]) {
-            indexes[model] = ["id"];
+            indexes[model] = ['id'];
         } else {
-            indexes[model].push("id");
+            indexes[model].push('id');
         }
 
         for (const key of indexes[model] || []) {
@@ -336,12 +336,12 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
     }
 
     function removeItem(record, fieldName, item) {
-        if (typeof record !== "object") {
+        if (typeof record !== 'object') {
             return;
         }
 
         const cacheMap = record.getCacheMap(fieldName);
-        const key = database[item.model.modelName]?.key || "id";
+        const key = database[item.model.modelName]?.key || 'id';
         const keyVal = item[key];
 
         if (cacheMap.has(keyVal)) {
@@ -353,7 +353,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
     function addItem(record, fieldName, item) {
         const cacheMap = record.getCacheMap(fieldName);
-        const key = database[item.model.modelName]?.key || "id";
+        const key = database[item.model.modelName]?.key || 'id';
         const keyVal = item[key];
 
         if (!keyVal) {
@@ -372,17 +372,17 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
     function connect(field, ownerRecord, recordToConnect) {
         const inverse = inverseMap.get(field);
 
-        if (typeof ownerRecord !== "object") {
+        if (typeof ownerRecord !== 'object') {
             const model = field.model;
             ownerRecord = records[model].get(ownerRecord);
         }
 
-        if (typeof recordToConnect !== "object") {
+        if (typeof recordToConnect !== 'object') {
             const model = field.relation;
             recordToConnect = records[model].get(recordToConnect);
         }
 
-        if (field.type === "many2one") {
+        if (field.type === 'many2one') {
             const prevConnectedRecord = ownerRecord[field.name];
             if (toRaw(prevConnectedRecord) === toRaw(recordToConnect)) {
                 return;
@@ -394,12 +394,12 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                 removeItem(prevConnectedRecord, inverse.name, ownerRecord);
             }
             ownerRecord[field.name] = recordToConnect;
-        } else if (field.type === "one2many") {
+        } else if (field.type === 'one2many') {
             // It's necessary to remove the previous connected in one2many but it would cause issue for inherited one2many field.
             // Also, we don't do modification in PoS and we can ignore the removing part to prevent issue.
             recordToConnect[inverse.name] = ownerRecord;
             addItem(ownerRecord, field.name, recordToConnect);
-        } else if (field.type === "many2many") {
+        } else if (field.type === 'many2many') {
             addItem(ownerRecord, field.name, recordToConnect);
             addItem(recordToConnect, inverse.name, ownerRecord);
         }
@@ -407,22 +407,22 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
     function disconnect(field, ownerRecord, recordToDisconnect) {
         if (!recordToDisconnect) {
-            throw new Error("recordToDisconnect is undefined");
+            throw new Error('recordToDisconnect is undefined');
         }
         const inverse = inverseMap.get(field);
-        if (field.type === "many2one") {
+        if (field.type === 'many2one') {
             const prevConnectedRecord = ownerRecord[field.name];
             if (prevConnectedRecord === recordToDisconnect) {
                 ownerRecord[field.name] = undefined;
                 removeItem(recordToDisconnect, inverse.name, ownerRecord);
             }
-        } else if (field.type === "one2many") {
+        } else if (field.type === 'one2many') {
             removeItem(ownerRecord, field.name, recordToDisconnect);
             const prevConnectedRecord = recordToDisconnect[inverse.name];
             if (prevConnectedRecord === ownerRecord) {
                 recordToDisconnect[inverse.name] = undefined;
             }
-        } else if (field.type === "many2many") {
+        } else if (field.type === 'many2many') {
             removeItem(ownerRecord, field.name, recordToDisconnect);
             removeItem(recordToDisconnect, inverse.name, ownerRecord);
         }
@@ -439,8 +439,8 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
         fromSerialized = false,
         delayedSetup = false
     ) {
-        if (!("id" in vals)) {
-            vals["id"] = uuid(model);
+        if (!('id' in vals)) {
+            vals.id = uuid(model);
         }
 
         const Model = modelClasses[model] || Base;
@@ -453,9 +453,9 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                 baseData: baseData[model],
             })
         );
-        const id = vals["id"];
+        const id = vals.id;
         record.id = id;
-        if (!vals.uuid && database[model]?.key === "uuid") {
+        if (!vals.uuid && database[model]?.key === 'uuid') {
             record.uuid = uuidv4();
             vals.uuid = record.uuid;
         }
@@ -465,7 +465,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
         const fields = getFields(model);
         for (const name in fields) {
-            if (name === "id") {
+            if (name === 'id') {
                 continue;
             }
 
@@ -478,7 +478,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
             if (RELATION_TYPES.has(field.type)) {
                 if (X2MANY_TYPES.has(field.type)) {
                     record[name] = [];
-                } else if (field.type === "many2one") {
+                } else if (field.type === 'many2one') {
                     record[name] = undefined;
                 }
 
@@ -501,7 +501,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                         }
                     } else {
                         for (const [command, ...items] of vals[name]) {
-                            if (command === "create") {
+                            if (command === 'create') {
                                 const newRecords = items.map((_vals) => {
                                     const result = create(comodelName, _vals);
                                     makeRecordsAvailable(
@@ -513,7 +513,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                                 for (const record2 of newRecords) {
                                     connect(field, record, record2);
                                 }
-                            } else if (command === "link") {
+                            } else if (command === 'link') {
                                 const existingRecords = items.filter((record) =>
                                     exists(comodelName, record.id)
                                 );
@@ -523,7 +523,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                             }
                         }
                     }
-                } else if (field.type === "many2one") {
+                } else if (field.type === 'many2one') {
                     const val = vals[name];
                     if (fromSerialized) {
                         if (exists(comodelName, val)) {
@@ -534,7 +534,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                             if (exists(comodelName, val.id)) {
                                 connect(field, record, val);
                             }
-                        } else if (models[field.relation] && typeof val === "object") {
+                        } else if (models[field.relation] && typeof val === 'object') {
                             const newRecord = create(comodelName, val);
                             connect(field, record, newRecord);
                         } else {
@@ -565,9 +565,9 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
         Object.assign(baseData[model][record.id], vals);
 
         for (const name in vals) {
-            if (!(name in fields) && name !== "id") {
+            if (!(name in fields) && name !== 'id') {
                 continue;
-            } else if (name === "id" && vals[name] !== record.id) {
+            } else if (name === 'id' && vals[name] !== record.id) {
                 records[model].delete(record.id);
 
                 for (const key of indexes[model] || []) {
@@ -585,7 +585,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                 records[model].set(record.id, record);
                 baseData[model][record.id] = vals;
                 continue;
-            } else if (name === "id") {
+            } else if (name === 'id') {
                 continue;
             }
 
@@ -594,28 +594,28 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
             if (X2MANY_TYPES.has(field.type) && comodelName in models) {
                 for (const command of vals[name]) {
                     const [type, ...items] = command;
-                    if (type === "unlink") {
+                    if (type === 'unlink') {
                         for (const record2 of items) {
                             disconnect(field, record, record2);
                         }
-                    } else if (type === "clear") {
+                    } else if (type === 'clear') {
                         const linkedRecs = record[name];
                         for (const record2 of [...linkedRecs]) {
                             disconnect(field, record, record2);
                         }
-                    } else if (type === "create") {
+                    } else if (type === 'create') {
                         const newRecords = items.map((vals) => create(comodelName, vals));
                         for (const record2 of newRecords) {
                             connect(field, record, record2);
                         }
-                    } else if (type === "link") {
+                    } else if (type === 'link') {
                         const existingRecords = items.filter((record) =>
                             exists(comodelName, record.id)
                         );
                         for (const record2 of existingRecords) {
                             connect(field, record, record2);
                         }
-                    } else if (type === "set") {
+                    } else if (type === 'set') {
                         const linkedRecs = record[name];
                         const existingRecords = items.filter((record) =>
                             exists(comodelName, record.id)
@@ -629,17 +629,17 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                     }
 
                     baseData[model][record.id][name] = items
-                        .filter((r) => typeof r.id === "number")
+                        .filter((r) => typeof r.id === 'number')
                         .map((r) => r.id);
                 }
-            } else if (field.type === "many2one" && comodelName in models) {
+            } else if (field.type === 'many2one' && comodelName in models) {
                 if (vals[name]) {
                     const id = vals[name]?.id || vals[name];
                     const exist = exists(comodelName, id);
 
                     if (exist) {
                         connect(field, record, vals[name]);
-                    } else if (models[field.relation] && typeof vals[name] === "object") {
+                    } else if (models[field.relation] && typeof vals[name] === 'object') {
                         const newRecord = create(comodelName, vals[name]);
                         connect(field, record, newRecord);
                     } else {
@@ -656,7 +656,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
             }
         }
 
-        if (typeof record.id === "number" && !opts.silent) {
+        if (typeof record.id === 'number' && !opts.silent) {
             commands[model].update.add(record.id);
         }
     }
@@ -665,7 +665,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
         const id = record.id;
         const fields = getFields(model);
         const handleCommand = (inverse, field, record, backend = false) => {
-            if (inverse && !inverse.dummy && !opts.silent && typeof id === "number") {
+            if (inverse && !inverse.dummy && !opts.silent && typeof id === 'number') {
                 const modelCommands = commands[field.relation];
                 const map = backend ? modelCommands.delete : modelCommands.unlink;
                 const oldVal = map.get(inverse.name);
@@ -682,7 +682,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                     handleCommand(inverse, field, record, opts.backend);
                     disconnect(field, record, record2);
                 }
-            } else if (field.type === "many2one" && typeof record[name] === "object") {
+            } else if (field.type === 'many2one' && typeof record[name] === 'object') {
                 handleCommand(inverse, field, record, opts.backend);
                 disconnect(field, record, record[name]);
             }
@@ -816,13 +816,13 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                     }
 
                     const raw =
-                        typeof record.raw[name] == "object" ? record.raw[name]?.id || false : false;
-                    if (field.type === "many2one") {
+                        typeof record.raw[name] === 'object' ? record.raw[name]?.id || false : false;
+                    if (field.type === 'many2one') {
                         result[name] = record[name]?.id || raw || false;
                     } else if (X2MANY_TYPES.has(field.type)) {
                         const ids = [...record[name]].map((record) => record.id).filter(Boolean);
                         result[name] = ids.length ? ids : (!orm && raw) || [];
-                    } else if (typeof record[name] === "object") {
+                    } else if (typeof record[name] === 'object') {
                         result[name] = JSON.stringify(record[name]);
                     } else {
                         result[name] = record[name] !== undefined ? record[name] : false;
@@ -916,7 +916,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
         for (const model in rawData) {
             ignoreConnection[model] = [];
-            const modelKey = database[model]?.key || "id";
+            const modelKey = database[model]?.key || 'id';
 
             if (!load.includes(model) && load.length !== 0) {
                 continue;
@@ -926,8 +926,8 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
             const _records = rawData[model];
             for (const record of _records) {
-                if (fromSerialized && typeof record.id === "string") {
-                    const data = record.id.split("_");
+                if (fromSerialized && typeof record.id === 'string') {
+                    const data = record.id.split('_');
                     const id = parseInt(data[1]);
                     const model = data[0];
 
@@ -941,7 +941,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                     const raw = {};
                     for (const [field, value] of Object.entries(record)) {
                         const params = getFields(model)[field];
-                        if (field === "id" || !params) {
+                        if (field === 'id' || !params) {
                             continue;
                         }
 
@@ -950,11 +950,11 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                                 fromSerialized ||
                                 (oldRecord._dynamicModels.includes(params.relation) &&
                                     database[params.relation]?.key &&
-                                    database[params.relation]?.key !== "id")
+                                    database[params.relation]?.key !== 'id')
                             ) {
                                 value.push(
                                     ...oldRecord[field]
-                                        .filter((r) => typeof r.id === "string")
+                                        .filter((r) => typeof r.id === 'string')
                                         .map((r) => r.id)
                                 );
                             }
@@ -963,14 +963,14 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                                 .filter(Boolean);
 
                             if (existingRecords.length) {
-                                record[field] = [["set", ...existingRecords]];
+                                record[field] = [['set', ...existingRecords]];
                             } else {
-                                record[field] = [["clear"]];
+                                record[field] = [['clear']];
                             }
 
-                            raw[field] = value.filter((id) => typeof id === "number");
+                            raw[field] = value.filter((id) => typeof id === 'number');
                         } else if (
-                            params.type === "many2one" &&
+                            params.type === 'many2one' &&
                             value &&
                             !exists(params.relation, value)
                         ) {
@@ -1047,7 +1047,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
                                 }
                             }
                         }
-                    } else if (field.type === "many2one" && rawRec[name]) {
+                    } else if (field.type === 'many2one' && rawRec[name]) {
                         if (field.relation in records) {
                             const id = rawRec[name];
                             const toConnect = records[field.relation].get(id);
@@ -1104,7 +1104,7 @@ export function createRelatedModels(modelDefs, modelClasses = {}, opts = {}) {
 
         for (const [model, values] of Object.entries(results)) {
             indexRecord(model, values);
-            models[model].triggerEvents("create", {
+            models[model].triggerEvents('create', {
                 ids: values.map((v) => v.id),
                 model: model,
             });

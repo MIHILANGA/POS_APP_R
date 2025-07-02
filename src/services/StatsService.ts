@@ -24,7 +24,7 @@ export class StatsService {
       const isValidState = [
         ORDER_STATES.PAID,
         ORDER_STATES.DONE,
-        ORDER_STATES.INVOICED
+        ORDER_STATES.INVOICED,
       ].includes(order.state);
       return orderDate >= startDate && orderDate <= endDate && isValidState;
     });
@@ -34,7 +34,7 @@ export class StatsService {
     const totalSales = orders.reduce((sum, order) => sum + (order.amount_total || 0), 0);
     return {
       orderCount: orders.length,
-      totalSales
+      totalSales,
     };
   }
 
@@ -42,7 +42,7 @@ export class StatsService {
     try {
       const orders = await this.storageService.getOrders<POSOrder>();
       const { startDate, endDate } = getTodayRange();
-      
+
       const todayOrders = this.filterOrdersByDate(orders, startDate, endDate);
       return this.calculateStats(todayOrders);
     } catch (error) {
@@ -55,7 +55,7 @@ export class StatsService {
     try {
       const orders = await this.storageService.getOrders<POSOrder>();
       const { startDate, endDate } = getMonthRange();
-      
+
       const monthlyOrders = this.filterOrdersByDate(orders, startDate, endDate);
       return this.calculateStats(monthlyOrders);
     } catch (error) {
@@ -63,4 +63,4 @@ export class StatsService {
       return { orderCount: 0, totalSales: 0 };
     }
   }
-} 
+}

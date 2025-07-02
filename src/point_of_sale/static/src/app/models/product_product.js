@@ -1,7 +1,7 @@
-import { registry } from "@web/core/registry";
-import { Base } from "./related_models";
-import { _t } from "@web/core/l10n/translation";
-import { roundPrecision } from "@web/core/utils/numbers";
+import { registry } from '@web/core/registry';
+import { Base } from './related_models';
+import { _t } from '@web/core/l10n/translation';
+import { roundPrecision } from '@web/core/utils/numbers';
 
 /**
  * ProductProduct, shadow of product.product in python.
@@ -13,7 +13,7 @@ import { roundPrecision } from "@web/core/utils/numbers";
  */
 
 export class ProductProduct extends Base {
-    static pythonModel = "product.product";
+    static pythonModel = 'product.product';
 
     constructor() {
         super(...arguments);
@@ -22,14 +22,14 @@ export class ProductProduct extends Base {
 
     isAllowOnlyOneLot() {
         const productUnit = this.uom_id;
-        return this.tracking === "lot" || !productUnit || !productUnit.is_pos_groupable;
+        return this.tracking === 'lot' || !productUnit || !productUnit.is_pos_groupable;
     }
 
     isTracked() {
-        const pickingType = this.models["stock.picking.type"].readAll()[0];
+        const pickingType = this.models['stock.picking.type'].readAll()[0];
 
         return (
-            ["serial", "lot"].includes(this.tracking) &&
+            ['serial', 'lot'].includes(this.tracking) &&
             (pickingType.use_create_lots || pickingType.use_existing_lots)
         );
     }
@@ -44,7 +44,7 @@ export class ProductProduct extends Base {
         return (
             this.isConfigurable() &&
             this.attribute_line_ids.length > 0 &&
-            !this.attribute_line_ids.every((l) => l.attribute_id.create_variant === "always")
+            !this.attribute_line_ids.every((l) => l.attribute_id.create_variant === 'always')
         );
     }
 
@@ -137,8 +137,8 @@ export class ProductProduct extends Base {
         if (recurring && !pricelist) {
             alert(
                 _t(
-                    "An error occurred when loading product prices. " +
-                        "Make sure all pricelists are available in the POS."
+                    'An error occurred when loading product prices. ' +
+                        'Make sure all pricelists are available in the POS.'
                 )
             );
         }
@@ -149,17 +149,17 @@ export class ProductProduct extends Base {
             return price;
         }
 
-        if (rule.base === "pricelist") {
+        if (rule.base === 'pricelist') {
             if (rule.base_pricelist_id) {
                 price = this.get_price(rule.base_pricelist_id, quantity, 0, true, list_price);
             }
-        } else if (rule.base === "standard_price") {
+        } else if (rule.base === 'standard_price') {
             price = this.standard_price;
         }
 
-        if (rule.compute_price === "fixed") {
+        if (rule.compute_price === 'fixed') {
             price = rule.fixed_price;
-        } else if (rule.compute_price === "percentage") {
+        } else if (rule.compute_price === 'percentage') {
             price = price - price * (rule.percent_price / 100);
         } else {
             var price_limit = price;
@@ -193,7 +193,7 @@ export class ProductProduct extends Base {
         return (
             (this.image_128 &&
                 `/web/image?model=product.product&field=image_128&id=${this.id}&unique=${this.write_date}`) ||
-            ""
+            ''
         );
     }
 
@@ -201,16 +201,16 @@ export class ProductProduct extends Base {
         return (
             (this.image_128 &&
                 `/web/image?model=product.template&field=image_128&id=${this.raw.product_tmpl_id}&unique=${this.write_date}`) ||
-            ""
+            ''
         );
     }
 
     get searchString() {
-        const fields = ["display_name", "barcode", "default_code"];
+        const fields = ['display_name', 'barcode', 'default_code'];
         return fields
-            .map((field) => this[field] || "")
+            .map((field) => this[field] || '')
             .filter(Boolean)
-            .join(" ");
+            .join(' ');
     }
 
     exactMatch() {
@@ -244,7 +244,7 @@ export class ProductProduct extends Base {
         }
         this.attribute_line_ids.forEach((attribute_line) => {
             attribute_line.product_template_value_ids.forEach((ptav) => {
-                ptav["excluded"] = excludedPTAV.has(ptav.id);
+                ptav.excluded = excludedPTAV.has(ptav.id);
             });
         });
         return isCombinationArchived;
@@ -257,4 +257,4 @@ export class ProductProduct extends Base {
         return this.active && this.available_in_pos;
     }
 }
-registry.category("pos_available_models").add(ProductProduct.pythonModel, ProductProduct);
+registry.category('pos_available_models').add(ProductProduct.pythonModel, ProductProduct);

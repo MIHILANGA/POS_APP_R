@@ -1,11 +1,11 @@
-import { tourState } from "@web_tour/tour_service/tour_state";
-import { TourSelectorPopup } from "../components/tour_selector_popup/tour_selector_popup";
-import { makeAwaitable } from "../store/make_awaitable_dialog";
-import { useService } from "@web/core/utils/hooks";
+import { tourState } from '@web_tour/tour_service/tour_state';
+import { TourSelectorPopup } from '../components/tour_selector_popup/tour_selector_popup';
+import { makeAwaitable } from '../store/make_awaitable_dialog';
+import { useService } from '@web/core/utils/hooks';
 
 export default function useTours() {
-    const tour = useService("tour_service");
-    const dialog = useService("dialog");
+    const tour = useService('tour_service');
+    const dialog = useService('dialog');
     const states = {
         selectedTours: new Set(),
         running: false,
@@ -54,7 +54,7 @@ export default function useTours() {
 
             states.index++;
         } catch (error) {
-            console.warn("Error in tour", error);
+            console.warn('Error in tour', error);
         }
     };
 

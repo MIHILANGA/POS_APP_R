@@ -1,12 +1,12 @@
-import { Component } from "@odoo/owl";
+import { Component } from '@odoo/owl';
 
 export class Orderline extends Component {
-    static template = "point_of_sale.Orderline";
+    static template = 'point_of_sale.Orderline';
     static props = {
         class: { type: Object, optional: true },
         line: {
             type: Object,
-            
+
             shape: {
                 isSelected: { type: Boolean, optional: true },
                 productName: String,
@@ -23,14 +23,14 @@ export class Orderline extends Component {
                 packLotLines: { type: Array, optional: true },
                 price_without_discount: { type: String, optional: true },
                 taxGroupLabels: { type: String, optional: true },
-                
-                
+
+
             },
         },
         showTaxGroupLabels: { type: Boolean, optional: true },
         slots: { type: Object, optional: true },
         basic_receipt: { type: Boolean, optional: true },
-         
+
     };
     static defaultProps = {
         class: {},

@@ -88,7 +88,7 @@ export class OrderRepository {
       }
 
       let order: Order;
-      
+
       if (existingOrder) {
         // Update existing order
         order = await existingOrder.update(record => {
@@ -125,7 +125,7 @@ export class OrderRepository {
           .get<PaymentLine>('payment_lines')
           .query(Q.where('order_id', order.id))
           .fetch();
-        
+
         for (const line of existingOrderLines) {
           await line.markAsDeleted();
         }
@@ -225,7 +225,7 @@ export class OrderRepository {
         .get<PaymentLine>('payment_lines')
         .query(Q.where('order_id', orderId))
         .fetch();
-      
+
       return { order, orderLines, paymentLines };
     } catch (error) {
       console.error('Error fetching order:', error);
@@ -239,11 +239,11 @@ export class OrderRepository {
         .get<Order>('orders')
         .query(Q.where('odoo_id', odooId))
         .fetch();
-      
+
       if (orders.length === 0) {
         return null;
       }
-      
+
       const order = orders[0];
       const orderLines = await this.database
         .get<OrderLine>('order_lines')
@@ -253,7 +253,7 @@ export class OrderRepository {
         .get<PaymentLine>('payment_lines')
         .query(Q.where('order_id', order.id))
         .fetch();
-      
+
       return { order, orderLines, paymentLines };
     } catch (error) {
       console.error('Error fetching order by Odoo ID:', error);
@@ -267,11 +267,11 @@ export class OrderRepository {
         .get<Order>('orders')
         .query(Q.where('pos_reference', posReference))
         .fetch();
-      
+
       if (orders.length === 0) {
         return null;
       }
-      
+
       const order = orders[0];
       const orderLines = await this.database
         .get<OrderLine>('order_lines')
@@ -281,7 +281,7 @@ export class OrderRepository {
         .get<PaymentLine>('payment_lines')
         .query(Q.where('order_id', order.id))
         .fetch();
-      
+
       return { order, orderLines, paymentLines };
     } catch (error) {
       console.error('Error fetching order by reference:', error);
@@ -299,7 +299,7 @@ export class OrderRepository {
   async deleteOrder(orderId: string): Promise<void> {
     await this.database.write(async () => {
       const order = await this.database.get<Order>('orders').find(orderId);
-      
+
       // Delete related order lines and payment lines
       const orderLines = await this.database
         .get<OrderLine>('order_lines')
@@ -309,14 +309,14 @@ export class OrderRepository {
         .get<PaymentLine>('payment_lines')
         .query(Q.where('order_id', orderId))
         .fetch();
-      
+
       for (const line of orderLines) {
         await line.markAsDeleted();
       }
       for (const line of paymentLines) {
         await line.markAsDeleted();
       }
-      
+
       await order.markAsDeleted();
     });
   }

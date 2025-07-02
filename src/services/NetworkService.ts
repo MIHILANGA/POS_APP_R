@@ -43,7 +43,7 @@ export class NetworkService {
     return {
       serverAddress,
       session_id,
-      config_id: config_id ? parseInt(config_id) : 0, // Default to 0 if not available
+      config_id: config_id ? parseInt(config_id, 10) : 0, // Default to 0 if not available
     };
   }
 
@@ -61,9 +61,37 @@ export class NetworkService {
     );
   }
 
+  async fetchConfigOrders(configId: number): Promise<POSOrder[]> {
+    const {serverAddress, session_id} = await this.getSessionInfo();
+    
+    // Get current date and first day of month for filtering
+    const today = new Date();
+    const firstDayOfMonth = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      1,
+    );
+
+    // Format dates for Odoo (YYYY-MM-DD format)
+    const startDate =
+      firstDayOfMonth.toISOString().split('T')[0] + ' 00:00:00';
+    const endDate = today.toISOString().split('T')[0] + ' 23:59:59';
+    
+    const payload = createSearchPayload(configId, startDate, endDate);
+
+    return (
+      makeApiRequest(
+        serverAddress,
+        API_ENDPOINTS.SEARCH_ORDERS,
+        payload,
+        session_id,
+      ) || []
+    );
+  }
+
   async syncOrders(orders: POSOrder[]): Promise<void> {
     const {serverAddress, session_id} = await this.getSessionInfo();
-    const payload = createSyncPayload(orders, parseInt(session_id));
+    const payload = createSyncPayload(orders, parseInt(session_id, 10));
 
     await makeApiRequest(
       serverAddress,

@@ -1,15 +1,15 @@
-import { Component, useState, xml } from "@odoo/owl";
-import { useService } from "@web/core/utils/hooks";
-import { Dialog } from "@web/core/dialog/dialog";
-import { SelectionPopup } from "@point_of_sale/app/utils/input_popups/selection_popup";
-import { OrderlineNoteButton } from "@point_of_sale/app/screens/product_screen/control_buttons/customer_note_button/customer_note_button";
-import { usePos } from "@point_of_sale/app/store/pos_hook";
-import { _t } from "@web/core/l10n/translation";
-import { makeAwaitable } from "@point_of_sale/app/store/make_awaitable_dialog";
-import { SelectPartnerButton } from "@point_of_sale/app/screens/product_screen/control_buttons/select_partner_button/select_partner_button";
+import { Component, useState, xml } from '@odoo/owl';
+import { useService } from '@web/core/utils/hooks';
+import { Dialog } from '@web/core/dialog/dialog';
+import { SelectionPopup } from '@point_of_sale/app/utils/input_popups/selection_popup';
+import { OrderlineNoteButton } from '@point_of_sale/app/screens/product_screen/control_buttons/customer_note_button/customer_note_button';
+import { usePos } from '@point_of_sale/app/store/pos_hook';
+import { _t } from '@web/core/l10n/translation';
+import { makeAwaitable } from '@point_of_sale/app/store/make_awaitable_dialog';
+import { SelectPartnerButton } from '@point_of_sale/app/screens/product_screen/control_buttons/select_partner_button/select_partner_button';
 
 export class ControlButtons extends Component {
-    static template = "point_of_sale.ControlButtons";
+    static template = 'point_of_sale.ControlButtons';
     static components = { OrderlineNoteButton, SelectPartnerButton };
     static props = {
         showRemainingButtons: { type: Boolean, optional: true },
@@ -21,9 +21,9 @@ export class ControlButtons extends Component {
     };
     setup() {
         this.pos = usePos();
-        this.ui = useState(useService("ui"));
-        this.dialog = useService("dialog");
-        this.notification = useService("notification");
+        this.ui = useState(useService('ui'));
+        this.dialog = useService('dialog');
+        this.notification = useService('notification');
     }
     get partner() {
         return this.pos.get_order()?.get_partner();
@@ -36,12 +36,12 @@ export class ControlButtons extends Component {
         const fiscalPosList = [
             {
                 id: -1,
-                label: this.pos.config.module_pos_restaurant ? _t("Dine in") : _t("Original Tax"),
+                label: this.pos.config.module_pos_restaurant ? _t('Dine in') : _t('Original Tax'),
                 isSelected: false,
-                item: "none",
+                item: 'none',
             },
         ];
-        for (const fiscalPos of this.pos.models["account.fiscal.position"].getAll()) {
+        for (const fiscalPos of this.pos.models['account.fiscal.position'].getAll()) {
             fiscalPosList.push({
                 id: fiscalPos.id,
                 label: fiscalPos.name,
@@ -54,14 +54,14 @@ export class ControlButtons extends Component {
 
         const selectedFiscalPosition = await makeAwaitable(this.dialog, SelectionPopup, {
             list: fiscalPosList,
-            title: _t("Please register the voucher number"),
+            title: _t('Please register the voucher number'),
         });
 
         if (!selectedFiscalPosition) {
             return;
         }
 
-        if (selectedFiscalPosition === "none") {
+        if (selectedFiscalPosition === 'none') {
             this.currentOrder.update({
                 fiscal_position_id: false,
             });
@@ -79,7 +79,7 @@ export class ControlButtons extends Component {
      * @returns {Array}
      */
     getPricelistList() {
-        const selectionList = this.pos.models["product.pricelist"].map((pricelist) => ({
+        const selectionList = this.pos.models['product.pricelist'].map((pricelist) => ({
             id: pricelist.id,
             label: pricelist.name,
             isSelected:
@@ -91,7 +91,7 @@ export class ControlButtons extends Component {
         if (!this.pos.config.pricelist_id) {
             selectionList.push({
                 id: null,
-                label: _t("Default Price"),
+                label: _t('Default Price'),
                 isSelected: !this.currentOrder.pricelist_id,
                 item: null,
             });
@@ -101,7 +101,7 @@ export class ControlButtons extends Component {
     async clickPricelist() {
         const selectionList = this.getPricelistList();
         const payload = await makeAwaitable(this.dialog, SelectionPopup, {
-            title: _t("Select the pricelist"),
+            title: _t('Select the pricelist'),
             list: selectionList,
         });
 
@@ -113,10 +113,10 @@ export class ControlButtons extends Component {
     clickRefund() {
         const order = this.pos.get_order();
         const partner = order.get_partner();
-        const searchDetails = partner ? { fieldName: "PARTNER", searchTerm: partner.name } : {};
-        this.pos.showScreen("TicketScreen", {
+        const searchDetails = partner ? { fieldName: 'PARTNER', searchTerm: partner.name } : {};
+        this.pos.showScreen('TicketScreen', {
             stateOverride: {
-                filter: "SYNCED",
+                filter: 'SYNCED',
                 search: searchDetails,
                 destinationOrder: order,
             },
@@ -124,15 +124,15 @@ export class ControlButtons extends Component {
     }
     internalNoteLabel(order) {
         if (order) {
-            return _t("General Note");
+            return _t('General Note');
         }
-        return this.pos.config.module_pos_restaurant ? _t("Kitchen Note") : _t("Internal Note");
+        return this.pos.config.module_pos_restaurant ? _t('Kitchen Note') : _t('Internal Note');
     }
 
     get buttonClass() {
         return this.props.showRemainingButtons
-            ? "btn btn-secondary btn-lg py-5"
-            : "btn btn-light btn-lg lh-lg";
+            ? 'btn btn-secondary btn-lg py-5'
+            : 'btn btn-light btn-lg lh-lg';
     }
 }
 

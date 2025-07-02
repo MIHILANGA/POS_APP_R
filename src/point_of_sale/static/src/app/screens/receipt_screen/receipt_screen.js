@@ -1,14 +1,14 @@
-import { _t } from "@web/core/l10n/translation";
-import { useErrorHandlers, useTrackedAsync } from "@point_of_sale/app/utils/hooks";
-import { registry } from "@web/core/registry";
-import { OrderReceipt } from "@point_of_sale/app/screens/receipt_screen/receipt/order_receipt";
-import { useState, Component, onMounted } from "@odoo/owl";
-import { usePos } from "@point_of_sale/app/store/pos_hook";
-import { useService } from "@web/core/utils/hooks";
-import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { _t } from '@web/core/l10n/translation';
+import { useErrorHandlers, useTrackedAsync } from '@point_of_sale/app/utils/hooks';
+import { registry } from '@web/core/registry';
+import { OrderReceipt } from '@point_of_sale/app/screens/receipt_screen/receipt/order_receipt';
+import { useState, Component, onMounted } from '@odoo/owl';
+import { usePos } from '@point_of_sale/app/store/pos_hook';
+import { useService } from '@web/core/utils/hooks';
+import { ConfirmationDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
 
 export class ReceiptScreen extends Component {
-    static template = "point_of_sale.ReceiptScreen";
+    static template = 'point_of_sale.ReceiptScreen';
     static components = { OrderReceipt };
     static props = {};
 
@@ -16,14 +16,14 @@ export class ReceiptScreen extends Component {
         super.setup();
         this.pos = usePos();
         useErrorHandlers();
-        this.ui = useState(useService("ui"));
-        this.renderer = useService("renderer");
-        this.notification = useService("notification");
-        this.dialog = useService("dialog");
+        this.ui = useState(useService('ui'));
+        this.renderer = useService('renderer');
+        this.notification = useService('notification');
+        this.dialog = useService('dialog');
         const partner = this.currentOrder.get_partner();
         this.state = useState({
-            email: partner?.email || "",
-            phone: partner?.mobile || "",
+            email: partner?.email || '',
+            phone: partner?.mobile || '',
         });
         this.sendReceipt = useTrackedAsync(this._sendReceiptToCustomer.bind(this));
         this.doFullPrint = useTrackedAsync(() => this.pos.printReceipt());
@@ -43,9 +43,9 @@ export class ReceiptScreen extends Component {
     }
     actionSendReceiptOnEmail() {
         this.sendReceipt.call({
-            action: "action_send_receipt",
+            action: 'action_send_receipt',
             destination: this.state.email,
-            name: "Email",
+            name: 'Email',
         });
     }
     get currentOrder() {
@@ -67,10 +67,10 @@ export class ReceiptScreen extends Component {
         return `${orderAmountStr} + ${tipAmountStr} tip`;
     }
     get nextScreen() {
-        return { name: "ProductScreen" };
+        return { name: 'ProductScreen' };
     }
     get ticketScreen() {
-        return { name: "TicketScreen" };
+        return { name: 'TicketScreen' };
     }
     get isValidEmail() {
         return this.state.email && /^.+@.+$/.test(this.state.email);
@@ -82,10 +82,10 @@ export class ReceiptScreen extends Component {
         return false;
     }
     orderDone() {
-        this.currentOrder.uiState.screen_data.value = "";
+        this.currentOrder.uiState.screen_data.value = '';
         this.currentOrder.uiState.locked = true;
         this._addNewOrder();
-        this.pos.searchProductWord = "";
+        this.pos.searchProductWord = '';
         const { name, props } = this.nextScreen;
         this.pos.showScreen(name, props);
     }
@@ -98,22 +98,22 @@ export class ReceiptScreen extends Component {
                 formatCurrency: this.env.utils.formatCurrency,
                 basic_receipt: isBasicReceipt,
             },
-            { addClass: "pos-receipt-print p-3" }
+            { addClass: 'pos-receipt-print p-3' }
         );
     async _sendReceiptToCustomer({ action, destination }) {
         const order = this.currentOrder;
-        if (typeof order.id !== "number") {
+        if (typeof order.id !== 'number') {
             this.dialog.add(ConfirmationDialog, {
-                title: _t("Unsynced order"),
+                title: _t('Unsynced order'),
                 body: _t(
-                    "This order is not yet synced to server. Make sure it is synced then try again."
+                    'This order is not yet synced to server. Make sure it is synced then try again.'
                 ),
             });
             return Promise.reject();
         }
         const fullTicketImage = await this.generateTicketImage();
         const basicTicketImage = await this.generateTicketImage(true);
-        await this.pos.data.call("pos.order", action, [
+        await this.pos.data.call('pos.order', action, [
             [order.id],
             destination,
             fullTicketImage,
@@ -122,4 +122,4 @@ export class ReceiptScreen extends Component {
     }
 }
 
-registry.category("pos_screens").add("ReceiptScreen", ReceiptScreen);
+registry.category('pos_screens').add('ReceiptScreen', ReceiptScreen);

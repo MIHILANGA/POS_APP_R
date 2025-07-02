@@ -1,4 +1,4 @@
-import { Domain } from "@web/core/domain";
+import { Domain } from '@web/core/domain';
 
 const { DateTime } = luxon;
 /**
@@ -24,7 +24,7 @@ export default class DevicesSynchronisation {
         this.models = posStore.models;
 
         // Connect websocket to receive synchronisation notification
-        this.pos.data.connectWebSocket("SYNCHRONISATION", this.collect.bind(this));
+        this.pos.data.connectWebSocket('SYNCHRONISATION', this.collect.bind(this));
     }
 
     /**
@@ -42,7 +42,7 @@ export default class DevicesSynchronisation {
             return acc;
         }, {});
 
-        await this.pos.data.call("pos.config", "notify_synchronisation", [
+        await this.pos.data.call('pos.config', 'notify_synchronisation', [
             odoo.pos_config_id,
             odoo.pos_session_id,
             odoo.login_number,
@@ -62,10 +62,10 @@ export default class DevicesSynchronisation {
     async collect(data) {
         const { static_records, session_id, login_number } = data;
 
-        if (odoo.debug === "assets") {
-            console.info("Incoming synchronisation", data);
-            console.info("Login number", odoo.login_number, login_number);
-            console.info("Session Ids", odoo.pos_session_id, session_id);
+        if (odoo.debug === 'assets') {
+            console.info('Incoming synchronisation', data);
+            console.info('Login number', odoo.login_number, login_number);
+            console.info('Session Ids', odoo.pos_session_id, session_id);
         }
 
         if (login_number == odoo.login_number || session_id != odoo.pos_session_id) {
@@ -85,10 +85,10 @@ export default class DevicesSynchronisation {
      * and synchronize the records with other devices.
      */
     async readDataFromServer() {
-        const serverOpenOrders = this.pos.get_open_orders().filter((o) => typeof o.id === "number");
+        const serverOpenOrders = this.pos.get_open_orders().filter((o) => typeof o.id === 'number');
         const recordIds = this.getDynamicRecordServerIds();
         const domain = this.constructOrdersDomain(serverOpenOrders);
-        const response = await this.pos.data.call("pos.config", "read_config_open_orders", [
+        const response = await this.pos.data.call('pos.config', 'read_config_open_orders', [
             odoo.pos_config_id,
             domain,
             recordIds,
@@ -157,21 +157,21 @@ export default class DevicesSynchronisation {
             const dateTime = DateTime.fromSQL(o.write_date);
             const newDateTime = dateTime.plus({ seconds: 1 });
             return new Domain([
-                "&",
-                ["id", "=", o.id],
-                "|",
+                '&',
+                ['id', '=', o.id],
+                '|',
                 [
-                    "write_date",
-                    ">",
-                    newDateTime.toFormat("yyyy-MM-dd HH:mm:ss", { numberingSystem: "latn" }),
+                    'write_date',
+                    '>',
+                    newDateTime.toFormat('yyyy-MM-dd HH:mm:ss', { numberingSystem: 'latn' }),
                 ],
-                ["state", "!=", o.state],
+                ['state', '!=', o.state],
             ]);
         });
         const localIds = serverOpenOrders.map((o) => o.id);
-        let domain = new Domain(["&", ["state", "=", "draft"], ["id", "not in", localIds]]);
+        let domain = new Domain(['&', ['state', '=', 'draft'], ['id', 'not in', localIds]]);
         domain = Domain.or([domain, ...localDomain]);
-        domain = Domain.and([domain, new Domain([["config_id", "=", odoo.pos_config_id]])]);
+        domain = Domain.and([domain, new Domain([['config_id', '=', odoo.pos_config_id]])]);
         return domain.toList();
     }
 
@@ -185,7 +185,7 @@ export default class DevicesSynchronisation {
 
         this.dynamicModels.forEach((model) => {
             recordIds[model] = this.models[model]
-                .filter((r) => typeof r.id === "number" && !databaseTable[model]?.condition(r))
+                .filter((r) => typeof r.id === 'number' && !databaseTable[model]?.condition(r))
                 .map((r) => r.id);
         });
 

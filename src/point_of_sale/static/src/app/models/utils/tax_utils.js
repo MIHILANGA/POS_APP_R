@@ -1,4 +1,4 @@
-import { accountTaxHelpers } from "@account/helpers/account_tax";
+import { accountTaxHelpers } from '@account/helpers/account_tax';
 
 /**
  * This method will return a new price so that if you apply the taxes the price will remain the same
@@ -22,11 +22,11 @@ export const compute_price_force_price_include = (
         product_default_values,
         company,
         currency,
-        "total_included"
+        'total_included'
     );
     let new_price = tax_res.total_excluded;
     new_price += tax_res.taxes_data
-        .filter((tax) => models["account.tax"].get(tax.id).price_include)
+        .filter((tax) => models['account.tax'].get(tax.id).price_include)
         .reduce((sum, tax) => (sum += tax.tax_amount), 0);
     return new_price;
 };
@@ -81,5 +81,5 @@ export const getTaxesAfterFiscalPosition = (taxes, fiscalPosition, models) => {
         }
     }
 
-    return models["account.tax"].filter((tax) => newTaxIds.includes(tax.id));
+    return models['account.tax'].filter((tax) => newTaxIds.includes(tax.id));
 };

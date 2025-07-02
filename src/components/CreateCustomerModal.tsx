@@ -83,7 +83,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <TouchableOpacity
               style={[
                 styles.saveButton,
-                loading && { opacity: 0.6 }
+                loading && { opacity: 0.6 },
               ]}
               onPress={handleSubmit}
               disabled={loading}

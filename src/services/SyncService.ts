@@ -834,7 +834,7 @@ export class OdooSyncService {
         picking_type_id: pickingTypeId || 2, // Fallback to default
       };
 
-      console.log(`📍 Session info resolved:`, sessionInfo);
+      console.log('📍 Session info resolved:', sessionInfo);
 
       return sessionInfo;
     } catch (error) {

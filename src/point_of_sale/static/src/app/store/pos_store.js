@@ -1,45 +1,45 @@
 /* global waitForWebfonts */
 
-import { Mutex } from "@web/core/utils/concurrency";
-import { markRaw } from "@odoo/owl";
-import { floatIsZero } from "@web/core/utils/numbers";
-import { renderToElement } from "@web/core/utils/render";
-import { registry } from "@web/core/registry";
-import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
-import { deduceUrl, lte, random5Chars, uuidv4 } from "@point_of_sale/utils";
-import { Reactive } from "@web/core/utils/reactive";
-import { HWPrinter } from "@point_of_sale/app/printer/hw_printer";
-import { ConnectionLostError } from "@web/core/network/rpc";
-import { OrderReceipt } from "@point_of_sale/app/screens/receipt_screen/receipt/order_receipt";
-import { _t } from "@web/core/l10n/translation";
-import { OpeningControlPopup } from "@point_of_sale/app/store/opening_control_popup/opening_control_popup";
-import { ProductScreen } from "@point_of_sale/app/screens/product_screen/product_screen";
-import { TicketScreen } from "@point_of_sale/app/screens/ticket_screen/ticket_screen";
-import { PaymentScreen } from "@point_of_sale/app/screens/payment_screen/payment_screen";
-import { EditListPopup } from "@point_of_sale/app/store/select_lot_popup/select_lot_popup";
-import { ProductConfiguratorPopup } from "./product_configurator_popup/product_configurator_popup";
-import { ComboConfiguratorPopup } from "./combo_configurator_popup/combo_configurator_popup";
+import { Mutex } from '@web/core/utils/concurrency';
+import { markRaw } from '@odoo/owl';
+import { floatIsZero } from '@web/core/utils/numbers';
+import { renderToElement } from '@web/core/utils/render';
+import { registry } from '@web/core/registry';
+import { AlertDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
+import { deduceUrl, lte, random5Chars, uuidv4 } from '@point_of_sale/utils';
+import { Reactive } from '@web/core/utils/reactive';
+import { HWPrinter } from '@point_of_sale/app/printer/hw_printer';
+import { ConnectionLostError } from '@web/core/network/rpc';
+import { OrderReceipt } from '@point_of_sale/app/screens/receipt_screen/receipt/order_receipt';
+import { _t } from '@web/core/l10n/translation';
+import { OpeningControlPopup } from '@point_of_sale/app/store/opening_control_popup/opening_control_popup';
+import { ProductScreen } from '@point_of_sale/app/screens/product_screen/product_screen';
+import { TicketScreen } from '@point_of_sale/app/screens/ticket_screen/ticket_screen';
+import { PaymentScreen } from '@point_of_sale/app/screens/payment_screen/payment_screen';
+import { EditListPopup } from '@point_of_sale/app/store/select_lot_popup/select_lot_popup';
+import { ProductConfiguratorPopup } from './product_configurator_popup/product_configurator_popup';
+import { ComboConfiguratorPopup } from './combo_configurator_popup/combo_configurator_popup';
 import {
     makeAwaitable,
     ask,
     makeActionAwaitable,
-} from "@point_of_sale/app/store/make_awaitable_dialog";
-import { deserializeDate } from "@web/core/l10n/dates";
-import { PartnerList } from "../screens/partner_list/partner_list";
-import { ScaleScreen } from "../screens/scale_screen/scale_screen";
-import { computeComboItems } from "../models/utils/compute_combo_items";
-import { changesToOrder, getOrderChanges } from "../models/utils/order_change";
-import { getTaxesAfterFiscalPosition } from "../models/utils/tax_utils";
-import { accountTaxHelpers } from "@account/helpers/account_tax";
-import { QRPopup } from "@point_of_sale/app/utils/qr_code_popup/qr_code_popup";
-import { ActionScreen } from "@point_of_sale/app/screens/action_screen";
-import { FormViewDialog } from "@web/views/view_dialogs/form_view_dialog";
-import { CashMovePopup } from "@point_of_sale/app/navbar/cash_move_popup/cash_move_popup";
-import { ClosePosPopup } from "../navbar/closing_popup/closing_popup";
-import { user } from "@web/core/user";
-import { debounce } from "@web/core/utils/timing";
-import DevicesSynchronisation from "./devices_synchronisation";
-import { openCustomerDisplay } from "@point_of_sale/customer_display/utils";
+} from '@point_of_sale/app/store/make_awaitable_dialog';
+import { deserializeDate } from '@web/core/l10n/dates';
+import { PartnerList } from '../screens/partner_list/partner_list';
+import { ScaleScreen } from '../screens/scale_screen/scale_screen';
+import { computeComboItems } from '../models/utils/compute_combo_items';
+import { changesToOrder, getOrderChanges } from '../models/utils/order_change';
+import { getTaxesAfterFiscalPosition } from '../models/utils/tax_utils';
+import { accountTaxHelpers } from '@account/helpers/account_tax';
+import { QRPopup } from '@point_of_sale/app/utils/qr_code_popup/qr_code_popup';
+import { ActionScreen } from '@point_of_sale/app/screens/action_screen';
+import { FormViewDialog } from '@web/views/view_dialogs/form_view_dialog';
+import { CashMovePopup } from '@point_of_sale/app/navbar/cash_move_popup/cash_move_popup';
+import { ClosePosPopup } from '../navbar/closing_popup/closing_popup';
+import { user } from '@web/core/user';
+import { debounce } from '@web/core/utils/timing';
+import DevicesSynchronisation from './devices_synchronisation';
+import { openCustomerDisplay } from '@point_of_sale/customer_display/utils';
 
 const { DateTime } = luxon;
 
@@ -48,19 +48,19 @@ export class PosStore extends Reactive {
     mainScreen = { name: null, component: null };
 
     static serviceDependencies = [
-        "bus_service",
-        "number_buffer",
-        "barcode_reader",
-        "hardware_proxy",
-        "ui",
-        "pos_data",
-        "pos_scale",
-        "dialog",
-        "notification",
-        "printer",
-        "action",
-        "alert",
-        "mail.sound_effects",
+        'bus_service',
+        'number_buffer',
+        'barcode_reader',
+        'hardware_proxy',
+        'ui',
+        'pos_data',
+        'pos_scale',
+        'dialog',
+        'notification',
+        'printer',
+        'action',
+        'alert',
+        'mail.sound_effects',
     ];
     constructor() {
         super();
@@ -94,24 +94,24 @@ export class PosStore extends Reactive {
         this.data = pos_data;
         this.action = action;
         this.alert = alert;
-        this.sound = env.services["mail.sound_effects"];
+        this.sound = env.services['mail.sound_effects'];
         this.notification = notification;
         this.unwatched = markRaw({});
         this.pushOrderMutex = new Mutex();
 
         // Business data; loaded from the server at launch
         this.company_logo = null;
-        this.company_logo_base64 = "";
+        this.company_logo_base64 = '';
         this.order_sequence = 1;
         this.printers_category_ids_set = new Set();
 
         // Object mapping the order's name (which contains the uuid) to it's server_id after
         // validation (order paid then sent to the backend).
         this.validated_orders_name_server_id_map = {};
-        this.numpadMode = "quantity";
-        this.mobile_pane = "right";
-        this.ticket_screen_mobile_pane = "left";
-        this.productListView = window.localStorage.getItem("productListView") || "grid";
+        this.numpadMode = 'quantity';
+        this.mobile_pane = 'right';
+        this.ticket_screen_mobile_pane = 'left';
+        this.productListView = window.localStorage.getItem('productListView') || 'grid';
 
         this.ticketScreenState = {
             offsetByDomain: {},
@@ -133,7 +133,7 @@ export class PosStore extends Reactive {
         this.selectedOrderUuid = null;
         this.selectedPartner = null;
         this.selectedCategory = null;
-        this.searchProductWord = "";
+        this.searchProductWord = '';
         this.mainProductVariant = {};
         this.ready = new Promise((resolve) => {
             this.markReady = resolve;
@@ -156,15 +156,15 @@ export class PosStore extends Reactive {
         if (odoo.from_backend) {
             // Remove from_backend params in the URL but keep the rest
             const url = new URL(window.location.href);
-            url.searchParams.delete("from_backend");
-            window.history.replaceState({}, "", url);
+            url.searchParams.delete('from_backend');
+            window.history.replaceState({}, '', url);
 
             if (!this.config.module_pos_hr) {
                 this.set_cashier(this.user);
             }
         }
 
-        return !this.cashier ? "LoginScreen" : "ProductScreen";
+        return !this.cashier ? 'LoginScreen' : 'ProductScreen';
     }
 
     get idleTimeout() {
@@ -172,21 +172,21 @@ export class PosStore extends Reactive {
             {
                 timeout: 300000, // 5 minutes
                 action: () =>
-                    this.mainScreen.component.name !== "PaymentScreen" &&
-                    this.showScreen("SaverScreen"),
+                    this.mainScreen.component.name !== 'PaymentScreen' &&
+                    this.showScreen('SaverScreen'),
             },
             {
                 timeout: 120000, // 2 minutes
                 action: () =>
-                    this.mainScreen.component.name === "LoginScreen" &&
-                    this.showScreen("SaverScreen"),
+                    this.mainScreen.component.name === 'LoginScreen' &&
+                    this.showScreen('SaverScreen'),
             },
         ];
     }
 
     async showLoginScreen() {
         this.reset_cashier();
-        this.showScreen("LoginScreen");
+        this.showScreen('LoginScreen');
         this.dialog.closeAll();
     }
 
@@ -213,8 +213,8 @@ export class PosStore extends Reactive {
 
     _getConnectedCashier() {
         const cashier_id = Number(sessionStorage.getItem(`connected_cashier_${this.config.id}`));
-        if (cashier_id && this.models["res.users"].get(cashier_id)) {
-            return this.models["res.users"].get(cashier_id);
+        if (cashier_id && this.models['res.users'].get(cashier_id)) {
+            return this.models['res.users'].get(cashier_id);
         }
         return false;
     }
@@ -239,7 +239,7 @@ export class PosStore extends Reactive {
 
     async initServerData() {
         await this.processServerData();
-        this.data.connectWebSocket("CLOSING_SESSION", this.closingSessionNotification.bind(this));
+        this.data.connectWebSocket('CLOSING_SESSION', this.closingSessionNotification.bind(this));
         return await this.afterProcessServerData();
     }
 
@@ -249,28 +249,28 @@ export class PosStore extends Reactive {
         }
 
         try {
-            const paidOrderNotSynced = this.models["pos.order"].filter(
-                (order) => order.state === "paid" && order.id !== "number"
+            const paidOrderNotSynced = this.models['pos.order'].filter(
+                (order) => order.state === 'paid' && order.id !== 'number'
             );
             this.addPendingOrder(paidOrderNotSynced.map((o) => o.id));
             await this.syncAllOrders({ throw: true });
 
             this.dialog.add(AlertDialog, {
-                title: _t("Closing Session"),
-                body: _t("The session is being closed by another user. The page will be reloaded."),
+                title: _t('Closing Session'),
+                body: _t('The session is being closed by another user. The page will be reloaded.'),
             });
         } catch {
             this.dialog.add(AlertDialog, {
-                title: _t("Error"),
+                title: _t('Error'),
                 body: _t(
-                    "An error occurred while closing the session. Unsynced orders will be available in the next session. The page will be reloaded."
+                    'An error occurred while closing the session. Unsynced orders will be available in the next session. The page will be reloaded.'
                 ),
             });
         } finally {
-            const orders = this.models["pos.order"].filter((o) => typeof o.id !== "number");
+            const orders = this.models['pos.order'].filter((o) => typeof o.id !== 'number');
             for (const order of orders) {
                 if (!order.finalized) {
-                    order.state = "cancel";
+                    order.state = 'cancel';
                 }
             }
         }
@@ -281,20 +281,20 @@ export class PosStore extends Reactive {
     }
 
     get session() {
-        return this.data.models["pos.session"].getFirst();
+        return this.data.models['pos.session'].getFirst();
     }
 
     async processServerData() {
         // These fields should be unique for the pos_config
         // and should not change during the session, so we can
         // safely take the first element.this.models
-        this.config = this.data.models["pos.config"].getFirst();
-        this.company = this.data.models["res.company"].getFirst();
-        this.user = this.data.models["res.users"].getFirst();
+        this.config = this.data.models['pos.config'].getFirst();
+        this.company = this.data.models['res.company'].getFirst();
+        this.user = this.data.models['res.users'].getFirst();
         this.currency = this.config.currency_id;
-        this.pickingType = this.data.models["stock.picking.type"].getFirst();
+        this.pickingType = this.data.models['stock.picking.type'].getFirst();
         this.models = this.data.models;
-        this.models["pos.session"].getFirst().login_number = parseInt(odoo.login_number);
+        this.models['pos.session'].getFirst().login_number = parseInt(odoo.login_number);
 
         const models = Object.keys(this.models);
         const dynamicModels = this.data.opts.dynamicModels;
@@ -308,7 +308,7 @@ export class PosStore extends Reactive {
         this.checkPreviousLoggedCashier();
 
         // Add Payment Interface to Payment Method
-        for (const pm of this.models["pos.payment.method"].getAll()) {
+        for (const pm of this.models['pos.payment.method'].getAll()) {
             const PaymentInterface = this.electronic_payment_interfaces[pm.use_payment_terminal];
             if (PaymentInterface) {
                 pm.payment_terminal = new PaymentInterface(this, pm);
@@ -317,7 +317,7 @@ export class PosStore extends Reactive {
 
         // Create printer with hardware proxy, this will override related model data
         this.unwatched.printers = [];
-        for (const relPrinter of this.models["pos.printer"].getAll()) {
+        for (const relPrinter of this.models['pos.printer'].getAll()) {
             const printer = relPrinter.serialize();
             const HWPrinter = this.create_printer(printer);
 
@@ -331,8 +331,8 @@ export class PosStore extends Reactive {
         this.config.iface_printers = !!this.unwatched.printers.length;
 
         // Monitor product pricelist
-        ["product.product", "product.pricelist.item"].forEach((model) => {
-            ["create", "update"].forEach((event) => {
+        ['product.product', 'product.pricelist.item'].forEach((model) => {
+            ['create', 'update'].forEach((event) => {
                 this.models[model].addEventListener(
                     event,
                     this.computeProductPricelistCache.bind(this)
@@ -347,7 +347,7 @@ export class PosStore extends Reactive {
         await this.processProductAttributes();
     }
     cashMove() {
-        this.hardwareProxy.openCashbox(_t("Cash in / out"));
+        this.hardwareProxy.openCashbox(_t('Cash in / out'));
         return makeAwaitable(this.dialog, CashMovePopup);
     }
     async closeSession() {
@@ -362,7 +362,7 @@ export class PosStore extends Reactive {
         const productTmplIds = new Set();
         const productByTmplId = {};
 
-        for (const product of this.models["product.product"].getAll()) {
+        for (const product of this.models['product.product'].getAll()) {
             if (product.product_template_variant_value_ids.length > 0) {
                 productTmplIds.add(product.raw.product_tmpl_id);
                 productIds.add(product.id);
@@ -376,14 +376,14 @@ export class PosStore extends Reactive {
         }
 
         if (productIds.size > 0) {
-            await this.data.searchRead("product.product", [
-                "&",
-                ["id", "not in", [...productIds]],
-                ["product_tmpl_id", "in", [...productTmplIds]],
+            await this.data.searchRead('product.product', [
+                '&',
+                ['id', 'not in', [...productIds]],
+                ['product_tmpl_id', 'in', [...productTmplIds]],
             ]);
         }
 
-        for (const product of this.models["product.product"].filter(
+        for (const product of this.models['product.product'].filter(
             (p) => !productIds.has(p.id) && p.product_template_variant_value_ids.length > 0
         )) {
             productByTmplId[product.raw.product_tmpl_id].push(product);
@@ -402,9 +402,9 @@ export class PosStore extends Reactive {
     async onDeleteOrder(order) {
         if (order.get_orderlines().length > 0) {
             const confirmed = await ask(this.dialog, {
-                title: _t("Existing orderlines"),
+                title: _t('Existing orderlines'),
                 body: _t(
-                    "%s has a total amount of %s, are you sure you want to delete this order?",
+                    '%s has a total amount of %s, are you sure you want to delete this order?',
                     order.pos_reference,
                     this.env.utils.formatCurrency(order.get_total_with_tax())
                 ),
@@ -429,7 +429,7 @@ export class PosStore extends Reactive {
         for (const order of orders) {
             if (order && (await this._onBeforeDeleteOrder(order))) {
                 if (
-                    typeof order.id === "number" &&
+                    typeof order.id === 'number' &&
                     Object.keys(order.last_order_preparation_change.lines).length > 0
                 ) {
                     await this.sendOrderInPreparation(order, true);
@@ -439,7 +439,7 @@ export class PosStore extends Reactive {
                 this.removePendingOrder(order);
                 if (!cancelled) {
                     return false;
-                } else if (typeof order.id === "number") {
+                } else if (typeof order.id === 'number') {
                     ids.add(order.id);
                 }
             } else {
@@ -449,7 +449,7 @@ export class PosStore extends Reactive {
 
         if (serverIds.length > 0) {
             for (const id of serverIds) {
-                if (typeof id !== "number") {
+                if (typeof id !== 'number') {
                     continue;
                 }
                 ids.add(id);
@@ -457,7 +457,7 @@ export class PosStore extends Reactive {
         }
 
         if (ids.size > 0) {
-            await this.data.callRelated("pos.order", "action_pos_order_cancel", [Array.from(ids)]);
+            await this.data.callRelated('pos.order', 'action_pos_order_cancel', [Array.from(ids)]);
             return true;
         }
 
@@ -480,15 +480,15 @@ export class PosStore extends Reactive {
         // processServerData function when new products or pricelists are loaded into the PoS.
         // It caches the heavy pricelist calculation when there are many products and pricelists.
         const date = DateTime.now();
-        let pricelistItems = this.models["product.pricelist.item"].getAll();
-        let products = this.models["product.product"].getAll();
+        let pricelistItems = this.models['product.pricelist.item'].getAll();
+        let products = this.models['product.product'].getAll();
 
         if (data && data.length > 0) {
-            if (data[0].model.modelName === "product.product") {
+            if (data[0].model.modelName === 'product.product') {
                 products = data;
             }
 
-            if (data[0].model.modelName === "product.pricelist.item") {
+            if (data[0].model.modelName === 'product.pricelist.item') {
                 pricelistItems = data;
                 // it needs only to compute for the products that are affected by the pricelist items
                 const productTmplIds = new Set(data.map((item) => item.raw.product_tmpl_id));
@@ -512,8 +512,8 @@ export class PosStore extends Reactive {
 
         for (const item of pricelistItems) {
             if (
-                (item.date_start && deserializeDate(item.date_start, { zone: "utc" }) > date) ||
-                (item.date_end && deserializeDate(item.date_end, { zone: "utc" }) < date)
+                (item.date_start && deserializeDate(item.date_start, { zone: 'utc' }) > date) ||
+                (item.date_end && deserializeDate(item.date_end, { zone: 'utc' }) < date)
             ) {
                 continue;
             }
@@ -565,19 +565,19 @@ export class PosStore extends Reactive {
                 }
             }
         }
-        if (data && data.length > 0 && data[0].model.modelName === "product.product") {
+        if (data && data.length > 0 && data[0].model.modelName === 'product.product') {
             this._loadMissingPricelistItems(products);
         }
     }
 
     async _loadMissingPricelistItems(products) {
-        const validProducts = products.filter((product) => typeof product.id === "number");
+        const validProducts = products.filter((product) => typeof product.id === 'number');
         if (!validProducts.length) {
             return;
         }
         const product_tmpl_ids = validProducts.map((product) => product.raw.product_tmpl_id);
         const product_ids = validProducts.map((product) => product.id);
-        await this.data.callRelated("pos.session", "get_pos_ui_product_pricelist_item_by_product", [
+        await this.data.callRelated('pos.session', 'get_pos_ui_product_pricelist_item_by_product', [
             odoo.pos_session_id,
             product_tmpl_ids,
             product_ids,
@@ -586,7 +586,7 @@ export class PosStore extends Reactive {
     }
 
     async afterProcessServerData() {
-        const paidUnsyncedOrderIds = this.models["pos.order"]
+        const paidUnsyncedOrderIds = this.models['pos.order']
             .filter((order) => order.isUnsyncedPaid)
             .map((order) => order.id);
 
@@ -594,12 +594,12 @@ export class PosStore extends Reactive {
             this.addPendingOrder(paidUnsyncedOrderIds);
         }
 
-        this.data.models["pos.order"]
+        this.data.models['pos.order']
             .filter((order) => order._isResidual)
-            .forEach((order) => (order.state = "cancel"));
+            .forEach((order) => (order.state = 'cancel'));
 
         // Adding the not synced paid orders to the pending orders
-        const openOrders = this.data.models["pos.order"].filter((order) => !order.finalized);
+        const openOrders = this.data.models['pos.order'].filter((order) => !order.finalized);
         this.syncAllOrders();
 
         if (!this.config.module_pos_restaurant) {
@@ -611,7 +611,7 @@ export class PosStore extends Reactive {
         this.markReady();
         this.showScreen(this.firstScreen);
         await this.deviceSync.readDataFromServer();
-        if (this.config.customer_display_type !== "none") {
+        if (this.config.customer_display_type !== 'none') {
             openCustomerDisplay(
                 this.getDisplayDeviceIP(),
                 this.config.access_token,
@@ -621,19 +621,19 @@ export class PosStore extends Reactive {
     }
 
     get productListViewMode() {
-        const viewMode = this.productListView && this.ui.isSmall ? this.productListView : "grid";
-        if (viewMode === "grid") {
-            return "d-grid gap-2";
+        const viewMode = this.productListView && this.ui.isSmall ? this.productListView : 'grid';
+        if (viewMode === 'grid') {
+            return 'd-grid gap-2';
         } else {
-            return "";
+            return '';
         }
     }
     get productViewMode() {
-        const viewMode = this.productListView && this.ui.isSmall ? this.productListView : "grid";
-        if (viewMode === "grid") {
-            return "flex-column";
+        const viewMode = this.productListView && this.ui.isSmall ? this.productListView : 'grid';
+        if (viewMode === 'grid') {
+            return 'flex-column';
         } else {
-            return "flex-row-reverse justify-content-between m-1";
+            return 'flex-row-reverse justify-content-between m-1';
         }
     }
     getProductPriceFormatted(product) {
@@ -646,7 +646,7 @@ export class PosStore extends Reactive {
         }
     }
     async openConfigurator(product) {
-        const attrById = this.models["product.attribute"].getAllBy("id");
+        const attrById = this.models['product.attribute'].getAllBy('id');
         const attributeLines = product.attribute_line_ids.filter(
             (attr) => attr.attribute_id?.id in attrById
         );
@@ -660,15 +660,15 @@ export class PosStore extends Reactive {
             attribute_value_ids: attributeLinesValues.map((values) => values[0].id),
             attribute_custom_values: [],
             price_extra: attributeLinesValues
-                .filter((attr) => attr[0].attribute_id.create_variant !== "always")
+                .filter((attr) => attr[0].attribute_id.create_variant !== 'always')
                 .reduce((acc, values) => acc + values[0].price_extra, 0),
             quantity: 1,
         };
     }
     getDefaultSearchDetails() {
         return {
-            fieldName: "RECEIPT_NUMBER",
-            searchTerm: "",
+            fieldName: 'RECEIPT_NUMBER',
+            searchTerm: '',
         };
     }
 
@@ -705,7 +705,7 @@ export class PosStore extends Reactive {
 
     selectOrderLine(order, line) {
         order.select_orderline(line);
-        this.numpadMode = "quantity";
+        this.numpadMode = 'quantity';
     }
     // This method should be called every time a product is added to an order.
     // The configure parameter is available if the orderline already contains all
@@ -727,22 +727,22 @@ export class PosStore extends Reactive {
             ...opts,
         };
 
-        if ("price_unit" in vals) {
+        if ('price_unit' in vals) {
             merge = false;
         }
 
-        if (typeof vals.product_id == "number") {
-            vals.product_id = this.data.models["product.product"].get(vals.product_id);
+        if (typeof vals.product_id === 'number') {
+            vals.product_id = this.data.models['product.product'].get(vals.product_id);
         }
         const product = vals.product_id;
 
         const values = {
-            price_type: "price_unit" in vals ? "manual" : "original",
+            price_type: 'price_unit' in vals ? 'manual' : 'original',
             price_extra: 0,
             price_unit: 0,
             order_id: this.get_order(),
             qty: 1,
-            tax_ids: product.taxes_id.map((tax) => ["link", tax]),
+            tax_ids: product.taxes_id.map((tax) => ['link', tax]),
             ...vals,
         };
 
@@ -753,8 +753,8 @@ export class PosStore extends Reactive {
             (!values.qty || values.qty > 0)
         ) {
             this.dialog.add(AlertDialog, {
-                title: _t("Refund and Sales not allowed"),
-                body: _t("It is not allowed to mix refunds and sales"),
+                title: _t('Refund and Sales not allowed'),
+                body: _t('It is not allowed to mix refunds and sales'),
             });
             return;
         }
@@ -767,7 +767,7 @@ export class PosStore extends Reactive {
             const payload = await this.openConfigurator(values.product_id);
 
             if (payload) {
-                const productFound = this.models["product.product"]
+                const productFound = this.models['product.product']
                     .filter((p) => p.raw?.product_template_variant_value_ids?.length > 0)
                     .find((p) =>
                         p.raw.product_template_variant_value_ids.every((v) =>
@@ -780,23 +780,23 @@ export class PosStore extends Reactive {
                         .filter((a) => {
                             if (productFound) {
                                 const attr =
-                                    this.data.models["product.template.attribute.value"].get(a);
+                                    this.data.models['product.template.attribute.value'].get(a);
                                 return (
-                                    attr.is_custom || attr.attribute_id.create_variant !== "always"
+                                    attr.is_custom || attr.attribute_id.create_variant !== 'always'
                                 );
                             }
                             return true;
                         })
                         .map((id) => [
-                            "link",
-                            this.data.models["product.template.attribute.value"].get(id),
+                            'link',
+                            this.data.models['product.template.attribute.value'].get(id),
                         ]),
                     custom_attribute_value_ids: Object.entries(payload.attribute_custom_values).map(
                         ([id, cus]) => [
-                            "create",
+                            'create',
                             {
                                 custom_product_template_attribute_value_id:
-                                    this.data.models["product.template.attribute.value"].get(id),
+                                    this.data.models['product.template.attribute.value'].get(id),
                                 custom_value: cus,
                             },
                         ]
@@ -811,7 +811,7 @@ export class PosStore extends Reactive {
         } else if (values.product_id.product_template_variant_value_ids.length > 0) {
             // Verify price extra of variant products
             const priceExtra = values.product_id.product_template_variant_value_ids
-                .filter((attr) => attr.attribute_id.create_variant !== "always")
+                .filter((attr) => attr.attribute_id.create_variant !== 'always')
                 .reduce((acc, attr) => acc + attr.price_extra, 0);
             values.price_extra += priceExtra;
         }
@@ -833,16 +833,16 @@ export class PosStore extends Reactive {
                 values.product_id,
                 payload,
                 order.pricelist_id,
-                this.data.models["decimal.precision"].getAll(),
-                this.data.models["product.template.attribute.value"].getAllBy("id")
+                this.data.models['decimal.precision'].getAll(),
+                this.data.models['product.template.attribute.value'].getAllBy('id')
             );
 
             values.combo_line_ids = comboPrices.map((comboItem) => [
-                "create",
+                'create',
                 {
                     product_id: comboItem.combo_item_id.product_id,
                     tax_ids: comboItem.combo_item_id.product_id.taxes_id.map((tax) => [
-                        "link",
+                        'link',
                         tax,
                     ]),
                     combo_item_id: comboItem.combo_item_id,
@@ -850,16 +850,16 @@ export class PosStore extends Reactive {
                     order_id: order,
                     qty: 1,
                     attribute_value_ids: comboItem.attribute_value_ids?.map((attr) => [
-                        "link",
+                        'link',
                         attr,
                     ]),
                     custom_attribute_value_ids: Object.entries(
                         comboItem.attribute_custom_values
                     ).map(([id, cus]) => [
-                        "create",
+                        'create',
                         {
                             custom_product_template_attribute_value_id:
-                                this.data.models["product.template.attribute.value"].get(id),
+                                this.data.models['product.template.attribute.value'].get(id),
                             custom_value: cus,
                         },
                     ]),
@@ -884,7 +884,7 @@ export class PosStore extends Reactive {
                 [];
 
             // if the lot information exists in the barcode, we don't need to ask it from the user.
-            if (code && code.type === "lot") {
+            if (code && code.type === 'lot') {
                 // consider the old and new packlot lines
                 const modifiedPackLotLines = Object.fromEntries(
                     packLotLinesToEdit.filter((item) => item.id).map((item) => [item.id, item.text])
@@ -899,7 +899,7 @@ export class PosStore extends Reactive {
                 return;
             } else {
                 const packLotLine = pack_lot_ids.newPackLotLines;
-                values.pack_lot_ids = packLotLine.map((lot) => ["create", lot]);
+                values.pack_lot_ids = packLotLine.map((lot) => ['create', lot]);
             }
         }
 
@@ -923,7 +923,7 @@ export class PosStore extends Reactive {
         if (!values.product_id.isCombo() && vals.price_unit === undefined) {
             values.price_unit = values.product_id.get_price(order.pricelist_id, values.qty);
         }
-        const isScannedProduct = opts.code && opts.code.type === "product";
+        const isScannedProduct = opts.code && opts.code.type === 'product';
         if (values.price_extra && !isScannedProduct) {
             const price = values.product_id.get_price(
                 order.pricelist_id,
@@ -934,7 +934,7 @@ export class PosStore extends Reactive {
             values.price_unit = price;
         }
 
-        const line = this.data.models["pos.order.line"].create({ ...values, order_id: order });
+        const line = this.data.models['pos.order.line'].create({ ...values, order_id: order });
         line.setOptions(options);
         this.selectOrderLine(order, line);
         if (configure) {
@@ -987,7 +987,7 @@ export class PosStore extends Reactive {
     }
 
     create_printer(config) {
-        const url = deduceUrl(config.proxy_ip || "");
+        const url = deduceUrl(config.proxy_ip || '');
         return new HWPrinter({ url });
     }
     async _loadFonts() {
@@ -995,7 +995,7 @@ export class PosStore extends Reactive {
             // Waiting for fonts to be loaded to prevent receipt printing
             // from printing empty receipt while loading Inconsolata
             // ( The font used for the receipt )
-            waitForWebfonts(["Lato", "Inconsolata"], function () {
+            waitForWebfonts(['Lato', 'Inconsolata'], function () {
                 resolve();
             });
             // The JS used to detect font loading is not 100% robust, so
@@ -1009,10 +1009,10 @@ export class PosStore extends Reactive {
             if (this.selectedCategory.parent_id) {
                 this.selectedCategory = this.selectedCategory.parent_id;
             } else {
-                this.selectedCategory = this.models["pos.category"].get(0);
+                this.selectedCategory = this.models['pos.category'].get(0);
             }
         } else {
-            this.selectedCategory = this.models["pos.category"].get(categoryId);
+            this.selectedCategory = this.models['pos.category'].get(categoryId);
         }
     }
 
@@ -1022,13 +1022,13 @@ export class PosStore extends Reactive {
      */
     removeOrder(order, removeFromServer = true) {
         if (this.isOpenOrderShareable() || removeFromServer) {
-            if (typeof order.id === "number" && !order.finalized) {
+            if (typeof order.id === 'number' && !order.finalized) {
                 this.addPendingOrder([order.id], true);
                 this.syncAllOrdersDebounced();
             }
         }
 
-        if (typeof order.id === "string" && order.finalized) {
+        if (typeof order.id === 'string' && order.finalized) {
             this.addPendingOrder([order.id]);
             return;
         }
@@ -1054,7 +1054,7 @@ export class PosStore extends Reactive {
         return new Set();
     }
     cashierHasPriceControlRights() {
-        return !this.config.restrict_price_control || this.get_cashier()._role == "manager";
+        return !this.config.restrict_price_control || this.get_cashier()._role == 'manager';
     }
     get currentSequenceNumber() {
         return this._sequenceNumber || 1;
@@ -1062,7 +1062,7 @@ export class PosStore extends Reactive {
     getNextSequenceNumber() {
         const sessionId = this.session.id;
         const configId = this.config.id;
-        const storedData = localStorage.getItem("pos.sequenceNumbers") || "{}";
+        const storedData = localStorage.getItem('pos.sequenceNumbers') || '{}';
         const cache = JSON.parse(storedData);
 
         if (!cache[configId]) {
@@ -1083,7 +1083,7 @@ export class PosStore extends Reactive {
 
         cache[configId][sessionId] += 1;
         this._sequenceNumber = cache[configId][sessionId];
-        localStorage.setItem("pos.sequenceNumbers", JSON.stringify(cache));
+        localStorage.setItem('pos.sequenceNumbers', JSON.stringify(cache));
 
         return this._sequenceNumber;
     }
@@ -1093,27 +1093,27 @@ export class PosStore extends Reactive {
         // to fit into EAN-13 barcodes, should it be needed
 
         function zero_pad(num, size) {
-            var s = "" + num;
+            var s = '' + num;
             while (s.length < size) {
-                s = "0" + s;
+                s = '0' + s;
             }
             return s;
         }
         return (
             zero_pad(this.session.id, 5) +
-            "-" +
+            '-' +
             zero_pad(this.session.login_number, 3) +
-            "-" +
+            '-' +
             zero_pad(this.getNextSequenceNumber(), 4)
         );
     }
     createNewOrder(data = {}) {
-        const fiscalPosition = this.models["account.fiscal.position"].find(
+        const fiscalPosition = this.models['account.fiscal.position'].find(
             (fp) => fp.id === this.config.default_fiscal_position_id?.id
         );
 
         const uniqId = this.generate_unique_id();
-        const order = this.models["pos.order"].create({
+        const order = this.models['pos.order'].create({
             session_id: this.session,
             company_id: this.company,
             config_id: this.config,
@@ -1123,7 +1123,7 @@ export class PosStore extends Reactive {
             access_token: uuidv4(),
             ticket_code: random5Chars(),
             fiscal_position_id: fiscalPosition,
-            name: _t("Order %s", uniqId),
+            name: _t('Order %s', uniqId),
             pos_reference: uniqId,
             ...data,
         });
@@ -1138,12 +1138,12 @@ export class PosStore extends Reactive {
 
         const order = this.createNewOrder(data);
         this.selectedOrderUuid = order.uuid;
-        this.searchProductWord = "";
+        this.searchProductWord = '';
         return order;
     }
 
     selectNextOrder() {
-        const orders = this.models["pos.order"].filter((order) => !order.finalized);
+        const orders = this.models['pos.order'].filter((order) => !order.finalized);
         if (orders.length > 0) {
             this.selectedOrderUuid = orders[0].uuid;
         } else {
@@ -1154,19 +1154,19 @@ export class PosStore extends Reactive {
     addPendingOrder(orderIds, remove = false) {
         if (remove) {
             for (const id of orderIds) {
-                this.pendingOrder["create"].delete(id);
-                this.pendingOrder["write"].delete(id);
+                this.pendingOrder.create.delete(id);
+                this.pendingOrder.write.delete(id);
             }
 
-            this.pendingOrder["delete"].add(...orderIds);
+            this.pendingOrder.delete.add(...orderIds);
             return true;
         }
 
         for (const id of orderIds) {
-            if (typeof id === "number") {
-                this.pendingOrder["write"].add(id);
+            if (typeof id === 'number') {
+                this.pendingOrder.write.add(id);
             } else {
-                this.pendingOrder["create"].add(id);
+                this.pendingOrder.create.add(id);
             }
         }
 
@@ -1174,13 +1174,13 @@ export class PosStore extends Reactive {
     }
 
     getPendingOrder() {
-        const orderToCreate = this.models["pos.order"].filter(
+        const orderToCreate = this.models['pos.order'].filter(
             (order) => this.pendingOrder.create.has(order.id) && order.hasItemsOrPayLater
         );
-        const orderToUpdate = this.models["pos.order"].readMany(
+        const orderToUpdate = this.models['pos.order'].readMany(
             Array.from(this.pendingOrder.write)
         );
-        const orderToDelele = this.models["pos.order"].readMany(
+        const orderToDelele = this.models['pos.order'].readMany(
             Array.from(this.pendingOrder.delete)
         );
 
@@ -1196,9 +1196,9 @@ export class PosStore extends Reactive {
     }
 
     removePendingOrder(order) {
-        this.pendingOrder["create"].delete(order.id);
-        this.pendingOrder["write"].delete(order.id);
-        this.pendingOrder["delete"].delete(order.id);
+        this.pendingOrder.create.delete(order.id);
+        this.pendingOrder.write.delete(order.id);
+        this.pendingOrder.delete.delete(order.id);
         return true;
     }
 
@@ -1255,13 +1255,13 @@ export class PosStore extends Reactive {
             const serializedOrder = orders.map((order) =>
                 order.serialize({ orm: true, clear: true })
             );
-            const data = await this.data.call("pos.order", "sync_from_ui", [serializedOrder], {
+            const data = await this.data.call('pos.order', 'sync_from_ui', [serializedOrder], {
                 context,
             });
             const missingRecords = await this.data.missingRecursive(data);
             const newData = this.models.loadData(missingRecords, [], false);
 
-            for (const line of newData["pos.order.line"]) {
+            for (const line of newData['pos.order.line']) {
                 const refundedOrderLine = line.refunded_orderline_id;
 
                 if (refundedOrderLine) {
@@ -1273,27 +1273,27 @@ export class PosStore extends Reactive {
                 }
             }
 
-            this.postSyncAllOrders(newData["pos.order"]);
+            this.postSyncAllOrders(newData['pos.order']);
 
-            if (data["pos.session"].length > 0) {
+            if (data['pos.session'].length > 0) {
                 // Replace the original session by the rescue one. And the rescue one will have
                 // a higher id than the original one since it's the last one created.
-                const session = this.models["pos.session"].sort((a, b) => a.id - b.id)[0];
+                const session = this.models['pos.session'].sort((a, b) => a.id - b.id)[0];
                 session.delete();
-                this.models["pos.order"]
+                this.models['pos.order']
                     .getAll()
-                    .filter((order) => order.state === "draft")
+                    .filter((order) => order.state === 'draft')
                     .forEach((order) => (order.session_id = this.session));
             }
 
             this.clearPendingOrder();
-            return newData["pos.order"];
+            return newData['pos.order'];
         } catch (error) {
             if (options.throw) {
                 throw error;
             }
 
-            console.warn("Offline mode active, order will be synced later");
+            console.warn('Offline mode active, order will be synced later');
             return error;
         } finally {
             orders.forEach((order) => this.syncingOrders.delete(order.id));
@@ -1316,37 +1316,37 @@ export class PosStore extends Reactive {
 
         if (
             currentOrder.lines.some(
-                (line) => line.get_product().tracking !== "none" && !line.has_valid_product_lot()
+                (line) => line.get_product().tracking !== 'none' && !line.has_valid_product_lot()
             ) &&
             (this.pickingType.use_create_lots || this.pickingType.use_existing_lots)
         ) {
             const confirmed = await ask(this.env.services.dialog, {
-                title: _t("Some Serial/Lot Numbers are missing"),
+                title: _t('Some Serial/Lot Numbers are missing'),
                 body: _t(
-                    "You are trying to sell products with serial/lot numbers, but some of them are not set.\nWould you like to proceed anyway?"
+                    'You are trying to sell products with serial/lot numbers, but some of them are not set.\nWould you like to proceed anyway?'
                 ),
             });
             if (confirmed) {
-                this.mobile_pane = "right";
-                this.env.services.pos.showScreen("PaymentScreen", {
+                this.mobile_pane = 'right';
+                this.env.services.pos.showScreen('PaymentScreen', {
                     orderUuid: this.selectedOrderUuid,
                 });
             }
         } else {
-            this.mobile_pane = "right";
-            this.env.services.pos.showScreen("PaymentScreen", {
+            this.mobile_pane = 'right';
+            this.env.services.pos.showScreen('PaymentScreen', {
                 orderUuid: this.selectedOrderUuid,
             });
         }
     }
     async getServerOrders() {
         return await this.loadServerOrders([
-            ["config_id", "in", [...this.config.raw.trusted_config_ids, this.config.id]],
-            ["state", "=", "draft"],
+            ['config_id', 'in', [...this.config.raw.trusted_config_ids, this.config.id]],
+            ['state', '=', 'draft'],
         ]);
     }
     async loadServerOrders(domain) {
-        const orders = await this.data.searchRead("pos.order", domain);
+        const orders = await this.data.searchRead('pos.order', domain);
         for (const order of orders) {
             order.update({
                 config_id: this.config,
@@ -1359,14 +1359,14 @@ export class PosStore extends Reactive {
         const order = this.get_order();
         // check back-end method `get_product_info_pos` to see what it returns
         // We do this so it's easier to override the value returned and use it in the component template later
-        const productInfo = await this.data.call("product.product", "get_product_info_pos", [
+        const productInfo = await this.data.call('product.product', 'get_product_info_pos', [
             [product.id],
             product.get_price(order.pricelist_id, quantity, priceExtra),
             quantity,
             this.config.id,
         ]);
 
-        const priceWithoutTax = productInfo["all_prices"]["price_without_tax"];
+        const priceWithoutTax = productInfo.all_prices.price_without_tax;
         const margin = priceWithoutTax - product.standard_price;
         const orderPriceWithoutTax = order.get_total_without_tax();
         const orderCost = order.get_total_cost();
@@ -1395,7 +1395,7 @@ export class PosStore extends Reactive {
         };
     }
     async getClosePosInfo() {
-        return await this.data.call("pos.session", "get_closing_control_data", [[this.session.id]]);
+        return await this.data.call('pos.session', 'get_closing_control_data', [[this.session.id]]);
     }
     // return the current order
     get_order() {
@@ -1403,7 +1403,7 @@ export class PosStore extends Reactive {
             return undefined;
         }
 
-        return this.models["pos.order"].getBy("uuid", this.selectedOrderUuid);
+        return this.models['pos.order'].getBy('uuid', this.selectedOrderUuid);
     }
     get selectedOrder() {
         return this.get_order();
@@ -1419,7 +1419,7 @@ export class PosStore extends Reactive {
 
     // return the list of unpaid orders
     get_open_orders() {
-        return this.models["pos.order"].filter((o) => !o.finalized && o.uiState.displayed);
+        return this.models['pos.order'].filter((o) => !o.finalized && o.uiState.displayed);
     }
 
     // To be used in the context of closing the POS
@@ -1433,21 +1433,21 @@ export class PosStore extends Reactive {
             console.warn(error);
             const reason = this.failed
                 ? _t(
-                      "Some orders could not be submitted to " +
-                          "the server due to configuration errors. " +
-                          "You can exit the Point of Sale, but do " +
-                          "not close the session before the issue " +
-                          "has been resolved."
+                      'Some orders could not be submitted to ' +
+                          'the server due to configuration errors. ' +
+                          'You can exit the Point of Sale, but do ' +
+                          'not close the session before the issue ' +
+                          'has been resolved.'
                   )
                 : _t(
-                      "Some orders could not be submitted to " +
-                          "the server due to internet connection issues. " +
-                          "You can exit the Point of Sale, but do " +
-                          "not close the session before the issue " +
-                          "has been resolved."
+                      'Some orders could not be submitted to ' +
+                          'the server due to internet connection issues. ' +
+                          'You can exit the Point of Sale, but do ' +
+                          'not close the session before the issue ' +
+                          'has been resolved.'
                   );
             await ask(this.dialog, {
-                title: _t("Offline Orders"),
+                title: _t('Offline Orders'),
                 body: reason,
             });
             return false;
@@ -1498,7 +1498,7 @@ export class PosStore extends Reactive {
 
     getProductPrice(product, p = false) {
         const taxesData = this.getProducePriceDetails(product, p);
-        if (this.config.iface_tax_included === "total") {
+        if (this.config.iface_tax_included === 'total') {
             return taxesData.total_included;
         } else {
             return taxesData.total_excluded;
@@ -1509,7 +1509,7 @@ export class PosStore extends Reactive {
      * @param {str} terminalName
      */
     getPendingPaymentLine(terminalName) {
-        for (const order of this.models["pos.order"].getAll()) {
+        for (const order of this.models['pos.order'].getAll()) {
             const paymentLine = order.payment_ids.find(
                 (paymentLine) =>
                     paymentLine.payment_method_id.use_payment_terminal === terminalName &&
@@ -1522,15 +1522,15 @@ export class PosStore extends Reactive {
     }
 
     get linesToRefund() {
-        return this.models["pos.order"].reduce((acc, order) => {
+        return this.models['pos.order'].reduce((acc, order) => {
             acc.push(...Object.values(order.uiState.lineToRefund));
             return acc;
         }, []);
     }
 
     isProductQtyZero(qty) {
-        const dp = this.models["decimal.precision"].find(
-            (dp) => dp.name === "Product Unit of Measure"
+        const dp = this.models['decimal.precision'].find(
+            (dp) => dp.name === 'Product Unit of Measure'
         );
         return floatIsZero(qty, dp.digits);
     }
@@ -1548,35 +1548,35 @@ export class PosStore extends Reactive {
     }
 
     getCurrencySymbol() {
-        return this.currency ? this.currency.symbol : "$";
+        return this.currency ? this.currency.symbol : '$';
     }
     isOpenOrderShareable() {
         return this.config.raw.trusted_config_ids.length > 0;
     }
     switchPane() {
-        this.mobile_pane = this.mobile_pane === "left" ? "right" : "left";
+        this.mobile_pane = this.mobile_pane === 'left' ? 'right' : 'left';
     }
     switchPaneTicketScreen() {
         this.ticket_screen_mobile_pane =
-            this.ticket_screen_mobile_pane === "left" ? "right" : "left";
+            this.ticket_screen_mobile_pane === 'left' ? 'right' : 'left';
     }
     async logEmployeeMessage(action, message) {
         await this.data.call(
-            "pos.session",
-            "log_partner_message",
+            'pos.session',
+            'log_partner_message',
             [this.session.id, this.user.partner_id.id, action, message],
             {},
             true
         );
     }
     showScreen(name, props) {
-        if (name === "PaymentScreen" && !props.orderUuid) {
-            name = "ProductScreen";
+        if (name === 'PaymentScreen' && !props.orderUuid) {
+            name = 'ProductScreen';
         }
-        if (name === "ProductScreen") {
+        if (name === 'ProductScreen') {
             this.get_order()?.deselect_orderline();
         }
-        const component = registry.category("pos_screens").get(name);
+        const component = registry.category('pos_screens').get(name);
         if (
             (component.updatePreviousScreen ?? true) &&
             (this.mainScreen.component?.updatePreviousScreen ?? true)
@@ -1610,8 +1610,8 @@ export class PosStore extends Reactive {
         );
         if (!printBillActionTriggered) {
             order.nb_print += 1;
-            if (typeof order.id === "number" && result) {
-                await this.data.write("pos.order", [order.id], { nb_print: order.nb_print });
+            if (typeof order.id === 'number' && result) {
+                await this.data.write('pos.order', [order.id], { nb_print: order.nb_print });
             }
         }
         return true;
@@ -1631,7 +1631,7 @@ export class PosStore extends Reactive {
                 );
                 this.printChanges(order, orderChange);
             } catch (e) {
-                console.info("Failed in printing the changes in the order", e);
+                console.info('Failed in printing the changes in the order', e);
             }
         }
 
@@ -1649,7 +1649,7 @@ export class PosStore extends Reactive {
     async printChanges(order, orderChange) {
         const unsuccedPrints = [];
         const isPartOfCombo = (line) =>
-            line.isCombo || this.models["product.product"].get(line.product_id).type == "combo";
+            line.isCombo || this.models['product.product'].get(line.product_id).type == 'combo';
         const comboChanges = orderChange.new.filter(isPartOfCombo);
         const normalChanges = orderChange.new.filter((line) => !isPartOfCombo(line));
         normalChanges.sort((a, b) => {
@@ -1674,13 +1674,13 @@ export class PosStore extends Reactive {
                 const printed = await this.printReceipts(
                     order,
                     printer,
-                    "New",
+                    'New',
                     changes.new,
                     true,
                     diningModeUpdate
                 );
                 if (!printed) {
-                    unsuccedPrints.push("Detailed Receipt");
+                    unsuccedPrints.push('Detailed Receipt');
                 }
             } else {
                 // Print all receipts related to line changes
@@ -1693,9 +1693,9 @@ export class PosStore extends Reactive {
                 }
                 // Print Order Note if changed
                 if (orderChange.generalNote) {
-                    const printed = await this.printReceipts(order, printer, "Message", []);
+                    const printed = await this.printReceipts(order, printer, 'Message', []);
                     if (!printed) {
-                        unsuccedPrints.push("General Message");
+                        unsuccedPrints.push('General Message');
                     }
                 }
             }
@@ -1703,19 +1703,19 @@ export class PosStore extends Reactive {
 
         // printing errors
         if (unsuccedPrints.length) {
-            const failedReceipts = unsuccedPrints.join(", ");
+            const failedReceipts = unsuccedPrints.join(', ');
             this.dialog.add(AlertDialog, {
-                title: _t("Printing failed"),
-                body: _t("Failed in printing %s changes of the order", failedReceipts),
+                title: _t('Printing failed'),
+                body: _t('Failed in printing %s changes of the order', failedReceipts),
             });
         }
     }
 
     async getRenderedReceipt(order, title, lines, fullReceipt = false, diningModeUpdate) {
-        const time = DateTime.now().toFormat("HH:mm");
+        const time = DateTime.now().toFormat('HH:mm');
 
         const printingChanges = {
-            table_name: order.table_id ? order.table_id.table_number : "",
+            table_name: order.table_id ? order.table_id.table_number : '',
             config_name: order.config.name,
             time: time,
             tracking_number: order.tracking_number,
@@ -1725,7 +1725,7 @@ export class PosStore extends Reactive {
             diningModeUpdate: diningModeUpdate,
         };
 
-        const receipt = renderToElement("point_of_sale.OrderChangeReceipt", {
+        const receipt = renderToElement('point_of_sale.OrderChangeReceipt', {
             operational_title: title,
             changes: printingChanges,
             changedlines: lines,
@@ -1751,28 +1751,28 @@ export class PosStore extends Reactive {
         const order_modifications = {};
         const pdisChangedLines = order.last_order_preparation_change.lines;
 
-        if (changes["new"].length) {
-            order_modifications["New"] = changes["new"];
+        if (changes.new.length) {
+            order_modifications.New = changes.new;
         }
-        if (changes["noteUpdated"].length) {
-            order_modifications["Note"] = changes["noteUpdated"];
+        if (changes.noteUpdated.length) {
+            order_modifications.Note = changes.noteUpdated;
         }
         // Handle removed lines
-        if (changes["cancelled"].length) {
-            if (changes["new"].length) {
-                order_modifications["Cancelled"] = changes["cancelled"];
+        if (changes.cancelled.length) {
+            if (changes.new.length) {
+                order_modifications.Cancelled = changes.cancelled;
             } else {
-                const allCancelled = changes["cancelled"].every((line) => {
-                    const pdisLine = pdisChangedLines[line.uuid + " - " + line.note];
+                const allCancelled = changes.cancelled.every((line) => {
+                    const pdisLine = pdisChangedLines[line.uuid + ' - ' + line.note];
                     return !pdisLine || pdisLine.quantity <= line.quantity;
                 });
                 if (
                     allCancelled &&
-                    Object.keys(pdisChangedLines).length == changes["cancelled"].length
+                    Object.keys(pdisChangedLines).length == changes.cancelled.length
                 ) {
-                    order_modifications["Cancel"] = changes["cancelled"];
+                    order_modifications.Cancel = changes.cancelled;
                 } else {
-                    order_modifications["Cancelled"] = changes["cancelled"];
+                    order_modifications.Cancelled = changes.cancelled;
                 }
             }
         }
@@ -1781,7 +1781,7 @@ export class PosStore extends Reactive {
 
     _getPrintingCategoriesChanges(categories, currentOrderChange) {
         const filterFn = (change) => {
-            const product = this.models["product.product"].get(change["product_id"]);
+            const product = this.models['product.product'].get(change.product_id);
             const categoryIds = product.parentPosCategIds;
 
             for (const categoryId of categoryIds) {
@@ -1792,9 +1792,9 @@ export class PosStore extends Reactive {
         };
 
         return {
-            new: currentOrderChange["new"].filter(filterFn),
-            cancelled: currentOrderChange["cancelled"].filter(filterFn),
-            noteUpdated: currentOrderChange["noteUpdated"].filter(filterFn),
+            new: currentOrderChange.new.filter(filterFn),
+            cancelled: currentOrderChange.cancelled.filter(filterFn),
+            noteUpdated: currentOrderChange.noteUpdated.filter(filterFn),
         };
     }
 
@@ -1802,7 +1802,7 @@ export class PosStore extends Reactive {
         this.addOrderIfEmpty();
         const { name: screenName } = this.get_order().get_screen_data();
         const props = {};
-        if (screenName === "PaymentScreen") {
+        if (screenName === 'PaymentScreen') {
             props.orderUuid = this.selectedOrderUuid;
         }
         this.showScreen(screenName, props);
@@ -1829,15 +1829,15 @@ export class PosStore extends Reactive {
                     // this should reject so that it can be captured when we wait for pos.ready
                     // in the chrome component.
                     // then, if it got really rejected, we can show the error.
-                    if (statusText == "error" && window.location.protocol == "https:") {
+                    if (statusText == 'error' && window.location.protocol == 'https:') {
                         // FIXME POSREF this looks like it's dead code.
                         reject({
-                            title: _t("HTTPS connection to IoT Box failed"),
+                            title: _t('HTTPS connection to IoT Box failed'),
                             body: _t(
-                                "Make sure you are using IoT Box v18.12 or higher. Navigate to %s to accept the certificate of your IoT Box.",
+                                'Make sure you are using IoT Box v18.12 or higher. Navigate to %s to accept the certificate of your IoT Box.',
                                 url
                             ),
-                            popup: "alert",
+                            popup: 'alert',
                         });
                     } else {
                         resolve();
@@ -1852,12 +1852,12 @@ export class PosStore extends Reactive {
     async editPartner(partner) {
         const record = await makeActionAwaitable(
             this.action,
-            "point_of_sale.res_partner_action_edit_pos",
+            'point_of_sale.res_partner_action_edit_pos',
             {
                 props: { resId: partner?.id },
             }
         );
-        const newPartner = await this.data.read("res.partner", record.config.resIds);
+        const newPartner = await this.data.read('res.partner', record.config.resIds);
         return newPartner[0];
     }
     /**
@@ -1866,15 +1866,15 @@ export class PosStore extends Reactive {
     async editProduct(product) {
         this.action.doAction(
             product
-                ? "point_of_sale.product_product_action_edit_pos"
-                : "point_of_sale.product_product_action_add_pos",
+                ? 'point_of_sale.product_product_action_edit_pos'
+                : 'point_of_sale.product_product_action_add_pos',
             {
                 props: {
                     resId: product?.id,
                     onSave: (record) => {
-                        this.data.read("product.product", [record.evalContext.id]);
+                        this.data.read('product.product', [record.evalContext.id]);
                         this.action.doAction({
-                            type: "ir.actions.act_window_close",
+                            type: 'ir.actions.act_window_close',
                         });
                     },
                 },
@@ -1882,20 +1882,20 @@ export class PosStore extends Reactive {
         );
     }
     async allowProductCreation() {
-        return await user.hasGroup("base.group_system");
+        return await user.hasGroup('base.group_system');
     }
     async orderDetails(order) {
         this.dialog.add(FormViewDialog, {
-            resModel: "pos.order",
+            resModel: 'pos.order',
             resId: order.id,
             onRecordSaved: async (record) => {
-                await this.data.read("pos.order", [record.evalContext.id]);
+                await this.data.read('pos.order', [record.evalContext.id]);
                 await this.data.read(
-                    "pos.payment",
+                    'pos.payment',
                     order.payment_ids.map((p) => p.id)
                 );
                 this.action.doAction({
-                    type: "ir.actions.act_window_close",
+                    type: 'ir.actions.act_window_close',
                 });
             },
         });
@@ -1908,12 +1908,12 @@ export class PosStore extends Reactive {
             this.redirectToBackend();
         }
 
-        if (this.session.state === "opening_control") {
-            const data = await this.data.call("pos.session", "delete_opening_control_session", [
+        if (this.session.state === 'opening_control') {
+            const data = await this.data.call('pos.session', 'delete_opening_control_session', [
                 this.session.id,
             ]);
 
-            if (data.status === "success") {
+            if (data.status === 'success') {
                 this.redirectToBackend();
             }
         }
@@ -1964,8 +1964,8 @@ export class PosStore extends Reactive {
         let existingLots = [];
         try {
             existingLots = await this.data.call(
-                "pos.order.line",
-                "get_existing_lots",
+                'pos.order.line',
+                'get_existing_lots',
                 [this.company.id, product.id],
                 {
                     context: {
@@ -1975,22 +1975,22 @@ export class PosStore extends Reactive {
             );
             if (!canCreateLots && (!existingLots || existingLots.length === 0)) {
                 this.dialog.add(AlertDialog, {
-                    title: _t("No existing serial/lot number"),
+                    title: _t('No existing serial/lot number'),
                     body: _t(
-                        "There is no serial/lot number for the selected product, and their creation is not allowed from the Point of Sale app."
+                        'There is no serial/lot number for the selected product, and their creation is not allowed from the Point of Sale app.'
                     ),
                 });
                 return null;
             }
         } catch (ex) {
-            console.error("Collecting existing lots failed: ", ex);
+            console.error('Collecting existing lots failed: ', ex);
             const confirmed = await ask(this.dialog, {
-                title: _t("Server communication problem"),
+                title: _t('Server communication problem'),
                 body: _t(
-                    "The existing serial/lot numbers could not be retrieved. \nContinue without checking the validity of serial/lot numbers ?"
+                    'The existing serial/lot numbers could not be retrieved. \nContinue without checking the validity of serial/lot numbers ?'
                 ),
-                confirmLabel: _t("Yes"),
-                cancelLabel: _t("No"),
+                confirmLabel: _t('Yes'),
+                cancelLabel: _t('No'),
             });
             if (!confirmed) {
                 return null;
@@ -1998,11 +1998,11 @@ export class PosStore extends Reactive {
             canCreateLots = true;
         }
 
-        const usedLotsQty = this.models["pos.pack.operation.lot"]
+        const usedLotsQty = this.models['pos.pack.operation.lot']
             .filter(
                 (lot) =>
                     lot.pos_order_line_id?.product_id?.id === product.id &&
-                    lot.pos_order_line_id?.order_id?.state === "draft"
+                    lot.pos_order_line_id?.order_id?.state === 'draft'
             )
             .reduce((acc, lot) => {
                 if (!acc[lot.lot_name]) {
@@ -2032,20 +2032,20 @@ export class PosStore extends Reactive {
 
         const existingLotsName = existingLots.map((l) => l.name);
         const payload = await makeAwaitable(this.dialog, EditListPopup, {
-            title: _t("Lot/Serial Number(s) Required"),
+            title: _t('Lot/Serial Number(s) Required'),
             name: product.display_name,
             isSingleItem: isAllowOnlyOneLot,
             array: packLotLinesToEdit,
             options: existingLotsName,
             customInput: canCreateLots,
-            uniqueValues: product.tracking === "serial",
+            uniqueValues: product.tracking === 'serial',
             isLotNameUsed: isLotNameUsed,
         });
         if (payload) {
-            console.log("Pop is Apper")
+            console.log('Pop is Apper');
             // Segregate the old and new packlot lines
             const modifiedPackLotLines = Object.fromEntries(
-                
+
                 payload.filter((item) => item.id).map((item) => [item.id, item.text])
             );
             const newPackLotLines = payload
@@ -2066,7 +2066,7 @@ export class PosStore extends Reactive {
                 {
                     onClose: () => {
                         if (
-                            this.session.state !== "opened" &&
+                            this.session.state !== 'opened' &&
                             this.mainScreen.component === ProductScreen
                         ) {
                             this.closePos();
@@ -2077,7 +2077,7 @@ export class PosStore extends Reactive {
         }
     }
     shouldShowOpeningControl() {
-        return this.session.state == "opening_control";
+        return this.session.state == 'opening_control';
     }
 
     /**
@@ -2085,19 +2085,19 @@ export class PosStore extends Reactive {
      */
     closeOtherTabs() {
         // FIXME POSREF use the bus?
-        localStorage["message"] = "";
-        localStorage["message"] = JSON.stringify({
-            message: "close_tabs",
+        localStorage.message = '';
+        localStorage.message = JSON.stringify({
+            message: 'close_tabs',
             session: this.session.id,
         });
 
         window.addEventListener(
-            "storage",
+            'storage',
             (event) => {
-                if (event.key === "message" && event.newValue) {
+                if (event.key === 'message' && event.newValue) {
                     const msg = JSON.parse(event.newValue);
-                    if (msg.message === "close_tabs" && msg.session == this.session.id) {
-                        console.info("POS / Session opened in another window. EXITING POS");
+                    if (msg.message === 'close_tabs' && msg.session == this.session.id) {
+                        console.info('POS / Session opened in another window. EXITING POS');
                         this.closePos();
                     }
                 }
@@ -2109,28 +2109,28 @@ export class PosStore extends Reactive {
     showBackButton() {
         return (
             (this.ui.isSmall && this.mainScreen.component !== ProductScreen) ||
-            (this.mobile_pane === "left" && this.mainScreen.component === ProductScreen)
+            (this.mobile_pane === 'left' && this.mainScreen.component === ProductScreen)
         );
     }
     async onClickBackButton() {
         if (this.mainScreen.component === TicketScreen) {
-            if (this.ticket_screen_mobile_pane == "left") {
+            if (this.ticket_screen_mobile_pane == 'left') {
                 this.closeScreen();
             } else {
-                this.ticket_screen_mobile_pane = "left";
+                this.ticket_screen_mobile_pane = 'left';
             }
         } else if (
-            this.mobile_pane == "left" ||
+            this.mobile_pane == 'left' ||
             [PaymentScreen, ActionScreen].includes(this.mainScreen.component)
         ) {
-            this.mobile_pane = this.mainScreen.component === PaymentScreen ? "left" : "right";
-            this.showScreen("ProductScreen");
+            this.mobile_pane = this.mainScreen.component === PaymentScreen ? 'left' : 'right';
+            this.showScreen('ProductScreen');
         }
     }
 
     showSearchButton() {
         if (this.mainScreen.component === ProductScreen) {
-            return this.ui.isSmall ? this.mobile_pane === "right" : true;
+            return this.ui.isSmall ? this.mobile_pane === 'right' : true;
         }
         return false;
     }
@@ -2142,7 +2142,7 @@ export class PosStore extends Reactive {
     getReceiptHeaderData(order) {
         return {
             company: this.company,
-            cashier: _t("Served by %s", order?.getCashierName() || this.get_cashier()?.name),
+            cashier: _t('Served by %s', order?.getCashierName() || this.get_cashier()?.name),
             header: this.config.receipt_header,
         };
     }
@@ -2150,11 +2150,11 @@ export class PosStore extends Reactive {
     async showQR(payment) {
         let qr;
         try {
-            qr = await this.data.call("pos.payment.method", "get_qr_code", [
+            qr = await this.data.call('pos.payment.method', 'get_qr_code', [
                 [payment.payment_method_id.id],
                 payment.amount,
-                payment.pos_order_id.name + " " + payment.pos_order_id.tracking_number,
-                "",
+                payment.pos_order_id.name + ' ' + payment.pos_order_id.tracking_number,
+                '',
                 this.currency.id,
                 payment.pos_order_id.partner_id?.id,
             ]);
@@ -2164,13 +2164,13 @@ export class PosStore extends Reactive {
                 let message;
                 if (error instanceof ConnectionLostError) {
                     message = _t(
-                        "Connection to the server has been lost. Please check your internet connection."
+                        'Connection to the server has been lost. Please check your internet connection.'
                     );
                 } else {
                     message = error.data.message;
                 }
                 this.env.services.dialog.add(AlertDialog, {
-                    title: _t("Failure to generate Payment QR Code"),
+                    title: _t('Failure to generate Payment QR Code'),
                     body: message,
                 });
                 return false;
@@ -2198,7 +2198,7 @@ export class PosStore extends Reactive {
     }
 
     redirectToBackend() {
-        window.location = "/odoo/action-point_of_sale.action_client_pos_menu";
+        window.location = '/odoo/action-point_of_sale.action_client_pos_menu';
     }
 
     getDisplayDeviceIP() {
@@ -2207,7 +2207,7 @@ export class PosStore extends Reactive {
 
     isProductVariant(product) {
         return (
-            this.models["product.product"].filter(
+            this.models['product.product'].filter(
                 (p) => p.raw.product_tmpl_id === product.raw.product_tmpl_id
             ).length > 1
         );
@@ -2220,7 +2220,7 @@ export class PosStore extends Reactive {
         if (
             lte(amount, 0, { decimals: this.currency.decimal_places }) ||
             !cash_rounding ||
-            (only_round_cash_method && pm.type !== "cash")
+            (only_round_cash_method && pm.type !== 'cash')
         ) {
             return pm.name;
         } else {
@@ -2255,4 +2255,4 @@ export const posService = {
     },
 };
 
-registry.category("services").add("pos", posService);
+registry.category('services').add('pos', posService);

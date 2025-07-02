@@ -1,9 +1,9 @@
-import { _t } from "@web/core/l10n/translation";
-import { Component, useState } from "@odoo/owl";
-import { Dialog } from "@web/core/dialog/dialog";
+import { _t } from '@web/core/l10n/translation';
+import { Component, useState } from '@odoo/owl';
+import { Dialog } from '@web/core/dialog/dialog';
 
 export class SelectionPopup extends Component {
-    static template = "point_of_sale.SelectionPopup";
+    static template = 'point_of_sale.SelectionPopup';
     static components = { Dialog };
     static props = {
         title: { type: String, optional: true },
@@ -12,7 +12,7 @@ export class SelectionPopup extends Component {
         close: Function,
     };
     static defaultProps = {
-        title: _t("Select"),
+        title: _t('Select'),
         list: [],
     };
 

@@ -1,4 +1,4 @@
-import { Component, xml } from "@odoo/owl";
+import { Component, xml } from '@odoo/owl';
 
 export class CenteredIcon extends Component {
     static props = {
@@ -7,7 +7,7 @@ export class CenteredIcon extends Component {
         class: { type: String, optional: true },
     };
     static defaultProps = {
-        class: "",
+        class: '',
     };
     static template = xml`
         <div t-attf-class="{{props.class}} d-flex flex-column align-items-center justify-content-center">

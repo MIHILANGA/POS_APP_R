@@ -3,7 +3,7 @@ import database from '../index';
 import CustomerPayment from '../models/CustomerPayment';
 
 export class CustomerPaymentRepo {
-  
+
   // Get all customer payments for a specific user
   static async getPaymentsByUser(userId: number): Promise<CustomerPayment[]> {
     try {
@@ -149,7 +149,7 @@ export class CustomerPaymentRepo {
       const lastPayment = await paymentsCollection
         .query(Q.sortBy('created_at', Q.desc), Q.take(1))
         .fetch();
-      
+
       let nextNumber = 1;
       if (lastPayment.length > 0) {
         const lastRef = lastPayment[0].reference;
@@ -158,7 +158,7 @@ export class CustomerPaymentRepo {
           nextNumber = parseInt(match[1], 10) + 1;
         }
       }
-      
+
       return `PAY${nextNumber.toString().padStart(6, '0')}`;
     } catch (error) {
       console.error('Error generating reference:', error);

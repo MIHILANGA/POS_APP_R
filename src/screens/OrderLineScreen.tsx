@@ -116,7 +116,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   }>({
     adds: [],
     updates: [],
-    deletes: []
+    deletes: [],
   });
 
   // Helper to get login/session info from AsyncStorage
@@ -137,7 +137,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     console.log('OrderLineScreen - OrderLines:', orderItems.map(item => ({
       id: item.id,
       name: item.name,
-      quantity: item.quantity
+      quantity: item.quantity,
     })));
   }, [orderItems]);
 
@@ -162,7 +162,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     try {
       const dataToSave = {
         customer: selectedCustomer,
-        freeItems: hasFreeItems
+        freeItems: hasFreeItems,
       };
       await AsyncStorage.setItem('orderLineData', JSON.stringify(dataToSave));
     } catch (error) {
@@ -283,7 +283,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       name: item.name,
       lot_id: item.lot_id,
       lot_name: item.lot_name,
-      itemKey: itemKey
+      itemKey: itemKey,
     });
   };
 
@@ -347,7 +347,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       quantity: item.quantity,
       lot_name: item.lot_name,
       pack_lot_ids: item.pack_lot_ids,
-      has_lot: item.has_lot
+      has_lot: item.has_lot,
     })));
 
     // Navigate to validation screen with customer and lot info
@@ -427,7 +427,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         },
         body: JSON.stringify(item),
       });
-      if (!response.ok) throw new Error('Failed to add item to server');
+      if (!response.ok) {throw new Error('Failed to add item to server');}
     } catch (error) {
       console.error('Error syncing add item:', error);
       throw error;
@@ -445,7 +445,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         },
         body: JSON.stringify(item),
       });
-      if (!response.ok) throw new Error('Failed to update item on server');
+      if (!response.ok) {throw new Error('Failed to update item on server');}
     } catch (error) {
       console.error('Error syncing update item:', error);
       throw error;
@@ -461,7 +461,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           'X-Session-ID': session_id || '',
         },
       });
-      if (!response.ok) throw new Error('Failed to delete item from server');
+      if (!response.ok) {throw new Error('Failed to delete item from server');}
     } catch (error) {
       console.error('Error syncing delete item:', error);
       throw error;
@@ -566,7 +566,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       description: r.description,
       product_ids: r.product_ids,
       min_quantity: r.min_quantity,
-      free_quantity: r.free_quantity
+      free_quantity: r.free_quantity,
     })));
 
     setShowFreeIssueModal(true); // 🔥 SIMPLIFIED: Just open the modal
@@ -587,7 +587,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleRefundProductSelect = (product: any) => {
     setSelectedRefundProduct(product);
-    
+
     // Check if product requires lot tracking
     if (product.tracking && product.tracking !== 'none') {
       setShowLotModal(true);
@@ -711,14 +711,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              selectedCustomer && styles.selectedActionButton
+              selectedCustomer && styles.selectedActionButton,
             ]}
             onPress={() => setShowCustomerModal(true)}
           >
             <UserIcon width={24} height={24} color={selectedCustomer ? '#fff' : '#495057'} />
             <Text style={[
               styles.actionButtonText,
-              selectedCustomer && styles.selectedActionButtonText
+              selectedCustomer && styles.selectedActionButtonText,
             ]}>
               {selectedCustomer ? selectedCustomer.name : 'Customer'}
             </Text>
@@ -728,14 +728,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              hasFreeItems && styles.selectedActionButton
+              hasFreeItems && styles.selectedActionButton,
             ]}
             onPress={handleFreeIssueButton} // 🔥 CHANGED: Use the updated function
           >
             <GiftIcon width={24} height={24} color={hasFreeItems ? '#fff' : '#875A7B'} />
             <Text style={[
               styles.actionButtonText,
-              hasFreeItems && styles.selectedActionButtonText
+              hasFreeItems && styles.selectedActionButtonText,
             ]}>
               {hasFreeItems ? '✓ Free' : 'Free'} {/* 🆕 Show status */}
             </Text>
@@ -743,14 +743,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              showMoreDropdown && styles.selectedActionButton
+              showMoreDropdown && styles.selectedActionButton,
             ]}
             onPress={handleMoreButtonPress}
           >
             <MenuIcon width={24} height={24} color={showMoreDropdown ? '#fff' : '#875A7B'} />
             <Text style={[
               styles.actionButtonText,
-              showMoreDropdown && styles.selectedActionButtonText
+              showMoreDropdown && styles.selectedActionButtonText,
             ]}> More..</Text>
           </TouchableOpacity>
         </View>
@@ -836,14 +836,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.payButton,
-              !isPaymentEnabled && styles.payButtonDisabled
+              !isPaymentEnabled && styles.payButtonDisabled,
             ]}
             onPress={handlePayment}
             disabled={!isPaymentEnabled}
           >
             <Text style={[
               styles.payButtonText,
-              { color: '#fff' }
+              { color: '#fff' },
             ]}>
               {/* 🆕 Dynamic button text based on requirements */}
               {!selectedCustomer

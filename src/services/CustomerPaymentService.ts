@@ -3,7 +3,7 @@ import {CustomerPaymentRepo} from '../database/repo/CustomerPaymentRepo';
 import CustomerPayment from '../database/models/CustomerPayment';
 
 export class CustomerPaymentService {
-  
+
   // Create a new customer payment
   static async createPayment(paymentData: {
     customerId: number;

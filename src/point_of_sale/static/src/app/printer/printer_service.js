@@ -1,9 +1,9 @@
-import { loadAllImages } from "@point_of_sale/utils";
+import { loadAllImages } from '@point_of_sale/utils';
 
-import { Reactive } from "@web/core/utils/reactive";
+import { Reactive } from '@web/core/utils/reactive';
 
 export const printerService = {
-    dependencies: ["renderer"],
+    dependencies: ['renderer'],
     start(env, { renderer }) {
         return new PrinterService(env, { renderer });
     },
@@ -34,7 +34,7 @@ export class PrinterService extends Reactive {
             return true;
         }
         throw {
-            title: printResult.message.title || "Error",
+            title: printResult.message.title || 'Error',
             body: printResult.message.body,
             errorCode: printResult.errorCode,
         };
@@ -45,7 +45,7 @@ export class PrinterService extends Reactive {
         try {
             await loadAllImages(el);
         } catch (e) {
-            console.error("Images could not be loaded correctly", e);
+            console.error('Images could not be loaded correctly', e);
         }
         try {
             return await this.printHtml(el, options);

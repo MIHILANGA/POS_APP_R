@@ -1,4 +1,4 @@
-import { ORDER_FIELDS, API_ENDPOINTS } from './constants';
+import { ORDER_FIELDS } from './constants';
 import { POSOrder } from '../@types/pos';
 
 export const createSearchPayload = (config_id: number, startDate: string, endDate: string) => ({
@@ -14,9 +14,9 @@ export const createSearchPayload = (config_id: number, startDate: string, endDat
         ['config_id', '=', config_id],
         ['state', 'in', ['paid', 'done', 'invoiced']],
         ['date_order', '>=', startDate],
-        ['date_order', '<=', endDate]
+        ['date_order', '<=', endDate],
       ],
-      order: 'date_order desc'
+      order: 'date_order desc',
     },
   },
   id: new Date().getTime(),
@@ -31,8 +31,8 @@ export const createSyncPayload = (orders: POSOrder[], session_id: number) => ({
     args: [orders],
     kwargs: {
       context: {
-        session_id
-      }
+        session_id,
+      },
     },
   },
   id: new Date().getTime(),
@@ -42,7 +42,7 @@ export const makeApiRequest = async (
   serverAddress: string,
   endpoint: string,
   payload: any,
-  session_id: string
+  session_id: string,
 ) => {
   const response = await fetch(`${serverAddress}${endpoint}`, {
     method: 'POST',
@@ -61,4 +61,4 @@ export const makeApiRequest = async (
   }
 
   return data.result;
-}; 
+};

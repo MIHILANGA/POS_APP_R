@@ -1,4 +1,4 @@
-import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { ConfirmationDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
 
 export function makeAwaitable(dialog, comp, props, options) {
     return new Promise((resolve) => {
@@ -26,7 +26,7 @@ export function makeActionAwaitable(action, config, additionalArgs) {
                 ...additionalArgs?.props,
                 onSave: (record) => {
                     action.doAction({
-                        type: "ir.actions.act_window_close",
+                        type: 'ir.actions.act_window_close',
                     });
                     resolve(record);
                 },

@@ -22,7 +22,7 @@ import {
   WalletIcon,
   CheckCircleIcon,
   ArrowLeftIcon,
-  UserIcon
+  UserIcon,
 } from '../components/common/SvgIcons';
 import { clearOrder } from '../store/orderSlice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -96,7 +96,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         name: customer.name,
         address: customer.address,
         outstanding: customer.outstanding,
-        outstandingType: typeof customer.outstanding
+        outstandingType: typeof customer.outstanding,
       });
       console.log('💰 ValidationScreen - Outstanding amount:', customer.outstanding);
       console.log('💰 ValidationScreen - Outstanding formatted:', (customer.outstanding || 0).toFixed(2));
@@ -128,8 +128,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         [
           {
             text: 'OK',
-            onPress: () => navigation.goBack()
-          }
+            onPress: () => navigation.goBack(),
+          },
         ]
       );
     }
@@ -181,7 +181,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     let cleanValue = value.replace(/[^0-9.]/g, '');
 
     // If empty, return 0.00
-    if (!cleanValue) return '0.00';
+    if (!cleanValue) {return '0.00';}
 
     // Handle decimal points
     const parts = cleanValue.split('.');
@@ -205,11 +205,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
     // Prevent multiple decimal points
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
-    if (decimalPoints > 1) return;
+    if (decimalPoints > 1) {return;}
 
     setPaymentAmounts(prev => ({
       ...prev,
-      [methodId]: cleanValue
+      [methodId]: cleanValue,
     }));
   };
 
@@ -219,7 +219,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     // Clear the current value and focus the input
     setPaymentAmounts(prev => ({
       ...prev,
-      [methodId]: ''
+      [methodId]: '',
     }));
 
     // Focus the input
@@ -232,7 +232,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     // Format the value only when input loses focus
     setPaymentAmounts(prev => ({
       ...prev,
-      [methodId]: formatAmount(prev[methodId] || '0')
+      [methodId]: formatAmount(prev[methodId] || '0'),
     }));
   };
 
@@ -257,12 +257,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         [
           {
             text: 'Cancel',
-            style: 'cancel'
+            style: 'cancel',
           },
           {
             text: 'Confirm',
-            onPress: handlePaymentComplete
-          }
+            onPress: handlePaymentComplete,
+          },
         ]
       );
     } else {
@@ -508,7 +508,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         key={methodId}
         style={[
           styles.methodRow,
-          isSelected && styles.selectedMethodRow
+          isSelected && styles.selectedMethodRow,
         ]}
         onPress={() => handleMethodSelect(methodId)}
       >

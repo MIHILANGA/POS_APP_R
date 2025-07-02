@@ -25,7 +25,7 @@ export class PaymentMethodService {
           method: 'read',
           args: [[sessionId]],
           kwargs: {
-            fields: ['config_id']
+            fields: ['config_id'],
           },
         },
         id: new Date().getTime(),
@@ -64,7 +64,7 @@ export class PaymentMethodService {
           kwargs: {
             fields: [
               'id',
-              'name', 
+              'name',
               'type',
               'use_payment_terminal',
               'is_cash_count',
@@ -238,11 +238,11 @@ export class PaymentMethodService {
 
     } catch (error) {
       console.error('❌ Error in fetchAndStorePaymentMethods:', error);
-      
+
       // Fallback: try to get from local DB
       console.log('🔄 Falling back to local payment methods...');
       const localMethods = await this.getActivePaymentMethods(sessionId);
-      
+
       if (localMethods.length > 0) {
         console.log(`📋 Using ${localMethods.length} local payment methods`);
         return localMethods;
@@ -331,7 +331,7 @@ export class PaymentMethodService {
 
       return paymentMethods.length > 0 ? paymentMethods[0] : null;
     } catch (error) {
-      console.error(`❌ Error getting payment method details:`, error);
+      console.error('❌ Error getting payment method details:', error);
       return null;
     }
   }
@@ -340,7 +340,7 @@ export class PaymentMethodService {
   static async debugPaymentMethods(sessionId: number): Promise<void> {
     try {
       const paymentMethods = await this.getActivePaymentMethods(sessionId);
-      
+
       console.log(`📋 Payment Methods for Session ${sessionId}:`);
       paymentMethods.forEach(method => {
         console.log(`  💳 ${method.name} (ID: ${method.odooId}, Journal: ${method.journalId}, Type: ${method.type})`);

@@ -1,13 +1,13 @@
-import { _t } from "@web/core/l10n/translation";
-import { registry } from "@web/core/registry";
-import { Mutex } from "@web/core/utils/concurrency";
-import { session } from "@web/session";
-import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
-import { BarcodeParser } from "@barcodes/js/barcode_parser";
-import { GS1BarcodeError } from "@barcodes_gs1_nomenclature/js/barcode_parser";
+import { _t } from '@web/core/l10n/translation';
+import { registry } from '@web/core/registry';
+import { Mutex } from '@web/core/utils/concurrency';
+import { session } from '@web/session';
+import { AlertDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
+import { BarcodeParser } from '@barcodes/js/barcode_parser';
+import { GS1BarcodeError } from '@barcodes_gs1_nomenclature/js/barcode_parser';
 
 export class BarcodeReader {
-    static serviceDependencies = ["dialog", "hardware_proxy", "notification", "action", "orm"];
+    static serviceDependencies = ['dialog', 'hardware_proxy', 'notification', 'action', 'orm'];
     constructor(parser, { dialog, hardware_proxy, notification, action, orm }) {
         this.parser = parser;
         this.dialog = dialog;
@@ -57,9 +57,9 @@ export class BarcodeReader {
             parseBarcode = this.parser.parse_barcode(code);
             if (
                 Array.isArray(parseBarcode) &&
-                !parseBarcode.some((element) => element.type === "product")
+                !parseBarcode.some((element) => element.type === 'product')
             ) {
-                throw new GS1BarcodeError("The GS1 barcode must contain a product.");
+                throw new GS1BarcodeError('The GS1 barcode must contain a product.');
             }
         } catch (error) {
             if (this.fallbackParser && error instanceof GS1BarcodeError) {
@@ -83,18 +83,18 @@ export class BarcodeReader {
     showNotFoundNotification(code) {
         this.notification.add(
             _t(
-                "The Point of Sale could not find any product, customer, employee or action associated with the scanned barcode."
+                'The Point of Sale could not find any product, customer, employee or action associated with the scanned barcode.'
             ),
             {
-                type: "warning",
-                title: _t(`Unknown Barcode`) + " " + this.codeRepr(code),
+                type: 'warning',
+                title: _t('Unknown Barcode') + ' ' + this.codeRepr(code),
             }
         );
     }
 
     codeRepr(parsedBarcode) {
         if (parsedBarcode.code.length > 32) {
-            return parsedBarcode.code.substring(0, 29) + "...";
+            return parsedBarcode.code.substring(0, 29) + '...';
         } else {
             return parsedBarcode.code;
         }
@@ -112,7 +112,7 @@ export class BarcodeReader {
     }
 
     async waitForBarcode() {
-        const barcode = await this.hardwareProxy.message("scanner").catch(() => {});
+        const barcode = await this.hardwareProxy.message('scanner').catch(() => {});
         if (!this.remoteScanning) {
             this.remoteActive = 0;
             return;
@@ -128,7 +128,7 @@ export class BarcodeReader {
 }
 
 export const barcodeReaderService = {
-    dependencies: [...BarcodeReader.serviceDependencies, "dialog", "barcode", "orm"],
+    dependencies: [...BarcodeReader.serviceDependencies, 'dialog', 'barcode', 'orm'],
     async start(env, deps) {
         const { dialog, barcode, orm } = deps;
         let barcodeReader = null;
@@ -152,14 +152,14 @@ export const barcodeReaderService = {
             });
         }
 
-        barcode.bus.addEventListener("barcode_scanned", (ev) => {
+        barcode.bus.addEventListener('barcode_scanned', (ev) => {
             if (barcodeReader) {
                 barcodeReader.scan(ev.detail.barcode);
             } else {
                 dialog.add(AlertDialog, {
-                    title: _t("Unable to parse barcode"),
+                    title: _t('Unable to parse barcode'),
                     body: _t(
-                        "No barcode nomenclature has been configured. This can be changed in the configuration settings."
+                        'No barcode nomenclature has been configured. This can be changed in the configuration settings.'
                     ),
                 });
             }
@@ -169,4 +169,4 @@ export const barcodeReaderService = {
     },
 };
 
-registry.category("services").add("barcode_reader", barcodeReaderService);
+registry.category('services').add('barcode_reader', barcodeReaderService);

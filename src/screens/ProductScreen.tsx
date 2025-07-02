@@ -65,7 +65,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     return products.filter(p => quantities[p.id] > 0).map(p => ({
       ...p,
       quantity: quantities[p.id],
-      total: p.lst_price * quantities[p.id]
+      total: p.lst_price * quantities[p.id],
     }));
   }, [products, quantities]);
 
@@ -79,7 +79,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     if (currentItems.length > 0) {
       const loadedQuantities = currentItems.reduce((acc, item) => ({
         ...acc,
-        [item.id]: item.quantity
+        [item.id]: item.quantity,
       }), {});
       setQuantities(loadedQuantities);
     }
@@ -160,7 +160,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('📊 Server sync result:', {
         products: syncResult.products.length,
         categories: syncResult.categories.length,
-        lots: syncResult.lots?.length || 0
+        lots: syncResult.lots?.length || 0,
       });
 
       // The ProductService.syncWithServer() already:
@@ -250,7 +250,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Get all child categories
         const getChildCategories = (categoryId: number): number[] => {
           const category = categories.find(c => c.id === categoryId);
-          if (!category) return [];
+          if (!category) {return [];}
           return [categoryId, ...category.child_ids.flatMap(childId => getChildCategories(childId))];
         };
         const categoryIds = getChildCategories(selectedCategory);
@@ -275,7 +275,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     // Get all items for this product
     const productItems = currentItems.filter(item => item.id === id);
 
-    if (productItems.length === 0) return;
+    if (productItems.length === 0) {return;}
 
     if (productItems.length === 1) {
       // Only one item for this product, decrease its quantity or remove it
@@ -336,7 +336,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     navigation.navigate('OrderLine', {
       orderItems,
       totalAmount,
-      cashierName: username || 'Admin'
+      cashierName: username || 'Admin',
     });
   };
 
@@ -509,8 +509,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           onPress: () => navigation.reset({
             index: 0,
             routes: [{ name: 'Dashboard' }],
-          })
-        }
+          }),
+        },
       ]);
 
     } catch (error) {
@@ -570,7 +570,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const qty = parseInt(quantityInput) || 0;
       setQuantities(prev => ({
         ...prev,
-        [selectedProduct.id]: qty
+        [selectedProduct.id]: qty,
       }));
     }
     setShowQuantityModal(false);
@@ -710,9 +710,9 @@ const ProductScreen = ({ route, navigation }: any) => {
   const isConfirmDisabled = () => {
     const qty = parseInt(quantityInput) || 0;
 
-    if (!quantityInput || qty <= 0) return true;
-    if (availableLots.length > 0 && !selectedLot) return true;
-    if (quantityError) return true;
+    if (!quantityInput || qty <= 0) {return true;}
+    if (availableLots.length > 0 && !selectedLot) {return true;}
+    if (quantityError) {return true;}
 
     return false;
   };
@@ -773,13 +773,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           <TouchableOpacity
             style={[
               styles.categoryButton,
-              !selectedCategory && styles.selectedCategory
+              !selectedCategory && styles.selectedCategory,
             ]}
             onPress={() => setSelectedCategory(null)}
           >
             <Text style={[
               styles.categoryText,
-              !selectedCategory && styles.selectedCategoryText
+              !selectedCategory && styles.selectedCategoryText,
             ]}>
               All
             </Text>
@@ -789,7 +789,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               key={category.id}
               style={[
                 styles.categoryButton,
-                selectedCategory === category.id && styles.selectedCategory
+                selectedCategory === category.id && styles.selectedCategory,
               ]}
               onPress={() => setSelectedCategory(category.id)}
             >
@@ -801,7 +801,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               )}
               <Text style={[
                 styles.categoryText,
-                selectedCategory === category.id && styles.selectedCategoryText
+                selectedCategory === category.id && styles.selectedCategoryText,
               ]}>
                 {category.name}
               </Text>
@@ -850,7 +850,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 styles.productCard,
                 quantities[item.id] > 0 && styles.selectedProduct,
                 // Add disabled style when no quantity available
-                (item.qty_available || 0) === 0 && styles.disabledProduct
+                (item.qty_available || 0) === 0 && styles.disabledProduct,
               ]}
               disabled={(item.qty_available || 0) === 0} // Disable touch when no quantity
             >
@@ -861,20 +861,20 @@ const ProductScreen = ({ route, navigation }: any) => {
                     style={[
                       styles.productImage,
                       // Make image grayscale when no quantity
-                      (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                      (item.qty_available || 0) === 0 && { opacity: 0.5 },
                     ]}
                   />
                 ) : (
                   <View style={[
                     styles.productImagePlaceholder,
-                    (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                    (item.qty_available || 0) === 0 && { opacity: 0.5 },
                   ]} />
                 )}
 
                 {/* Available Quantity Badge */}
                 <View style={[
                   styles.qtyBadge,
-                  { backgroundColor: (item.qty_available || 0) > 0 ? '#28a745' : '#dc3545' }
+                  { backgroundColor: (item.qty_available || 0) > 0 ? '#28a745' : '#dc3545' },
                 ]}>
                   <Text style={styles.qtyBadgeText}>
                     {item.qty_available || 0}
@@ -891,7 +891,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
               <Text style={[
                 styles.productPrice,
-                (item.qty_available || 0) === 0 && styles.disabledText
+                (item.qty_available || 0) === 0 && styles.disabledText,
               ]}>
                 {item.lst_price} Rs
               </Text>
@@ -901,12 +901,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <View style={[
                   styles.trackingContainer,
                   { backgroundColor: getTrackingBackgroundColor(item.tracking) },
-                  (item.qty_available || 0) === 0 && { opacity: 0.5 }
+                  (item.qty_available || 0) === 0 && { opacity: 0.5 },
                 ]}>
                   <Text style={[
                     styles.trackingText,
                     { color: getTrackingColor(item.tracking) },
-                    (item.qty_available || 0) === 0 && styles.disabledText
+                    (item.qty_available || 0) === 0 && styles.disabledText,
                   ]}>
                     {getTrackingDisplayText(item.tracking)}
                   </Text>
@@ -919,16 +919,16 @@ const ProductScreen = ({ route, navigation }: any) => {
                   onPress={() => handleRemove(item.id)}
                   style={[
                     styles.qtyButton,
-                    (item.qty_available || 0) === 0 && styles.disabledButton
+                    (item.qty_available || 0) === 0 && styles.disabledButton,
                   ]}
                   disabled={(item.qty_available || 0) === 0}
                 >
-                  <MinusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? "#ccc" : "#875A7B"} />
+                  <MinusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? '#ccc' : '#875A7B'} />
                 </TouchableOpacity>
 
                 <Text style={[
                   styles.qtyText,
-                  (item.qty_available || 0) === 0 && styles.disabledText
+                  (item.qty_available || 0) === 0 && styles.disabledText,
                 ]}>
                   {quantities[item.id] || 0}
                 </Text>
@@ -937,11 +937,11 @@ const ProductScreen = ({ route, navigation }: any) => {
                   onPress={() => handleAdd(item.id)}
                   style={[
                     styles.qtyButton,
-                    (item.qty_available || 0) === 0 && styles.disabledButton
+                    (item.qty_available || 0) === 0 && styles.disabledButton,
                   ]}
                   disabled={(item.qty_available || 0) === 0}
                 >
-                  <PlusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? "#ccc" : "#875A7B"} />
+                  <PlusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? '#ccc' : '#875A7B'} />
                 </TouchableOpacity>
               </View>
 
@@ -1003,27 +1003,27 @@ const ProductScreen = ({ route, navigation }: any) => {
                           style={[
                             styles.dropdownItem,
                             selectedLot?.id === lot.id && styles.selectedDropdownItem,
-                            index === availableLots.length - 1 && { borderBottomWidth: 0 }
+                            index === availableLots.length - 1 && { borderBottomWidth: 0 },
                           ]}
                           onPress={() => handleLotSelection(lot)}
                         >
                           <View style={styles.lotItemContent}>
                             <Text style={[
                               styles.lotName,
-                              selectedLot?.id === lot.id && styles.selectedLotText
+                              selectedLot?.id === lot.id && styles.selectedLotText,
                             ]}>
                               {lot.name}
                             </Text>
                             <Text style={[
                               styles.lotQuantity,
-                              selectedLot?.id === lot.id && styles.selectedLotText
+                              selectedLot?.id === lot.id && styles.selectedLotText,
                             ]}>
                               Available: {lot.quantity}
                             </Text>
                             {lot.expiration_date && (
                               <Text style={[
                                 styles.lotExpiry,
-                                selectedLot?.id === lot.id && styles.selectedLotText
+                                selectedLot?.id === lot.id && styles.selectedLotText,
                               ]}>
                                 Exp: {new Date(lot.expiration_date).toLocaleDateString()}
                               </Text>
@@ -1059,7 +1059,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <TextInput
                 style={[
                   styles.quantityInput,
-                  quantityError ? styles.quantityInputError : null
+                  quantityError ? styles.quantityInputError : null,
                 ]}
                 keyboardType="numeric"
                 value={quantityInput}
@@ -1090,7 +1090,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 style={[
                   styles.modalButton,
                   styles.confirmButton,
-                  isConfirmDisabled() && styles.disabledConfirmButton
+                  isConfirmDisabled() && styles.disabledConfirmButton,
                 ]}
                 onPress={() => {
                   if (selectedProduct && quantityInput && !isConfirmDisabled()) {
@@ -1159,7 +1159,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
                     setQuantities(prev => ({
                       ...prev,
-                      [selectedProduct.id]: totalQuantityForProduct
+                      [selectedProduct.id]: totalQuantityForProduct,
                     }));
 
                     // Close modal and reset states
@@ -1175,7 +1175,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               >
                 <Text style={[
                   styles.confirmButtonText,
-                  isConfirmDisabled() && styles.disabledConfirmButtonText
+                  isConfirmDisabled() && styles.disabledConfirmButtonText,
                 ]}>
                   Confirm
                 </Text>
@@ -1233,7 +1233,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             updatedItems[index] = {
                               ...item,
                               quantity: item.quantity - 1,
-                              total: (item.quantity - 1) * item.lst_price
+                              total: (item.quantity - 1) * item.lst_price,
                             };
                             dispatch(setCurrentItems(updatedItems));
                           } else {
@@ -1266,7 +1266,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                           updatedItems[index] = {
                             ...item,
                             quantity: item.quantity + 1,
-                            total: (item.quantity + 1) * item.lst_price
+                            total: (item.quantity + 1) * item.lst_price,
                           };
                           dispatch(setCurrentItems(updatedItems));
 
@@ -1398,7 +1398,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 padding: 20,
                 borderBottomWidth: 1,
                 borderBottomColor: '#eee',
-                backgroundColor: isOnline ? 'transparent' : '#f5f5f5'
+                backgroundColor: isOnline ? 'transparent' : '#f5f5f5',
               }}
               onPress={() => {
                 setShowActionModal(false);

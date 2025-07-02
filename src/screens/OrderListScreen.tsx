@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     View,
     Text,
@@ -15,6 +15,7 @@ import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import OrderService from '../services/OrderService';
 import { POSOrder } from '../@types/pos';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
     SearchIcon,
     ReceiptIcon,
@@ -59,11 +60,40 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
+    const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
 
-    // Load orders from OrderService
-    const loadOrders = async () => {
+    // Get current config ID
+    const getCurrentConfigId = async (): Promise<number | null> => {
         try {
-            const allOrders = await OrderService.getInstance().getOrders();
+            // Try to get config_id from AsyncStorage
+            const configId = await AsyncStorage.getItem('config_id');
+            return configId ? parseInt(configId, 10) : null;
+        } catch (error) {
+            console.error('Error getting current config ID:', error);
+            return null;
+        }
+    };
+
+    // Load orders from OrderService (config-specific or all)
+    const loadOrders = useCallback(async () => {
+        try {
+            const configId = await getCurrentConfigId();
+            setCurrentConfigId(configId);
+
+            let allOrders: POSOrder[];
+
+            if (configId) {
+                // Load config-specific orders
+                console.log(`📋 Loading orders for POS config ${configId}...`);
+                allOrders = await OrderService.getInstance().loadConfigOrders(configId);
+                console.log(`✅ Loaded ${allOrders.length} orders for config ${configId}`);
+            } else {
+                // Fallback to all orders if no config
+                console.log('📋 No config found, loading all orders...');
+                allOrders = await OrderService.getInstance().getOrders();
+                console.log(`✅ Loaded ${allOrders.length} total orders`);
+            }
+
             // Sort by date descending (newest first)
             allOrders.sort((a, b) => new Date(b.date_order).getTime() - new Date(a.date_order).getTime());
             setOrders(allOrders);
@@ -73,12 +103,12 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     // Initial load
     useEffect(() => {
         loadOrders();
-    }, []);
+    }, [loadOrders]);
 
     // Refresh handler
     const onRefresh = async () => {
@@ -251,7 +281,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 >
                     <ArrowLeftIcon width={24} height={24} color="#875A7B" />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Order History</Text>
+                <Text style={styles.headerTitle}>
+                    {currentConfigId ? 'POS Orders' : 'Order History'}
+                </Text>
                 <TouchableOpacity
                     style={styles.refreshButton}
                     onPress={onRefresh}

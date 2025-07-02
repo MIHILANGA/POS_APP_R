@@ -23,7 +23,7 @@ import {
   PackageIcon,
   CheckCircleIcon,
   CheckIcon,
-  CloseIcon
+  CloseIcon,
 } from './common/SvgIcons';
 
 interface FreeIssueItem {
@@ -81,7 +81,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [ruleGroups, setRuleGroups] = useState<FreeIssueRuleGroup[]>([]);
   const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: number }>({});
-  
+
   // Add lot selection states
   const [showLotModal, setShowLotModal] = useState(false);
   const [selectedFreeItem, setSelectedFreeItem] = useState<FreeIssueItem | null>(null);
@@ -104,7 +104,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
 
   // Fetch all free issue lists and rules on modal open
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {return;}
     const fetchListsAndRules = async () => {
       setLoading(true);
       try {
@@ -181,7 +181,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
               description: rule.description,
               product_ids: rule.product_ids,
               min_quantity: rule.min_quantity,
-              free_quantity: rule.free_quantity
+              free_quantity: rule.free_quantity,
             });
           }
         }
@@ -316,7 +316,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
     try {
       const lotsCollection = database.collections.get('product_lots');
       const allLots = await lotsCollection.query().fetch();
-      
+
       const productLots = allLots.filter((lot: any) => {
         const lotProductId = lot._raw.product_id;
         const hasQuantity = (lot._raw.quantity || 0) > 0;
@@ -331,7 +331,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
           product_id: lot._raw.product_id,
           expiration_date: lot._raw.expiration_date || null,
         }));
-        
+
         setAvailableLots(formattedLots);
         setSelectedLot(formattedLots[0]);
         console.log('✅ Found lots for free item:', formattedLots);
@@ -403,19 +403,19 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
 
   // Handle lot confirmation
   const handleLotConfirm = () => {
-    if (!selectedFreeItem || !selectedLot) return;
+    if (!selectedFreeItem || !selectedLot) {return;}
 
     // Find which group this item belongs to
-    const parentGroup = ruleGroups.find(group => 
+    const parentGroup = ruleGroups.find(group =>
       group.products.some(p => p.id === selectedFreeItem.id)
     );
-    
+
     if (parentGroup) {
       // Store the item selection
       const newSelectedItems = { ...selectedItems };
       newSelectedItems[parentGroup.ruleId] = selectedFreeItem.id;
       setSelectedItems(newSelectedItems);
-      
+
       // Store lot info for this selection
       const newLotSelections = { ...lotSelections };
       newLotSelections[selectedFreeItem.id] = {
@@ -428,7 +428,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       console.log('✅ Selected free item with lot:', {
         product: selectedFreeItem.name,
         lot: selectedLot.name,
-        quantity: selectedFreeItem.quantity
+        quantity: selectedFreeItem.quantity,
       });
     }
 
@@ -442,14 +442,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   const handleApply = () => {
     const selectedItemsList = ruleGroups.flatMap(group => {
       const selectedItemId = selectedItems[group.ruleId];
-      if (!selectedItemId) return [];
-      
+      if (!selectedItemId) {return [];}
+
       const item = group.products.find(p => p.id === selectedItemId);
-      if (!item) return [];
-      
+      if (!item) {return [];}
+
       // Check if this item has lot selection
       const lotInfo = lotSelections[item.id];
-      
+
       return [{
         ...item,
         lot_id: lotInfo?.lot_id || null,
@@ -467,16 +467,16 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       Alert.alert('Error', 'Please select at least one free item');
       return;
     }
-    
+
     console.log('🎁 Applying free items with lot info:', selectedItemsList.map(item => ({
       id: item.id,
       name: item.name,
       quantity: item.quantity,
       lot_id: item.lot_id,
       lot_name: item.lot_name,
-      pack_lot_ids: item.pack_lot_ids
+      pack_lot_ids: item.pack_lot_ids,
     })));
-    
+
     onApplyFreeItems(selectedItemsList);
     AsyncStorage.removeItem('freeItemSelection');
     onClose();
@@ -525,10 +525,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                       style={styles.picker}
                     >
                       {freeIssueLists.map(list => (
-                        <Picker.Item 
-                          key={list.id} 
-                          label={list.name} 
-                          value={list.id} 
+                        <Picker.Item
+                          key={list.id}
+                          label={list.name}
+                          value={list.id}
                         />
                       ))}
                     </Picker>
@@ -548,7 +548,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                             key={item.id}
                             style={[
                               styles.itemCard,
-                              selectedItems[group.ruleId] === item.id && styles.selectedItemCard
+                              selectedItems[group.ruleId] === item.id && styles.selectedItemCard,
                             ]}
                             onPress={() => handleItemSelect(item, group.ruleId)}
                           >
@@ -594,7 +594,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                   <TouchableOpacity
                     style={[
                       styles.applyButton,
-                      Object.keys(selectedItems).length === 0 && styles.disabledButton
+                      Object.keys(selectedItems).length === 0 && styles.disabledButton,
                     ]}
                     onPress={handleApply}
                     disabled={Object.keys(selectedItems).length === 0}
@@ -641,7 +641,7 @@ const LotSelectionModal = ({
   availableLots,
   selectedLot,
   onLotSelect,
-  onConfirm
+  onConfirm,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -679,7 +679,7 @@ const LotSelectionModal = ({
                   {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
                 </Text>
                 <Icon
-                  name={showLotDropdown ? "keyboard-arrow-up" : "keyboard-arrow-down"}
+                  name={showLotDropdown ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
                   size={24}
                   color="#666"
                 />
@@ -694,7 +694,7 @@ const LotSelectionModal = ({
                         style={[
                           styles.dropdownItem,
                           selectedLot?.id === lot.id && styles.selectedDropdownItem,
-                          index === availableLots.length - 1 && { borderBottomWidth: 0 }
+                          index === availableLots.length - 1 && { borderBottomWidth: 0 },
                         ]}
                         onPress={() => {
                           onLotSelect(lot);
@@ -704,20 +704,20 @@ const LotSelectionModal = ({
                         <View style={styles.lotItemContent}>
                           <Text style={[
                             styles.lotName,
-                            selectedLot?.id === lot.id && styles.selectedLotText
+                            selectedLot?.id === lot.id && styles.selectedLotText,
                           ]}>
                             {lot.name}
                           </Text>
                           <Text style={[
                             styles.lotQuantity,
-                            selectedLot?.id === lot.id && styles.selectedLotText
+                            selectedLot?.id === lot.id && styles.selectedLotText,
                           ]}>
                             Available: {lot.quantity}
                           </Text>
                           {lot.expiration_date && (
                             <Text style={[
                               styles.lotExpiry,
-                              selectedLot?.id === lot.id && styles.selectedLotText
+                              selectedLot?.id === lot.id && styles.selectedLotText,
                             ]}>
                               Exp: {new Date(lot.expiration_date).toLocaleDateString()}
                             </Text>
@@ -746,7 +746,7 @@ const LotSelectionModal = ({
             <TouchableOpacity
               style={[
                 styles.lotConfirmButton,
-                !selectedLot && { opacity: 0.5 }
+                !selectedLot && { opacity: 0.5 },
               ]}
               onPress={onConfirm}
               disabled={!selectedLot}

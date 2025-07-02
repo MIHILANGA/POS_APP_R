@@ -1,5 +1,5 @@
-import { parseDateTime } from "@web/core/l10n/dates";
-import { roundDecimals, floatIsZero } from "@web/core/utils/numbers";
+import { parseDateTime } from '@web/core/l10n/dates';
+import { roundDecimals, floatIsZero } from '@web/core/utils/numbers';
 
 /*
  * comes from o_spreadsheet.js
@@ -7,9 +7,9 @@ import { roundDecimals, floatIsZero } from "@web/core/utils/numbers";
  * */
 export function uuidv4() {
     // mainly for jest and other browsers that do not have the crypto functionality
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
         const r = (Math.random() * 16) | 0,
-            v = c == "x" ? r : (r & 0x3) | 0x8;
+            v = c == 'x' ? r : (r & 0x3) | 0x8;
         return v.toString(16);
     });
 }
@@ -22,17 +22,17 @@ export function uuidv4() {
  */
 export function deduceUrl(url) {
     const { protocol } = window.location;
-    if (!url.includes("//")) {
+    if (!url.includes('//')) {
         url = `${protocol}//${url}`;
     }
-    if (url.indexOf(":", 6) < 0) {
-        url += ":" + (protocol === "https:" ? 443 : 8069);
+    if (url.indexOf(':', 6) < 0) {
+        url += ':' + (protocol === 'https:' ? 443 : 8069);
     }
     return url;
 }
 
 export function constructFullProductName(line) {
-    let attributeString = "";
+    let attributeString = '';
 
     if (line.attribute_value_ids && line.attribute_value_ids.length > 0) {
         for (const value of line.attribute_value_ids) {
@@ -60,7 +60,7 @@ export function constructFullProductName(line) {
  * @returns {string}
  */
 export function random5Chars() {
-    let code = "";
+    let code = '';
     while (code.length != 5) {
         code = Math.random().toString(36).slice(2, 7);
     }
@@ -88,7 +88,7 @@ export function getMin(entries, options) {
     return getMax(entries, { ...options, inverted: true });
 }
 export function getOnNotified(bus, channel) {
-    if (!channel || typeof channel !== "string") {
+    if (!channel || typeof channel !== 'string') {
         return () => false;
     }
 
@@ -106,8 +106,8 @@ export function getOnNotified(bus, channel) {
 export function loadImage(url, options = {}) {
     return new Promise((resolve, reject) => {
         const img = new Image();
-        img.addEventListener("load", () => resolve(img));
-        img.addEventListener("error", () => {
+        img.addEventListener('load', () => resolve(img));
+        img.addEventListener('error', () => {
             if (options.onError) {
                 options.onError();
             }
@@ -126,16 +126,16 @@ export function loadAllImages(el) {
         return Promise.resolve();
     }
 
-    const images = el.querySelectorAll("img");
+    const images = el.querySelectorAll('img');
     return Promise.all(Array.from(images).map((img) => loadImage(img.src)));
 }
 export function parseUTCString(utcStr) {
-    return parseDateTime(utcStr, { format: "yyyy-MM-dd HH:mm:ss", tz: "utc" });
+    return parseDateTime(utcStr, { format: 'yyyy-MM-dd HH:mm:ss', tz: 'utc' });
 }
 
 export function floatCompare(a, b, { decimals } = {}) {
     if (decimals === undefined) {
-        throw new Error("decimals must be provided");
+        throw new Error('decimals must be provided');
     }
     a = roundDecimals(a, decimals);
     b = roundDecimals(b, decimals);

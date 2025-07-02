@@ -120,7 +120,7 @@ export class CompanyService {
 
     // Check if company already exists
     const existingCompanies = await companiesCollection.query().fetch();
-    
+
     // Clear existing companies (we only store one active company)
     if (existingCompanies.length > 0) {
       await database.write(async () => {
@@ -161,11 +161,11 @@ export class CompanyService {
     try {
       const companiesCollection = database.collections.get<Company>('companies');
       const companies = await companiesCollection.query().fetch();
-      
+
       if (companies.length > 0) {
         return companies[0]; // Return the first (and should be only) company
       }
-      
+
       return null;
     } catch (error) {
       console.error('❌ Error getting stored company:', error);
@@ -186,7 +186,7 @@ export class CompanyService {
   } | null> {
     try {
       const company = await this.getStoredCompany();
-      
+
       if (!company) {
         return null;
       }
@@ -227,13 +227,13 @@ export class CompanyService {
     try {
       const companiesCollection = database.collections.get<Company>('companies');
       const companies = await companiesCollection.query().fetch();
-      
+
       if (companies.length > 0) {
         await database.write(async () => {
           await Promise.all(companies.map(company => company.destroyPermanently()));
         });
       }
-      
+
       console.log('✅ Company data cleared');
     } catch (error) {
       console.error('❌ Error clearing company data:', error);

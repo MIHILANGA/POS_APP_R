@@ -19,7 +19,7 @@ export interface PaymentResult {
 }
 
 export class PaymentProcessingService {
-  
+
   /**
    * Process a payment for an order
    */
@@ -66,7 +66,7 @@ export class PaymentProcessingService {
             payment.paymentStatus = 'completed';
             payment.journalId = paymentMethod.journalId;
           });
-        
+
         return paymentLine.id;
       });
 
@@ -95,17 +95,17 @@ export class PaymentProcessingService {
     payments: PaymentData[]
   ): Promise<PaymentResult[]> {
     const results: PaymentResult[] = [];
-    
+
     for (const payment of payments) {
       const result = await this.processPayment(orderId, payment);
       results.push(result);
-      
+
       // If any payment fails, you might want to implement rollback logic here
       if (!result.success) {
         console.warn('⚠️ Payment failed in split payment:', result.error);
       }
     }
-    
+
     return results;
   }
 
@@ -115,7 +115,7 @@ export class PaymentProcessingService {
   static validatePaymentTotal(orderTotal: number, payments: PaymentData[]): boolean {
     const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
     const tolerance = 0.01; // Allow 1 cent tolerance for floating point precision
-    
+
     return Math.abs(totalPaid - orderTotal) <= tolerance;
   }
 
@@ -156,9 +156,9 @@ export class PaymentProcessingService {
   static async syncPaymentsToOdoo(orderId: string): Promise<boolean> {
     try {
       console.log('🔄 Syncing payments to Odoo for order:', orderId);
-      
+
       const payments = await this.getOrderPayments(orderId);
-      
+
       if (payments.length === 0) {
         console.log('No payments to sync for order:', orderId);
         return true;
@@ -236,7 +236,7 @@ export class PaymentProcessingService {
             paymentRecord.paymentStatus = 'refunded';
             paymentRecord.journalId = originalPayment.journalId;
           });
-        
+
         return refundPaymentLine.id;
       });
 

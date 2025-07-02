@@ -1,7 +1,7 @@
-import { reactive } from "@odoo/owl";
-import { registry } from "@web/core/registry";
-import { withComputedProperties } from "@web/core/utils/reactive";
-import { DebugWidget } from "@point_of_sale/app/debug/debug_widget";
+import { reactive } from '@odoo/owl';
+import { registry } from '@web/core/registry';
+import { withComputedProperties } from '@web/core/utils/reactive';
+import { DebugWidget } from '@point_of_sale/app/debug/debug_widget';
 
 export const debugService = {
     /**
@@ -14,7 +14,7 @@ export const debugService = {
                 return env.debug ? internalState.widgetOpen : false;
             },
         });
-        registry.category("main_components").add("DebugWidget", {
+        registry.category('main_components').add('DebugWidget', {
             Component: DebugWidget,
             props: { state },
         });
@@ -26,4 +26,4 @@ export const debugService = {
     },
 };
 
-registry.category("services").add("debug", debugService);
+registry.category('services').add('debug', debugService);

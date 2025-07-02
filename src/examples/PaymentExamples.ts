@@ -142,7 +142,7 @@ export async function examplePaymentRefund() {
     };
 
     const paymentResult = await PaymentProcessingService.processPayment(orderId, paymentData);
-    
+
     if (paymentResult.success && paymentResult.paymentId) {
       // Now refund part of the payment
       const refundResult = await PaymentProcessingService.refundPayment(

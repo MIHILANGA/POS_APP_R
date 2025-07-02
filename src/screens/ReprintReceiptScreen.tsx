@@ -864,7 +864,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         if (!productName || typeof productName !== 'string') {
             return 'Unknown Product';
         }
-        
+
         // Remove patterns like [REF123], (REF123), REF123 at the beginning/end
         // Also remove patterns like "Product Name [REF]" or "Product Name (REF)"
         let cleaned = productName
@@ -880,7 +880,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         if (!cleaned || cleaned.length < 3) {
             return productName;
         }
-        
+
         return cleaned;
     };
 

@@ -1,7 +1,7 @@
-import { Dialog } from "@web/core/dialog/dialog";
-import { useAutoFocusToLast } from "@point_of_sale/app/utils/hooks";
-import { Component, useState, useRef } from "@odoo/owl";
-import { EditListInput } from "@point_of_sale/app/store/select_lot_popup/edit_list_input/edit_list_input";
+import { Dialog } from '@web/core/dialog/dialog';
+import { useAutoFocusToLast } from '@point_of_sale/app/utils/hooks';
+import { Component, useState, useRef } from '@odoo/owl';
+import { EditListInput } from '@point_of_sale/app/store/select_lot_popup/edit_list_input/edit_list_input';
 
 /**
  * Given a array of { id, text }, we show the user this popup to be able to modify this given array.
@@ -34,7 +34,7 @@ import { EditListInput } from "@point_of_sale/app/store/select_lot_popup/edit_li
  */
 export class EditListPopup extends Component {
     static components = { EditListInput, Dialog };
-    static template = "point_of_sale.EditListPopup";
+    static template = 'point_of_sale.EditListPopup';
     static props = {
         array: Array,
         isSingleItem: Boolean,
@@ -69,9 +69,9 @@ export class EditListPopup extends Component {
             selectedItemId: null,
         });
         useAutoFocusToLast();
-        this.editListRef = useRef("edit-list-inputs");
+        this.editListRef = useRef('edit-list-inputs');
         if (new Set(this.props.options).size !== this.props.options.length) {
-            throw new Error("EditListPopup options must be unique.");
+            throw new Error('EditListPopup options must be unique.');
         }
     }
     _nextId() {
@@ -79,7 +79,7 @@ export class EditListPopup extends Component {
     }
     _emptyItem() {
         return {
-            text: "",
+            text: '',
             _id: this._nextId(),
         };
     }
@@ -93,7 +93,7 @@ export class EditListPopup extends Component {
             Object.assign(
                 {},
                 { _id: this._nextId() },
-                typeof item === "object" ? item : { text: item }
+                typeof item === 'object' ? item : { text: item }
             )
         );
     }
@@ -188,7 +188,7 @@ export class EditListPopup extends Component {
                 .filter((item) => {
                     const itemValue = item.text.trim();
                     const isValidValue =
-                        itemValue !== "" &&
+                        itemValue !== '' &&
                         !this.props.isLotNameUsed(itemValue) &&
                         (this.props.customInput || this.props.options.includes(itemValue));
                     if (!isValidValue) {

@@ -120,7 +120,7 @@ export class OrderReferenceService {
     try {
       // Match format: "Order 00043-001-0001"
       const match = reference.match(/^Order (\d{5})-(\d{3})-(\d{4})$/);
-      
+
       if (match) {
         return {
           sessionNumber: match[1],

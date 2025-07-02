@@ -95,7 +95,7 @@ export class PaymentRepository {
     }
 
     const paymentMethods = await this.getPaymentMethodsByJournal(journalId);
-    
+
     return {
       journal,
       paymentMethods,
@@ -105,7 +105,7 @@ export class PaymentRepository {
   static async getAllPaymentData() {
     const journals = await this.getAllJournals();
     const paymentMethods = await this.getAllPaymentMethods();
-    
+
     return {
       journals,
       paymentMethods,
@@ -120,7 +120,7 @@ export class PaymentRepository {
 
   static async getPaymentMethodForTransaction(type: 'cash' | 'card' | 'bank' = 'cash') {
     let methods: PaymentMethod[] = [];
-    
+
     switch (type) {
       case 'cash':
         methods = await this.getCashPaymentMethods();
@@ -132,7 +132,7 @@ export class PaymentRepository {
         methods = await this.getActivePaymentMethods();
         break;
     }
-    
+
     return methods.length > 0 ? methods[0] : null;
   }
 }

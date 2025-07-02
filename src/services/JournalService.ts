@@ -9,7 +9,7 @@ export class JournalService {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const sessionId = await AsyncStorage.getItem('session_id');
-      
+
       if (!serverAddress || !sessionId) {
         throw new Error('Server address or session ID not found');
       }
@@ -29,7 +29,7 @@ export class JournalService {
       });
 
       const data = await response.json();
-      
+
       if (data.error) {
         throw new Error(data.error.message || 'Unknown Odoo error');
       }
@@ -44,7 +44,7 @@ export class JournalService {
   static async fetchAndStoreJournals() {
     try {
       console.log('🏦 Fetching journals from Odoo...');
-      
+
       const companyId = await AsyncStorage.getItem('company_id');
       if (!companyId) {
         throw new Error('Company ID not found');
@@ -106,7 +106,7 @@ export class JournalService {
   static async fetchAndStorePaymentMethods() {
     try {
       console.log('💳 Fetching payment methods from Odoo account.payment.method.line...');
-      
+
       const companyId = await AsyncStorage.getItem('company_id');
       if (!companyId) {
         throw new Error('Company ID not found');
@@ -167,10 +167,10 @@ export class JournalService {
   static async syncAllPaymentData() {
     try {
       console.log('🔄 Starting payment data sync...');
-      
+
       await this.fetchAndStoreJournals();
       await this.fetchAndStorePaymentMethods();
-      
+
       console.log('✅ Payment data sync completed successfully');
     } catch (error) {
       console.error('❌ Payment data sync failed:', error);

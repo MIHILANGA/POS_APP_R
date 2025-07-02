@@ -1,7 +1,7 @@
-import { Component, useEffect } from "@odoo/owl";
+import { Component, useEffect } from '@odoo/owl';
 
 export class Loader extends Component {
-    static template = "point_of_sale.Loader";
+    static template = 'point_of_sale.Loader';
     static props = { loader: { type: Object, shape: { isShown: Boolean } } };
     setup() {
         useEffect(

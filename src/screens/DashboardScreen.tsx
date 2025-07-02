@@ -81,12 +81,12 @@ const DashboardScreen = ({ navigation }: any) => {
   const [salesStats, setSalesStats] = useState({
     monthlyTotal: 0,
     todaysOrders: 0,
-    todaysSales: 0
+    todaysSales: 0,
   });
   const [activeRegister, setActiveRegister] = useState<any>(null);
   const [stats, setStats] = useState<DashboardStats>({
     today: { orderCount: 0, totalSales: 0 },
-    monthly: { orderCount: 0, totalSales: 0 }
+    monthly: { orderCount: 0, totalSales: 0 },
   });
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
@@ -165,7 +165,7 @@ const DashboardScreen = ({ navigation }: any) => {
           if (savedItems && sessionInfo.sessionId && sessionInfo.register) {
             navigation.replace('Product', {
               sessionId: sessionInfo.sessionId,
-              register: sessionInfo.register
+              register: sessionInfo.register,
             });
           }
         }
@@ -189,7 +189,7 @@ const DashboardScreen = ({ navigation }: any) => {
     setLoading(true);
     try {
       const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
 
       // First fetch registers to get their current state
       const registerPayload = {
@@ -231,7 +231,7 @@ const DashboardScreen = ({ navigation }: any) => {
                 method: 'search_read',
                 args: [[['id', '=', register.current_session_id[0]]]],
                 kwargs: {
-                  fields: ['id', 'name', 'state', 'config_id', 'start_at', 'stop_at', 'user_id']
+                  fields: ['id', 'name', 'state', 'config_id', 'start_at', 'stop_at', 'user_id'],
                 },
               },
               id: new Date().getTime(),
@@ -258,7 +258,7 @@ const DashboardScreen = ({ navigation }: any) => {
                   return {
                     ...register,
                     current_session_id: [session.id, session.name],
-                    current_session_state: session.state
+                    current_session_state: session.state,
                   };
                 }
               }
@@ -286,7 +286,7 @@ const DashboardScreen = ({ navigation }: any) => {
   const fetchSalesStats = async () => {
     try {
       const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
 
       const today = new Date();
       const payload = {
@@ -297,7 +297,7 @@ const DashboardScreen = ({ navigation }: any) => {
           method: 'get_sales_statistics',
           args: [],
           kwargs: {
-            date: formatDate(today)
+            date: formatDate(today),
           },
         },
         id: new Date().getTime(),
@@ -318,7 +318,7 @@ const DashboardScreen = ({ navigation }: any) => {
         setSalesStats({
           monthlyTotal: data.result.monthly_total || 0,
           todaysOrders: data.result.todays_orders || 0,
-          todaysSales: data.result.todays_sales || 0
+          todaysSales: data.result.todays_sales || 0,
         });
       }
     } catch (e) {
@@ -331,7 +331,7 @@ const DashboardScreen = ({ navigation }: any) => {
     setActioning(register.id);
     try {
       const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) throw new Error('Missing server or session info');
+      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
 
       let sessionId = register.current_session_id ? register.current_session_id[0] : null;
       let sessionState = register.current_session_state;
@@ -339,7 +339,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
       // Store the config_id for this register
       await AsyncStorage.setItem('config_id', register.id.toString());
-      
+
       // Store the session_route_id if available
       if (register.session_route_id) {
         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
@@ -467,7 +467,7 @@ const DashboardScreen = ({ navigation }: any) => {
             isCashCount: pm.isCashCount,
             usePaymentTerminal: pm.usePaymentTerminal,
             sessionId: pm.sessionId,
-            isActive: pm.isActive
+            isActive: pm.isActive,
           });
         });
 
@@ -479,6 +479,17 @@ const DashboardScreen = ({ navigation }: any) => {
       } catch (paymentError) {
         console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
         Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
+      }
+
+      // 🆕 LOAD CONFIG ORDERS
+      console.log('📋 Loading POS config orders...');
+      try {
+        const orderService = OrderService.getInstance();
+        const configOrders = await orderService.loadConfigOrders(register.id);
+        console.log(`✅ Successfully loaded ${configOrders.length} orders for config ${register.id}`);
+      } catch (orderError) {
+        console.error('⚠️ Warning: Failed to load config orders:', orderError);
+        // Don't block the flow, just log the warning
       }
 
       // Navigate to ProductScreen with register/session info
@@ -494,7 +505,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
   // Handle cash modal confirm
   const handleCashModalConfirm = async () => {
-    if (!pendingSession) return;
+    if (!pendingSession) {return;}
     setShowCashModal(false);
     setActioning(pendingSession.register.id);
 
@@ -580,6 +591,17 @@ const DashboardScreen = ({ navigation }: any) => {
         Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
       }
 
+      // 🆕 LOAD CONFIG ORDERS
+      console.log('📋 Loading POS config orders...');
+      try {
+        const orderService = OrderService.getInstance();
+        const configOrders = await orderService.loadConfigOrders(pendingSession.register.id);
+        console.log(`✅ Successfully loaded ${configOrders.length} orders for config ${pendingSession.register.id}`);
+      } catch (orderError) {
+        console.error('⚠️ Warning: Failed to load config orders:', orderError);
+        // Don't block the flow, just log the warning
+      }
+
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
@@ -636,26 +658,26 @@ const DashboardScreen = ({ navigation }: any) => {
         console.log('Final stats loaded:', {
           today: todayStats,
           monthly: monthlyStats,
-          lastSync
+          lastSync,
         });
 
         setLastOrderSync(lastSync);
         setStats({
           today: {
             orderCount: todayStats.orderCount,
-            totalSales: todayStats.totalSales
+            totalSales: todayStats.totalSales,
           },
           monthly: {
             orderCount: monthlyStats.orderCount,
-            totalSales: monthlyStats.totalSales
-          }
+            totalSales: monthlyStats.totalSales,
+          },
         });
       } catch (statsError) {
         console.log('Error getting local stats:', statsError);
         // Set default stats if local stats fail too
         setStats({
           today: { orderCount: 0, totalSales: 0 },
-          monthly: { orderCount: 0, totalSales: 0 }
+          monthly: { orderCount: 0, totalSales: 0 },
         });
       }
     } catch (error) {
@@ -663,7 +685,7 @@ const DashboardScreen = ({ navigation }: any) => {
       // Set default stats and don't show alert on first login
       setStats({
         today: { orderCount: 0, totalSales: 0 },
-        monthly: { orderCount: 0, totalSales: 0 }
+        monthly: { orderCount: 0, totalSales: 0 },
       });
 
       // Only show alert for unexpected errors, not first login scenarios
@@ -700,7 +722,7 @@ const DashboardScreen = ({ navigation }: any) => {
     Promise.all([
       fetchRegisters(),
       loadStats(),
-      fetchSalesStats()
+      fetchSalesStats(),
     ]).finally(() => setRefreshing(false));
   }, []);
 
@@ -743,7 +765,7 @@ const DashboardScreen = ({ navigation }: any) => {
     if (savedSession.sessionId && savedSession.register) {
       navigation.navigate('Product', {
         sessionId: savedSession.sessionId,
-        register: savedSession.register
+        register: savedSession.register,
       });
     } else {
       Alert.alert('No active session', 'Please start a new session.');
@@ -821,19 +843,19 @@ const DashboardScreen = ({ navigation }: any) => {
           style={[
             styles.sessionButton,
             hasActiveSession ? styles.continueSessionButton : styles.newSessionButton,
-            actioning === register.id && styles.buttonLoading
+            actioning === register.id && styles.buttonLoading,
           ]}
           onPress={async () => {
             if (hasActiveSession && register.current_session_id) {
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
-              
+
               // Store the session_route_id when continuing a session
               if (register.session_route_id) {
                 await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
-              
+
               await syncProductsAndCategories();
               navigation.navigate('Product', {
                 register,

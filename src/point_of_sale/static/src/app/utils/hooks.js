@@ -1,6 +1,6 @@
-import { _t } from "@web/core/l10n/translation";
-import { ConfirmationDialog, AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
-import { ErrorDialog } from "@web/core/errors/error_dialogs";
+import { _t } from '@web/core/l10n/translation';
+import { ConfirmationDialog, AlertDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
+import { ErrorDialog } from '@web/core/errors/error_dialogs';
 import {
     useEnv,
     onMounted,
@@ -10,10 +10,10 @@ import {
     useState,
     onWillUnmount,
     useExternalListener,
-} from "@odoo/owl";
-import { KeepLast } from "@web/core/utils/concurrency";
-import { useService } from "@web/core/utils/hooks";
-import { useDropdownState } from "@web/core/dropdown/dropdown_hooks";
+} from '@odoo/owl';
+import { KeepLast } from '@web/core/utils/concurrency';
+import { useService } from '@web/core/utils/hooks';
+import { useDropdownState } from '@web/core/dropdown/dropdown_hooks';
 
 /**
  * Introduce error handlers in the component.
@@ -28,20 +28,20 @@ export function useErrorHandlers() {
 
     component._handlePushOrderError = async function (error) {
         // This error handler receives `error` equivalent to `error.message` of the rpc error.
-        if (error.message === "Backend Invoice") {
+        if (error.message === 'Backend Invoice') {
             dialog.add(ConfirmationDialog, {
-                title: _t("Please print the invoice from the backend"),
+                title: _t('Please print the invoice from the backend'),
                 body:
                     _t(
-                        "The order has been synchronized earlier. Please make the invoice from the backend for the order: "
+                        'The order has been synchronized earlier. Please make the invoice from the backend for the order: '
                     ) + error.data.order.name,
             });
         } else if (error.code < 0) {
             // XmlHttpRequest Errors
             dialog.add(ConfirmationDialog, {
-                title: _t("Unable to sync order"),
+                title: _t('Unable to sync order'),
                 body: _t(
-                    "Check the internet connection then try to sync again by clicking on the red wifi button (upper right of the screen)."
+                    'Check the internet connection then try to sync again by clicking on the red wifi button (upper right of the screen).'
                 ),
             });
         } else if (error.code === 200) {
@@ -49,13 +49,13 @@ export function useErrorHandlers() {
             dialog.add(ErrorDialog, {
                 traceback:
                     error.data.debug.status.message_body ||
-                    _t("The server encountered an error while receiving your order."),
+                    _t('The server encountered an error while receiving your order.'),
             });
         } else {
             // ???
             await dialog.add(AlertDialog, {
-                title: _t("Unknown Error"),
-                body: _t("The order could not be sent to the server due to an unknown error"),
+                title: _t('Unknown Error'),
+                body: _t('The order could not be sent to the server due to an unknown error'),
             });
         }
     };
@@ -65,11 +65,11 @@ export function useErrorHandlers() {
  * Assumes t-ref="root" in the root element of the component that uses this hook.
  */
 export function useAutoFocusToLast() {
-    const root = useRef("root");
+    const root = useRef('root');
     let target = null;
     function autofocus() {
         const prevTarget = target;
-        const allInputs = root.el.querySelectorAll("input");
+        const allInputs = root.el.querySelectorAll('input');
         target = allInputs[allInputs.length - 1];
         if (target && target !== prevTarget) {
             target.focus();
@@ -122,7 +122,7 @@ export function useTrackedAsync(asyncFn, options = {}) {
      * }}
      */
     const state = useState({
-        status: "idle",
+        status: 'idle',
         result: null,
         lastArgs: null,
     });
@@ -130,15 +130,15 @@ export function useTrackedAsync(asyncFn, options = {}) {
     const { keepLast = false } = options;
 
     const baseMethod = async (...args) => {
-        state.status = "loading";
+        state.status = 'loading';
         state.result = null;
         state.lastArgs = args;
         try {
             const result = await asyncFn(...args);
-            state.status = "success";
+            state.status = 'success';
             state.result = result;
         } catch (error) {
-            state.status = "error";
+            state.status = 'error';
             state.result = error;
         }
     };
@@ -199,7 +199,7 @@ export function useIsChildLarger(container) {
         }
     };
 
-    useExternalListener(window, "resize", () => {
+    useExternalListener(window, 'resize', () => {
         computeSize();
     });
 
@@ -224,11 +224,11 @@ export function useIsChildLarger(container) {
  * @returns {import("@web/core/popover/popover_hook").PopoverHookReturnType}
  */
 export function useReactivePopover(component, options = {}) {
-    const popoverService = useService("popover");
+    const popoverService = useService('popover');
     const owner = useComponent();
     const newOptions = Object.create(options);
     newOptions.onClose = () => {
-        if (status(owner) !== "destroyed") {
+        if (status(owner) !== 'destroyed') {
             options.onClose?.();
         }
     };

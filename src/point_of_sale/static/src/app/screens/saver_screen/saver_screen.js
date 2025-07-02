@@ -1,9 +1,9 @@
-import { registry } from "@web/core/registry";
-import { Component } from "@odoo/owl";
-import { useTime } from "@point_of_sale/app/utils/time_hook";
+import { registry } from '@web/core/registry';
+import { Component } from '@odoo/owl';
+import { useTime } from '@point_of_sale/app/utils/time_hook';
 
 export class SaverScreen extends Component {
-    static template = "point_of_sale.SaverScreen";
+    static template = 'point_of_sale.SaverScreen';
     static storeOnOrder = false;
     static updatePreviousScreen = false;
     static props = [];
@@ -13,4 +13,4 @@ export class SaverScreen extends Component {
     }
 }
 
-registry.category("pos_screens").add("SaverScreen", SaverScreen);
+registry.category('pos_screens').add('SaverScreen', SaverScreen);

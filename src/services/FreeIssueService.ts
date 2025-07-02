@@ -6,7 +6,7 @@ export class FreeIssueService {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
-      if (!serverAddress || !session_id) return;
+      if (!serverAddress || !session_id) {return;}
       // Fetch all free.issue.line and related products
       const payload = {
         jsonrpc: '2.0',

@@ -14,7 +14,7 @@ import {
   ArrowRightIcon,
   LoaderIcon,
   CheckIcon,
-  CloseIcon
+  CloseIcon,
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
 import { JournalService } from '../services/JournalService';
@@ -40,8 +40,8 @@ const LoginScreen = () => {
     const loadHistory = async () => {
       const servers = await AsyncStorage.getItem('serverHistory');
       const usernames = await AsyncStorage.getItem('usernameHistory');
-      if (servers) setServerHistory(JSON.parse(servers));
-      if (usernames) setUsernameHistory(JSON.parse(usernames));
+      if (servers) {setServerHistory(JSON.parse(servers));}
+      if (usernames) {setUsernameHistory(JSON.parse(usernames));}
     };
     loadHistory();
   }, []);
@@ -50,10 +50,10 @@ const LoginScreen = () => {
     let history = [];
     try {
       const existing = await AsyncStorage.getItem(key);
-      if (existing) history = JSON.parse(existing);
+      if (existing) {history = JSON.parse(existing);}
       if (!history.includes(value)) {
         history.unshift(value);
-        if (history.length > 5) history = history.slice(0, 5);
+        if (history.length > 5) {history = history.slice(0, 5);}
         await AsyncStorage.setItem(key, JSON.stringify(history));
       }
     } catch { }
@@ -84,8 +84,8 @@ const LoginScreen = () => {
           jsonrpc: '2.0',
           method: 'call',
           params: {},
-          id: new Date().getTime()
-        })
+          id: new Date().getTime(),
+        }),
       });
 
       const data = await response.json();
@@ -219,8 +219,8 @@ const LoginScreen = () => {
   return (
     <View style={styles.container}>
       <View style={styles.logoContainer}>
-        {/* <Image 
-          source={require('./assets/odoo_logo.png')} 
+        {/* <Image
+          source={require('./assets/odoo_logo.png')}
           style={styles.logo}
         /> */}
         <Text style={styles.title}>Odoo POS</Text>
@@ -261,7 +261,7 @@ const LoginScreen = () => {
         >
           <DatabaseIcon width={20} height={20} color="#666" />
           <Text style={[styles.databaseText, !database && styles.placeholderText]}>
-            {database || "Tap to select database"}
+            {database || 'Tap to select database'}
           </Text>
           {isLoading ? (
             <LoaderIcon width={20} height={20} color="#C77BAD" />

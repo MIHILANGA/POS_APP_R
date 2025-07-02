@@ -7,7 +7,7 @@ export class StorageService {
     LAST_SYNC: 'lastOrderSync',
     SERVER_ADDRESS: 'lastServerAddress',
     SESSION_ID: 'session_id',
-    CONFIG_ID: 'config_id'
+    CONFIG_ID: 'config_id',
   };
 
   private constructor() {}
@@ -73,9 +73,9 @@ export class StorageService {
     const [serverAddress, session_id, config_id] = await Promise.all([
       AsyncStorage.getItem(this.STORAGE_KEYS.SERVER_ADDRESS),
       AsyncStorage.getItem(this.STORAGE_KEYS.SESSION_ID),
-      AsyncStorage.getItem(this.STORAGE_KEYS.CONFIG_ID)
+      AsyncStorage.getItem(this.STORAGE_KEYS.CONFIG_ID),
     ]);
 
     return { serverAddress, session_id, config_id };
   }
-} 
+}

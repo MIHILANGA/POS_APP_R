@@ -1,12 +1,12 @@
-import { Dialog } from "@web/core/dialog/dialog";
-import { usePos } from "@point_of_sale/app/store/pos_hook";
-import { Component } from "@odoo/owl";
-import { ProductInfoBanner } from "@point_of_sale/app/components/product_info_banner/product_info_banner";
+import { Dialog } from '@web/core/dialog/dialog';
+import { usePos } from '@point_of_sale/app/store/pos_hook';
+import { Component } from '@odoo/owl';
+import { ProductInfoBanner } from '@point_of_sale/app/components/product_info_banner/product_info_banner';
 
 export class ProductInfoPopup extends Component {
-    static template = "point_of_sale.ProductInfoPopup";
+    static template = 'point_of_sale.ProductInfoPopup';
     static components = { Dialog, ProductInfoBanner };
-    static props = ["info", "product", "close"];
+    static props = ['info', 'product', 'close'];
 
     setup() {
         this.pos = usePos();
@@ -18,7 +18,7 @@ export class ProductInfoPopup extends Component {
     }
     _hasMarginsCostsAccessRights() {
         const isAccessibleToEveryUser = this.pos.config.is_margins_costs_accessible_to_every_user;
-        const isCashierManager = this.pos.get_cashier().role === "manager";
+        const isCashierManager = this.pos.get_cashier().role === 'manager';
         return isAccessibleToEveryUser || isCashierManager;
     }
     editProduct() {

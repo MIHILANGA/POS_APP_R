@@ -87,8 +87,8 @@ function resolveUrl(url, baseUrl) {
         return url;
     }
     const doc = document.implementation.createHTMLDocument();
-    const base = doc.createElement("base");
-    const a = doc.createElement("a");
+    const base = doc.createElement('base');
+    const a = doc.createElement('a');
     doc.head.appendChild(base);
     doc.body.appendChild(a);
     if (baseUrl) {
@@ -120,16 +120,16 @@ function toArray(arrayLike) {
 function px(node, styleProperty) {
     const win = node.ownerDocument.defaultView || window;
     const val = win.getComputedStyle(node).getPropertyValue(styleProperty);
-    return val ? parseFloat(val.replace("px", "")) : 0;
+    return val ? parseFloat(val.replace('px', '')) : 0;
 }
 function getNodeWidth(node) {
-    const leftBorder = px(node, "border-left-width");
-    const rightBorder = px(node, "border-right-width");
+    const leftBorder = px(node, 'border-left-width');
+    const rightBorder = px(node, 'border-right-width');
     return node.clientWidth + leftBorder + rightBorder;
 }
 function getNodeHeight(node) {
-    const topBorder = px(node, "border-top-width");
-    const bottomBorder = px(node, "border-bottom-width");
+    const topBorder = px(node, 'border-top-width');
+    const bottomBorder = px(node, 'border-bottom-width');
     return node.clientHeight + topBorder + bottomBorder;
 }
 function getImageSize(targetNode, options = {}) {
@@ -180,7 +180,7 @@ function canvasToBlob(canvas, options = {}) {
         return new Promise((resolve) => {
             canvas.toBlob(
                 resolve,
-                options.type ? options.type : "image/png",
+                options.type ? options.type : 'image/png',
                 options.quality ? options.quality : 1
             );
         });
@@ -192,7 +192,7 @@ function canvasToBlob(canvas, options = {}) {
                     options.type ? options.type : undefined,
                     options.quality ? options.quality : undefined
                 )
-                .split(",")[1]
+                .split(',')[1]
         );
         const len = binaryString.length;
         const binaryArray = new Uint8Array(len);
@@ -201,7 +201,7 @@ function canvasToBlob(canvas, options = {}) {
         }
         resolve(
             new Blob([binaryArray], {
-                type: options.type ? options.type : "image/png",
+                type: options.type ? options.type : 'image/png',
             })
         );
     });
@@ -215,8 +215,8 @@ function createImage(url) {
             });
         };
         img.onerror = reject;
-        img.crossOrigin = "anonymous";
-        img.decoding = "async";
+        img.crossOrigin = 'anonymous';
+        img.decoding = 'async';
         img.src = url;
     });
 }
@@ -227,17 +227,17 @@ async function svgToDataURL(svg) {
         .then((html) => `data:image/svg+xml;charset=utf-8,${html}`);
 }
 async function nodeToDataURL(node, width, height) {
-    const xmlns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(xmlns, "svg");
-    const foreignObject = document.createElementNS(xmlns, "foreignObject");
-    svg.setAttribute("width", `${width}`);
-    svg.setAttribute("height", `${height}`);
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    foreignObject.setAttribute("width", "100%");
-    foreignObject.setAttribute("height", "100%");
-    foreignObject.setAttribute("x", "0");
-    foreignObject.setAttribute("y", "0");
-    foreignObject.setAttribute("externalResourcesRequired", "true");
+    const xmlns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(xmlns, 'svg');
+    const foreignObject = document.createElementNS(xmlns, 'foreignObject');
+    svg.setAttribute('width', `${width}`);
+    svg.setAttribute('height', `${height}`);
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    foreignObject.setAttribute('width', '100%');
+    foreignObject.setAttribute('height', '100%');
+    foreignObject.setAttribute('x', '0');
+    foreignObject.setAttribute('y', '0');
+    foreignObject.setAttribute('externalResourcesRequired', 'true');
     svg.appendChild(foreignObject);
     foreignObject.appendChild(node);
     return svgToDataURL(svg);
@@ -257,17 +257,17 @@ const isInstanceOfElement = (node, instance) => {
 };
 
 function formatCSSText(style) {
-    const content = style.getPropertyValue("content");
-    return `${style.cssText} content: '${content.replace(/'|"/g, "")}';`;
+    const content = style.getPropertyValue('content');
+    return `${style.cssText} content: '${content.replace(/'|"/g, '')}';`;
 }
 function formatCSSProperties(style) {
     return toArray(style)
         .map((name) => {
             const value = style.getPropertyValue(name);
             const priority = style.getPropertyPriority(name);
-            return `${name}: ${value}${priority ? " !important" : ""};`;
+            return `${name}: ${value}${priority ? ' !important' : ''};`;
         })
-        .join(" ");
+        .join(' ');
 }
 function getPseudoElementStyle(className, pseudo, style) {
     const selector = `.${className}:${pseudo}`;
@@ -276,8 +276,8 @@ function getPseudoElementStyle(className, pseudo, style) {
 }
 function clonePseudoElement(nativeNode, clonedNode, pseudo) {
     const style = window.getComputedStyle(nativeNode, pseudo);
-    const content = style.getPropertyValue("content");
-    if (content === "" || content === "none") {
+    const content = style.getPropertyValue('content');
+    if (content === '' || content === 'none') {
         return;
     }
     const className = uuid();
@@ -286,37 +286,37 @@ function clonePseudoElement(nativeNode, clonedNode, pseudo) {
     } catch {
         return;
     }
-    const styleElement = document.createElement("style");
+    const styleElement = document.createElement('style');
     styleElement.appendChild(getPseudoElementStyle(className, pseudo, style));
     clonedNode.appendChild(styleElement);
 }
 function clonePseudoElements(nativeNode, clonedNode) {
-    clonePseudoElement(nativeNode, clonedNode, ":before");
-    clonePseudoElement(nativeNode, clonedNode, ":after");
+    clonePseudoElement(nativeNode, clonedNode, ':before');
+    clonePseudoElement(nativeNode, clonedNode, ':after');
 }
 
-const WOFF = "application/font-woff";
-const JPEG = "image/jpeg";
+const WOFF = 'application/font-woff';
+const JPEG = 'image/jpeg';
 const mimes = {
     woff: WOFF,
     woff2: WOFF,
-    ttf: "application/font-truetype",
-    eot: "application/vnd.ms-fontobject",
-    png: "image/png",
+    ttf: 'application/font-truetype',
+    eot: 'application/vnd.ms-fontobject',
+    png: 'image/png',
     jpg: JPEG,
     jpeg: JPEG,
-    gif: "image/gif",
-    tiff: "image/tiff",
-    svg: "image/svg+xml",
-    webp: "image/webp",
+    gif: 'image/gif',
+    tiff: 'image/tiff',
+    svg: 'image/svg+xml',
+    webp: 'image/webp',
 };
 function getExtension(url) {
     const match = /\.([^./]*?)$/g.exec(url);
-    return match ? match[1] : "";
+    return match ? match[1] : '';
 }
 function getMimeType(url) {
     const extension = getExtension(url).toLowerCase();
-    return mimes[extension] || "";
+    return mimes[extension] || '';
 }
 
 function getContentFromDataUrl(dataURL) {
@@ -329,7 +329,7 @@ function makeDataUrl(content, mimeType) {
     return `data:${mimeType};base64,${content}`;
 }
 async function fetchAsDataURL(url, init, process) {
-    const res = await fetch(url, { ...init, mode: "no-cors" });
+    const res = await fetch(url, { ...init, mode: 'no-cors' });
     if (res.status === 404) {
         throw new Error(`Resource "${res.url}" not found`);
     }
@@ -349,13 +349,13 @@ async function fetchAsDataURL(url, init, process) {
 }
 const cache = {};
 function getCacheKey(url, contentType, includeQueryParams) {
-    let key = url.replace(/\?.*/, "");
+    let key = url.replace(/\?.*/, '');
     if (includeQueryParams) {
         key = url;
     }
     // font resource
     if (/ttf|otf|eot|woff2?/i.test(key)) {
-        key = key.replace(/.*\//, "");
+        key = key.replace(/.*\//, '');
     }
     return contentType ? `[${contentType}]${key}` : key;
 }
@@ -366,8 +366,8 @@ async function resourceToDataURL(resourceUrl, contentType, options) {
     }
     // ref: https://developer.mozilla.org/en/docs/Web/API/XMLHttpRequest/Using_XMLHttpRequest#Bypassing_the_cache
     if (options.cacheBust) {
-        // eslint-disable-next-line no-param-reassign
-        resourceUrl += (/\?/.test(resourceUrl) ? "&" : "?") + new Date().getTime();
+
+        resourceUrl += (/\?/.test(resourceUrl) ? '&' : '?') + new Date().getTime();
     }
     let dataURL;
     try {
@@ -376,18 +376,18 @@ async function resourceToDataURL(resourceUrl, contentType, options) {
             options.fetchRequestInit,
             ({ res, result }) => {
                 if (!contentType) {
-                    // eslint-disable-next-line no-param-reassign
-                    contentType = res.headers.get("Content-Type") || "";
+
+                    contentType = res.headers.get('Content-Type') || '';
                 }
                 return getContentFromDataUrl(result);
             }
         );
         dataURL = makeDataUrl(content, contentType);
     } catch (error) {
-        dataURL = options.imagePlaceholder || "";
+        dataURL = options.imagePlaceholder || '';
         let msg = `Failed to fetch resource: ${resourceUrl}`;
         if (error) {
-            msg = typeof error === "string" ? error : error.message;
+            msg = typeof error === 'string' ? error : error.message;
         }
         if (msg) {
             console.warn(msg);
@@ -399,15 +399,15 @@ async function resourceToDataURL(resourceUrl, contentType, options) {
 
 async function cloneCanvasElement(canvas) {
     const dataURL = canvas.toDataURL();
-    if (dataURL === "data:,") {
+    if (dataURL === 'data:,') {
         return canvas.cloneNode(false);
     }
     return createImage(dataURL);
 }
 async function cloneVideoElement(video, options) {
     if (video.currentSrc) {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
         canvas.width = video.clientWidth;
         canvas.height = video.clientHeight;
         ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -441,7 +441,7 @@ async function cloneSingleNode(node, options) {
     }
     return node.cloneNode(false);
 }
-const isSlotElement = (node) => node.tagName != null && node.tagName.toUpperCase() === "SLOT";
+const isSlotElement = (node) => node.tagName != null && node.tagName.toUpperCase() === 'SLOT';
 async function cloneChildren(nativeNode, clonedNode, options) {
     let children = [];
     if (isSlotElement(nativeNode) && nativeNode.assignedNodes) {
@@ -482,20 +482,20 @@ function cloneCSSStyle(nativeNode, clonedNode) {
     } else {
         toArray(sourceStyle).forEach((name) => {
             let value = sourceStyle.getPropertyValue(name);
-            if (name === "font-size" && value.endsWith("px")) {
+            if (name === 'font-size' && value.endsWith('px')) {
                 const reducedFont =
                     Math.floor(parseFloat(value.substring(0, value.length - 2))) - 0.1;
                 value = `${reducedFont}px`;
             }
             if (
                 isInstanceOfElement(nativeNode, HTMLIFrameElement) &&
-                name === "display" &&
-                value === "inline"
+                name === 'display' &&
+                value === 'inline'
             ) {
-                value = "block";
+                value = 'block';
             }
-            if (name === "d" && clonedNode.getAttribute("d")) {
-                value = `path(${clonedNode.getAttribute("d")})`;
+            if (name === 'd' && clonedNode.getAttribute('d')) {
+                value = `path(${clonedNode.getAttribute('d')})`;
             }
             targetStyle.setProperty(name, value, sourceStyle.getPropertyPriority(name));
         });
@@ -506,17 +506,17 @@ function cloneInputValue(nativeNode, clonedNode) {
         clonedNode.innerHTML = nativeNode.value;
     }
     if (isInstanceOfElement(nativeNode, HTMLInputElement)) {
-        clonedNode.setAttribute("value", nativeNode.value);
+        clonedNode.setAttribute('value', nativeNode.value);
     }
 }
 function cloneSelectValue(nativeNode, clonedNode) {
     if (isInstanceOfElement(nativeNode, HTMLSelectElement)) {
         const clonedSelect = clonedNode;
         const selectedOption = Array.from(clonedSelect.children).find(
-            (child) => nativeNode.value === child.getAttribute("value")
+            (child) => nativeNode.value === child.getAttribute('value')
         );
         if (selectedOption) {
-            selectedOption.setAttribute("selected", "");
+            selectedOption.setAttribute('selected', '');
         }
     }
 }
@@ -530,34 +530,34 @@ function decorate(nativeNode, clonedNode) {
     return clonedNode;
 }
 async function ensureSVGSymbols(clone, options) {
-    const uses = clone.querySelectorAll ? clone.querySelectorAll("use") : [];
+    const uses = clone.querySelectorAll ? clone.querySelectorAll('use') : [];
     if (uses.length === 0) {
         return clone;
     }
     const processedDefs = {};
     for (let i = 0; i < uses.length; i++) {
         const use = uses[i];
-        const id = use.getAttribute("xlink:href");
+        const id = use.getAttribute('xlink:href');
         if (id) {
             const exist = clone.querySelector(id);
             const definition = document.querySelector(id);
             if (!exist && definition && !processedDefs[id]) {
-                // eslint-disable-next-line no-await-in-loop
+
                 processedDefs[id] = await cloneNode(definition, options, true);
             }
         }
     }
     const nodes = Object.values(processedDefs);
     if (nodes.length) {
-        const ns = "http://www.w3.org/1999/xhtml";
-        const svg = document.createElementNS(ns, "svg");
-        svg.setAttribute("xmlns", ns);
-        svg.style.position = "absolute";
-        svg.style.width = "0";
-        svg.style.height = "0";
-        svg.style.overflow = "hidden";
-        svg.style.display = "none";
-        const defs = document.createElementNS(ns, "defs");
+        const ns = 'http://www.w3.org/1999/xhtml';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('xmlns', ns);
+        svg.style.position = 'absolute';
+        svg.style.width = '0';
+        svg.style.height = '0';
+        svg.style.overflow = 'hidden';
+        svg.style.display = 'none';
+        const defs = document.createElementNS(ns, 'defs');
         svg.appendChild(defs);
         for (let i = 0; i < nodes.length; i++) {
             defs.appendChild(nodes[i]);
@@ -582,8 +582,8 @@ const URL_WITH_FORMAT_REGEX = /url\([^)]+\)\s*format\((["']?)([^"']+)\1\)/g;
 const FONT_SRC_REGEX = /src:\s*(?:url\([^)]+\)\s*format\([^)]+\)[,;]\s*)+/g;
 function toRegex(url) {
     // eslint-disable-next-line no-useless-escape
-    const escaped = url.replace(/([.*+?^${}()|\[\]\/\\])/g, "\\$1");
-    return new RegExp(`(url\\(['"]?)(${escaped})(['"]?\\))`, "g");
+    const escaped = url.replace(/([.*+?^${}()|\[\]\/\\])/g, '\\$1');
+    return new RegExp(`(url\\(['"]?)(${escaped})(['"]?\\))`, 'g');
 }
 function parseURLs(cssText) {
     const urls = [];
@@ -614,11 +614,11 @@ function filterPreferredFontFormat(str, { preferredFontFormat }) {
     return !preferredFontFormat
         ? str
         : str.replace(FONT_SRC_REGEX, (match) => {
-              // eslint-disable-next-line no-constant-condition
+
               while (true) {
                   const [src, , format] = URL_WITH_FORMAT_REGEX.exec(match) || [];
                   if (!format) {
-                      return "";
+                      return '';
                   }
                   if (format === preferredFontFormat) {
                       return `src: ${src};`;
@@ -651,11 +651,11 @@ async function embedProp(propName, node, options) {
     return false;
 }
 async function embedBackground(clonedNode, options) {
-    if (!(await embedProp("background", clonedNode, options))) {
-        await embedProp("background-image", clonedNode, options);
+    if (!(await embedProp('background', clonedNode, options))) {
+        await embedProp('background-image', clonedNode, options);
     }
-    if (!(await embedProp("mask", clonedNode, options))) {
-        await embedProp("mask-image", clonedNode, options);
+    if (!(await embedProp('mask', clonedNode, options))) {
+        await embedProp('mask-image', clonedNode, options);
     }
 }
 async function embedImageNode(clonedNode, options) {
@@ -675,11 +675,11 @@ async function embedImageNode(clonedNode, options) {
         if (image.decode) {
             image.decode = resolve;
         }
-        if (image.loading === "lazy") {
-            image.loading = "eager";
+        if (image.loading === 'lazy') {
+            image.loading = 'eager';
         }
         if (isImageElement) {
-            clonedNode.srcset = "";
+            clonedNode.srcset = '';
             clonedNode.src = dataURL;
         } else {
             clonedNode.href.baseVal = dataURL;
@@ -736,8 +736,8 @@ async function embedFonts(data, options) {
     const regexUrl = /url\(["']?([^"')]+)["']?\)/g;
     const fontLocs = cssText.match(/url\([^)]+\)/g) || [];
     const loadFonts = fontLocs.map(async (loc) => {
-        let url = loc.replace(regexUrl, "$1");
-        if (!url.startsWith("https://")) {
+        let url = loc.replace(regexUrl, '$1');
+        if (!url.startsWith('https://')) {
             url = new URL(url, data.url).href;
         }
         return fetchAsDataURL(url, options.fetchRequestInit, ({ result }) => {
@@ -754,10 +754,10 @@ function parseCSS(source) {
     const result = [];
     const commentsRegex = /(\/\*[\s\S]*?\*\/)/gi;
     // strip out comments
-    let cssText = source.replace(commentsRegex, "");
-    // eslint-disable-next-line prefer-regex-literals
-    const keyframesRegex = new RegExp("((@.*?keyframes [\\s\\S]*?){([\\s\\S]*?}\\s*?)})", "gi");
-    // eslint-disable-next-line no-constant-condition
+    let cssText = source.replace(commentsRegex, '');
+
+    const keyframesRegex = new RegExp('((@.*?keyframes [\\s\\S]*?){([\\s\\S]*?}\\s*?)})', 'gi');
+
     while (true) {
         const matches = keyframesRegex.exec(cssText);
         if (matches === null) {
@@ -765,15 +765,15 @@ function parseCSS(source) {
         }
         result.push(matches[0]);
     }
-    cssText = cssText.replace(keyframesRegex, "");
+    cssText = cssText.replace(keyframesRegex, '');
     const importRegex = /@import[\s\S]*?url\([^)]*\)[\s\S]*?;/gi;
     // to match css & media queries together
     const combinedCSSRegex =
-        "((\\s*?(?:\\/\\*[\\s\\S]*?\\*\\/)?\\s*?@media[\\s\\S]" +
-        "*?){([\\s\\S]*?)}\\s*?})|(([\\s\\S]*?){([\\s\\S]*?)})";
+        '((\\s*?(?:\\/\\*[\\s\\S]*?\\*\\/)?\\s*?@media[\\s\\S]' +
+        '*?){([\\s\\S]*?)}\\s*?})|(([\\s\\S]*?){([\\s\\S]*?)})';
     // unified regex
-    const unifiedRegex = new RegExp(combinedCSSRegex, "gi");
-    // eslint-disable-next-line no-constant-condition
+    const unifiedRegex = new RegExp(combinedCSSRegex, 'gi');
+
     while (true) {
         let matches = importRegex.exec(cssText);
         if (matches === null) {
@@ -795,7 +795,7 @@ async function getCSSRules(styleSheets, options) {
     const deferreds = [];
     // First loop inlines imports
     styleSheets.forEach((sheet) => {
-        if ("cssRules" in sheet) {
+        if ('cssRules' in sheet) {
             try {
                 toArray(sheet.cssRules || []).forEach((item, index) => {
                     if (item.type === CSSRule.IMPORT_RULE) {
@@ -808,12 +808,12 @@ async function getCSSRules(styleSheets, options) {
                                     try {
                                         sheet.insertRule(
                                             rule,
-                                            rule.startsWith("@import")
+                                            rule.startsWith('@import')
                                                 ? (importIndex += 1)
                                                 : sheet.cssRules.length
                                         );
                                     } catch (error) {
-                                        console.error("Error inserting rule from remote css", {
+                                        console.error('Error inserting rule from remote css', {
                                             rule,
                                             error,
                                         });
@@ -821,7 +821,7 @@ async function getCSSRules(styleSheets, options) {
                                 })
                             )
                             .catch((e) => {
-                                console.error("Error loading remote css", e.toString());
+                                console.error('Error loading remote css', e.toString());
                             });
                         deferreds.push(deferred);
                     }
@@ -838,18 +838,18 @@ async function getCSSRules(styleSheets, options) {
                                 })
                             )
                             .catch((err) => {
-                                console.error("Error loading remote stylesheet", err);
+                                console.error('Error loading remote stylesheet', err);
                             })
                     );
                 }
-                console.error("Error inlining remote css file", e);
+                console.error('Error inlining remote css file', e);
             }
         }
     });
     return Promise.all(deferreds).then(() => {
         // Second loop parses rules
         styleSheets.forEach((sheet) => {
-            if ("cssRules" in sheet) {
+            if ('cssRules' in sheet) {
                 try {
                     toArray(sheet.cssRules || []).forEach((item) => {
                         ret.push(item);
@@ -865,11 +865,11 @@ async function getCSSRules(styleSheets, options) {
 function getWebFontRules(cssRules) {
     return cssRules
         .filter((rule) => rule.type === CSSRule.FONT_FACE_RULE)
-        .filter((rule) => shouldEmbed(rule.style.getPropertyValue("src")));
+        .filter((rule) => shouldEmbed(rule.style.getPropertyValue('src')));
 }
 async function parseWebFontRules(node, options) {
     if (node.ownerDocument == null) {
-        throw new Error("Provided element is not within a Document");
+        throw new Error('Provided element is not within a Document');
     }
     const styleSheets = toArray(node.ownerDocument.styleSheets);
     const cssRules = await getCSSRules(styleSheets, options);
@@ -883,7 +883,7 @@ async function getWebFontCSS(node, options) {
             return embedResources(rule.cssText, baseUrl, options);
         })
     );
-    return cssTexts.join("\n");
+    return cssTexts.join('\n');
 }
 async function embedWebFonts(clonedNode, options) {
     const cssText =
@@ -893,7 +893,7 @@ async function embedWebFonts(clonedNode, options) {
             ? null
             : await getWebFontCSS(clonedNode, options);
     if (cssText) {
-        const styleNode = document.createElement("style");
+        const styleNode = document.createElement('style');
         const sytleContent = document.createTextNode(cssText);
         styleNode.appendChild(sytleContent);
         if (clonedNode.firstChild) {
@@ -917,8 +917,8 @@ async function toCanvas(node, options = {}) {
     const { width, height } = getImageSize(node, options);
     const svg = await toSvg(node, options);
     const img = await createImage(svg);
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
     const ratio = options.pixelRatio || getPixelRatio();
     const canvasWidth = options.canvasWidth || width;
     const canvasHeight = options.canvasHeight || height;
@@ -939,7 +939,7 @@ async function toCanvas(node, options = {}) {
 async function toPixelData(node, options = {}) {
     const { width, height } = getImageSize(node, options);
     const canvas = await toCanvas(node, options);
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext('2d');
     return ctx.getImageData(0, 0, width, height).data;
 }
 async function toPng(node, options = {}) {
@@ -948,7 +948,7 @@ async function toPng(node, options = {}) {
 }
 async function toJpeg(node, options = {}) {
     const canvas = await toCanvas(node, options);
-    return canvas.toDataURL("image/jpeg", options.quality || 1);
+    return canvas.toDataURL('image/jpeg', options.quality || 1);
 }
 async function toBlob(node, options = {}) {
     const canvas = await toCanvas(node, options);
