@@ -12,6 +12,8 @@ export interface Customer {
   credit?: number;
   total_due?: number;
   customer_rank: number;
+  route_id?: number | [number, string];
+  route_name?: string;
 }
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
@@ -49,7 +51,7 @@ class CustomerService {
       const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
       return {
         customers: localCustomers ? JSON.parse(localCustomers) : [],
-        pendingCustomers: pendingCustomers ? JSON.parse(pendingCustomers) : []
+        pendingCustomers: pendingCustomers ? JSON.parse(pendingCustomers) : [],
       };
     } catch (error) {
       console.error('Error loading local customer data:', error);
@@ -88,7 +90,8 @@ class CustomerService {
             'email',
             'credit',
             'total_due',
-            'customer_rank'
+            'customer_rank',
+            'route_id',
           ],
           domain: [['customer_rank', '>', 0]],
         },
@@ -107,7 +110,13 @@ class CustomerService {
     });
 
     const data = await response.json();
-    return data.result || [];
+    const customers = data.result || [];
+    
+    // Process route_id field to extract route name
+    return customers.map((customer: any) => ({
+      ...customer,
+      route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
+    }));
   }
 
   async createCustomer(customerData: Omit<Customer, 'id'>): Promise<Customer | null> {
@@ -120,7 +129,7 @@ class CustomerService {
           ...customerData,
           tempId: `temp_${Date.now()}`,
           status: 'pending',
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
         };
 
         const pendingCustomers = await this.getPendingCustomers();
@@ -129,7 +138,7 @@ class CustomerService {
         
         return {
           ...customerData,
-          id: parseInt(pendingCustomer.tempId.replace('temp_', '')),
+          id: parseInt(pendingCustomer.tempId.replace('temp_', ''), 10),
         };
       }
 
@@ -173,7 +182,7 @@ class CustomerService {
             method: 'read',
             args: [data.result],
             kwargs: {
-              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank'],
+              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id'],
             },
           },
           id: new Date().getTime(),
@@ -189,9 +198,9 @@ class CustomerService {
           credentials: 'include',
         });
 
-        const customerData = await customerResponse.json();
-        if (customerData.result && customerData.result[0]) {
-          return customerData.result[0];
+        const customerResult = await customerResponse.json();
+        if (customerResult.result && customerResult.result[0]) {
+          return customerResult.result[0];
         }
       }
     } catch (error) {
@@ -213,10 +222,14 @@ class CustomerService {
 
   async syncPendingCustomers(): Promise<void> {
     const pendingCustomers = await this.getPendingCustomers();
-    if (pendingCustomers.length === 0) return;
+    if (pendingCustomers.length === 0) {
+      return;
+    }
 
     const isConnected = (await NetInfo.fetch()).isConnected;
-    if (!isConnected) return;
+    if (!isConnected) {
+      return;
+    }
 
     const updatedPendingCustomers = [...pendingCustomers];
     
@@ -227,7 +240,7 @@ class CustomerService {
           updatedPendingCustomers[i] = { ...customer, status: 'syncing' };
           await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedPendingCustomers));
 
-          const { tempId, status, createdAt, error, ...customerData } = customer;
+          const { ...customerData } = customer;
           await this.createCustomer(customerData);
 
           // Remove synced customer from pending list
@@ -237,7 +250,7 @@ class CustomerService {
           updatedPendingCustomers[i] = {
             ...customer,
             status: 'error',
-            error: error?.message || 'Unknown error occurred'
+            error: (error as Error)?.message || 'Unknown error occurred',
           };
         }
       }
@@ -292,4 +305,4 @@ class CustomerService {
   }
 }
 
-export default CustomerService.getInstance(); 
+export default CustomerService.getInstance();

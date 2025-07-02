@@ -61,7 +61,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       setCustomers(localCustomers);
       setPendingCustomers(localPending.map(p => ({
         ...p,
-        id: parseInt(p.tempId.replace('temp_', '')),
+        id: parseInt(p.tempId.replace('temp_', ''), 10),
       })));
 
       // Get last sync time
@@ -84,7 +84,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       setCustomers(serverCustomers);
       setPendingCustomers(serverPending.map(p => ({
         ...p,
-        id: parseInt(p.tempId.replace('temp_', '')),
+        id: parseInt(p.tempId.replace('temp_', ''), 10),
       })));
 
       const lastSync = await CustomerService.getLastSyncTimestamp();
@@ -113,17 +113,10 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const handleCustomerSelect = (customer: any) => {
     console.log('👤 CustomerListModal - Selected customer data:', customer);
     console.log('💰 CustomerListModal - Customer total_due:', customer.total_due);
+    console.log('🛣️ CustomerListModal - Customer route:', customer.route_name);
 
-    // Use total_due instead of outstanding - this is the correct field from database
-    const customerData = {
-      id: customer.id,
-      name: customer.name,
-      address: customer.address || customer.street || '',
-      outstanding: parseFloat(customer.total_due || 0), // Use total_due from database
-    };
-
-    console.log('👤 CustomerListModal - Formatted customer data:', customerData);
-    onSelectCustomer(customerData);
+    // Pass the complete customer object
+    onSelectCustomer(customer);
   };
 
   const filteredCustomers = [...customers, ...pendingCustomers].filter(customer =>
@@ -149,6 +142,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         </View>
         {addressParts.length > 0 && (
           <Text style={styles.customerAddress}>{addressParts.join(', ')}</Text>
+        )}
+        {item.route_name && (
+          <View style={styles.routeContainer}>
+            <Text style={styles.routeLabel}>Route:</Text>
+            <Text style={styles.routeName}>{item.route_name}</Text>
+          </View>
         )}
         {(item.total_due || 0) > 0 && (
           <View style={styles.outstandingContainer}>
@@ -311,6 +310,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#7f8c8d',
     marginBottom: 4,
+  },
+  routeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  routeLabel: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    marginRight: 4,
+  },
+  routeName: {
+    fontSize: 14,
+    color: '#3498db',
+    fontWeight: '500',
   },
   outstandingContainer: {
     flexDirection: 'row',
