@@ -173,6 +173,11 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         return filtered;
     }, [orders, searchQuery, filterType]);
 
+    // Calculate total amount for filtered orders
+    const totalAmount = useMemo(() => {
+        return filteredOrders.reduce((sum, order) => sum + order.amount_total, 0);
+    }, [filteredOrders]);
+
     // Handle order press - navigate to reprint receipt screen
     const handleOrderPress = (order: POSOrder) => {
         navigation.navigate('ReprintReceipt', {
@@ -304,10 +309,15 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
             {/* Results Summary */}
             <View style={styles.summaryContainer}>
-                <Text style={styles.summaryText}>
-                    {filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found
-                    {searchQuery ? ` for "${searchQuery}"` : ''}
-                </Text>
+                <View style={styles.summaryRow}>
+                    <Text style={styles.summaryText}>
+                        {filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found
+                        {searchQuery ? ` for "${searchQuery}"` : ''}
+                    </Text>
+                    <Text style={styles.totalAmountText}>
+                        Rs {totalAmount.toFixed(2)}
+                    </Text>
+                </View>
             </View>
 
             {/* Orders List */}
@@ -449,9 +459,20 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         backgroundColor: '#fff',
     },
+    summaryRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+    },
     summaryText: {
         fontSize: 14,
         color: '#6c757d',
+        flex: 1,
+    },
+    totalAmountText: {
+        fontSize: 14,
+        color: '#6c757d',
+        fontWeight: '500',
     },
     loadingContainer: {
         flex: 1,
