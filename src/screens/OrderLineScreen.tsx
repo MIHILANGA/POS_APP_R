@@ -729,13 +729,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             style={[
               styles.actionButtonContainer,
               hasFreeItems && styles.selectedActionButton,
+              !selectedCustomer && styles.disabledActionButton,
             ]}
-            onPress={handleFreeIssueButton} // 🔥 CHANGED: Use the updated function
+            onPress={selectedCustomer ? handleFreeIssueButton : undefined}
+            disabled={!selectedCustomer}
           >
-            <GiftIcon width={24} height={24} color={hasFreeItems ? '#fff' : '#875A7B'} />
+            <GiftIcon width={24} height={24} color={
+              !selectedCustomer ? '#ccc' :
+              hasFreeItems ? '#fff' : '#875A7B'
+            } />
             <Text style={[
               styles.actionButtonText,
               hasFreeItems && styles.selectedActionButtonText,
+              !selectedCustomer && styles.disabledActionButtonText,
             ]}>
               {hasFreeItems ? '✓ Free' : 'Free'} {/* 🆕 Show status */}
             </Text>
@@ -783,7 +789,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <View style={styles.keypadGrid}>
             {/* Numbers */}
             <View style={styles.numbersSection}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, '+/-', 0, '.'].map((num, idx) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, '+/-', 0, '.'].map((num) => (
                 <View key={num} style={styles.keypadCell}>
                   {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
                 </View>
@@ -841,10 +847,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             onPress={handlePayment}
             disabled={!isPaymentEnabled}
           >
-            <Text style={[
-              styles.payButtonText,
-              { color: '#fff' },
-            ]}>
+            <Text style={styles.payButtonText}>
               {/* 🆕 Dynamic button text based on requirements */}
               {!selectedCustomer
                 ? 'Select Customer to Pay'
@@ -993,6 +996,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     borderColor: '#875A7B',
   },
+  disabledActionButton: {
+    backgroundColor: '#f8f9fa',
+    borderColor: '#dee2e6',
+    opacity: 0.5,
+  },
   actionButtonIcon: {
     marginRight: 8,
   },
@@ -1003,6 +1011,9 @@ const styles = StyleSheet.create({
   },
   selectedActionButtonText: {
     color: '#ffffff',
+  },
+  disabledActionButtonText: {
+    color: '#ccc',
   },
   keypadContainer: {
     padding: 8,
