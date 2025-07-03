@@ -63,16 +63,19 @@ interface FreeIssueRuleGroup {
   products: FreeIssueItem[];
 }
 
+interface LotInfo {
+  id: number;
+  name: string;
+  quantity: number;
+  product_id?: number;
+  expiration_date?: string | null;
+}
+
 interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[]) => void;
   orderLines: { productId: number; quantity: number }[];
-}
-
-interface SavedSelectionState {
-  listId: string;
-  selectedItems: { [categoryId: number]: number };
 }
 
 const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: FreeIssueModalProps) => {
@@ -85,13 +88,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   // Add lot selection states
   const [showLotModal, setShowLotModal] = useState(false);
   const [selectedFreeItem, setSelectedFreeItem] = useState<FreeIssueItem | null>(null);
-  interface LotInfo {
-    id: number;
-    name: string;
-    quantity: number;
-    product_id?: number;
-    expiration_date?: string | null;
-  }
   const [availableLots, setAvailableLots] = useState<LotInfo[]>([]);
   const [selectedLot, setSelectedLot] = useState<LotInfo | null>(null);
   const [lotSelections, setLotSelections] = useState<{
@@ -110,22 +106,22 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       try {
         const serverAddress = await AsyncStorage.getItem('lastServerAddress');
         const session_id = await AsyncStorage.getItem('session_id');
-        // Fetch all free.issue lists
+        // Fetch all pos.free.issue lists
         const listPayload = {
           jsonrpc: '2.0',
           method: 'call',
           params: {
-            model: 'free.issue',
+            model: 'pos.free.issue',
             method: 'search_read',
             args: [],
             kwargs: {
               fields: ['id', 'name', 'line_ids'],
-              domain: [['active', '=', true]],
+              domain: [],
             },
           },
           id: new Date().getTime(),
         };
-        const listResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue/search_read`, {
+        const listResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue/search_read`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -145,17 +141,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
             jsonrpc: '2.0',
             method: 'call',
             params: {
-              model: 'free.issue.line',
+              model: 'pos.free.issue.line',
               method: 'search_read',
               args: [],
               kwargs: {
-                fields: ['id', 'description', 'product_ids', 'min_quantity', 'free_quantity', 'free_issue_id'],
-                domain: [['free_issue_id', 'in', allListIds]],
+                fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity', 'pos_free_issue_id'],
+                domain: [['pos_free_issue_id', 'in', allListIds]],
               },
             },
             id: new Date().getTime(),
           };
-          const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`, {
+          const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -171,16 +167,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
         console.log('--- Free Issue Promotions and Rules ---');
         for (const promo of listData.result || []) {
           const rulesForPromo = allRules.filter((rule: any) =>
-            rule.free_issue_id && (
-              (Array.isArray(rule.free_issue_id) ? rule.free_issue_id[0] : rule.free_issue_id) === promo.id
+            rule.pos_free_issue_id && (
+              (Array.isArray(rule.pos_free_issue_id) ? rule.pos_free_issue_id[0] : rule.pos_free_issue_id) === promo.id
             )
           );
           console.log(`Promotion: ${promo.name}`);
           for (const rule of rulesForPromo) {
             console.log({
-              description: rule.description,
+              name: rule.name,
               product_ids: rule.product_ids,
-              min_quantity: rule.min_quantity,
+              qualify_product_ids: rule.qualify_product_ids,
+              quantity: rule.quantity,
               free_quantity: rule.free_quantity,
             });
           }
@@ -212,17 +209,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
           jsonrpc: '2.0',
           method: 'call',
           params: {
-            model: 'free.issue.line',
+            model: 'pos.free.issue.line',
             method: 'search_read',
             args: [],
             kwargs: {
-              fields: ['id', 'description', 'product_ids', 'min_quantity', 'free_quantity'],
-              domain: [['free_issue_id', '=', selectedListId]],
+              fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity'],
+              domain: [['pos_free_issue_id', '=', selectedListId]],
             },
           },
           id: new Date().getTime(),
         };
-        const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`, {
+        const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -233,21 +230,22 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
         });
         const ruleData = await ruleResponse.json();
         const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
-        // Filter rules by orderLines
+        // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
         const qualifyingRules = (ruleData.result || []).map((line: any) => {
-          const productIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-          const totalQty = safeOrderLines.filter(ol => productIds.includes(Number(ol.productId))).reduce((sum, ol) => sum + ol.quantity, 0);
-          const timesSatisfied = Math.floor(totalQty / line.min_quantity);
+          const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
+          const totalQty = safeOrderLines.filter(ol => purchasingProductIds.includes(Number(ol.productId))).reduce((sum, ol) => sum + ol.quantity, 0);
+          const timesSatisfied = Math.floor(totalQty / line.quantity);
           return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
         })
-          // Only show rules where the order contains a product in product_ids
+          // Only show rules where the order contains products from product_ids (purchasing products)
           .filter((rule: any) =>
             rule.timesSatisfied > 0 &&
             safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
           );
-        // Fetch product details for all products in qualifying rules
-        const allProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.product_ids) ? line.product_ids.map(Number) : []);
-        if (allProductIds.length === 0) {
+
+        // Fetch product details for all qualify_product_ids (free reward products)
+        const allFreeProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []);
+        if (allFreeProductIds.length === 0) {
           setRuleGroups([]);
           setSelectedItems({});
           setLoading(false);
@@ -262,7 +260,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
             args: [],
             kwargs: {
               fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'], // Add tracking
-              domain: [['id', 'in', allProductIds]],
+              domain: [['id', 'in', allFreeProductIds]],
             },
           },
           id: new Date().getTime(),
@@ -278,8 +276,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
         });
         const productData = await productResponse.json();
         if (productData.result) {
-          const ruleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-            const products = productData.result.filter((p: any) => Array.isArray(line.product_ids) && line.product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
+          const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
+            const freeProducts = productData.result.filter((p: any) => Array.isArray(line.qualify_product_ids) && line.qualify_product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
               id: product.id,
               name: product.name,
               image_128: product.image_128,
@@ -289,12 +287,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
             }));
             return {
               ruleId: line.id,
-              ruleDescription: line.description,
+              ruleDescription: line.name,
               freeQty: line.totalFreeQty,
-              products,
+              products: freeProducts,
             };
           });
-          setRuleGroups(ruleGroups);
+          setRuleGroups(updatedRuleGroups);
           setSelectedItems({});
         }
       } catch (error) {
@@ -318,18 +316,18 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       const allLots = await lotsCollection.query().fetch();
 
       const productLots = allLots.filter((lot: any) => {
-        const lotProductId = lot._raw.product_id;
-        const hasQuantity = (lot._raw.quantity || 0) > 0;
+        const lotProductId = (lot._raw as any).product_id;
+        const hasQuantity = ((lot._raw as any).quantity || 0) > 0;
         return lotProductId === productId && hasQuantity;
       });
 
       if (productLots.length > 0) {
         const formattedLots = productLots.map(lot => ({
-          id: lot._raw.odoo_id,
-          name: lot._raw.name,
-          quantity: lot._raw.quantity || 0,
-          product_id: lot._raw.product_id,
-          expiration_date: lot._raw.expiration_date || null,
+          id: (lot._raw as any).odoo_id || (lot._raw as any).id,
+          name: (lot._raw as any).name,
+          quantity: (lot._raw as any).quantity || 0,
+          product_id: (lot._raw as any).product_id,
+          expiration_date: (lot._raw as any).expiration_date || null,
         }));
 
         setAvailableLots(formattedLots);
@@ -345,39 +343,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       setAvailableLots([]);
       setSelectedLot(null);
     }
-  };
-
-  // Update the product fetching to include tracking field
-  const fetchProductDetails = async (allProductIds: number[]) => {
-    const productPayload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'product.product',
-        method: 'search_read',
-        args: [],
-        kwargs: {
-          fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'], // Add tracking
-          domain: [['id', 'in', allProductIds]],
-        },
-      },
-      id: new Date().getTime(),
-    };
-
-    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-    const session_id = await AsyncStorage.getItem('session_id');
-
-    const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': `session_id=${session_id}`,
-      },
-      body: JSON.stringify(productPayload),
-      credentials: 'include',
-    });
-
-    return await productResponse.json();
   };
 
   // Update the handleItemSelect function
