@@ -14,6 +14,8 @@ export interface Customer {
   customer_rank: number;
   route_id?: number | [number, string];
   route_name?: string;
+  allowed_assortment_id?: number | [number, string];
+  allowed_assortment_name?: string;
 }
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
@@ -92,6 +94,7 @@ class CustomerService {
             'total_due',
             'customer_rank',
             'route_id',
+            'allowed_assortment_id',
           ],
           domain: [['customer_rank', '>', 0]],
         },
@@ -112,10 +115,11 @@ class CustomerService {
     const data = await response.json();
     const customers = data.result || [];
 
-    // Process route_id field to extract route name
+    // Process route_id and allowed_assortment_id fields to extract names
     return customers.map((customer: any) => ({
       ...customer,
       route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
+      allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
     }));
   }
 
@@ -182,7 +186,7 @@ class CustomerService {
             method: 'read',
             args: [data.result],
             kwargs: {
-              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id'],
+              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id', 'allowed_assortment_id'],
             },
           },
           id: new Date().getTime(),
@@ -200,7 +204,12 @@ class CustomerService {
 
         const customerResult = await customerResponse.json();
         if (customerResult.result && customerResult.result[0]) {
-          return customerResult.result[0];
+          const customer = customerResult.result[0];
+          return {
+            ...customer,
+            route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
+            allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+          };
         }
       }
     } catch (error) {

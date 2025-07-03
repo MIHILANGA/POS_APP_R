@@ -76,9 +76,10 @@ interface FreeIssueModalProps {
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[]) => void;
   orderLines: { productId: number; quantity: number }[];
+  selectedCustomer: any | null; // Add customer prop
 }
 
-const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: FreeIssueModalProps) => {
+const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, selectedCustomer }: FreeIssueModalProps) => {
   const [loading, setLoading] = useState(false);
   const [freeIssueLists, setFreeIssueLists] = useState<any[]>([]);
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
@@ -124,7 +125,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
             method: 'search_read',
             args: [],
             kwargs: {
-              fields: ['id', 'name', 'line_ids'],
+              fields: ['id', 'name', 'line_ids', 'allowed_assortment_id'],
               domain: [],
             },
           },
@@ -142,10 +143,55 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
         const listData = await listResponse.json();
         let allRules = [];
         if (listData.result && listData.result.length > 0) {
-          setFreeIssueLists(listData.result);
-          setSelectedListId(listData.result[0].id);
-          // Fetch all rules for all lists
-          const allListIds = listData.result.map((l: any) => l.id);
+          // Filter free issue lists based on customer's allowed assortment
+          let filteredLists = listData.result;
+
+          if (selectedCustomer && selectedCustomer.allowed_assortment_id) {
+            const customerAssortmentId = Array.isArray(selectedCustomer.allowed_assortment_id)
+              ? selectedCustomer.allowed_assortment_id[0]
+              : selectedCustomer.allowed_assortment_id;
+
+            filteredLists = listData.result.filter((list: any) => {
+              // Only show campaigns that have an assortment restriction AND match customer's assortment
+              if (!list.allowed_assortment_id) {
+                return false; // Hide campaigns with no assortment restriction
+              }
+
+              // Only show if the campaign's assortment matches customer's assortment
+              const listAssortmentId = Array.isArray(list.allowed_assortment_id)
+                ? list.allowed_assortment_id[0]
+                : list.allowed_assortment_id;
+
+              return listAssortmentId === customerAssortmentId;
+            });
+
+            console.log('🎯 Filtered free issue lists for customer assortment (RESTRICTED):', {
+              customerAssortmentId,
+              customerAssortmentName: Array.isArray(selectedCustomer.allowed_assortment_id)
+                ? selectedCustomer.allowed_assortment_id[1]
+                : null,
+              totalLists: listData.result.length,
+              filteredLists: filteredLists.length,
+              availablePromotions: filteredLists.map((l: any) => l.name),
+              hiddenPromotions: listData.result.filter((list: any) => !list.allowed_assortment_id ||
+                (Array.isArray(list.allowed_assortment_id) ? list.allowed_assortment_id[0] : list.allowed_assortment_id) !== customerAssortmentId
+              ).map((l: any) => l.name),
+            });
+          } else {
+            // If customer has no assortment assigned, show no campaigns
+            filteredLists = [];
+            console.log('🚫 No assortment assigned to customer - hiding all campaigns');
+          }
+
+          setFreeIssueLists(filteredLists);
+          if (filteredLists.length > 0) {
+            setSelectedListId(filteredLists[0].id);
+          } else {
+            setSelectedListId(null);
+          }
+
+          // Fetch all rules for filtered lists only
+          const allListIds = filteredLists.map((l: any) => l.id);
           const rulePayload = {
             jsonrpc: '2.0',
             method: 'call',
@@ -200,7 +246,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       }
     };
     fetchListsAndRules();
-  }, [visible]);
+  }, [visible, selectedCustomer]);
 
   // Fetch rules for selected list and filter by orderLines
   useEffect(() => {
@@ -438,7 +484,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       if (maxAvailableForThisItem > 0) {
         // Close lot modal first
         setShowLotModal(false);
-        
+
         // Store lot info for this selection
         const newLotSelections = { ...lotSelections };
         newLotSelections[selectedFreeItem.id] = {
@@ -575,7 +621,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
     }
 
     setSelectedItems(newSelectedItems);
-    
+
     // Log with lot info if available
     const lotInfo = lotSelections[item.id];
     console.log('✅ Confirmed quantity selection:', {
@@ -712,9 +758,21 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                   </TouchableOpacity>
                 </View>
 
-                {!loading && ruleGroups.length === 0 && (
-                  <View style={{ alignItems: 'center', marginTop: 32 }}>
-                    <Text style={{ color: '#666', fontSize: 16 }}>No free items available for your order.</Text>
+                {!loading && ruleGroups.length === 0 && freeIssueLists.length === 0 && (
+                  <View style={styles.noItemsContainer}>
+                    <Text style={styles.noItemsText}>
+                      {selectedCustomer && selectedCustomer.allowed_assortment_name
+                        ? `No campaigns available for your ${selectedCustomer.allowed_assortment_name} assortment. Only campaigns specifically assigned to your assortment are shown.`
+                        : selectedCustomer
+                          ? 'No assortment assigned to this customer. Please contact administrator to assign an assortment for campaign access.'
+                          : 'No campaigns available for your customer assortment.'
+                      }
+                    </Text>
+                  </View>
+                )}
+                {!loading && ruleGroups.length === 0 && freeIssueLists.length > 0 && (
+                  <View style={styles.noItemsContainer}>
+                    <Text style={styles.noItemsText}>No free items available for your current order.</Text>
                   </View>
                 )}
               </>
@@ -1269,6 +1327,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#fff',
     textAlign: 'center',
+  },
+  noItemsContainer: {
+    alignItems: 'center',
+    marginTop: 32,
+  },
+  noItemsText: {
+    color: '#666',
+    fontSize: 16,
+    textAlign: 'center',
+    paddingHorizontal: 20,
   },
 
   // ... rest of your existing styles

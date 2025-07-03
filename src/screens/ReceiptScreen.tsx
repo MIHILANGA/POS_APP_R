@@ -323,7 +323,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <div style="font-size: 12px; color: #666; font-style: italic;">
           ${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units
         </div>
-        ${item.lot_name ? `<div style="font-size: 11px; color: #007bff; font-weight: 500;">Lot: ${item.lot_name}</div>` : ''}
       </div>
     `).join('');
 

@@ -873,6 +873,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         onClose={() => setShowFreeIssueModal(false)}
         onApplyFreeItems={handleFreeItemsApply}
         orderLines={orderItems.map(item => ({ productId: item.id, quantity: item.quantity }))}
+        selectedCustomer={selectedCustomer}
       />
 
       {/* Refund Product Modal */}

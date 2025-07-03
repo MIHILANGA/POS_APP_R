@@ -149,6 +149,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       return (
         customer.name.toLowerCase().includes(query) ||
         (customer.route_name && customer.route_name.toLowerCase().includes(query)) ||
+        (customer.allowed_assortment_name && customer.allowed_assortment_name.toLowerCase().includes(query)) ||
         (customer.street && customer.street.toLowerCase().includes(query)) ||
         (customer.street2 && customer.street2.toLowerCase().includes(query)) ||
         (customer.city && customer.city.toLowerCase().includes(query)) ||
@@ -159,7 +160,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   }, [customers, pendingCustomers, sessionRouteId, searchQuery]);
 
   const customerCount = filteredCustomers.length;
-  const isRouteFiltered = sessionRouteId !== null;
 
   const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
@@ -185,6 +185,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           <View style={styles.routeContainer}>
             <Text style={styles.routeLabel}>Route:</Text>
             <Text style={styles.routeName}>{item.route_name}</Text>
+          </View>
+        )}
+        {item.allowed_assortment_name && (
+          <View style={styles.assortmentContainer}>
+            <Text style={styles.assortmentLabel}>Assortment:</Text>
+            <Text style={styles.assortmentName}>{item.allowed_assortment_name}</Text>
           </View>
         )}
         {(item.total_due || 0) > 0 && (
@@ -232,7 +238,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             </View>
             <TextInput
               style={styles.searchInput}
-              placeholder="Search by name, route, address..."
+              placeholder="Search by name, route, assortment, address..."
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
@@ -372,6 +378,21 @@ const styles = StyleSheet.create({
   routeName: {
     fontSize: 14,
     color: '#3498db',
+    fontWeight: '500',
+  },
+  assortmentContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  assortmentLabel: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    marginRight: 4,
+  },
+  assortmentName: {
+    fontSize: 14,
+    color: '#9b59b6',
     fontWeight: '500',
   },
   outstandingContainer: {
