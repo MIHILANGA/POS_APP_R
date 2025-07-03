@@ -83,7 +83,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   const [freeIssueLists, setFreeIssueLists] = useState<any[]>([]);
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [ruleGroups, setRuleGroups] = useState<FreeIssueRuleGroup[]>([]);
-  const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: number }>({});
+  const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: { [productId: number]: number } }>({});
 
   // Add lot selection states
   const [showLotModal, setShowLotModal] = useState(false);
@@ -98,9 +98,18 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
     }
   }>({});
 
+  // Add quantity selection states
+  const [showQuantityModal, setShowQuantityModal] = useState(false);
+  const [selectedProductForQuantity, setSelectedProductForQuantity] = useState<{
+    item: FreeIssueItem;
+    groupId: number;
+    maxQuantity: number;
+  } | null>(null);
+  const [quantityInput, setQuantityInput] = useState('1');
+
   // Fetch all free issue lists and rules on modal open
   useEffect(() => {
-    if (!visible) {return;}
+    if (!visible) { return; }
     const fetchListsAndRules = async () => {
       setLoading(true);
       try {
@@ -347,28 +356,71 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
 
   // Update the handleItemSelect function
   const handleItemSelect = async (item: FreeIssueItem, groupId: number) => {
+    // Find the group to get max available quantity
+    const group = ruleGroups.find(g => g.ruleId === groupId);
+    if (!group) {
+      return;
+    }
+
+    // Calculate remaining quantity for this rule group
+    const currentSelections = selectedItems[groupId] || {};
+    const totalSelectedQty = Object.values(currentSelections).reduce((sum, qty) => sum + qty, 0);
+    const availableQty = group.freeQty - totalSelectedQty;
+
     // Check if this product requires lot/serial tracking
     if (item.tracking === 'lot' || item.tracking === 'serial') {
-      setSelectedFreeItem(item);
-      await fetchLotsForProduct(item.id);
-      setShowLotModal(true);
-    } else {
-      // Original selection logic for non-lot items
-      const newSelectedItems = { ...selectedItems };
-
-      if (selectedItems[groupId] === item.id) {
-        delete newSelectedItems[groupId];
+      // For lot-tracked items, check available quantity first
+      if (availableQty > 0) {
+        setSelectedFreeItem(item);
+        await fetchLotsForProduct(item.id);
+        setShowLotModal(true);
       } else {
-        newSelectedItems[groupId] = item.id;
+        Alert.alert('No More Free Items', 'You have already selected the maximum number of free items for this promotion.');
       }
+    } else {
+      // Check if user already selected this product
+      const currentQty = currentSelections[item.id] || 0;
 
-      setSelectedItems(newSelectedItems);
+      if (currentQty > 0) {
+        // Product already selected, show quantity modal to modify
+        setSelectedProductForQuantity({
+          item,
+          groupId,
+          maxQuantity: availableQty + currentQty, // Include current quantity in max
+        });
+        setQuantityInput(currentQty.toString());
+        setShowQuantityModal(true);
+      } else if (availableQty > 0) {
+        // New product selection
+        if (availableQty === 1) {
+          // If only 1 available, auto-select with quantity 1
+          const newSelectedItems = { ...selectedItems };
+          if (!newSelectedItems[groupId]) {
+            newSelectedItems[groupId] = {};
+          }
+          newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: 1 };
+          setSelectedItems(newSelectedItems);
+        } else {
+          // Multiple available, show quantity modal
+          setSelectedProductForQuantity({
+            item,
+            groupId,
+            maxQuantity: availableQty,
+          });
+          setQuantityInput('1');
+          setShowQuantityModal(true);
+        }
+      } else {
+        Alert.alert('No More Free Items', 'You have already selected the maximum number of free items for this promotion.');
+      }
     }
   };
 
   // Handle lot confirmation
   const handleLotConfirm = () => {
-    if (!selectedFreeItem || !selectedLot) {return;}
+    if (!selectedFreeItem || !selectedLot) {
+      return;
+    }
 
     // Find which group this item belongs to
     const parentGroup = ruleGroups.find(group =>
@@ -376,28 +428,60 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
     );
 
     if (parentGroup) {
-      // Store the item selection
-      const newSelectedItems = { ...selectedItems };
-      newSelectedItems[parentGroup.ruleId] = selectedFreeItem.id;
-      setSelectedItems(newSelectedItems);
+      // Check available quantity
+      const currentSelections = selectedItems[parentGroup.ruleId] || {};
+      const totalSelectedQty = Object.values(currentSelections).reduce((sum, qty) => sum + qty, 0);
+      const availableQty = parentGroup.freeQty - totalSelectedQty;
+      const currentItemQty = currentSelections[selectedFreeItem.id] || 0;
+      const maxAvailableForThisItem = availableQty + currentItemQty;
 
-      // Store lot info for this selection
-      const newLotSelections = { ...lotSelections };
-      newLotSelections[selectedFreeItem.id] = {
-        lot_id: selectedLot.id,
-        lot_name: selectedLot.name,
-        lot_qty_available: selectedLot.quantity,
-      };
-      setLotSelections(newLotSelections);
+      if (maxAvailableForThisItem > 0) {
+        // Close lot modal first
+        setShowLotModal(false);
+        
+        // Store lot info for this selection
+        const newLotSelections = { ...lotSelections };
+        newLotSelections[selectedFreeItem.id] = {
+          lot_id: selectedLot.id,
+          lot_name: selectedLot.name,
+          lot_qty_available: selectedLot.quantity,
+        };
+        setLotSelections(newLotSelections);
 
-      console.log('✅ Selected free item with lot:', {
-        product: selectedFreeItem.name,
-        lot: selectedLot.name,
-        quantity: selectedFreeItem.quantity,
-      });
+        // Now handle quantity selection
+        if (maxAvailableForThisItem === 1) {
+          // Auto-select with quantity 1
+          const newSelectedItems = { ...selectedItems };
+          if (!newSelectedItems[parentGroup.ruleId]) {
+            newSelectedItems[parentGroup.ruleId] = {};
+          }
+          newSelectedItems[parentGroup.ruleId] = {
+            ...newSelectedItems[parentGroup.ruleId],
+            [selectedFreeItem.id]: 1,
+          };
+          setSelectedItems(newSelectedItems);
+
+          console.log('✅ Selected free item with lot (auto qty 1):', {
+            product: selectedFreeItem.name,
+            lot: selectedLot.name,
+            quantity: 1,
+          });
+        } else {
+          // Show quantity modal for lot-tracked item
+          setSelectedProductForQuantity({
+            item: selectedFreeItem,
+            groupId: parentGroup.ruleId,
+            maxQuantity: maxAvailableForThisItem,
+          });
+          setQuantityInput(currentItemQty > 0 ? currentItemQty.toString() : '1');
+          setShowQuantityModal(true);
+        }
+      } else {
+        Alert.alert('No More Free Items', 'You have already selected the maximum number of free items for this promotion.');
+      }
     }
 
-    setShowLotModal(false);
+    // Reset lot modal states
     setSelectedFreeItem(null);
     setSelectedLot(null);
     setAvailableLots([]);
@@ -406,26 +490,30 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
   // Update the handleApply function to include lot information
   const handleApply = () => {
     const selectedItemsList = ruleGroups.flatMap(group => {
-      const selectedItemId = selectedItems[group.ruleId];
-      if (!selectedItemId) {return [];}
+      const groupSelections = selectedItems[group.ruleId] || {};
+      return Object.entries(groupSelections).flatMap(([productIdStr, quantity]) => {
+        const productId = parseInt(productIdStr, 10);
+        const item = group.products.find(p => p.id === productId);
+        if (!item || quantity <= 0) {
+          return [];
+        }
 
-      const item = group.products.find(p => p.id === selectedItemId);
-      if (!item) {return [];}
+        // Check if this item has lot selection
+        const lotInfo = lotSelections[item.id];
 
-      // Check if this item has lot selection
-      const lotInfo = lotSelections[item.id];
-
-      return [{
-        ...item,
-        lot_id: lotInfo?.lot_id || null,
-        lot_name: lotInfo?.lot_name || null,
-        lot_qty_available: lotInfo?.lot_qty_available || null,
-        pack_lot_ids: lotInfo ? [{
-          lot_id: lotInfo.lot_id,
-          lot_name: lotInfo.lot_name,
-          quantity: item.quantity,
-        }] : [],
-      }];
+        return [{
+          ...item,
+          quantity: quantity,
+          lot_id: lotInfo?.lot_id || null,
+          lot_name: lotInfo?.lot_name || null,
+          lot_qty_available: lotInfo?.lot_qty_available || null,
+          pack_lot_ids: lotInfo ? [{
+            lot_id: lotInfo.lot_id,
+            lot_name: lotInfo.lot_name,
+            quantity: quantity,
+          }] : [],
+        }];
+      });
     });
 
     if (selectedItemsList.length === 0) {
@@ -452,6 +540,53 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
       AsyncStorage.removeItem('freeItemSelection');
     }
     onClose();
+  };
+
+  // Add quantity confirmation handler
+  const handleQuantityConfirm = () => {
+    if (!selectedProductForQuantity) {
+      return;
+    }
+
+    const quantity = parseInt(quantityInput, 10);
+    if (isNaN(quantity) || quantity <= 0 || quantity > selectedProductForQuantity.maxQuantity) {
+      Alert.alert('Invalid Quantity', `Please enter a quantity between 1 and ${selectedProductForQuantity.maxQuantity}`);
+      return;
+    }
+
+    const { item, groupId } = selectedProductForQuantity;
+    const newSelectedItems = { ...selectedItems };
+    if (!newSelectedItems[groupId]) {
+      newSelectedItems[groupId] = {};
+    }
+
+    if (quantity === 0) {
+      // Remove the item if quantity is 0
+      delete newSelectedItems[groupId][item.id];
+      if (Object.keys(newSelectedItems[groupId]).length === 0) {
+        delete newSelectedItems[groupId];
+      }
+      // Also remove lot selection if it exists
+      const newLotSelections = { ...lotSelections };
+      delete newLotSelections[item.id];
+      setLotSelections(newLotSelections);
+    } else {
+      newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: quantity };
+    }
+
+    setSelectedItems(newSelectedItems);
+    
+    // Log with lot info if available
+    const lotInfo = lotSelections[item.id];
+    console.log('✅ Confirmed quantity selection:', {
+      product: item.name,
+      quantity: quantity,
+      lot: lotInfo ? lotInfo.lot_name : 'No lot tracking',
+    });
+
+    setShowQuantityModal(false);
+    setSelectedProductForQuantity(null);
+    setQuantityInput('1');
   };
 
   return (
@@ -508,48 +643,56 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
                         <Text style={styles.categoryTitle}>{group.ruleDescription}</Text>
                       </View>
                       <View style={styles.itemsGrid}>
-                        {group.products.map(item => (
-                          <TouchableOpacity
-                            key={item.id}
-                            style={[
-                              styles.itemCard,
-                              selectedItems[group.ruleId] === item.id && styles.selectedItemCard,
-                            ]}
-                            onPress={() => handleItemSelect(item, group.ruleId)}
-                          >
-                            {item.image_128 ? (
-                              <Image
-                                source={{ uri: `data:image/png;base64,${item.image_128}` }}
-                                style={styles.itemImage}
-                              />
-                            ) : (
-                              <View style={styles.placeholderImage}>
-                                <PackageIcon width={40} height={40} color="#ccc" />
-                              </View>
-                            )}
-                            <Text style={styles.itemName} numberOfLines={2}>
-                              {item.name}
-                            </Text>
-                            <Text style={styles.freeQty}>
-                              Free Qty - {item.quantity}
-                            </Text>
-                            {/* Show lot indicator */}
-                            {item.tracking === 'lot' && (
-                              <Text style={styles.lotRequiredText}>Lot Required</Text>
-                            )}
-                            {/* Show selected lot info */}
-                            {selectedItems[group.ruleId] === item.id && lotSelections[item.id] && (
-                              <Text style={styles.selectedLotInfo}>
-                                Lot: {lotSelections[item.id].lot_name}
+                        {group.products.map(item => {
+                          const groupSelections = selectedItems[group.ruleId] || {};
+                          const selectedQty = groupSelections[item.id] || 0;
+                          const isSelected = selectedQty > 0;
+
+                          return (
+                            <TouchableOpacity
+                              key={item.id}
+                              style={[
+                                styles.itemCard,
+                                isSelected && styles.selectedItemCard,
+                              ]}
+                              onPress={() => handleItemSelect(item, group.ruleId)}
+                            >
+                              {item.image_128 ? (
+                                <Image
+                                  source={{ uri: `data:image/png;base64,${item.image_128}` }}
+                                  style={styles.itemImage}
+                                />
+                              ) : (
+                                <View style={styles.placeholderImage}>
+                                  <PackageIcon width={40} height={40} color="#ccc" />
+                                </View>
+                              )}
+                              <Text style={styles.itemName} numberOfLines={2}>
+                                {item.name}
                               </Text>
-                            )}
-                            {selectedItems[group.ruleId] === item.id && (
-                              <View style={styles.selectedOverlay}>
-                                <CheckCircleIcon width={24} height={24} color="#fff" />
-                              </View>
-                            )}
-                          </TouchableOpacity>
-                        ))}
+                              <Text style={styles.freeQty}>
+                                {selectedQty > 0 ? `Selected: ${selectedQty}` : `Available: ${group.freeQty}`}
+                              </Text>
+                              {/* Show lot indicator */}
+                              {item.tracking === 'lot' && (
+                                <Text style={styles.lotRequiredText}>
+                                  {selectedQty > 0 ? 'Lot & Qty Selected' : 'Lot Required'}
+                                </Text>
+                              )}
+                              {/* Show selected lot info */}
+                              {isSelected && lotSelections[item.id] && (
+                                <Text style={styles.selectedLotInfo}>
+                                  Lot: {lotSelections[item.id].lot_name}
+                                </Text>
+                              )}
+                              {isSelected && (
+                                <View style={styles.selectedOverlay}>
+                                  <CheckCircleIcon width={24} height={24} color="#fff" />
+                                </View>
+                              )}
+                            </TouchableOpacity>
+                          );
+                        })}
                       </View>
                     </View>
                   ))}
@@ -595,7 +738,92 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines }: Free
         onLotSelect={setSelectedLot}
         onConfirm={handleLotConfirm}
       />
+
+      {/* Quantity Selection Modal */}
+      <QuantitySelectionModal
+        visible={showQuantityModal}
+        onClose={() => {
+          setShowQuantityModal(false);
+          setSelectedProductForQuantity(null);
+          setQuantityInput('1');
+        }}
+        product={selectedProductForQuantity?.item || null}
+        maxQuantity={selectedProductForQuantity?.maxQuantity || 1}
+        currentQuantity={quantityInput}
+        onQuantityChange={setQuantityInput}
+        onConfirm={handleQuantityConfirm}
+      />
     </>
+  );
+};
+
+const QuantitySelectionModal = ({
+  visible,
+  onClose,
+  product,
+  maxQuantity,
+  currentQuantity,
+  onQuantityChange,
+  onConfirm,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  product: FreeIssueItem | null;
+  maxQuantity: number;
+  currentQuantity: string;
+  onQuantityChange: (quantity: string) => void;
+  onConfirm: () => void;
+}) => {
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.lotModalOverlay}>
+        <View style={styles.lotModalContent}>
+          <View style={styles.lotModalHeader}>
+            <Text style={styles.lotModalTitle}>Select Quantity</Text>
+            <TouchableOpacity onPress={onClose} style={styles.lotCloseButton}>
+              <CloseIcon width={24} height={24} color="#666" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.productNameInLotModal}>
+            {product?.name}
+          </Text>
+
+          <View style={styles.lotSelectionContainer}>
+            <Text style={styles.lotSerialLabel}>
+              Quantity (Max: {maxQuantity}):
+            </Text>
+            <TextInput
+              style={styles.quantityInput}
+              value={currentQuantity}
+              onChangeText={onQuantityChange}
+              keyboardType="numeric"
+              placeholder={`Enter quantity (1-${maxQuantity})`}
+              maxLength={3}
+            />
+          </View>
+
+          <View style={styles.lotModalButtonRow}>
+            <TouchableOpacity
+              style={styles.lotCancelButton}
+              onPress={onClose}
+            >
+              <Text style={styles.lotCancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.lotConfirmButton,
+                (!currentQuantity || parseInt(currentQuantity, 10) <= 0) && { opacity: 0.5 },
+              ]}
+              onPress={onConfirm}
+              disabled={!currentQuantity || parseInt(currentQuantity, 10) <= 0}
+            >
+              <Text style={styles.lotConfirmButtonText}>Confirm</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 };
 
@@ -1032,6 +1260,15 @@ const styles = StyleSheet.create({
     color: '#875A7B',
     fontWeight: '500',
     marginTop: 2,
+  },
+  quantityInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    backgroundColor: '#fff',
+    textAlign: 'center',
   },
 
   // ... rest of your existing styles
