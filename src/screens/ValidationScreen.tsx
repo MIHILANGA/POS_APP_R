@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,7 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
-import { useSelector, useDispatch } from 'react-redux';
-import { RootState } from '../store/store';
+import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
@@ -114,10 +113,76 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const remainingAmount = totalAmount - getTotalPaid();
 
+  const loadPaymentMethods = useCallback(async () => {
+    try {
+      setLoading(true);
+      console.log(`💳 Loading payment methods for session: ${sessionId}`);
+
+      const methods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+
+      let finalMethods = methods;
+
+      if (methods.length === 0) {
+        console.log('⚠️ No payment methods found, trying to fetch from Odoo...');
+        // Try to fetch from Odoo if none found locally
+        const fetchedMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        finalMethods = fetchedMethods;
+        setPaymentMethods(fetchedMethods);
+      } else {
+        setPaymentMethods(methods);
+      }
+
+      console.log(`✅ Loaded ${finalMethods.length} payment methods`);
+
+      // Initialize payment amounts with cash method set to total amount
+      const initialAmounts: { [key: number]: string } = {};
+      let cashMethodFound = false;
+
+      finalMethods.forEach(method => {
+        // Check if this is a cash payment method
+        const isCashMethod = method.type.toLowerCase() === 'cash' ||
+          method.name.toLowerCase().includes('cash') ||
+          method.isCashCount;
+
+        if (isCashMethod && !cashMethodFound) {
+          // Set the first cash method to the total amount
+          initialAmounts[method.odooId] = totalAmount.toFixed(2);
+          cashMethodFound = true;
+          console.log(`💰 Set cash method "${method.name}" to total amount: ${totalAmount.toFixed(2)}`);
+        } else {
+          initialAmounts[method.odooId] = '0.00';
+        }
+      });
+
+      // If no cash method was found, set the first method to total amount as fallback
+      if (!cashMethodFound && finalMethods.length > 0) {
+        const firstMethod = finalMethods[0];
+        initialAmounts[firstMethod.odooId] = totalAmount.toFixed(2);
+        console.log(`💰 No cash method found, set first method "${firstMethod.name}" to total amount: ${totalAmount.toFixed(2)}`);
+      }
+
+      setPaymentAmounts(initialAmounts);
+
+    } catch (error) {
+      console.error('❌ Error loading payment methods:', error);
+      Alert.alert(
+        'Warning',
+        'Failed to load payment methods. Using default methods.',
+        [{ text: 'OK' }]
+      );
+
+      // Fallback to default payment methods
+      setPaymentMethods([]);
+      setPaymentAmounts({});
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, totalAmount]);
+
   // Load payment methods when component mounts
   useEffect(() => {
     loadPaymentMethods();
-  }, [sessionId]);
+  }, [loadPaymentMethods]);
 
   // Validate required data when component mounts
   useEffect(() => {
@@ -135,53 +200,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [register, sessionId, navigation]);
 
-  const loadPaymentMethods = async () => {
-    try {
-      setLoading(true);
-      console.log(`💳 Loading payment methods for session: ${sessionId}`);
-
-      const methods = await PaymentMethodService.getActivePaymentMethods(sessionId);
-
-      if (methods.length === 0) {
-        console.log('⚠️ No payment methods found, trying to fetch from Odoo...');
-        // Try to fetch from Odoo if none found locally
-        const fetchedMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
-        setPaymentMethods(fetchedMethods);
-      } else {
-        setPaymentMethods(methods);
-      }
-
-      console.log(`✅ Loaded ${methods.length} payment methods`);
-
-      // Initialize payment amounts
-      const initialAmounts: { [key: number]: string } = {};
-      methods.forEach(method => {
-        initialAmounts[method.odooId] = '0.00';
-      });
-      setPaymentAmounts(initialAmounts);
-
-    } catch (error) {
-      console.error('❌ Error loading payment methods:', error);
-      Alert.alert(
-        'Warning',
-        'Failed to load payment methods. Using default methods.',
-        [{ text: 'OK' }]
-      );
-
-      // Fallback to default payment methods
-      setPaymentMethods([]);
-      setPaymentAmounts({});
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const formatAmount = (value: string) => {
     // Remove any non-numeric characters except decimal point
     let cleanValue = value.replace(/[^0-9.]/g, '');
 
     // If empty, return 0.00
-    if (!cleanValue) {return '0.00';}
+    if (!cleanValue) { return '0.00'; }
 
     // Handle decimal points
     const parts = cleanValue.split('.');
@@ -205,7 +229,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
     // Prevent multiple decimal points
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
-    if (decimalPoints > 1) {return;}
+    if (decimalPoints > 1) { return; }
 
     setPaymentAmounts(prev => ({
       ...prev,
