@@ -15,6 +15,7 @@ import { Picker } from '@react-native-picker/picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import database from '../database';
+import FreeIssueService from '../services/FreeIssueService';
 import {
   ArrowLeftIcon,
   GiftIcon,
@@ -75,7 +76,7 @@ interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[]) => void;
-  orderLines: { productId: number; quantity: number }[];
+  orderLines: { productId: number; quantity: number; isFreeItem?: boolean }[]; // Add isFreeItem flag
   selectedCustomer: any | null; // Add customer prop
 }
 
@@ -110,12 +111,42 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
   // Fetch all free issue lists and rules on modal open
   useEffect(() => {
-    if (!visible) { return; }
+    if (!visible || !selectedCustomer) {
+      console.log('🚫 Skipping free issue data fetch - modal not visible or no customer selected');
+      return;
+    }
     const fetchListsAndRules = async () => {
       setLoading(true);
       try {
+        // First try to load from local storage
+        console.log('🎁 Trying to load free issue data from local storage...');
+        const localRules = await FreeIssueService.getLocalFreeIssueRules();
+
+        if (localRules && localRules.length > 0) {
+          console.log(`✅ Found ${localRules.length} free issue rules in local storage`);
+          // Process local rules similar to server response
+          setRuleGroups(localRules.map((rule: any) => ({
+            id: rule.id,
+            name: rule.description || rule.name || 'Free Issue',
+            products: rule.product_ids || [],
+            minQuantity: rule.min_quantity || 0,
+            freeQuantity: rule.free_quantity || 1,
+            freeIssueId: rule.free_issue_id || null,
+          })));
+          setLoading(false);
+          return;
+        }
+
+        console.log('📡 No local rules found, fetching from server...');
         const serverAddress = await AsyncStorage.getItem('lastServerAddress');
         const session_id = await AsyncStorage.getItem('session_id');
+
+        if (!serverAddress || !session_id) {
+          console.warn('⚠️ No server address or session ID available');
+          setLoading(false);
+          return;
+        }
+
         // Fetch all pos.free.issue lists
         const listPayload = {
           jsonrpc: '2.0',
@@ -125,7 +156,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             method: 'search_read',
             args: [],
             kwargs: {
-              fields: ['id', 'name', 'line_ids', 'allowed_assortment_id'],
+              fields: ['id', 'name', 'line_ids'], // Temporarily remove 'allowed_assortment_id' until backend is updated
               domain: [],
             },
           },
@@ -146,6 +177,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           // Filter free issue lists based on customer's allowed assortment
           let filteredLists = listData.result;
 
+          // TODO: Enable filtering once 'allowed_assortment_id' field is added to pos.free.issue model
+          /*
           if (selectedCustomer && selectedCustomer.allowed_assortment_id) {
             const customerAssortmentId = Array.isArray(selectedCustomer.allowed_assortment_id)
               ? selectedCustomer.allowed_assortment_id[0]
@@ -182,6 +215,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             filteredLists = [];
             console.log('🚫 No assortment assigned to customer - hiding all campaigns');
           }
+          */
+
+          console.log('📝 Showing all campaigns (assortment filtering disabled until backend field is added):', {
+            totalLists: listData.result.length,
+            availablePromotions: filteredLists.map((l: any) => l.name),
+          });
 
           setFreeIssueLists(filteredLists);
           if (filteredLists.length > 0) {
@@ -288,8 +327,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
         const qualifyingRules = (ruleData.result || []).map((line: any) => {
           const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-          const totalQty = safeOrderLines.filter(ol => purchasingProductIds.includes(Number(ol.productId))).reduce((sum, ol) => sum + ol.quantity, 0);
+          // Only count non-free items when calculating qualifying quantity
+          const totalQty = safeOrderLines
+            .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
+            .reduce((sum, ol) => sum + ol.quantity, 0);
           const timesSatisfied = Math.floor(totalQty / line.quantity);
+
+          console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
+
           return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
         })
           // Only show rules where the order contains products from product_ids (purchasing products)
@@ -347,6 +392,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               products: freeProducts,
             };
           });
+
           setRuleGroups(updatedRuleGroups);
           setSelectedItems({});
         }
@@ -635,6 +681,34 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     setQuantityInput('1');
   };
 
+  // Filter rule groups to only show those with remaining free quantities
+  const availableRuleGroups = ruleGroups.filter(group => {
+    const groupSelections = selectedItems[group.ruleId] || {};
+    const totalSelectedQty = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
+
+    // Count how many free items from this rule have already been added to the order
+    const freeItemsFromThisRule = orderLines.filter(ol => ol.isFreeItem === true);
+    const totalUsedFreeQty = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+
+    // Calculate remaining free quantity available
+    const remainingFreeQty = group.freeQty - totalUsedFreeQty - totalSelectedQty;
+    const hasRemainingQty = remainingFreeQty > 0;
+
+    if (!hasRemainingQty) {
+      console.log(`🚫 Hiding rule group "${group.ruleDescription}" - no free quantities remaining (used: ${totalUsedFreeQty}, selected: ${totalSelectedQty}, available: ${group.freeQty})`);
+    } else {
+      console.log(`✅ Rule group "${group.ruleDescription}" has ${remainingFreeQty} free quantities remaining (used: ${totalUsedFreeQty}, selected: ${totalSelectedQty}, available: ${group.freeQty})`);
+    }
+
+    return hasRemainingQty;
+  }).map(group => {
+    // All products in the group should be available since we're filtering by total quantity, not specific products
+    return {
+      ...group,
+      products: group.products,
+    };
+  }).filter(group => group.products.length > 0); // Only show groups that have available products
+
   return (
     <>
       <Modal
@@ -655,7 +729,13 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               </View>
             </View>
 
-            {loading ? (
+            {!selectedCustomer ? (
+              <View style={styles.noItemsContainer}>
+                <Text style={styles.noItemsText}>
+                  Please select a customer first to view available free items.
+                </Text>
+              </View>
+            ) : loading ? (
               <ActivityIndicator size="large" color="#875A7B" style={styles.loader} />
             ) : (
               <>
@@ -682,7 +762,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                 </View>
 
                 <ScrollView style={styles.itemsContainer}>
-                  {ruleGroups.map(group => (
+                  {availableRuleGroups.map(group => (
                     <View key={group.ruleId} style={styles.categorySection}>
                       <View style={styles.categoryTitleContainer}>
                         <TagIcon width={20} height={20} color="#875A7B" />
@@ -693,6 +773,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                           const groupSelections = selectedItems[group.ruleId] || {};
                           const selectedQty = groupSelections[item.id] || 0;
                           const isSelected = selectedQty > 0;
+
+                          // Calculate remaining free quantity for this rule
+                          const freeItemsFromThisRule = orderLines.filter(ol => ol.isFreeItem === true);
+                          const totalUsedFreeQty = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+                          const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
+                          const remainingFreeQty = group.freeQty - totalUsedFreeQty - totalSelectedInModal;
 
                           return (
                             <TouchableOpacity
@@ -717,7 +803,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                                 {item.name}
                               </Text>
                               <Text style={styles.freeQty}>
-                                {selectedQty > 0 ? `Selected: ${selectedQty}` : `Available: ${group.freeQty}`}
+                                {selectedQty > 0 ? `Selected: ${selectedQty}` : `Available: ${remainingFreeQty + selectedQty}`}
                               </Text>
                               {/* Show lot indicator */}
                               {item.tracking === 'lot' && (
@@ -742,6 +828,56 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                       </View>
                     </View>
                   ))}
+
+                  {/* Selected Items Summary Section */}
+                  {Object.keys(selectedItems).length > 0 && (
+                    <View style={styles.selectedItemsSection}>
+                      <View style={styles.selectedItemsHeader}>
+                        <GiftIcon width={20} height={20} color="#875A7B" />
+                        <Text style={styles.selectedItemsTitle}>Selected Free Items</Text>
+                      </View>
+                      {ruleGroups.flatMap(group => {
+                        const groupSelections = selectedItems[group.ruleId] || {};
+                        return Object.entries(groupSelections).map(([productIdStr, quantity]) => {
+                          const productId = parseInt(productIdStr, 10);
+                          const item = group.products.find(p => p.id === productId);
+                          if (!item || quantity <= 0) {
+                            return null;
+                          }
+
+                          const lotInfo = lotSelections[item.id];
+                          return (
+                            <View key={`${group.ruleId}-${productId}`} style={styles.selectedItemRow}>
+                              <View style={styles.selectedItemInfo}>
+                                <Text style={styles.selectedItemName}>{item.name}</Text>
+                                <Text style={styles.selectedItemDetails}>
+                                  Quantity: {quantity}
+                                  {lotInfo && ` • Lot: ${lotInfo.lot_name}`}
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.removeSelectedButton}
+                                onPress={() => {
+                                  const newSelectedItems = { ...selectedItems };
+                                  delete newSelectedItems[group.ruleId][productId];
+                                  if (Object.keys(newSelectedItems[group.ruleId]).length === 0) {
+                                    delete newSelectedItems[group.ruleId];
+                                  }
+                                  setSelectedItems(newSelectedItems);
+                                  // Also remove lot selection
+                                  const newLotSelections = { ...lotSelections };
+                                  delete newLotSelections[item.id];
+                                  setLotSelections(newLotSelections);
+                                }}
+                              >
+                                <CloseIcon width={16} height={16} color="#dc3545" />
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        }).filter(item => item !== null);
+                      })}
+                    </View>
+                  )}
                 </ScrollView>
 
                 <View style={styles.footer}>
@@ -758,21 +894,21 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                   </TouchableOpacity>
                 </View>
 
-                {!loading && ruleGroups.length === 0 && freeIssueLists.length === 0 && (
+                {!loading && availableRuleGroups.length === 0 && freeIssueLists.length === 0 && (
                   <View style={styles.noItemsContainer}>
                     <Text style={styles.noItemsText}>
-                      {selectedCustomer && selectedCustomer.allowed_assortment_name
-                        ? `No campaigns available for your ${selectedCustomer.allowed_assortment_name} assortment. Only campaigns specifically assigned to your assortment are shown.`
-                        : selectedCustomer
-                          ? 'No assortment assigned to this customer. Please contact administrator to assign an assortment for campaign access.'
-                          : 'No campaigns available for your customer assortment.'
-                      }
+                      No free item promotions available at this time.
                     </Text>
                   </View>
                 )}
-                {!loading && ruleGroups.length === 0 && freeIssueLists.length > 0 && (
+                {!loading && availableRuleGroups.length === 0 && freeIssueLists.length > 0 && (
                   <View style={styles.noItemsContainer}>
-                    <Text style={styles.noItemsText}>No free items available for your current order.</Text>
+                    <Text style={styles.noItemsText}>
+                      {ruleGroups.length > 0
+                        ? 'No more free items available - all free quantity has been used.'
+                        : 'No free items available for your current order.'
+                      }
+                    </Text>
                   </View>
                 )}
               </>
@@ -1337,6 +1473,53 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlign: 'center',
     paddingHorizontal: 20,
+  },
+  selectedItemsSection: {
+    marginTop: 20,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 12,
+    marginHorizontal: 8,
+  },
+  selectedItemsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  selectedItemsTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#875A7B',
+    marginLeft: 8,
+  },
+  selectedItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fff',
+    padding: 10,
+    borderRadius: 6,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  selectedItemInfo: {
+    flex: 1,
+  },
+  selectedItemName: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#333',
+    marginBottom: 2,
+  },
+  selectedItemDetails: {
+    fontSize: 12,
+    color: '#666',
+  },
+  removeSelectedButton: {
+    padding: 4,
+    borderRadius: 4,
+    backgroundColor: '#f8f9fa',
   },
 
   // ... rest of your existing styles

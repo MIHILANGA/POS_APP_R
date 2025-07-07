@@ -30,9 +30,6 @@ import {
   DollarSignIcon,
   PercentIcon,
   TagIcon,
-  WifiOffIcon,
-  SyncIcon,
-  CreditCardIcon,
   MenuIcon,
 } from '../components/common/SvgIcons';
 import FreeIssueService from '../services/FreeIssueService';
@@ -51,6 +48,7 @@ interface OrderItem {
   lst_price: number;
   total: number;
   image_128?: string;
+  isFreeItem?: boolean; // Add flag to track free items
   // Add lot information for Odoo POS sync
   lot_id?: number | null;
   lot_name?: string | null;
@@ -302,6 +300,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       ...item,
       lst_price: 0,
       total: 0,
+      isFreeItem: true, // Mark as free item
     })) as OrderItem[];
 
     const updatedItems = [...orderItems, ...newFreeItems];
@@ -872,7 +871,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         visible={showFreeIssueModal}
         onClose={() => setShowFreeIssueModal(false)}
         onApplyFreeItems={handleFreeItemsApply}
-        orderLines={orderItems.map(item => ({ productId: item.id, quantity: item.quantity }))}
+        orderLines={orderItems.map(item => ({
+          productId: item.id,
+          quantity: item.quantity,
+          isFreeItem: item.isFreeItem || false,
+        }))}
         selectedCustomer={selectedCustomer}
       />
 

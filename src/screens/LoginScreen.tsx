@@ -18,6 +18,7 @@ import {
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
 import { JournalService } from '../services/JournalService';
+import FreeIssueService from '../services/FreeIssueService';
 
 const LoginScreen = () => {
   const [serverAddress, setServerAddress] = useState('');
@@ -40,8 +41,8 @@ const LoginScreen = () => {
     const loadHistory = async () => {
       const servers = await AsyncStorage.getItem('serverHistory');
       const usernames = await AsyncStorage.getItem('usernameHistory');
-      if (servers) {setServerHistory(JSON.parse(servers));}
-      if (usernames) {setUsernameHistory(JSON.parse(usernames));}
+      if (servers) { setServerHistory(JSON.parse(servers)); }
+      if (usernames) { setUsernameHistory(JSON.parse(usernames)); }
     };
     loadHistory();
   }, []);
@@ -50,10 +51,10 @@ const LoginScreen = () => {
     let history = [];
     try {
       const existing = await AsyncStorage.getItem(key);
-      if (existing) {history = JSON.parse(existing);}
+      if (existing) { history = JSON.parse(existing); }
       if (!history.includes(value)) {
         history.unshift(value);
-        if (history.length > 5) {history = history.slice(0, 5);}
+        if (history.length > 5) { history = history.slice(0, 5); }
         await AsyncStorage.setItem(key, JSON.stringify(history));
       }
     } catch { }
@@ -149,7 +150,7 @@ const LoginScreen = () => {
           const setCookie = response.headers.get('set-cookie') || response.headers.get('Set-Cookie');
           if (setCookie) {
             const match = setCookie.match(/session_id=([^;]+)/);
-            if (match) {session_id = match[1];}
+            if (match) { session_id = match[1]; }
           }
         }
 
@@ -188,6 +189,16 @@ const LoginScreen = () => {
           } catch (error) {
             console.warn('⚠️ Failed to fetch payment data:', error);
             // Don't fail login if payment data fetch fails
+          }
+
+          // Fetch and store free issue data
+          try {
+            console.log('🎁 Fetching free issue data after login...');
+            await FreeIssueService.fetchAndStoreFreeIssueData();
+            console.log('✅ Free issue data stored successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch free issue data:', error);
+            // Don't fail login if free issue data fetch fails
           }
 
           saveToHistory('serverHistory', serverAddress);

@@ -24,6 +24,7 @@ export interface OrderItem {
   write_date?: string;
   available_in_pos?: boolean;
   image_128?: string;
+  isFreeItem?: boolean; // Flag to track free items
 
   // Add lot/serial information for Odoo POS sync
   lot_id?: number | null;
