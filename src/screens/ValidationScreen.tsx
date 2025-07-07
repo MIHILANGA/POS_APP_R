@@ -107,7 +107,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   // Calculate remaining amount
   const getTotalPaid = () => {
     return Object.values(paymentAmounts).reduce((total, amount) => {
-      return total + parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+      return total + parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
     }, 0);
   };
 
@@ -201,31 +201,56 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   }, [register, sessionId, navigation]);
 
   const formatAmount = (value: string) => {
-    // Remove any non-numeric characters except decimal point
-    let cleanValue = value.replace(/[^0-9.]/g, '');
+    // Check if the value starts with minus sign
+    const isNegative = value.startsWith('-');
 
-    // If empty, return 0.00
-    if (!cleanValue) { return '0.00'; }
+    // Remove any non-numeric characters except decimal point and minus sign
+    let cleanValue = value.replace(/[^0-9.-]/g, '');
+
+    // Handle negative sign - ensure it's only at the beginning
+    if (isNegative && cleanValue.charAt(0) !== '-') {
+      cleanValue = '-' + cleanValue;
+    }
+
+    // Remove minus sign for processing, add it back later if needed
+    const absValue = cleanValue.replace('-', '');
+
+    // If empty, return 0.00 or -0.00
+    if (!absValue) { return isNegative ? '-0.00' : '0.00'; }
 
     // Handle decimal points
-    const parts = cleanValue.split('.');
+    const parts = absValue.split('.');
     if (parts.length > 1) {
       // Ensure only two decimal places
       cleanValue = parts[0] + '.' + parts[1].slice(0, 2);
+    } else {
+      cleanValue = absValue;
     }
 
     // If it's a valid number, format it with 2 decimal places
     const num = parseFloat(cleanValue);
     if (!isNaN(num)) {
-      return num.toFixed(2);
+      const formatted = num.toFixed(2);
+      return isNegative ? '-' + formatted : formatted;
     }
 
-    return cleanValue;
+    return isNegative ? '-' + cleanValue : cleanValue;
   };
 
   const handleAmountChange = (value: string, methodId: number) => {
-    // Only allow numbers and a single decimal point while typing
-    const cleanValue = value.replace(/[^0-9.]/g, '');
+    // Allow numbers, decimal point, and minus sign
+    let cleanValue = value.replace(/[^0-9.-]/g, '');
+
+    // Ensure minus sign is only at the beginning
+    if (cleanValue.includes('-')) {
+      const minusCount = cleanValue.split('-').length - 1;
+      if (minusCount > 1 || (cleanValue.indexOf('-') > 0)) {
+        // Remove extra minus signs or minus signs not at the beginning
+        cleanValue = cleanValue.charAt(0) === '-' ?
+          '-' + cleanValue.slice(1).replace(/-/g, '') :
+          cleanValue.replace(/-/g, '');
+      }
+    }
 
     // Prevent multiple decimal points
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
@@ -330,9 +355,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
         const methodId = parseInt(methodIdStr, 10);
-        const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+        const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
 
-        if (amountNum > 0) {
+        if (amountNum !== 0) {
           const method = paymentMethods.find(pm => pm.odooId === methodId);
           if (method) {
             paymentData.push({
@@ -548,11 +573,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           style={styles.amountInput}
           value={amount}
           onChangeText={(value) => handleAmountChange(value, methodId)}
-          keyboardType="numeric"
+          keyboardType="numbers-and-punctuation"
           onFocus={() => handleMethodSelect(methodId)}
           onBlur={() => handleInputBlur(methodId)}
           selectTextOnFocus
-          placeholder="0.00"
+          placeholder="0.00 (- for refund)"
         />
       </TouchableOpacity>
     );
@@ -669,19 +694,24 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         </View>
 
         {/* Payment Summary */}
-        {getTotalPaid() > 0 && (
+        {getTotalPaid() !== 0 && (
           <View style={styles.summarySection}>
             <Text style={styles.sectionTitle}>Payment Summary</Text>
             {Object.entries(paymentAmounts).map(([methodIdStr, amount]) => {
               const methodId = parseInt(methodIdStr, 10);
-              const amountNum = parseFloat(amount.replace(/[^0-9.]/g, '') || '0');
+              const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
 
-              if (amountNum > 0) {
+              if (amountNum !== 0) {
                 const method = paymentMethods.find(pm => pm.odooId === methodId);
                 return (
                   <View key={methodId} style={styles.summaryRow}>
                     <Text style={styles.summaryMethod}>{method?.name}</Text>
-                    <Text style={styles.summaryAmount}>LKR {amountNum.toFixed(2)}</Text>
+                    <Text style={[
+                      styles.summaryAmount,
+                      amountNum < 0 && styles.summaryAmountNegative,
+                    ]}>
+                      LKR {amountNum.toFixed(2)}
+                    </Text>
                   </View>
                 );
               }
@@ -690,7 +720,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.summaryTotalLabel}>Total Paid:</Text>
-              <Text style={styles.summaryTotalAmount}>LKR {getTotalPaid().toFixed(2)}</Text>
+              <Text style={[
+                styles.summaryTotalAmount,
+                getTotalPaid() < 0 && styles.summaryAmountNegative,
+              ]}>
+                LKR {getTotalPaid().toFixed(2)}
+              </Text>
             </View>
           </View>
         )}
@@ -896,6 +931,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#48BB78',
     fontWeight: 'bold',
+  },
+  summaryAmountNegative: {
+    color: '#E53E3E',
   },
   validateButton: {
     backgroundColor: '#4A90E2',
