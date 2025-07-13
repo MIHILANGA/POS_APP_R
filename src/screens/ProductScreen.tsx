@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
@@ -38,6 +38,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
   const [closing, setClosing] = useState(false);
+  const [closingBalance, setClosingBalance] = useState('0.00');
   const [products, setProducts] = useState<OdooProduct[]>([]);
   const [quantities, setQuantities] = useState<{ [id: number]: number }>({});
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -83,7 +84,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }), {});
       setQuantities(loadedQuantities);
     }
-  }, []);
+  }, [currentItems]);
 
   const totalAmount = useMemo(() => {
     return orderItems.reduce((sum, item) => sum + item.total, 0);
@@ -113,7 +114,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     return () => backHandler.remove();
   }, []);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoadingProducts(true);
     try {
       console.log('🔄 Loading data from local database...');
@@ -137,7 +138,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setLoadingProducts(false);
     }
-  };
+  }, []);
 
   const syncWithServer = async () => {
     // Check if online first
@@ -219,7 +220,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   // Initial load
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
@@ -716,6 +717,151 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     return false;
   };
+
+  // Fetch closing balance from Odoo
+  const calculateClosingBalance = useCallback(async () => {
+    // Helper function to calculate balance from cash statement lines
+    const calculateFromCashStatements = async (serverAddress: string, session_id: string, startBalance: number) => {
+      try {
+        console.log('💰 Calculating from cash statement lines...');
+        
+        // Get cash statement lines for this session
+        const statementsPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'account.bank.statement.line',
+            method: 'search_read',
+            args: [
+              [['pos_session_id', '=', sessionId], ['journal_id.type', '=', 'cash']],
+              ['amount'],
+            ],
+            kwargs: {},
+          },
+          id: new Date().getTime(),
+        };
+
+        const statementsResponse = await fetch(`${serverAddress}/web/dataset/call_kw/account.bank.statement.line/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(statementsPayload),
+          credentials: 'include',
+        });
+
+        const statementsData = await statementsResponse.json();
+        
+        if (statementsData.error) {
+          console.error('❌ Error fetching statement lines:', statementsData.error);
+          // Fallback to start balance if we can't get statements
+          setClosingBalance(startBalance.toFixed(2));
+          return;
+        }
+
+        // Calculate total cash movements
+        const totalCashMovements = statementsData.result?.reduce((total: number, line: any) => {
+          return total + (line.amount || 0);
+        }, 0) || 0;
+
+        // Expected closing balance = start balance + cash movements
+        const expectedClosingBalance = startBalance + totalCashMovements;
+        
+        setClosingBalance(expectedClosingBalance.toFixed(2));
+        console.log('💰 Calculated closing balance from statements:', {
+          startBalance,
+          totalCashMovements,
+          expectedClosingBalance,
+          statementLinesCount: statementsData.result?.length || 0,
+        });
+        
+      } catch (error) {
+        console.error('❌ Error calculating from cash statements:', error);
+        // Fallback to start balance
+        setClosingBalance(startBalance.toFixed(2));
+      }
+    };
+
+    try {
+      console.log('💰 Fetching closing balance from Odoo...');
+      
+      // Get session info for API call
+      const { serverAddress, session_id } = await getSessionInfo();
+      
+      // First, try to get session details
+      const sessionDetailsPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.session',
+          method: 'read',
+          args: [sessionId, ['cash_register_balance_start', 'cash_register_balance_end', 'cash_register_difference']],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(sessionDetailsPayload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      
+      if (data.error) {
+        console.error('❌ Error fetching session details from Odoo:', data.error);
+        throw new Error(data.error.data?.message || 'Failed to fetch session details');
+      }
+
+      if (data.result && data.result.length > 0) {
+        const sessionData = data.result[0];
+        const startBalance = sessionData.cash_register_balance_start || 0;
+        const endBalance = sessionData.cash_register_balance_end || 0;
+        
+        // If we have an end balance already calculated, use it
+        // Otherwise, try to calculate from cash statements
+        if (endBalance && endBalance !== 0) {
+          setClosingBalance(endBalance.toFixed(2));
+          console.log('💰 Using pre-calculated end balance from Odoo:', endBalance);
+        } else {
+          // Try to calculate from cash statement lines
+          await calculateFromCashStatements(serverAddress, session_id, startBalance);
+        }
+      } else {
+        console.warn('⚠️ No session data returned from Odoo');
+        setClosingBalance('0.00');
+      }
+    } catch (error) {
+      console.error('❌ Error fetching closing balance from Odoo:', error);
+      
+      // Fallback to local calculation if Odoo fetch fails
+      try {
+        console.log('🔄 Falling back to local calculation...');
+        // Use simple fallback since we can't get proper total amount
+        const fallbackBalance = 0;
+        setClosingBalance(fallbackBalance.toFixed(2));
+        console.log('💰 Fallback closing balance set to:', fallbackBalance.toFixed(2));
+      } catch (fallbackError) {
+        console.error('❌ Fallback calculation also failed:', fallbackError);
+        setClosingBalance('0.00');
+      }
+    }
+  }, [sessionId]);
+
+
+
+  // Calculate closing balance when modal opens
+  useEffect(() => {
+    if (showCloseModal) {
+      calculateClosingBalance();
+    }
+  }, [showCloseModal, calculateClosingBalance]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -1317,6 +1463,13 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Closing Register</Text>
+            
+            {/* Closing Balance Display */}
+            <View style={styles.balanceContainer}>
+              <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
+              <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
+            </View>
+            
             <Text style={styles.modalLabel}>Cash Count</Text>
             <TextInput
               style={styles.modalInput}
@@ -1326,6 +1479,16 @@ const ProductScreen = ({ route, navigation }: any) => {
               placeholder="Enter closing cash count"
               autoFocus
             />
+            
+            {/* Show difference if cash count is entered */}
+            {cashCount && !isNaN(parseFloat(cashCount)) && (
+              <View style={styles.differenceContainer}>
+                <Text style={styles.differenceLabel}>
+                  Difference: LKR {(parseFloat(cashCount) - parseFloat(closingBalance)).toFixed(2)}
+                </Text>
+              </View>
+            )}
+            
             <Text style={styles.modalLabel}>Closing note</Text>
             <TextInput
               style={[styles.modalInput, { height: 60 }]}
@@ -2074,6 +2237,37 @@ const styles = StyleSheet.create({
   disabledButton: {
     backgroundColor: '#ccc',
     opacity: 0.6,
+  },
+  balanceContainer: {
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
+  },
+  balanceLabel: {
+    fontSize: 14,
+    color: '#6c757d',
+    marginBottom: 4,
+  },
+  balanceAmount: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#28a745',
+  },
+  differenceContainer: {
+    backgroundColor: '#fff3cd',
+    padding: 8,
+    borderRadius: 4,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  differenceLabel: {
+    fontSize: 14,
+    color: '#856404',
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });
 
