@@ -299,7 +299,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   };
 
   const handleValidate = () => {
-    if (Math.abs(remainingAmount) < 0.01) { // Allow for small floating point differences
+    // Allow validation when remaining amount is 0 or very close to 0 (for floating point precision)
+    const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
+
+    if (isPaymentComplete) {
       Alert.alert(
         'Confirm Payment',
         'Are you sure you want to process this payment?',
@@ -376,7 +379,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         }
       }
 
-      if (paymentData.length === 0) {
+      // Allow validation without payment methods if total amount is 0
+      if (paymentData.length === 0 && totalAmount > 0) {
         Alert.alert('Error', 'No payment methods selected');
         return;
       }
