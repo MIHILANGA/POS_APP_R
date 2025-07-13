@@ -243,6 +243,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const updateItemQuantity = (itemKey: string, newQuantity: number) => {
+    // Find the item to check if it's a free item
+    const selectedItemIndex = orderItems.findIndex((item, index) =>
+      getItemKey(item, index) === itemKey
+    );
+
+    if (selectedItemIndex >= 0) {
+      const selectedItem = orderItems[selectedItemIndex];
+
+      // Prevent quantity changes for free issue items
+      if (selectedItem.isFreeItem) {
+        Alert.alert(
+          'Cannot Modify Free Item',
+          'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+    }
+
     const updatedItems = orderItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
       return prevItemKey === itemKey
@@ -257,6 +276,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const updateItemPrice = (itemKey: string, newPrice: number) => {
+    // Find the item to check if it's a free item
+    const selectedItemIndex = orderItems.findIndex((item, index) =>
+      getItemKey(item, index) === itemKey
+    );
+
+    if (selectedItemIndex >= 0) {
+      const selectedItem = orderItems[selectedItemIndex];
+
+      // Prevent price changes for free issue items
+      if (selectedItem.isFreeItem) {
+        Alert.alert(
+          'Cannot Modify Free Item',
+          'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+    }
+
     const updatedItems = orderItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
       return prevItemKey === itemKey
@@ -426,7 +464,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         },
         body: JSON.stringify(item),
       });
-      if (!response.ok) {throw new Error('Failed to add item to server');}
+      if (!response.ok) { throw new Error('Failed to add item to server'); }
     } catch (error) {
       console.error('Error syncing add item:', error);
       throw error;
@@ -444,7 +482,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         },
         body: JSON.stringify(item),
       });
-      if (!response.ok) {throw new Error('Failed to update item on server');}
+      if (!response.ok) { throw new Error('Failed to update item on server'); }
     } catch (error) {
       console.error('Error syncing update item:', error);
       throw error;
@@ -460,7 +498,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           'X-Session-ID': session_id || '',
         },
       });
-      if (!response.ok) {throw new Error('Failed to delete item from server');}
+      if (!response.ok) { throw new Error('Failed to delete item from server'); }
     } catch (error) {
       console.error('Error syncing delete item:', error);
       throw error;
@@ -642,19 +680,29 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
     const isRefund = item.quantity < 0;
+    const isFreeItem = item.isFreeItem;
 
     return (
       <TouchableOpacity
         style={[
           styles.orderItem,
           isSelected && styles.selectedOrderItem,
+          isFreeItem && styles.freeOrderItem,
         ]}
         onPress={() => handleItemPress(item, index)}
       >
         <View style={styles.itemDetails}>
-          <Text style={styles.itemName}>
-            {item.name}
-          </Text>
+          <View style={styles.itemNameContainer}>
+            <Text style={styles.itemName}>
+              {item.name}
+            </Text>
+            {isFreeItem && (
+              <View style={styles.freeItemBadge}>
+                <GiftIcon width={12} height={12} color="#fff" />
+                <Text style={styles.freeItemBadgeText}>FREE</Text>
+              </View>
+            )}
+          </View>
           {item.lot_name && (
             <Text style={styles.lotInfoText}>
               Lot: {item.lot_name}
@@ -665,11 +713,22 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {item.total < 0 ? 'CASH REFUND' : 'ITEM REFUND'}
             </Text>
           )}
+          {isFreeItem && (
+            <Text style={styles.freeItemNote}>
+              Cannot be modified - Use Free Issues to change
+            </Text>
+          )}
         </View>
-        <Text style={styles.itemQuantity}>
+        <Text style={[
+          styles.itemQuantity,
+          isFreeItem && styles.freeItemText,
+        ]}>
           {item.quantity} x {item.lst_price || item.price || 0}
         </Text>
-        <Text style={styles.itemTotal}>
+        <Text style={[
+          styles.itemTotal,
+          isFreeItem && styles.freeItemText,
+        ]}>
           {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
         </Text>
       </TouchableOpacity>
@@ -735,7 +794,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           >
             <GiftIcon width={24} height={24} color={
               !selectedCustomer ? '#ccc' :
-              hasFreeItems ? '#fff' : '#875A7B'
+                hasFreeItems ? '#fff' : '#875A7B'
             } />
             <Text style={[
               styles.actionButtonText,
@@ -797,29 +856,79 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
             {/* Right Column: Mode & Action Buttons */}
             <View style={styles.rightColumnButtons}>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'qty' && styles.activeModeButton]}
-                onPress={() => handleModeChange('qty')}
-              >
-                <TagIcon width={20} height={20} color={inputMode === 'qty' ? '#fff' : '#875A7B'} />
-                <Text style={[styles.modeButtonText, inputMode === 'qty' && styles.activeModeButtonText]}>Qty</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'disc' && styles.activeModeButton]}
-                onPress={() => handleModeChange('disc')}
-                disabled={true}
-              >
-                <PercentIcon width={20} height={20} color={inputMode === 'disc' ? '#fff' : '#875A7B'} />
-                <Text style={[styles.modeButtonText, inputMode === 'disc' && styles.activeModeButtonText]}>Disc</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modeButton, inputMode === 'price' && styles.activeModeButton]}
-                onPress={() => handleModeChange('price')}
-                disabled={true}
-              >
-                <DollarSignIcon width={20} height={20} color={inputMode === 'price' ? '#fff' : '#875A7B'} />
-                <Text style={[styles.modeButtonText, inputMode === 'price' && styles.activeModeButtonText]}>Price</Text>
-              </TouchableOpacity>
+              {(() => {
+                // Check if selected item is a free issue item
+                const selectedItemIndex = selectedItemKey ? orderItems.findIndex((item, index) =>
+                  getItemKey(item, index) === selectedItemKey
+                ) : -1;
+                const selectedItem = selectedItemIndex >= 0 ? orderItems[selectedItemIndex] : null;
+                const isSelectedItemFree = selectedItem?.isFreeItem || false;
+
+                return (
+                  <>
+                    <TouchableOpacity
+                      style={[
+                        styles.modeButton,
+                        inputMode === 'qty' && styles.activeModeButton,
+                        isSelectedItemFree && styles.disabledModeButton,
+                      ]}
+                      onPress={() => handleModeChange('qty')}
+                      disabled={isSelectedItemFree}
+                    >
+                      <TagIcon width={20} height={20} color={
+                        isSelectedItemFree ? '#ccc' : (inputMode === 'qty' ? '#fff' : '#875A7B')
+                      } />
+                      <Text style={[
+                        styles.modeButtonText,
+                        inputMode === 'qty' && styles.activeModeButtonText,
+                        isSelectedItemFree && styles.disabledModeButtonText,
+                      ]}>
+                        Qty
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.modeButton,
+                        inputMode === 'disc' && styles.activeModeButton,
+                        isSelectedItemFree && styles.disabledModeButton,
+                      ]}
+                      onPress={() => handleModeChange('disc')}
+                      disabled={true || isSelectedItemFree} // Already disabled + free item check
+                    >
+                      <PercentIcon width={20} height={20} color={
+                        isSelectedItemFree ? '#ccc' : (inputMode === 'disc' ? '#fff' : '#875A7B')
+                      } />
+                      <Text style={[
+                        styles.modeButtonText,
+                        inputMode === 'disc' && styles.activeModeButtonText,
+                        isSelectedItemFree && styles.disabledModeButtonText,
+                      ]}>
+                        Disc
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.modeButton,
+                        inputMode === 'price' && styles.activeModeButton,
+                        isSelectedItemFree && styles.disabledModeButton,
+                      ]}
+                      onPress={() => handleModeChange('price')}
+                      disabled={true || isSelectedItemFree} // Already disabled + free item check
+                    >
+                      <DollarSignIcon width={20} height={20} color={
+                        isSelectedItemFree ? '#ccc' : (inputMode === 'price' ? '#fff' : '#875A7B')
+                      } />
+                      <Text style={[
+                        styles.modeButtonText,
+                        inputMode === 'price' && styles.activeModeButtonText,
+                        isSelectedItemFree && styles.disabledModeButtonText,
+                      ]}>
+                        Price
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                );
+              })()}
               <TouchableOpacity
                 style={styles.clearButton}
                 onPress={() => handleKeyPress('clear')}
@@ -1176,6 +1285,42 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     marginTop: 4,
     fontWeight: 'bold',
+  },
+  // Free issue item styles
+  freeOrderItem: {
+    backgroundColor: '#f8f9fa',
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
+  },
+  itemNameContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  freeItemBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#28a745',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 8,
+  },
+  freeItemBadgeText: {
+    fontSize: 8,
+    color: '#fff',
+    fontWeight: 'bold',
+    marginLeft: 2,
+  },
+  freeItemNote: {
+    fontSize: 10,
+    color: '#6c757d',
+    fontStyle: 'italic',
+    marginTop: 2,
+  },
+  freeItemText: {
+    color: '#28a745',
+    fontWeight: '500',
   },
 });
 
