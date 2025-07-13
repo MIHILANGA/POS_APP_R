@@ -63,6 +63,7 @@ type RouteOrderDetails = {
     lot_id?: number | null;
     lot_name?: string | null;
     has_lot?: boolean;
+    isFreeItem?: boolean; // Add flag to track free items
     pack_lot_ids?: Array<{
       lot_id: number;
       lot_name: string;
@@ -250,6 +251,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           lot_name: line.lotName,
           has_lot: line.hasLot,
           pack_lot_ids: line.packLotIds ? JSON.parse(line.packLotIds) : [],
+          // 🆕 Free items are identified by zero price
+          isFreeItem: line.priceUnit === 0,
         })),
         payments: dbOrderDetails.paymentLines.map(payment => ({
           methodName: payment.paymentMethodName,
@@ -317,7 +320,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const items = displayData.items.map(item => `
       <div style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-          <span style="font-weight: 500; flex: 1;">${item.name}</span>
+          <span style="font-weight: 500; flex: 1;">${item.name}${item.isFreeItem ? ' (free)' : ''}</span>
           <span style="font-weight: bold;">LKR ${item.total.toFixed(2)}</span>
         </div>
         <div style="font-size: 12px; color: #666; font-style: italic;">
@@ -329,7 +332,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const payments = displayData.payments.map(payment => `
       <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
         <span>${payment.methodName}</span>
-        <span style="font-weight: 500;">${payment.amount.toFixed(2)}</span>
+        <span style="font-weight: 500;">LKR ${payment.amount.toFixed(2)}</span>
       </div>
     `).join('');
 
@@ -347,13 +350,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Previous Outstanding</span>
-          <span style="font-weight: 500;">${orderDetails.customer.outstanding.toFixed(2)}</span>
+          <span style="font-weight: 500;">LKR ${orderDetails.customer.outstanding.toFixed(2)}</span>
         </div>
         <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
-          <div style="display: flex; justify-content: space-between;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-weight: bold;">Total Outstanding</span>
             <span style="font-weight: bold;">
-              ${(orderDetails.customer.outstanding +
+              LKR ${(orderDetails.customer.outstanding +
         displayData.payments
           .filter(payment => payment.methodType === 'credit')
           .reduce((sum, payment) => sum + payment.amount, 0)
@@ -426,18 +429,18 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               color: #666;
             }
             .total-section {
-              text-align: right;
               margin: 16px 0;
             }
             .total-row {
               display: flex;
-              justify-content: flex-end;
+              justify-content: space-between;
               align-items: center;
+              font-size: 18px;
+              font-weight: bold;
             }
             .total-label {
               font-size: 18px;
               font-weight: bold;
-              margin-right: 20px;
             }
             .total-amount {
               font-size: 18px;
@@ -462,6 +465,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               font-size: 11px;
               color: #666;
               margin-bottom: 2px;
+            }
+            .thank-you {
+              text-align: center;
+              font-size: 16px;
+              font-weight: bold;
+              margin: 16px 0;
             }
             .center-divider {
               text-align: center;
@@ -542,7 +551,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           ${customerOutstanding}
 
           <div class="divider"></div>
-
+          <div class="thank-you">Thank You!</div>
           <!-- Footer -->
           <div class="footer">
             <div class="footer-text">Software Solutions by Cygnusone</div>
@@ -1205,7 +1214,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 <View key={index} style={styles.itemContainer}>
                   {/* Product Name */}
                   <View style={styles.itemRow}>
-                    <Text style={styles.productName}>{item.name}</Text>
+                    <Text style={styles.productName}>
+                      {item.name}{item.isFreeItem ? ' (free)' : ''}
+                    </Text>
                     <Text style={styles.itemPrice}>LKR {item.total.toFixed(2)}</Text>
                   </View>
 
@@ -1240,7 +1251,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             {/* Double line for emphasis */}
             <View style={styles.doubleDivider}>
               <View style={styles.divider} />
-              <View style={[styles.divider, { marginTop: 2 }]} />
+              <View style={styles.dividerWithMargin} />
             </View>
 
             {/* Payment Details */}
@@ -1249,7 +1260,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               {displayData.payments.map((payment, index) => (
                 <View key={index} style={styles.paymentRow}>
                   <Text style={styles.paymentMethod}>{payment.methodName}</Text>
-                  <Text style={styles.paymentAmount}>{payment.amount.toFixed(2)}</Text>
+                  <Text style={styles.paymentAmount}>LKR {payment.amount.toFixed(2)}</Text>
                 </View>
               ))}
             </View>
@@ -1267,7 +1278,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingLabel}>Today Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
-                      {displayData.payments
+                      LKR {displayData.payments
                         .filter(payment => payment.methodType === 'credit')
                         .reduce((sum, payment) => sum + payment.amount, 0)
                         .toFixed(2)}
@@ -1278,7 +1289,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
-                      {orderDetails.customer.outstanding.toFixed(2)}
+                      LKR {orderDetails.customer.outstanding.toFixed(2)}
                     </Text>
                   </View>
 
@@ -1289,7 +1300,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
                     <Text style={styles.outstandingTotalAmount}>
-                      {(
+                      LKR {(
                         orderDetails.customer.outstanding +
                         displayData.payments
                           .filter(payment => payment.methodType === 'credit')
@@ -1303,6 +1314,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {/* Divider */}
             <View style={styles.divider} />
+
+            {/* Thank You Message */}
+            <View style={styles.thankYouSection}>
+              <Text style={styles.thankYouText}>Thank You!</Text>
+            </View>
 
             {/* Footer */}
             <View style={styles.footer}>
@@ -1501,6 +1517,12 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: '#ddd',
     marginVertical: 6,
+  },
+  dividerWithMargin: {
+    height: 1,
+    backgroundColor: '#ddd',
+    marginVertical: 6,
+    marginTop: 2,
   },
   doubleDivider: {
     marginVertical: 6,
@@ -1798,6 +1820,17 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
     fontWeight: '500',
+  },
+  // Thank You section styles
+  thankYouSection: {
+    alignItems: 'center',
+    marginVertical: 12,
+  },
+  thankYouText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    textAlign: 'center',
   },
 });
 
