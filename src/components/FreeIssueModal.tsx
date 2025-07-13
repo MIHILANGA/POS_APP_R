@@ -120,24 +120,28 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       try {
         // First try to load from local storage
         console.log('🎁 Trying to load free issue data from local storage...');
-        const localRules = await FreeIssueService.getLocalFreeIssueRules();
+        const localData = await FreeIssueService.getLocalFreeIssueData();
 
-        if (localRules && localRules.length > 0) {
-          console.log(`✅ Found ${localRules.length} free issue rules in local storage`);
-          // Process local rules similar to server response
-          setRuleGroups(localRules.map((rule: any) => ({
-            id: rule.id,
-            name: rule.description || rule.name || 'Free Issue',
-            products: rule.product_ids || [],
-            minQuantity: rule.min_quantity || 0,
-            freeQuantity: rule.free_quantity || 1,
-            freeIssueId: rule.free_issue_id || null,
-          })));
+        if (localData && localData.lists && localData.lists.length > 0) {
+          console.log('✅ Found free issue data in local storage:', {
+            lists: localData.lists.length,
+            rules: localData.rules.length,
+            products: localData.products.length,
+            firstListName: localData.lists[0]?.name,
+            firstRuleName: localData.rules[0]?.name,
+            firstProductName: localData.products[0]?.name,
+          });
+          
+          setFreeIssueLists(localData.lists);
+          if (localData.lists.length > 0) {
+            setSelectedListId(localData.lists[0].id);
+          }
+
           setLoading(false);
           return;
         }
 
-        console.log('📡 No local rules found, fetching from server...');
+        console.log('📡 No local data found, fetching from server...');
         const serverAddress = await AsyncStorage.getItem('lastServerAddress');
         const session_id = await AsyncStorage.getItem('session_id');
 
@@ -296,6 +300,92 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     const fetchRules = async () => {
       setLoading(true);
       try {
+        // First try to get data from local storage
+        const localData = await FreeIssueService.getLocalFreeIssueData();
+        
+        if (localData && localData.rules && localData.rules.length > 0) {
+          console.log('🎁 Using local data for free issue rules');
+          
+          // Filter rules for the selected list
+          const rulesForList = localData.rules.filter((rule: any) => {
+            const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
+              ? rule.pos_free_issue_id[0]
+              : rule.pos_free_issue_id;
+            return ruleIssueId === selectedListId;
+          });
+
+          console.log(`📋 Found ${rulesForList.length} rules for selected list ${selectedListId}`);
+
+          const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
+          
+          // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
+          const qualifyingRules = rulesForList.map((line: any) => {
+            const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
+            // Only count non-free items when calculating qualifying quantity
+            const totalQty = safeOrderLines
+              .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
+              .reduce((sum, ol) => sum + ol.quantity, 0);
+            const timesSatisfied = Math.floor(totalQty / line.quantity);
+
+            console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
+
+            return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
+          })
+            // Only show rules where the order contains products from product_ids (purchasing products)
+            .filter((rule: any) =>
+              rule.timesSatisfied > 0 &&
+              safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
+            );
+
+          // Get product details from local data
+          if (qualifyingRules.length > 0) {
+            const allFreeProductIds = qualifyingRules.flatMap((line: any) =>
+              Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []
+            );
+
+            const productDetails = localData.products.filter((p: any) =>
+              allFreeProductIds.includes(Number(p.id))
+            );
+
+            console.log(`🎯 Found ${productDetails.length} free products in local data`);
+
+            const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
+              const freeProducts = productDetails.filter((p: any) =>
+                Array.isArray(line.qualify_product_ids) &&
+                line.qualify_product_ids.map(Number).includes(Number(p.id))
+              ).map((product: any) => ({
+                id: product.id,
+                name: product.name,
+                image_128: product.image_128,
+                quantity: line.totalFreeQty,
+                categ_id: product.categ_id,
+                tracking: product.tracking,
+              }));
+
+              return {
+                ruleId: line.id,
+                ruleDescription: line.name,
+                freeQty: line.totalFreeQty,
+                products: freeProducts,
+              };
+            });
+
+            console.log(`🎁 Created ${updatedRuleGroups.length} rule groups from local data`);
+            setRuleGroups(updatedRuleGroups);
+            setSelectedItems({});
+            setLoading(false);
+            return;
+          } else {
+            console.log('🚫 No qualifying rules found in local data');
+            setRuleGroups([]);
+            setSelectedItems({});
+            setLoading(false);
+            return;
+          }
+        }
+
+        // Fall back to server if no local data
+        console.log('📡 No local data, fetching rules from server...');
         const serverAddress = await AsyncStorage.getItem('lastServerAddress');
         const session_id = await AsyncStorage.getItem('session_id');
         // Fetch rules for selected list

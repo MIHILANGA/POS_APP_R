@@ -194,7 +194,7 @@ const LoginScreen = () => {
           // Fetch and store free issue data
           try {
             console.log('🎁 Fetching free issue data after login...');
-            await FreeIssueService.fetchAndStoreFreeIssueData();
+            await FreeIssueService.syncAllFreeIssueData();
             console.log('✅ Free issue data stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch free issue data:', error);

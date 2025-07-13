@@ -14,82 +14,190 @@ export class FreeIssueService {
         return;
       }
 
-      console.log('🎁 Fetching free issue rules from server...');
+      console.log('🎁 Fetching complete free issue data from server...');
 
-      // Fetch all free.issue.line and related data
-      const payload = {
+      // 1. Fetch all pos.free.issue lists
+      console.log('📋 Fetching free issue lists...');
+      const listPayload = {
         jsonrpc: '2.0',
         method: 'call',
         params: {
-          model: 'free.issue.line',
+          model: 'pos.free.issue',
           method: 'search_read',
           args: [],
           kwargs: {
-            fields: [
-              'id',
-              'description',
-              'product_ids',
-              'min_quantity',
-              'free_quantity',
-              'free_issue_id',
-            ],
-            domain: [['free_issue_id.active', '=', true]],
+            fields: ['id', 'name', 'line_ids'],
+            domain: [],
           },
         },
         id: new Date().getTime(),
       };
 
-      const response = await fetch(
-        `${serverAddress}/web/dataset/call_kw/free.issue.line/search_read`,
+      const listResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.free.issue/search_read`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Cookie: `session_id=${session_id}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(listPayload),
           credentials: 'include',
         },
       );
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      if (!listResponse.ok) {
+        throw new Error(`HTTP error! status: ${listResponse.status}`);
       }
 
-      const data = await response.json();
+      const listData = await listResponse.json();
+      const freeIssueLists = listData.result || [];
 
-      if (data.result && Array.isArray(data.result)) {
-        await AsyncStorage.setItem(
-          'freeIssueRules',
-          JSON.stringify(data.result),
+      // 2. Fetch all pos.free.issue.line rules
+      console.log('📝 Fetching free issue rules...');
+      let freeIssueRules = [];
+      if (freeIssueLists.length > 0) {
+        const allListIds = freeIssueLists.map((l: any) => l.id);
+        const rulePayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.free.issue.line',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity', 'pos_free_issue_id'],
+              domain: [['pos_free_issue_id', 'in', allListIds]],
+            },
+          },
+          id: new Date().getTime(),
+        };
+
+        const ruleResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${session_id}`,
+            },
+            body: JSON.stringify(rulePayload),
+            credentials: 'include',
+          },
         );
-        console.log(`✅ Stored ${data.result.length} free issue rules locally`);
-      } else {
-        console.warn('⚠️ No free issue rules found or invalid response format');
-        await AsyncStorage.setItem('freeIssueRules', JSON.stringify([]));
+
+        if (ruleResponse.ok) {
+          const ruleData = await ruleResponse.json();
+          freeIssueRules = ruleData.result || [];
+        }
       }
+
+      // 3. Fetch product details for all free products
+      console.log('🛍️ Fetching free product details...');
+      const allFreeProductIds = freeIssueRules.flatMap((rule: any) =>
+        Array.isArray(rule.qualify_product_ids) ? rule.qualify_product_ids : []
+      );
+
+      let productDetails = [];
+      if (allFreeProductIds.length > 0) {
+        const productPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.product',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'],
+              domain: [['id', 'in', allFreeProductIds]],
+            },
+          },
+          id: new Date().getTime(),
+        };
+
+        const productResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/product.product/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${session_id}`,
+            },
+            body: JSON.stringify(productPayload),
+            credentials: 'include',
+          },
+        );
+
+        if (productResponse.ok) {
+          const productData = await productResponse.json();
+          productDetails = productData.result || [];
+        }
+      }
+
+      // 4. Store all data structures
+      const freeIssueData = {
+        lists: freeIssueLists,
+        rules: freeIssueRules,
+        products: productDetails,
+        lastSync: new Date().toISOString(),
+      };
+
+      await AsyncStorage.setItem(
+        'freeIssueData',
+        JSON.stringify(freeIssueData),
+      );
+
+      console.log('✅ Stored complete free issue data:', {
+        lists: freeIssueLists.length,
+        rules: freeIssueRules.length,
+        products: productDetails.length,
+      });
+
     } catch (error) {
       console.error('❌ Error fetching/storing free issue data:', error);
-      // Store empty array on error to prevent app crashes
-      await AsyncStorage.setItem('freeIssueRules', JSON.stringify([]));
+      // Store empty data on error to prevent app crashes
+      const emptyData = {
+        lists: [],
+        rules: [],
+        products: [],
+        lastSync: new Date().toISOString(),
+      };
+      await AsyncStorage.setItem('freeIssueData', JSON.stringify(emptyData));
     }
   }
 
-  static async getLocalFreeIssueRules() {
+  static async getLocalFreeIssueData() {
     try {
-      const rules = await AsyncStorage.getItem('freeIssueRules');
-      return rules ? JSON.parse(rules) : [];
+      const data = await AsyncStorage.getItem('freeIssueData');
+      return data ? JSON.parse(data) : { lists: [], rules: [], products: [] };
     } catch (error) {
-      console.error('❌ Error getting local free issue rules:', error);
-      return [];
+      console.error('❌ Error getting local free issue data:', error);
+      return { lists: [], rules: [], products: [] };
     }
+  }
+
+  // Legacy method for backward compatibility
+  static async getLocalFreeIssueRules() {
+    const data = await this.getLocalFreeIssueData();
+    return data.rules || [];
+  }
+
+  static async getLocalFreeIssueLists() {
+    const data = await this.getLocalFreeIssueData();
+    return data.lists || [];
+  }
+
+  static async getLocalFreeIssueProducts() {
+    const data = await this.getLocalFreeIssueData();
+    return data.products || [];
   }
 
   // Check if local free issue data is available
   static async hasLocalFreeIssueData(): Promise<boolean> {
     try {
-      const rules = await AsyncStorage.getItem('freeIssueRules');
-      return rules ? JSON.parse(rules).length > 0 : false;
+      const data = await AsyncStorage.getItem('freeIssueData');
+      const parsedData = data ? JSON.parse(data) : null;
+      return parsedData && (parsedData.lists?.length > 0 || parsedData.rules?.length > 0);
     } catch (error) {
       console.error('❌ Error checking local free issue data:', error);
       return false;
@@ -99,7 +207,8 @@ export class FreeIssueService {
   // Clear local free issue data
   static async clearLocalFreeIssueData(): Promise<void> {
     try {
-      await AsyncStorage.removeItem('freeIssueRules');
+      await AsyncStorage.removeItem('freeIssueData');
+      await AsyncStorage.removeItem('freeIssueRules'); // Remove legacy data too
       console.log('✅ Local free issue data cleared');
     } catch (error) {
       console.error('❌ Error clearing local free issue data:', error);
@@ -113,6 +222,12 @@ export class FreeIssueService {
         FreeIssueService.fetchAndStoreFreeIssueData();
       }
     });
+  }
+
+  // Sync all free issue data (wrapper method for consistency with other services)
+  static async syncAllFreeIssueData() {
+    console.log('🔄 Syncing all free issue data...');
+    await this.fetchAndStoreFreeIssueData();
   }
 }
 
