@@ -387,24 +387,42 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log('💰 Credit amount to add to outstanding:', creditAmount);
 
-      // 🆕 Step 2: Update inventory quantities (products and lots)
+      // 🆕 Step 2: Update inventory quantities (products and lots) - ONLY for positive quantities
       console.log('📦 Starting inventory updates...');
 
-      // Prepare inventory items for product quantity updates
-      const inventoryItems = items.map(item => ({
-        productId: item.id,
-        quantity: item.quantity,
-        lot_id: item.lot_id,
-        lot_name: item.lot_name,
-        has_lot: item.has_lot || false,
-      }));
+      // Prepare inventory items for product quantity updates - FILTER OUT negative quantities
+      const inventoryItems = items
+        .filter(item => item.quantity > 0) // Only process positive quantities
+        .map(item => ({
+          productId: item.id,
+          quantity: item.quantity,
+          lot_id: item.lot_id,
+          lot_name: item.lot_name,
+          has_lot: item.has_lot || false,
+        }));
 
-      // Update product quantities
-      await ProductUpdateService.updateInventoryBatch(inventoryItems);
+      console.log(`📦 Processing inventory updates for ${inventoryItems.length} items (filtered out ${items.length - inventoryItems.length} negative quantity items)`);
 
-      // 🆕 Update lot quantities for items with lots
+      // Log items being skipped
+      const skippedItems = items.filter(item => item.quantity <= 0);
+      if (skippedItems.length > 0) {
+        console.log('⚠️ Skipping inventory updates for returned/damaged items:', skippedItems.map(item => ({
+          name: item.name,
+          quantity: item.quantity,
+          reason: 'Negative quantity - likely returned for damage/expiration',
+        })));
+      }
+
+      // Update product quantities only for positive quantities
+      if (inventoryItems.length > 0) {
+        await ProductUpdateService.updateInventoryBatch(inventoryItems);
+      } else {
+        console.log('📦 No positive quantity items to update in inventory');
+      }
+
+      // 🆕 Update lot quantities for items with lots - ONLY for positive quantities
       const lotUpdates = items
-        .filter(item => item.has_lot && item.lot_id)
+        .filter(item => item.has_lot && item.lot_id && item.quantity > 0) // Filter out negative quantities
         .map(item => ({
           lotId: item.lot_id!,
           productId: item.id,
@@ -412,8 +430,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         }));
 
       if (lotUpdates.length > 0) {
-        console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots...');
+        console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots (positive quantities only)...');
         await ProductUpdateService.updateLotQuantities(lotUpdates);
+      } else {
+        console.log('📦 No positive quantity lot items to update');
       }
 
       // 🆕 Step 3: Update customer outstanding if there's credit payment
@@ -451,31 +471,38 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer',
       };
 
-      console.log('💾 Complete Order Data Being Created:', {
-        sessionId: orderData.sessionId,
-        configId: orderData.configId,
-        userId: orderData.userId,
-        cashierName: orderData.cashierName,
-        totalAmount: orderData.totalAmount,
-        partnerId: orderData.partnerId,
-        note: orderData.note,
-        itemsCount: orderData.items.length,
-        paymentsCount: orderData.paymentDetails.length,
-        creditAmount: creditAmount,
+        console.log('💾 Complete Order Data Being Created:', {
+          sessionId: orderData.sessionId,
+          configId: orderData.configId,
+          userId: orderData.userId,
+          cashierName: orderData.cashierName,
+          totalAmount: orderData.totalAmount,
+          partnerId: orderData.partnerId,
+          note: orderData.note,
+          itemsCount: orderData.items.length,
+          paymentsCount: orderData.paymentDetails.length,
+          creditAmount: creditAmount,
 
-        // Customer info with updated outstanding
-        customer: customer ? {
-          id: customer.id,
-          name: customer.name,
-          address: customer.address,
-          outstanding: customer.outstanding,
-          credit: customer.credit,
-          creditAdded: creditAmount,
-          newOutstanding: (customer.outstanding || customer.credit || 0) + creditAmount,
-        } : null,
-      });
+          // Inventory update summary
+          inventoryUpdates: {
+            totalItems: items.length,
+            positiveQuantityItems: items.filter(item => item.quantity > 0).length,
+            negativeQuantityItems: items.filter(item => item.quantity <= 0).length,
+            lotUpdates: items.filter(item => item.has_lot && item.lot_id && item.quantity > 0).length,
+            skippedReturns: items.filter(item => item.quantity <= 0).map(item => `${item.name} (${item.quantity})`),
+          },
 
-      // Create the order in WatermelonDB with lot information
+          // Customer info with updated outstanding
+          customer: customer ? {
+            id: customer.id,
+            name: customer.name,
+            address: customer.address,
+            outstanding: customer.outstanding,
+            credit: customer.credit,
+            creditAdded: creditAmount,
+            newOutstanding: (customer.outstanding || customer.credit || 0) + creditAmount,
+          } : null,
+        });      // Create the order in WatermelonDB with lot information
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
