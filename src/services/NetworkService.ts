@@ -63,7 +63,7 @@ export class NetworkService {
 
   async fetchConfigOrders(configId: number): Promise<POSOrder[]> {
     const {serverAddress, session_id} = await this.getSessionInfo();
-    
+
     // Get current date and first day of month for filtering
     const today = new Date();
     const firstDayOfMonth = new Date(
@@ -76,7 +76,7 @@ export class NetworkService {
     const startDate =
       firstDayOfMonth.toISOString().split('T')[0] + ' 00:00:00';
     const endDate = today.toISOString().split('T')[0] + ' 23:59:59';
-    
+
     const payload = createSearchPayload(configId, startDate, endDate);
 
     return (

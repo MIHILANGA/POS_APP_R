@@ -73,19 +73,19 @@ export class OrderService {
   async loadConfigOrders(configId: number): Promise<POSOrder[]> {
     try {
       console.log(`🔄 Loading orders for POS config ${configId}...`);
-      
+
       // First, try to fetch from server if online
       if (await this.networkService.isConnected()) {
         try {
           const serverOrders = await this.networkService.fetchConfigOrders(configId);
           console.log(`✅ Fetched ${serverOrders.length} orders from server for config ${configId}`);
-          
+
           // Store config orders in AsyncStorage with config-specific key
           await AsyncStorage.setItem(
             `config_orders_${configId}`,
             JSON.stringify(serverOrders)
           );
-          
+
           return serverOrders;
         } catch (error) {
           console.error('⚠️ Failed to fetch orders from server:', error);
@@ -103,7 +103,7 @@ export class OrderService {
   async addOrderToConfig(configId: number, order: POSOrder): Promise<void> {
     try {
       const existingOrders = await this.getConfigOrders(configId);
-      
+
       // Check if order already exists (by id)
       const existingIndex = existingOrders.findIndex(o => o.id === order.id);
       if (existingIndex !== -1) {
@@ -113,13 +113,13 @@ export class OrderService {
         // Add new order
         existingOrders.unshift(order); // Add to beginning for newest first
       }
-      
+
       // Save back to storage
       await AsyncStorage.setItem(
         `config_orders_${configId}`,
         JSON.stringify(existingOrders)
       );
-      
+
       console.log(`✅ Added/updated order ${order.pos_reference || order.name} to config ${configId}`);
     } catch (error) {
       console.error('Error adding order to config:', error);
@@ -193,7 +193,7 @@ export class OrderService {
     try {
       // Check if we have any orders in local storage that might need syncing
       const orders = await this.getOrders();
-      
+
       // Since we don't have explicit sync flags in the current implementation,
       // we'll consider any local orders as potentially needing sync
       // In a more sophisticated implementation, you would check for is_synced flags
@@ -207,10 +207,10 @@ export class OrderService {
   async syncUnsyncedData(): Promise<void> {
     try {
       console.log('🔄 Starting sync of unsynced data...');
-      
+
       // Get all local orders
       const orders = await this.getOrders();
-      
+
       if (orders.length === 0) {
         console.log('✅ No orders to sync');
         return;
@@ -222,10 +222,10 @@ export class OrderService {
       }
 
       console.log(`📤 Syncing ${orders.length} orders to server...`);
-      
+
       // Use the existing sync method which sends orders to server
       await this.networkService.syncOrders(orders);
-      
+
       console.log('✅ Successfully synced unsynced data');
     } catch (error) {
       console.error('❌ Error syncing unsynced data:', error);

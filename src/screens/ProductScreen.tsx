@@ -724,7 +724,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     const calculateFromCashStatements = async (serverAddress: string, session_id: string, startBalance: number) => {
       try {
         console.log('💰 Calculating from cash statement lines...');
-        
+
         // Get cash statement lines for this session
         const statementsPayload = {
           jsonrpc: '2.0',
@@ -752,7 +752,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         });
 
         const statementsData = await statementsResponse.json();
-        
+
         if (statementsData.error) {
           console.error('❌ Error fetching statement lines:', statementsData.error);
           // Fallback to start balance if we can't get statements
@@ -767,7 +767,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         // Expected closing balance = start balance + cash movements
         const expectedClosingBalance = startBalance + totalCashMovements;
-        
+
         setClosingBalance(expectedClosingBalance.toFixed(2));
         console.log('💰 Calculated closing balance from statements:', {
           startBalance,
@@ -775,7 +775,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           expectedClosingBalance,
           statementLinesCount: statementsData.result?.length || 0,
         });
-        
+
       } catch (error) {
         console.error('❌ Error calculating from cash statements:', error);
         // Fallback to start balance
@@ -785,10 +785,10 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     try {
       console.log('💰 Fetching closing balance from Odoo...');
-      
+
       // Get session info for API call
       const { serverAddress, session_id } = await getSessionInfo();
-      
+
       // First, try to get session details
       const sessionDetailsPayload = {
         jsonrpc: '2.0',
@@ -813,7 +813,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       const data = await response.json();
-      
+
       if (data.error) {
         console.error('❌ Error fetching session details from Odoo:', data.error);
         throw new Error(data.error.data?.message || 'Failed to fetch session details');
@@ -823,7 +823,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         const sessionData = data.result[0];
         const startBalance = sessionData.cash_register_balance_start || 0;
         const endBalance = sessionData.cash_register_balance_end || 0;
-        
+
         // If we have an end balance already calculated, use it
         // Otherwise, try to calculate from cash statements
         if (endBalance && endBalance !== 0) {
@@ -839,7 +839,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
     } catch (error) {
       console.error('❌ Error fetching closing balance from Odoo:', error);
-      
+
       // Fallback to local calculation if Odoo fetch fails
       try {
         console.log('🔄 Falling back to local calculation...');
@@ -1463,13 +1463,13 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Closing Register</Text>
-            
+
             {/* Closing Balance Display */}
             <View style={styles.balanceContainer}>
               <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
               <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
             </View>
-            
+
             <Text style={styles.modalLabel}>Cash Count</Text>
             <TextInput
               style={styles.modalInput}
@@ -1479,7 +1479,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               placeholder="Enter closing cash count"
               autoFocus
             />
-            
+
             {/* Show difference if cash count is entered */}
             {cashCount && !isNaN(parseFloat(cashCount)) && (
               <View style={styles.differenceContainer}>
@@ -1488,7 +1488,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 </Text>
               </View>
             )}
-            
+
             <Text style={styles.modalLabel}>Closing note</Text>
             <TextInput
               style={[styles.modalInput, { height: 60 }]}

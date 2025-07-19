@@ -43,18 +43,9 @@ interface FreeIssueItem {
     lot_name: string;
     quantity: number;
   }>;
-}
-
-interface Category {
-  id: number;
-  name: string;
-  items: FreeIssueItem[];
-}
-
-interface FreeIssueList {
-  id: number;
-  name: string;
-  line_ids: number[];
+  // Add rule tracking
+  ruleId?: number;
+  ruleDescription?: string;
 }
 
 interface FreeIssueRuleGroup {
@@ -75,8 +66,8 @@ interface LotInfo {
 interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
-  onApplyFreeItems: (items: FreeIssueItem[]) => void;
-  orderLines: { productId: number; quantity: number; isFreeItem?: boolean }[]; // Add isFreeItem flag
+  onApplyFreeItems: (items: FreeIssueItem[], replaceExisting?: boolean) => void;
+  orderLines: { productId: number; quantity: number; isFreeItem?: boolean; ruleId?: number }[]; // Add ruleId for tracking
   selectedCustomer: any | null; // Add customer prop
 }
 
@@ -131,7 +122,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             firstRuleName: localData.rules[0]?.name,
             firstProductName: localData.products[0]?.name,
           });
-          
+
           setFreeIssueLists(localData.lists);
           if (localData.lists.length > 0) {
             setSelectedListId(localData.lists[0].id);
@@ -302,10 +293,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       try {
         // First try to get data from local storage
         const localData = await FreeIssueService.getLocalFreeIssueData();
-        
+
         if (localData && localData.rules && localData.rules.length > 0) {
           console.log('🎁 Using local data for free issue rules');
-          
+
           // Filter rules for the selected list
           const rulesForList = localData.rules.filter((rule: any) => {
             const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
@@ -317,7 +308,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           console.log(`📋 Found ${rulesForList.length} rules for selected list ${selectedListId}`);
 
           const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
-          
+
           // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
           const qualifyingRules = rulesForList.map((line: any) => {
             const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
@@ -513,7 +504,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       });
 
       if (productLots.length > 0) {
-        const formattedLots = productLots.map(lot => ({
+        const formattedLots = productLots.map((lot: any) => ({
           id: (lot._raw as any).odoo_id || (lot._raw as any).id,
           name: (lot._raw as any).name,
           quantity: (lot._raw as any).quantity || 0,
@@ -669,7 +660,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     setAvailableLots([]);
   };
 
-  // Update the handleApply function to include lot information
+  // Update the handleApply function to replace existing free items
   const handleApply = () => {
     const selectedItemsList = ruleGroups.flatMap(group => {
       const groupSelections = selectedItems[group.ruleId] || {};
@@ -694,6 +685,9 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             lot_name: lotInfo.lot_name,
             quantity: quantity,
           }] : [],
+          // Add rule information for tracking
+          ruleId: group.ruleId,
+          ruleDescription: group.ruleDescription,
         }];
       });
     });
@@ -703,16 +697,18 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       return;
     }
 
-    console.log('🎁 Applying free items with lot info:', selectedItemsList.map(item => ({
+    console.log('🎁 Applying free items with replacement logic:', selectedItemsList.map(item => ({
       id: item.id,
       name: item.name,
       quantity: item.quantity,
       lot_id: item.lot_id,
       lot_name: item.lot_name,
       pack_lot_ids: item.pack_lot_ids,
+      ruleId: item.ruleId,
     })));
 
-    onApplyFreeItems(selectedItemsList);
+    // Pass the selected items with replacement flag
+    onApplyFreeItems(selectedItemsList, true); // Add true flag to indicate replacement mode
     AsyncStorage.removeItem('freeItemSelection');
     onClose();
   };
@@ -774,30 +770,48 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   // Filter rule groups to only show those with remaining free quantities
   const availableRuleGroups = ruleGroups.filter(group => {
     const groupSelections = selectedItems[group.ruleId] || {};
-    const totalSelectedQty = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
+    const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
 
-    // Count how many free items from this rule have already been added to the order
-    const freeItemsFromThisRule = orderLines.filter(ol => ol.isFreeItem === true);
-    const totalUsedFreeQty = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+    console.log('🔍 Filter Rule Groups - Starting analysis:', {
+      ruleId: group.ruleId,
+      ruleDescription: group.ruleDescription,
+      totalFreeQty: group.freeQty,
+      totalSelectedInModal,
+    });
+
+    // Count how many free items from this specific rule group have already been added to the order
+    const freeItemsFromThisRule = orderLines.filter(ol => {
+      if (!ol.isFreeItem) {
+        return false;
+      }
+      
+      // Simple approach: check if any free item in orderLines matches products in this rule group
+      const productIds = group.products.map(p => p.id);
+      return productIds.includes(ol.productId);
+    });
+    
+    const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
 
     // Calculate remaining free quantity available
-    const remainingFreeQty = group.freeQty - totalUsedFreeQty - totalSelectedQty;
+    const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
     const hasRemainingQty = remainingFreeQty > 0;
 
-    if (!hasRemainingQty) {
-      console.log(`🚫 Hiding rule group "${group.ruleDescription}" - no free quantities remaining (used: ${totalUsedFreeQty}, selected: ${totalSelectedQty}, available: ${group.freeQty})`);
-    } else {
-      console.log(`✅ Rule group "${group.ruleDescription}" has ${remainingFreeQty} free quantities remaining (used: ${totalUsedFreeQty}, selected: ${totalSelectedQty}, available: ${group.freeQty})`);
-    }
+    console.log(`� Rule "${group.ruleDescription}":`, {
+      totalFreeQty: group.freeQty,
+      usedInOrder: totalUsedInOrder,
+      selectedInModal: totalSelectedInModal,
+      remaining: remainingFreeQty,
+      hasRemaining: hasRemainingQty,
+    });
 
     return hasRemainingQty;
   }).map(group => {
-    // All products in the group should be available since we're filtering by total quantity, not specific products
+    // All products in the group should be available since we're filtering by total quantity
     return {
       ...group,
       products: group.products,
     };
-  }).filter(group => group.products.length > 0); // Only show groups that have available products
+  }).filter(group => group.products.length > 0);
 
   return (
     <>
@@ -865,10 +879,19 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                           const isSelected = selectedQty > 0;
 
                           // Calculate remaining free quantity for this rule
-                          const freeItemsFromThisRule = orderLines.filter(ol => ol.isFreeItem === true);
-                          const totalUsedFreeQty = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
                           const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
-                          const remainingFreeQty = group.freeQty - totalUsedFreeQty - totalSelectedInModal;
+                          
+                          // Count used items from this rule group in the order
+                          const freeItemsFromThisRule = orderLines.filter(ol => {
+                            if (!ol.isFreeItem) {
+                              return false;
+                            }
+                            const productIds = group.products.map(p => p.id);
+                            return productIds.includes(ol.productId);
+                          });
+                          const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+                          
+                          const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
 
                           return (
                             <TouchableOpacity

@@ -9,6 +9,9 @@ import Product from './models/Product';
 import Lot from './models/Lot';
 import CustomerPayment from './models/CustomerPayment';
 import Company from './models/Company';
+import FreeIssueList from './models/FreeIssueList';
+import FreeIssueRule from './models/FreeIssueRule';
+import FreeIssueProduct from './models/FreeIssueProduct';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -32,6 +35,9 @@ const database = new Database({
     Lot,
     CustomerPayment,
     Company,
+    FreeIssueList,
+    FreeIssueRule,
+    FreeIssueProduct,
   ],
   actionsEnabled: true,
 } as any);

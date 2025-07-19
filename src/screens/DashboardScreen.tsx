@@ -21,6 +21,7 @@ import { replaceAllCustomers } from '../database/repo/CustomerRepo';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import ProductService from '../services/ProductService';
 import { OrderReferenceService } from '../services/OrderReferenceService';
+import FreeIssueService from '../services/FreeIssueService';
 
 
 
@@ -889,9 +890,17 @@ const DashboardScreen = ({ navigation }: any) => {
   const syncProductsAndCategories = async () => {
     try {
       setLoading(true);
+
+      // Sync products and categories
       const { products, categories } = await ProductService.syncWithServer();
       console.log('✅ Products fetched:', products);
       console.log('✅ Categories fetched:', categories);
+
+      // Sync free issue data
+      console.log('🎁 Syncing free issue data...');
+      await FreeIssueService.fetchAndStoreFreeIssueData();
+      console.log('✅ Free issue data synced');
+
       // Optionally show a success message or update UI
     } catch (e) {
       Alert.alert('Sync Error', 'Failed to sync products and categories.');

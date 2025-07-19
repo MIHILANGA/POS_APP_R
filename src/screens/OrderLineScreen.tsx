@@ -39,6 +39,20 @@ interface FreeIssueItem {
   name: string;
   image_128?: string;
   quantity: number;
+  categ_id: [number, string];
+  tracking?: string;
+  // Add lot information
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  pack_lot_ids?: Array<{
+    lot_id: number;
+    lot_name: string;
+    quantity: number;
+  }>;
+  // Add rule tracking to identify which promotion rule this item came from
+  ruleId?: number;
+  ruleDescription?: string;
 }
 
 interface OrderItem {
@@ -58,6 +72,9 @@ interface OrderItem {
     lot_name: string;
     quantity: number;
   }>;
+  // Add rule tracking for free items
+  ruleId?: number;
+  ruleDescription?: string;
 }
 
 interface Customer {
@@ -333,16 +350,138 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowCustomerModal(false);
   };
 
-  const handleFreeItemsApply = (freeItems: FreeIssueItem[]) => {
-    const newFreeItems = freeItems.map(item => ({
-      ...item,
-      lst_price: 0,
-      total: 0,
-      isFreeItem: true, // Mark as free item
-    })) as OrderItem[];
+  const handleFreeItemsApply = (freeItems: FreeIssueItem[], replaceExisting = false) => {
+    const updatedItems = [...orderItems];
 
-    const updatedItems = [...orderItems, ...newFreeItems];
-    dispatch(setCurrentItems(updatedItems));
+    if (replaceExisting) {
+      // Get all rule IDs from the new free items
+      const newRuleIds = freeItems.map(item => item.ruleId).filter(id => id !== undefined);
+      
+      // Remove all existing free items that belong to any of these rule groups
+      const filteredItems = updatedItems.filter(item => {
+        if (!item.isFreeItem) {
+          return true; // Keep non-free items
+        }
+        
+        // Remove if this free item belongs to any of the rule groups being replaced
+        return !newRuleIds.includes(item.ruleId);
+      });
+      
+      console.log('🔄 Replacement mode: Removed existing free items from rule groups:', newRuleIds);
+      console.log('🔄 Items before replacement:', updatedItems.length);
+      console.log('🔄 Items after removal:', filteredItems.length);
+      
+      // Add all new free items
+      freeItems.forEach(newFreeItem => {
+        console.log('➕ Adding replacement free item:', {
+          productId: newFreeItem.id,
+          productName: newFreeItem.name,
+          ruleId: newFreeItem.ruleId,
+          ruleDescription: newFreeItem.ruleDescription,
+          lotName: newFreeItem.lot_name || 'No lot',
+          quantity: newFreeItem.quantity,
+          hasLotTracking: !!newFreeItem.pack_lot_ids,
+          lots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
+        });
+
+        const newOrderItem: OrderItem = {
+          ...newFreeItem,
+          lst_price: 0,
+          total: 0,
+          isFreeItem: true,
+          ruleId: newFreeItem.ruleId, // Store rule ID for tracking
+          ruleDescription: newFreeItem.ruleDescription, // Store rule description for reference
+        };
+        filteredItems.push(newOrderItem);
+      });
+      
+      dispatch(setCurrentItems(filteredItems));
+    } else {
+      // Original logic for adding/updating free items
+      freeItems.forEach(newFreeItem => {
+        // Check if an existing free item with the same product ID, lot information, and rule ID exists
+        const existingItemIndex = updatedItems.findIndex(item =>
+          item.isFreeItem === true &&
+          item.id === newFreeItem.id &&
+          item.ruleId === newFreeItem.ruleId && // Check rule ID match
+          // Compare lot information - both must have same lot_id and lot_name, or both must be null/undefined
+          ((item.lot_id === newFreeItem.lot_id && item.lot_name === newFreeItem.lot_name) ||
+           (!item.lot_id && !newFreeItem.lot_id && !item.lot_name && !newFreeItem.lot_name))
+        );
+
+        if (existingItemIndex >= 0) {
+          // Update quantity of existing item
+          console.log('🔄 Updating existing free item quantity:', {
+            productId: newFreeItem.id,
+            productName: newFreeItem.name,
+            ruleId: newFreeItem.ruleId,
+            ruleDescription: newFreeItem.ruleDescription,
+            lotName: newFreeItem.lot_name || 'No lot',
+            currentQty: updatedItems[existingItemIndex].quantity,
+            addingQty: newFreeItem.quantity,
+            newTotal: updatedItems[existingItemIndex].quantity + newFreeItem.quantity,
+            hasLotTracking: !!newFreeItem.pack_lot_ids,
+            existingLots: updatedItems[existingItemIndex].pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
+            newLots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
+          });
+
+          updatedItems[existingItemIndex] = {
+            ...updatedItems[existingItemIndex],
+            quantity: updatedItems[existingItemIndex].quantity + newFreeItem.quantity,
+            // Update pack_lot_ids if lot tracking is used
+            pack_lot_ids: newFreeItem.pack_lot_ids && updatedItems[existingItemIndex].pack_lot_ids
+              ? (() => {
+                  // Merge lot quantities for the same lot_id
+                  const existingLots = updatedItems[existingItemIndex].pack_lot_ids!;
+                  const newLots = newFreeItem.pack_lot_ids;
+                  const mergedLots = [...existingLots];
+
+                  newLots.forEach((newLot: { lot_id: number; lot_name: string; quantity: number }) => {
+                    const existingLotIndex = mergedLots.findIndex(lot => lot.lot_id === newLot.lot_id);
+                    if (existingLotIndex >= 0) {
+                      // Add to existing lot quantity
+                      mergedLots[existingLotIndex] = {
+                        ...mergedLots[existingLotIndex],
+                        quantity: mergedLots[existingLotIndex].quantity + newLot.quantity,
+                      };
+                    } else {
+                      // Add as new lot entry
+                      mergedLots.push(newLot);
+                    }
+                  });
+
+                  return mergedLots;
+                })()
+              : newFreeItem.pack_lot_ids || updatedItems[existingItemIndex].pack_lot_ids,
+          };
+        } else {
+          // Add as new free item
+          console.log('➕ Adding new free item:', {
+            productId: newFreeItem.id,
+            productName: newFreeItem.name,
+            ruleId: newFreeItem.ruleId,
+            ruleDescription: newFreeItem.ruleDescription,
+            lotName: newFreeItem.lot_name || 'No lot',
+            quantity: newFreeItem.quantity,
+            hasLotTracking: !!newFreeItem.pack_lot_ids,
+            lots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
+          });
+
+          const newOrderItem: OrderItem = {
+            ...newFreeItem,
+            lst_price: 0,
+            total: 0,
+            isFreeItem: true,
+            ruleId: newFreeItem.ruleId, // Store rule ID for tracking
+            ruleDescription: newFreeItem.ruleDescription, // Store rule description for reference
+          };
+          updatedItems.push(newOrderItem);
+        }
+      });
+      
+      dispatch(setCurrentItems(updatedItems));
+    }
+
     setHasFreeItems(true);
   };
 
@@ -984,6 +1123,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           productId: item.id,
           quantity: item.quantity,
           isFreeItem: item.isFreeItem || false,
+          ruleId: item.ruleId, // Include rule ID for tracking
         }))}
         selectedCustomer={selectedCustomer}
       />

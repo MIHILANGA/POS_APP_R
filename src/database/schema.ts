@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 13,
+  version: 14,
   tables: [
     tableSchema({
       name: 'journals',
@@ -234,6 +234,45 @@ export default appSchema({
         {name: 'currency_name', type: 'string', isOptional: true},
         {name: 'currency_symbol', type: 'string', isOptional: true},
         {name: 'is_active', type: 'boolean'},
+      ],
+    }),
+    tableSchema({
+      name: 'free_issue_lists',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'line_ids', type: 'string'},
+        {name: 'is_active', type: 'boolean'},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'free_issue_rules',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'pos_free_issue_id', type: 'number', isIndexed: true},
+        {name: 'product_ids', type: 'string'},
+        {name: 'qualify_product_ids', type: 'string'},
+        {name: 'quantity', type: 'number'},
+        {name: 'free_quantity', type: 'number'},
+        {name: 'is_active', type: 'boolean'},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'free_issue_products',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'image_128', type: 'string', isOptional: true},
+        {name: 'categ_id', type: 'string'}, // JSON array [id, name]
+        {name: 'tracking', type: 'string', isOptional: true},
+        {name: 'is_active', type: 'boolean'},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
       ],
     }),
   ],

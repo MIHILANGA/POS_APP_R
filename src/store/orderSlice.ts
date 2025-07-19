@@ -35,6 +35,10 @@ export interface OrderItem {
     lot_name: string;
     quantity: number;
   }>;
+
+  // Add rule tracking for free items
+  ruleId?: number;
+  ruleDescription?: string;
 }
 
 interface OrderState {
