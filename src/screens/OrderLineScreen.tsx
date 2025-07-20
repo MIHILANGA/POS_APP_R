@@ -768,7 +768,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ).join('\n');
 
             errors.push(
-              `❌ Lot "${summary.lotName}" for product "${summary.productName}" not found in inventory\n\n` +
+              `Lot "${summary.lotName}" for product "${summary.productName}" not found in inventory\n\n` +
               `Available lots for this product:\n${availableLots || '   • No lots available'}`
             );
             continue;
@@ -781,7 +781,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ).join('\n');
 
             errors.push(
-              `❌ "${summary.productName}" - Lot: ${summary.lotName}\n` +
+              `"${summary.productName}" - Lot: ${summary.lotName}\n` +
               `   Requested: ${summary.totalQuantity} units\n` +
               `   Available: ${specificLot.quantity} units\n` +
               `   Shortage: ${summary.totalQuantity - specificLot.quantity} units\n\n` +
@@ -811,7 +811,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             }
 
             errors.push(
-              `❌ "${summary.productName}"\n` +
+              `"${summary.productName}"\n` +
               `   Requested: ${summary.totalQuantity} units\n` +
               `   Available: ${availableQty} units\n` +
               `   Shortage: ${summary.totalQuantity - availableQty} units${availabilityDetails}`
@@ -1155,15 +1155,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
+              styles.customerButton,
               selectedCustomer && styles.selectedActionButton,
             ]}
             onPress={() => setShowCustomerModal(true)}
           >
             <UserIcon width={24} height={24} color={selectedCustomer ? '#fff' : '#495057'} />
-            <Text style={[
-              styles.actionButtonText,
-              selectedCustomer && styles.selectedActionButtonText,
-            ]}>
+            <Text
+              style={[
+                styles.actionButtonText,
+                selectedCustomer && styles.selectedActionButtonText,
+              ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
               {selectedCustomer ? selectedCustomer.name : 'Customer'}
             </Text>
           </TouchableOpacity>
@@ -1172,6 +1177,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
+              styles.fixedWidthButton,
               hasFreeItems && styles.selectedActionButton,
               !selectedCustomer && styles.disabledActionButton,
             ]}
@@ -1193,6 +1199,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
+              styles.fixedWidthButton,
               showMoreDropdown && styles.selectedActionButton,
             ]}
             onPress={handleMoreButtonPress}
@@ -1476,21 +1483,34 @@ const styles = StyleSheet.create({
   },
   actionButtons: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     padding: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#dee2e6',
+    gap: 8,
   },
   actionButtonContainer: {
     backgroundColor: '#f8f9fa',
     paddingVertical: 12,
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#dee2e6',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 48,
+  },
+  customerButton: {
+    flex: 1,
+    marginRight: 4,
+    maxWidth: '50%',
+  },
+  fixedWidthButton: {
+    minWidth: 80,
+    flex: 0,
+    marginLeft: 4,
   },
   selectedActionButton: {
     backgroundColor: '#875A7B',
