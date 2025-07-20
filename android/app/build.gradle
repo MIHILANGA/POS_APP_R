@@ -88,7 +88,8 @@ android {
         // Add this to fix CMake issues
         externalNativeBuild {
             cmake {
-                arguments "-DANDROID_STL=c++_shared"
+                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_VERBOSE_MAKEFILE=ON"
+                cppFlags "-fexceptions", "-frtti", "-std=c++17", "-DWITH_INSPECTOR=1"
             }
         }
         ndk {

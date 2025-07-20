@@ -60,6 +60,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
   const [showLotDropdown, setShowLotDropdown] = useState(false);
+  const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -90,30 +91,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     return orderItems.reduce((sum, item) => sum + item.total, 0);
   }, [orderItems]);
 
-  // Network status monitoring
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-      const online = state.isConnected ?? false;
-      setIsOnline(online);
-      // Remove auto-sync when coming online
-      // if (online) {
-      //   syncWithServer();
-      // }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  // Hardware back button handler
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleBackPress();
-      return true; // Prevent default back behavior
-    });
-
-    return () => backHandler.remove();
-  }, []);
-
   const loadData = useCallback(async () => {
     setLoadingProducts(true);
     try {
@@ -140,21 +117,29 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  const syncWithServer = async () => {
+  const syncWithServer = useCallback(async (isAutoSync: boolean = false) => {
     // Check if online first
     if (!isOnline) {
-      Alert.alert(
-        'No Connection',
-        'Cannot sync with server while offline. Please check your internet connection and try again.',
-        [{ text: 'OK' }]
-      );
+      if (!isAutoSync) {
+        Alert.alert(
+          'No Connection',
+          'Cannot sync with server while offline. Please check your internet connection and try again.',
+          [{ text: 'OK' }]
+        );
+      }
       return;
     }
 
     setRefreshing(true);
     try {
-      // Show loading indicator to user
-      Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
+      // Show loading indicator to user only for manual sync
+      if (!isAutoSync) {
+        Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
+      } else {
+        // For auto-sync, show a brief toast notification
+        setAutoSyncToast('Auto-syncing products...');
+        setTimeout(() => setAutoSyncToast(null), 3000);
+      }
 
       // Use ProductService to sync with serveru
       const syncResult = await ProductService.syncWithServer();
@@ -189,13 +174,19 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       // Dismiss loading alert and show success message
-      setTimeout(() => {
-        Alert.alert(
-          'Sync Complete',
-          `Successfully synced ${dbProducts.length} products and ${localCategories.length} categories from server.`,
-          [{ text: 'OK' }]
-        );
-      }, 100);
+      if (!isAutoSync) {
+        setTimeout(() => {
+          Alert.alert(
+            'Sync Complete',
+            `Successfully synced ${dbProducts.length} products and ${localCategories.length} categories from server.`,
+            [{ text: 'OK' }]
+          );
+        }, 100);
+      } else {
+        // For auto-sync, show success toast
+        setAutoSyncToast('Products updated automatically');
+        setTimeout(() => setAutoSyncToast(null), 2000);
+      }
 
     } catch (error) {
       console.error('❌ ========== SERVER SYNC ERROR ==========');
@@ -203,19 +194,80 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.error('❌ Error details:', JSON.stringify(error, null, 2));
 
       // Show error message
-      setTimeout(() => {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        Alert.alert(
-          'Sync Failed',
-          `Failed to sync with server: ${errorMessage}. Please try again.`,
-          [{ text: 'OK' }]
-        );
-      }, 100);
+      if (!isAutoSync) {
+        setTimeout(() => {
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          Alert.alert(
+            'Sync Failed',
+            `Failed to sync with server: ${errorMessage}. Please try again.`,
+            [{ text: 'OK' }]
+          );
+        }, 100);
+      } else {
+        // For auto-sync, show error toast
+        setAutoSyncToast('Auto-sync failed');
+        setTimeout(() => setAutoSyncToast(null), 2000);
+      }
     } finally {
       setRefreshing(false);
       console.log('🏁 Server sync process finished');
     }
-  };
+  }, [isOnline]); // Added isOnline as dependency
+
+  // Network status monitoring with auto-sync and periodic sync
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
+      const online = state.isConnected ?? false;
+      const wasOffline = !isOnline;
+      setIsOnline(online);
+      
+      // Auto-sync when coming back online
+      if (online && wasOffline) {
+        console.log('📶 Device came back online, auto-syncing products...');
+        // Small delay to ensure connection is stable
+        setTimeout(() => {
+          syncWithServer(true); // Pass true to indicate this is an auto-sync
+        }, 1000);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [isOnline, syncWithServer]); // Added syncWithServer as dependency
+
+  // Periodic sync when online (every 30 minutes)
+  useEffect(() => {
+    let periodicSyncInterval: NodeJS.Timeout | null = null;
+
+    if (isOnline) {
+      console.log('📅 Setting up periodic sync (every 30 minutes)...');
+      periodicSyncInterval = setInterval(() => {
+        console.log('📅 Performing periodic sync...');
+        syncWithServer(true); // Auto-sync mode
+      }, 30 * 60 * 1000); // 30 minutes in milliseconds
+    }
+
+    return () => {
+      if (periodicSyncInterval) {
+        console.log('📅 Clearing periodic sync interval');
+        clearInterval(periodicSyncInterval);
+      }
+    };
+  }, [isOnline, syncWithServer]);
+
+  // Hardware back button handler
+  useEffect(() => {
+    const handleBackPress = () => {
+      Alert.alert(
+        'Session Active',
+        'You cannot go back while a session is active. Please close the session first.',
+        [{ text: 'OK' }]
+      );
+      return true; // Prevent default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', handleBackPress);
+    return () => backHandler.remove();
+  }, []);
 
   // Initial load
   useEffect(() => {
@@ -881,9 +933,15 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
-          {lastSyncTime && (
+          {refreshing && isOnline && (
+            <View style={styles.syncingIndicator}>
+              <ActivityIndicator size="small" color="#fff" />
+              <Text style={styles.syncingText}>Syncing...</Text>
+            </View>
+          )}
+          {lastSyncTime && !refreshing && (
             <Text style={styles.lastSyncText}>
-              {/* Last sync: {new Date(lastSyncTime).toLocaleTimeString()} */}
+              Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
             </Text>
           )}
         </View>
@@ -1565,7 +1623,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               }}
               onPress={() => {
                 setShowActionModal(false);
-                syncWithServer();
+                syncWithServer(false); // Manual sync
               }}
               disabled={!isOnline}
             >
@@ -1630,6 +1688,16 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
       </Modal>
+
+      {/* Auto-sync Toast Notification */}
+      {autoSyncToast && (
+        <View style={styles.toastContainer}>
+          <View style={styles.toastContent}>
+            <ActivityIndicator size="small" color="#fff" style={styles.toastIcon} />
+            <Text style={styles.toastText}>{autoSyncToast}</Text>
+          </View>
+        </View>
+      )}
 
     </SafeAreaView>
   );
@@ -2100,6 +2168,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginLeft: 4,
   },
+  syncingIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#28a745',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  syncingText: {
+    color: '#fff',
+    fontSize: 12,
+    marginLeft: 4,
+  },
   lastSyncText: {
     fontSize: 12,
     color: '#666',
@@ -2267,6 +2349,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#856404',
     textAlign: 'center',
+    fontWeight: '500',
+  },
+  toastContainer: {
+    position: 'absolute',
+    top: 100,
+    left: 16,
+    right: 16,
+    zIndex: 1000,
+    alignItems: 'center',
+  },
+  toastContent: {
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '90%',
+  },
+  toastIcon: {
+    marginRight: 8,
+  },
+  toastText: {
+    color: '#fff',
+    fontSize: 14,
     fontWeight: '500',
   },
 });
