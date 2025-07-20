@@ -81,7 +81,7 @@ type RouteOrderDetails = {
     id: number;
     name: string;
     address: string;
-    outstanding: number;
+    total_due: number;
   } | null;
 };
 
@@ -158,6 +158,20 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   } | null>(null);
 
   const dispatch = useDispatch();
+
+  // Add debug logging for customer data
+  useEffect(() => {
+    console.log('📄 ReceiptScreen - Customer data received:', orderDetails?.customer);
+    if (orderDetails?.customer) {
+      console.log('📄 ReceiptScreen - Customer details:', {
+        id: orderDetails.customer.id,
+        name: orderDetails.customer.name,
+        address: orderDetails.customer.address,
+        total_due: orderDetails.customer.total_due,
+        total_dueType: typeof orderDetails.customer.total_due,
+      });
+    }
+  }, [orderDetails?.customer]);
 
   // Load complete order details from WatermelonDB
   useEffect(() => {
@@ -350,13 +364,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Previous Outstanding</span>
-          <span style="font-weight: 500;">LKR ${orderDetails.customer.outstanding.toFixed(2)}</span>
+          <span style="font-weight: 500;">LKR ${(orderDetails.customer.total_due || 0).toFixed(2)}</span>
         </div>
         <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-weight: bold;">Total Outstanding</span>
             <span style="font-weight: bold;">
-              LKR ${(orderDetails.customer.outstanding +
+              LKR ${((orderDetails.customer.total_due || 0) +
         displayData.payments
           .filter(payment => payment.methodType === 'credit')
           .reduce((sum, payment) => sum + payment.amount, 0)
@@ -1289,7 +1303,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
-                      LKR {orderDetails.customer.outstanding.toFixed(2)}
+                      LKR {(orderDetails.customer.total_due || 0).toFixed(2)}
                     </Text>
                   </View>
 
@@ -1301,7 +1315,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
                     <Text style={styles.outstandingTotalAmount}>
                       LKR {(
-                        orderDetails.customer.outstanding +
+                        (orderDetails.customer.total_due || 0) +
                         displayData.payments
                           .filter(payment => payment.methodType === 'credit')
                           .reduce((sum, payment) => sum + payment.amount, 0)

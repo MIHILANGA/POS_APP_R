@@ -82,7 +82,7 @@ interface Customer {
   id: number;
   name: string;
   address?: string;
-  outstanding?: number;
+  total_due?: number;
 }
 
 interface OrderLineScreenProps {
@@ -521,14 +521,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       id: selectedCustomer.id,
       name: selectedCustomer.name,
       address: selectedCustomer.address,
-      outstanding: selectedCustomer.outstanding || 0, // Ensure outstanding is included
+      total_due: selectedCustomer.total_due || 0, // Ensure total_due is included
     } : null;
 
     // 🔍 Add detailed logging to debug the customer data
     console.log('🧾 OrderLineScreen - Selected customer raw data:', selectedCustomer);
     console.log('🧾 OrderLineScreen - Customer data being passed to ValidationScreen:', customerData);
-    console.log('💰 OrderLineScreen - Customer outstanding balance:', customerData?.outstanding);
-    console.log('💰 OrderLineScreen - Original customer outstanding:', selectedCustomer?.outstanding);
+    console.log('💰 OrderLineScreen - Customer total_due balance:', customerData?.total_due);
+    console.log('💰 OrderLineScreen - Original customer total_due:', selectedCustomer?.total_due);
 
     // Use the items formatted for Odoo sync
     const itemsForPayment = itemsForSync.map(item => ({
@@ -555,7 +555,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       cashierName: route.params.cashierName,
       register,
       sessionId,
-      customer: customerData, // This should include outstanding balance
+      customer: customerData, // This should include total_due balance
       hasFreeItems, // 🆕 Pass free items status as optional info
     });
   };

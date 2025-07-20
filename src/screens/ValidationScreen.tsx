@@ -50,7 +50,7 @@ interface ValidationScreenProps {
         id: number;
         name: string;
         address?: string;
-        outstanding?: number;
+        total_due?: number;
         credit?: number; // 🆕 Add credit field from database
       } | null;
     };
@@ -84,6 +84,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const sessionId = route.params?.sessionId;
   const customer = route.params?.customer; // 🆕 Extract customer data
 
+  // Helper function to safely get customer outstanding amount
+  const getCustomerOutstanding = (customerData: any): number => {
+    if (!customerData) {
+      return 0;
+    }
+    const totalDue = typeof customerData.total_due === 'number' ? customerData.total_due : 0;
+    const credit = typeof customerData.credit === 'number' ? customerData.credit : 0;
+    return totalDue || credit || 0;
+  };
+
   // Log customer data when component loads
   useEffect(() => {
     console.log('💳 ValidationScreen - Route params:', route.params);
@@ -94,11 +104,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         id: customer.id,
         name: customer.name,
         address: customer.address,
-        outstanding: customer.outstanding,
-        outstandingType: typeof customer.outstanding,
+        total_due: customer.total_due,
+        total_dueType: typeof customer.total_due,
       });
-      console.log('💰 ValidationScreen - Outstanding amount:', customer.outstanding);
-      console.log('💰 ValidationScreen - Outstanding formatted:', (customer.outstanding || 0).toFixed(2));
+      console.log('💰 ValidationScreen - Total due amount:', customer.total_due);
+      console.log('💰 ValidationScreen - Total due formatted:', getCustomerOutstanding(customer).toFixed(2));
+      console.log('💰 ValidationScreen - Outstanding (safe):', getCustomerOutstanding(customer));
     } else {
       console.log('💳 ValidationScreen - No customer data received (walk-in)');
     }
@@ -497,10 +508,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             id: customer.id,
             name: customer.name,
             address: customer.address,
-            outstanding: customer.outstanding,
+            total_due: customer.total_due,
             credit: customer.credit,
             creditAdded: creditAmount,
-            newOutstanding: (customer.outstanding || customer.credit || 0) + creditAmount,
+            newTotalDue: getCustomerOutstanding(customer) + creditAmount,
           } : null,
         });      // Create the order in WatermelonDB with lot information
       const order = await PosOrderService.createOrder(orderData);
@@ -561,7 +572,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               id: customer.id,
               name: customer.name,
               address: customer.address,
-              outstanding: (customer.outstanding || customer.credit || 0) + creditAmount, // 🆕 Updated outstanding
+              total_due: getCustomerOutstanding(customer), // 🆕 Original outstanding balance
             } : null,
           },
           register,
@@ -669,23 +680,23 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
               <Text style={[
                 styles.customerOutstanding,
-                ((customer.outstanding || customer.credit || 0) > 0) ? styles.outstandingPositive : styles.outstandingZero,
+                getCustomerOutstanding(customer) > 0 ? styles.outstandingPositive : styles.outstandingZero,
               ]}>
-                LKR {(customer.outstanding || customer.credit || 0).toFixed(2)}
+                LKR {getCustomerOutstanding(customer).toFixed(2)}
               </Text>
             </View>
 
             {/* Additional warning for customers with outstanding */}
-            {((customer.outstanding || customer.credit || 0) > 0) && (
+            {getCustomerOutstanding(customer) > 0 && (
               <View style={styles.outstandingWarning}>
                 <Text style={styles.outstandingWarningText}>
-                  ⚠️ Customer has pending payments of LKR {(customer.outstanding || customer.credit || 0).toFixed(2)}
+                  ⚠️ Customer has pending payments of LKR {getCustomerOutstanding(customer).toFixed(2)}
                 </Text>
               </View>
             )}
 
             {/* Success message for customers with no outstanding */}
-            {((customer.outstanding || customer.credit || 0) === 0) && (
+            {getCustomerOutstanding(customer) === 0 && (
               <View style={styles.outstandingSuccess}>
                 <Text style={styles.outstandingSuccessText}>
                   ✅ No outstanding balance
