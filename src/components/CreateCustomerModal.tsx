@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { Customer } from '../services/CustomerService';
 import { ArrowLeftIcon } from './common/SvgIcons';
@@ -28,6 +29,33 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
+
+  // Load session route from AsyncStorage
+  useEffect(() => {
+    const loadSessionRoute = async () => {
+      try {
+        const routeId = await AsyncStorage.getItem('session_route_id');
+        console.log('🏗️ CreateCustomerModal - Raw session_route_id from AsyncStorage:', routeId);
+
+        if (routeId) {
+          const parsedRouteId = parseInt(routeId, 10);
+          console.log('🏗️ CreateCustomerModal - Parsed session route ID:', parsedRouteId);
+          setSessionRouteId(parsedRouteId);
+        } else {
+          console.log('🏗️ CreateCustomerModal - No session route ID found');
+          setSessionRouteId(null);
+        }
+      } catch (error) {
+        console.error('❌ CreateCustomerModal - Error loading session route:', error);
+        setSessionRouteId(null);
+      }
+    };
+
+    if (visible) {
+      loadSessionRoute();
+    }
+  }, [visible]);
 
   const handleSubmit = async () => {
     if (!name.trim()) {
@@ -45,10 +73,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         phone: phone.trim(),
         email: email.trim(),
         customer_rank: 1,
+        route_id: sessionRouteId || undefined, // Assign current user's route_id, or undefined if no route
       };
 
+      console.log('🏗️ CreateCustomerModal - Creating customer with route_id:', sessionRouteId || 'no route assigned');
       onCustomerCreated(newCustomer);
-      resetForm();
+      handleClose(); // Reset form and close modal
     } catch (error) {
       console.error('Error creating customer:', error);
       Alert.alert('Error', 'Failed to create customer');
@@ -66,24 +96,30 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     setEmail('');
   };
 
+  const handleClose = () => {
+    resetForm();
+    setSessionRouteId(null); // Reset route when modal closes
+    onClose();
+  };
+
   return (
     <Modal
       visible={visible}
       transparent={true}
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
               <ArrowLeftIcon />
             </TouchableOpacity>
             <Text style={styles.title}>Create Customer</Text>
             <TouchableOpacity
               style={[
                 styles.saveButton,
-                loading && { opacity: 0.6 },
+                loading && styles.saveButtonDisabled,
               ]}
               onPress={handleSubmit}
               disabled={loading}
@@ -181,6 +217,18 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 autoCapitalize="none"
               />
             </View>
+
+            {sessionRouteId && (
+              <View style={styles.infoGroup}>
+                <View style={styles.labelContainer}>
+                  <Icon name="route" size={16} color="#875A7B" />
+                  <Text style={styles.infoLabel}>Route Assignment</Text>
+                </View>
+                <Text style={styles.infoText}>
+                  This customer will be assigned to Route {sessionRouteId}
+                </Text>
+              </View>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -239,6 +287,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 4,
   },
+  saveButtonDisabled: {
+    opacity: 0.6,
+  },
   form: {
     padding: 16,
   },
@@ -262,6 +313,26 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 16,
     backgroundColor: '#fff',
+  },
+  infoGroup: {
+    marginBottom: 16,
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 4,
+    borderLeftWidth: 3,
+    borderLeftColor: '#875A7B',
+  },
+  infoLabel: {
+    fontSize: 14,
+    color: '#875A7B',
+    marginLeft: 4,
+    fontWeight: '600',
+  },
+  infoText: {
+    fontSize: 14,
+    color: '#666',
+    marginTop: 4,
+    fontStyle: 'italic',
   },
 });
 
