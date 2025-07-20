@@ -220,7 +220,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const online = state.isConnected ?? false;
       const wasOffline = !isOnline;
       setIsOnline(online);
-      
+
       // Auto-sync when coming back online
       if (online && wasOffline) {
         console.log('📶 Device came back online, auto-syncing products...');
@@ -303,7 +303,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Get all child categories
         const getChildCategories = (categoryId: number): number[] => {
           const category = categories.find(c => c.id === categoryId);
-          if (!category) {return [];}
+          if (!category) { return []; }
           return [categoryId, ...category.child_ids.flatMap(childId => getChildCategories(childId))];
         };
         const categoryIds = getChildCategories(selectedCategory);
@@ -328,7 +328,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     // Get all items for this product
     const productItems = currentItems.filter(item => item.id === id);
 
-    if (productItems.length === 0) {return;}
+    if (productItems.length === 0) { return; }
 
     if (productItems.length === 1) {
       // Only one item for this product, decrease its quantity or remove it
@@ -409,6 +409,47 @@ const ProductScreen = ({ route, navigation }: any) => {
       throw new Error('Missing server address or session ID');
     }
     return { serverAddress, session_id };
+  };
+
+  // Helper to clear all inventory data from WatermelonDB and AsyncStorage
+  const clearInventoryData = async () => {
+    console.log('🗑️ Clearing inventory data from local database...');
+    try {
+      await database.write(async () => {
+        // Clear products
+        const productsCollection = database.collections.get('products');
+        const allProducts = await productsCollection.query().fetch();
+
+        // Clear product lots
+        const lotsCollection = database.collections.get('product_lots');
+        const allLots = await lotsCollection.query().fetch();
+
+        // Batch delete all products and lots
+        const deleteOperations = [
+          ...allProducts.map(product => product.prepareDestroyPermanently()),
+          ...allLots.map(lot => lot.prepareDestroyPermanently())
+        ];
+
+        if (deleteOperations.length > 0) {
+          await database.batch(deleteOperations);
+        }
+
+        console.log(`✅ Cleared ${allProducts.length} products and ${allLots.length} lots from database`);
+      });
+
+      // Also clear categories and sync data from AsyncStorage
+      await Promise.all([
+        AsyncStorage.removeItem('pos_categories'),
+        AsyncStorage.removeItem('last_sync_timestamp'),
+        AsyncStorage.removeItem('product_sync_timestamp'),
+      ]);
+
+      console.log('✅ Cleared all inventory data and sync timestamps');
+      return { success: true };
+    } catch (error) {
+      console.error('❌ Error clearing inventory data:', error);
+      return { success: false, error };
+    }
   };
 
   // Handle closing register with sync validation
@@ -553,10 +594,16 @@ const ProductScreen = ({ route, navigation }: any) => {
       await AsyncStorage.removeItem('currentOrderItems');
       await AsyncStorage.removeItem('currentSessionInfo');
 
+      // 6. Clear all inventory data from WatermelonDB
+      const clearResult = await clearInventoryData();
+      if (!clearResult.success) {
+        console.warn('⚠️ Failed to clear inventory data, but session was closed successfully');
+      }
+
       setShowCloseModal(false);
       setClosing(false);
 
-      Alert.alert('Success', 'Session closed successfully. All data has been synced.', [
+      Alert.alert('Success', 'Session closed successfully. All data has been synced and cleared.', [
         {
           text: 'OK',
           onPress: () => navigation.reset({
@@ -654,35 +701,66 @@ const ProductScreen = ({ route, navigation }: any) => {
     const productsCollection = database.collections.get<Product>('products');
     const dbProducts = await productsCollection.query().fetch();
 
+    // Fetch all lots from WatermelonDB to calculate total quantities
+    const lotsCollection = database.collections.get('product_lots');
+    const allLots = await lotsCollection.query().fetch();
+
+    // Create a map of product ID to total quantity from lots
+    const productQuantityMap: { [productId: number]: number } = {};
+
+    allLots.forEach((lot: any) => {
+      const productId = lot._raw.product_id;
+      const lotQuantity = lot._raw.quantity || 0;
+
+      if (productId && lotQuantity > 0) {
+        productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+      }
+    });
+
+    console.log('📊 Product quantity map from lots:', productQuantityMap);
+
     // Convert WatermelonDB models to plain JS objects with proper field mapping
-    const convertedProducts = dbProducts.map((p: any) => ({
-      id: p._raw.odoo_id || p._raw.id,
-      name: p._raw.name || '',
-      display_name: p._raw.display_name || '',
-      lst_price: p._raw.lst_price || 0,
-      standard_price: p._raw.standard_price || 0,
-      categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-      pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
-      qty_available: p._raw.qty_available || 0,
-      image_128: p._raw.image_128 || null,
-      has_image: !!(p._raw.image_128),
-      barcode: p._raw.barcode || '',
-      default_code: p._raw.default_code || '',
-      uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
-      tracking: p._raw.tracking || '',
-      type: p._raw.type || '',
-      taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
-      to_weight: p._raw.to_weight ?? false,
-      product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
-      write_date: p._raw.write_date || '',
-      available_in_pos: p._raw.available_in_pos ?? true,
-      description_sale: p._raw.description_sale || '',
-      description: p._raw.description || '',
-    }));
+    const convertedProducts = dbProducts.map((p: any) => {
+      const productId = p._raw.odoo_id || p._raw.id;
+      const totalQuantityFromLots = productQuantityMap[productId] || 0;
+
+      return {
+        id: productId,
+        name: p._raw.name || '',
+        display_name: p._raw.display_name || '',
+        lst_price: p._raw.lst_price || 0,
+        standard_price: p._raw.standard_price || 0,
+        categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+        pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
+        qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
+        original_qty_available: p._raw.qty_available || 0, // Keep original for reference
+        image_128: p._raw.image_128 || null,
+        has_image: !!(p._raw.image_128),
+        barcode: p._raw.barcode || '',
+        default_code: p._raw.default_code || '',
+        uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
+        tracking: p._raw.tracking || '',
+        type: p._raw.type || '',
+        taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
+        to_weight: p._raw.to_weight ?? false,
+        product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
+        write_date: p._raw.write_date || '',
+        available_in_pos: p._raw.available_in_pos ?? true,
+        description_sale: p._raw.description_sale || '',
+        description: p._raw.description || '',
+      };
+    });
 
     // Log converted products
-    console.log('✅ Converted products:', convertedProducts.length);
-    console.log('✅ First 3 converted products:', convertedProducts.slice(0, 3));
+    console.log('✅ Converted products with lot quantities:', convertedProducts.length);
+    console.log('✅ First 3 converted products with quantities:',
+      convertedProducts.slice(0, 3).map(p => ({
+        id: p.id,
+        name: p.name,
+        qty_available: p.qty_available,
+        original_qty_available: p.original_qty_available,
+      }))
+    );
 
     return convertedProducts;
   };
@@ -763,9 +841,9 @@ const ProductScreen = ({ route, navigation }: any) => {
   const isConfirmDisabled = () => {
     const qty = parseInt(quantityInput) || 0;
 
-    if (!quantityInput || qty <= 0) {return true;}
-    if (availableLots.length > 0 && !selectedLot) {return true;}
-    if (quantityError) {return true;}
+    if (!quantityInput || qty <= 0) { return true; }
+    if (availableLots.length > 0 && !selectedLot) { return true; }
+    if (quantityError) { return true; }
 
     return false;
   };

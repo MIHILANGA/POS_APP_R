@@ -493,9 +493,17 @@ const DashboardScreen = ({ navigation }: any) => {
         // Don't block the flow, just log the warning
       }
 
+      // Sync products and categories before navigating
+      try {
+        await syncProductsAndCategories();
+      } catch (syncError) {
+        console.error('Sync failed, aborting navigation:', syncError);
+        setActioning(null);
+        return;
+      }
+
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
-      syncProductsAndCategories();
 
     } catch (e) {
       console.error('❌ Error in handleRegisterAction:', e);
@@ -601,6 +609,16 @@ const DashboardScreen = ({ navigation }: any) => {
       } catch (orderError) {
         console.error('⚠️ Warning: Failed to load config orders:', orderError);
         // Don't block the flow, just log the warning
+      }
+
+      // Sync products and categories before navigating
+      try {
+        await syncProductsAndCategories();
+      } catch (syncError) {
+        console.error('Sync failed, aborting navigation:', syncError);
+        setActioning(null);
+        setPendingSession(null);
+        return;
       }
 
       // Navigate to ProductScreen with register/session info
@@ -857,11 +875,20 @@ const DashboardScreen = ({ navigation }: any) => {
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
 
-              await syncProductsAndCategories();
-              navigation.navigate('Product', {
-                register,
-                sessionId: register.current_session_id[0],
-              });
+              try {
+                await syncProductsAndCategories();
+                navigation.navigate('Product', {
+                  register,
+                  sessionId: register.current_session_id[0],
+                });
+              } catch (syncError) {
+                console.error('Sync failed for continuing session:', syncError);
+                // Don't block continuing session if sync fails - user can try to sync manually
+                navigation.navigate('Product', {
+                  register,
+                  sessionId: register.current_session_id[0],
+                });
+              }
             } else {
               await handleRegisterAction(register);
             }
@@ -891,20 +918,22 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       setLoading(true);
 
+      console.log('🔄 Starting product and category sync...');
+
       // Sync products and categories
-      const { products, categories } = await ProductService.syncWithServer();
-      console.log('✅ Products fetched:', products);
-      console.log('✅ Categories fetched:', categories);
+      const { products, categories, lots } = await ProductService.syncWithServer();
+      console.log(`✅ Synced ${products.length} products, ${categories.length} categories, ${lots.length} lots`);
 
       // Sync free issue data
       console.log('🎁 Syncing free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
       console.log('✅ Free issue data synced');
 
-      // Optionally show a success message or update UI
+      console.log('🎉 Product sync completed successfully');
     } catch (e) {
-      Alert.alert('Sync Error', 'Failed to sync products and categories.');
-      console.error(e);
+      console.error('❌ Product sync failed:', e);
+      Alert.alert('Sync Error', 'Failed to sync products and categories. Please check your internet connection and try again.');
+      throw e; // Re-throw to prevent navigation if sync fails
     } finally {
       setLoading(false);
     }
