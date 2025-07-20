@@ -298,6 +298,34 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const displayData = getDisplayData();
 
+  // Debug payment methods to check for credit payments
+  useEffect(() => {
+    if (displayData?.payments) {
+      console.log('💳 ReceiptScreen - Payment methods received:', displayData.payments);
+      
+      // Check for both 'pay_later' and 'credit' method types
+      const creditPayments = displayData.payments.filter(payment =>
+        payment.methodType === 'pay_later' || payment.methodType === 'credit'
+      );
+      const creditAmount = creditPayments.reduce((sum, payment) => sum + payment.amount, 0);
+
+      console.log('💰 ReceiptScreen - Credit payments found:', creditPayments);
+      console.log('💰 ReceiptScreen - Today outstanding amount:', creditAmount);
+      console.log('💰 ReceiptScreen - Payment method types in order:',
+        displayData.payments.map(p => `${p.methodName}: ${p.methodType}`));
+      
+      if (orderDetails?.customer) {
+        const previousOutstanding = orderDetails.customer.total_due || 0;
+        const totalOutstanding = previousOutstanding + creditAmount;
+        console.log('💰 ReceiptScreen - Outstanding calculation:', {
+          previousOutstanding,
+          todayOutstanding: creditAmount,
+          totalOutstanding,
+        });
+      }
+    }
+  }, [displayData?.payments, orderDetails?.customer]);
+
   // Validate required data
   useEffect(() => {
     if (!orderDetails && !dbOrderDetails.order) {
@@ -356,8 +384,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Today Outstanding</span>
           <span style="font-weight: 500;">
-            ${displayData.payments
-        .filter(payment => payment.methodType === 'credit')
+            LKR ${displayData.payments
+        .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
         .reduce((sum, payment) => sum + payment.amount, 0)
         .toFixed(2)}
           </span>
@@ -372,7 +400,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <span style="font-weight: bold;">
               LKR ${((orderDetails.customer.total_due || 0) +
         displayData.payments
-          .filter(payment => payment.methodType === 'credit')
+          .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
           .reduce((sum, payment) => sum + payment.amount, 0)
       ).toFixed(2)}
             </span>
@@ -1293,7 +1321,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <Text style={styles.outstandingLabel}>Today Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
                       LKR {displayData.payments
-                        .filter(payment => payment.methodType === 'credit')
+                        .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
                         .reduce((sum, payment) => sum + payment.amount, 0)
                         .toFixed(2)}
                     </Text>
@@ -1317,7 +1345,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                       LKR {(
                         (orderDetails.customer.total_due || 0) +
                         displayData.payments
-                          .filter(payment => payment.methodType === 'credit')
+                          .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
                           .reduce((sum, payment) => sum + payment.amount, 0)
                       ).toFixed(2)}
                     </Text>
