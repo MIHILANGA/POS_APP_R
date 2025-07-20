@@ -33,6 +33,7 @@ import {
   MenuIcon,
 } from '../components/common/SvgIcons';
 import FreeIssueService from '../services/FreeIssueService';
+import database from '../database';
 
 interface FreeIssueItem {
   id: number;
@@ -356,21 +357,21 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     if (replaceExisting) {
       // Get all rule IDs from the new free items
       const newRuleIds = freeItems.map(item => item.ruleId).filter(id => id !== undefined);
-      
+
       // Remove all existing free items that belong to any of these rule groups
       const filteredItems = updatedItems.filter(item => {
         if (!item.isFreeItem) {
           return true; // Keep non-free items
         }
-        
+
         // Remove if this free item belongs to any of the rule groups being replaced
         return !newRuleIds.includes(item.ruleId);
       });
-      
+
       console.log('🔄 Replacement mode: Removed existing free items from rule groups:', newRuleIds);
       console.log('🔄 Items before replacement:', updatedItems.length);
       console.log('🔄 Items after removal:', filteredItems.length);
-      
+
       // Add all new free items
       freeItems.forEach(newFreeItem => {
         console.log('➕ Adding replacement free item:', {
@@ -394,7 +395,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         };
         filteredItems.push(newOrderItem);
       });
-      
+
       dispatch(setCurrentItems(filteredItems));
     } else {
       // Original logic for adding/updating free items
@@ -406,7 +407,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           item.ruleId === newFreeItem.ruleId && // Check rule ID match
           // Compare lot information - both must have same lot_id and lot_name, or both must be null/undefined
           ((item.lot_id === newFreeItem.lot_id && item.lot_name === newFreeItem.lot_name) ||
-           (!item.lot_id && !newFreeItem.lot_id && !item.lot_name && !newFreeItem.lot_name))
+            (!item.lot_id && !newFreeItem.lot_id && !item.lot_name && !newFreeItem.lot_name))
         );
 
         if (existingItemIndex >= 0) {
@@ -431,27 +432,27 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             // Update pack_lot_ids if lot tracking is used
             pack_lot_ids: newFreeItem.pack_lot_ids && updatedItems[existingItemIndex].pack_lot_ids
               ? (() => {
-                  // Merge lot quantities for the same lot_id
-                  const existingLots = updatedItems[existingItemIndex].pack_lot_ids!;
-                  const newLots = newFreeItem.pack_lot_ids;
-                  const mergedLots = [...existingLots];
+                // Merge lot quantities for the same lot_id
+                const existingLots = updatedItems[existingItemIndex].pack_lot_ids!;
+                const newLots = newFreeItem.pack_lot_ids;
+                const mergedLots = [...existingLots];
 
-                  newLots.forEach((newLot: { lot_id: number; lot_name: string; quantity: number }) => {
-                    const existingLotIndex = mergedLots.findIndex(lot => lot.lot_id === newLot.lot_id);
-                    if (existingLotIndex >= 0) {
-                      // Add to existing lot quantity
-                      mergedLots[existingLotIndex] = {
-                        ...mergedLots[existingLotIndex],
-                        quantity: mergedLots[existingLotIndex].quantity + newLot.quantity,
-                      };
-                    } else {
-                      // Add as new lot entry
-                      mergedLots.push(newLot);
-                    }
-                  });
+                newLots.forEach((newLot: { lot_id: number; lot_name: string; quantity: number }) => {
+                  const existingLotIndex = mergedLots.findIndex(lot => lot.lot_id === newLot.lot_id);
+                  if (existingLotIndex >= 0) {
+                    // Add to existing lot quantity
+                    mergedLots[existingLotIndex] = {
+                      ...mergedLots[existingLotIndex],
+                      quantity: mergedLots[existingLotIndex].quantity + newLot.quantity,
+                    };
+                  } else {
+                    // Add as new lot entry
+                    mergedLots.push(newLot);
+                  }
+                });
 
-                  return mergedLots;
-                })()
+                return mergedLots;
+              })()
               : newFreeItem.pack_lot_ids || updatedItems[existingItemIndex].pack_lot_ids,
           };
         } else {
@@ -478,7 +479,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           updatedItems.push(newOrderItem);
         }
       });
-      
+
       dispatch(setCurrentItems(updatedItems));
     }
 
@@ -486,6 +487,27 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const handlePayment = async () => {
+    // First, validate quantities before proceeding
+    console.log('🔍 Validating order quantities before payment (excluding returns only)...');
+    const validation = await validateOrderQuantities();
+
+    if (!validation.isValid) {
+      const errorMessage = validation.errors.join('\n\n');
+      Alert.alert(
+        'Insufficient Stock',
+        `Cannot proceed with payment due to stock availability issues:\n\n${errorMessage}\n\nPlease adjust quantities or remove items with insufficient stock.`,
+        [
+          {
+            text: 'OK',
+            style: 'default',
+          },
+        ]
+      );
+      return;
+    }
+
+    console.log('✅ All quantities validated successfully (returns excluded, free items included)');
+
     // Clear saved data when proceeding to payment
     await clearSavedData();
 
@@ -586,6 +608,231 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.log('🧹 OrderLineScreen - Cleared all saved data');
     } catch (error) {
       console.error('Error clearing saved data:', error);
+    }
+  };
+
+  // Validation function to check if selected quantities are available
+  const validateOrderQuantities = async (): Promise<{ isValid: boolean; errors: string[] }> => {
+    const errors: string[] = [];
+
+    try {
+      // Log order composition for transparency
+      const orderComposition = {
+        totalItems: orderItems.length,
+        saleItems: orderItems.filter(item => item.quantity > 0 && !item.isFreeItem).length,
+        freeItems: orderItems.filter(item => item.quantity > 0 && item.isFreeItem).length,
+        returnItems: orderItems.filter(item => item.quantity < 0).length,
+      };
+
+      console.log('🧾 Order composition:', orderComposition);
+
+      // Check if database is available
+      if (!database) {
+        console.error('❌ Database is not available');
+        return {
+          isValid: false,
+          errors: ['Database connection error. Please restart the app.'],
+        };
+      }
+
+      console.log('✅ Database is available:', !!database);
+      console.log('✅ Database collections:', Object.keys(database.collections || {}));
+
+      // Get all products and lots from WatermelonDB with error checking
+      let productsCollection, lotsCollection, allProducts, allLots;
+
+      try {
+        productsCollection = database.collections.get('products');
+        lotsCollection = database.collections.get('product_lots');
+
+        if (!productsCollection || !lotsCollection) {
+          console.error('❌ Collections not found');
+          return {
+            isValid: false,
+            errors: ['Database collections not found. Please restart the app.'],
+          };
+        }
+
+        console.log('✅ Collections retrieved successfully');
+
+        [allProducts, allLots] = await Promise.all([
+          productsCollection.query().fetch(),
+          lotsCollection.query().fetch(),
+        ]);
+
+      } catch (collectionError) {
+        console.error('❌ Error getting collections or data:', collectionError);
+        return {
+          isValid: false,
+          errors: [`Error accessing database: ${collectionError instanceof Error ? collectionError.message : 'Unknown error'}`],
+        };
+      }
+
+      // Verify we got valid data
+      if (!Array.isArray(allProducts) || !Array.isArray(allLots)) {
+        console.error('❌ Invalid data from database queries');
+        return {
+          isValid: false,
+          errors: ['Invalid data from database. Please restart the app.'],
+        };
+      }
+
+      console.log(`📊 Database data loaded: ${allProducts.length} products, ${allLots.length} lots`);
+
+      // Create maps for quick lookup
+      const productMap = new Map();
+      allProducts.forEach((product: any) => {
+        const productId = product._raw.odoo_id || product._raw.id;
+        productMap.set(productId, {
+          id: productId,
+          name: product._raw.name || '',
+          tracking: product._raw.tracking || '',
+          qty_available: product._raw.qty_available || 0,
+        });
+      });
+
+      const lotMap = new Map();
+      allLots.forEach((lot: any) => {
+        const productId = lot._raw.product_id;
+        const lotId = lot._raw.odoo_id;
+        const lotName = lot._raw.name;
+        const quantity = lot._raw.quantity || 0;
+
+        if (!lotMap.has(productId)) {
+          lotMap.set(productId, []);
+        }
+        lotMap.get(productId).push({
+          lot_id: lotId,
+          lot_name: lotName,
+          quantity: quantity,
+        });
+      });
+
+      // Group order items by product and lot
+      const productLotSummary = new Map();
+      let skippedItems = 0;
+
+      orderItems.forEach((item) => {
+        // Skip only negative quantities (returns/refunds) for validation
+        // Returns actually add back to stock, so they shouldn't be validated against availability
+        // Free items still need to be validated against stock availability
+        if (item.quantity <= 0) {
+          skippedItems++;
+          console.log(`⏭️ Skipping validation for ${item.name}: Return/refund (qty: ${item.quantity})`);
+          return;
+        }
+
+        const key = item.lot_id ? `${item.id}_${item.lot_id}` : `${item.id}_no_lot`;
+
+        if (productLotSummary.has(key)) {
+          productLotSummary.set(key, {
+            ...productLotSummary.get(key),
+            totalQuantity: productLotSummary.get(key).totalQuantity + item.quantity,
+          });
+        } else {
+          productLotSummary.set(key, {
+            productId: item.id,
+            productName: item.name,
+            lotId: item.lot_id,
+            lotName: item.lot_name,
+            totalQuantity: item.quantity,
+            hasLotTracking: !!item.lot_id,
+          });
+        }
+      });
+
+      console.log('📋 Stock validation summary:');
+      console.log(`   - Total order items: ${orderItems.length}`);
+      console.log(`   - Items requiring validation: ${productLotSummary.size}`);
+      console.log(`   - Skipped items (returns only): ${skippedItems}`);
+      console.log('📋 Order summary for validation:', Array.from(productLotSummary.values()));
+
+      // Validate each product-lot combination
+      for (const [_key, summary] of productLotSummary) {
+        const product = productMap.get(summary.productId);
+
+        if (!product) {
+          errors.push(`Product "${summary.productName}" not found in database`);
+          continue;
+        }
+
+        if (summary.lotId) {
+          // Lot-tracked product - check specific lot quantity
+          const productLots = lotMap.get(summary.productId) || [];
+          const specificLot = productLots.find((lot: any) => lot.lot_id === summary.lotId);
+
+          if (!specificLot) {
+            // Show all available lots for this product
+            const availableLots = productLots.map((lot: any) =>
+              `   • Lot: ${lot.lot_name} - ${lot.quantity} units`
+            ).join('\n');
+
+            errors.push(
+              `❌ Lot "${summary.lotName}" for product "${summary.productName}" not found in inventory\n\n` +
+              `Available lots for this product:\n${availableLots || '   • No lots available'}`
+            );
+            continue;
+          }
+
+          if (summary.totalQuantity > specificLot.quantity) {
+            // Show all available lots for this product
+            const availableLots = productLots.map((lot: any) =>
+              `   • Lot: ${lot.lot_name} - ${lot.quantity} units ${lot.lot_id === summary.lotId ? '(selected)' : ''}`
+            ).join('\n');
+
+            errors.push(
+              `❌ "${summary.productName}" - Lot: ${summary.lotName}\n` +
+              `   Requested: ${summary.totalQuantity} units\n` +
+              `   Available: ${specificLot.quantity} units\n` +
+              `   Shortage: ${summary.totalQuantity - specificLot.quantity} units\n\n` +
+              `All available lots for this product:\n${availableLots}`
+            );
+          } else {
+            console.log(`✅ Lot validation passed: ${summary.productName} - ${summary.lotName} (${summary.totalQuantity}/${specificLot.quantity})`);
+          }
+        } else {
+          // Non-lot-tracked product - check total available quantity from all lots
+          const productLots = lotMap.get(summary.productId) || [];
+          const totalAvailable = productLots.reduce((sum: number, lot: any) => sum + lot.quantity, 0);
+
+          // Use total from lots if available, otherwise use product's qty_available
+          const availableQty = totalAvailable > 0 ? totalAvailable : product.qty_available;
+
+          if (summary.totalQuantity > availableQty) {
+            // Show breakdown of available quantities
+            let availabilityDetails = '';
+            if (productLots.length > 0) {
+              const lotDetails = productLots.map((lot: any) =>
+                `   • Lot: ${lot.lot_name} - ${lot.quantity} units`
+              ).join('\n');
+              availabilityDetails = `\nAvailable by lots:\n${lotDetails}\n   Total from lots: ${totalAvailable} units`;
+            } else {
+              availabilityDetails = `\n   Product base quantity: ${product.qty_available} units`;
+            }
+
+            errors.push(
+              `❌ "${summary.productName}"\n` +
+              `   Requested: ${summary.totalQuantity} units\n` +
+              `   Available: ${availableQty} units\n` +
+              `   Shortage: ${summary.totalQuantity - availableQty} units${availabilityDetails}`
+            );
+          } else {
+            console.log(`✅ Product validation passed: ${summary.productName} (${summary.totalQuantity}/${availableQty})`);
+          }
+        }
+      }
+
+      return {
+        isValid: errors.length === 0,
+        errors: errors,
+      };
+
+    } catch (error) {
+      console.error('Error validating order quantities:', error);
+      return {
+        isValid: false,
+        errors: [`Validation error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+      };
     }
   };
 

@@ -1041,7 +1041,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </View>
 
-      <Text style={styles.title}>Product Page</Text>
+      <Text style={styles.title}>Products</Text>
       {/* <Text style={styles.info}>Register: {register.name}</Text>
       <Text style={styles.info}>Session ID: {sessionId}</Text> */}
 

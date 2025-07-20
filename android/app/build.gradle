@@ -84,17 +84,6 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
-        
-        // Add this to fix CMake issues
-        externalNativeBuild {
-            cmake {
-                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_VERBOSE_MAKEFILE=ON"
-                cppFlags "-fexceptions", "-frtti", "-std=c++17", "-DWITH_INSPECTOR=1"
-            }
-        }
-        ndk {
-            abiFilters "arm64-v8a", "x86_64"
-        }
     }
     signingConfigs {
         debug {
