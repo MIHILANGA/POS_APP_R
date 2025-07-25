@@ -149,3 +149,11 @@ export const getPricelistStats = async () => {
     totalItems,
   };
 };
+
+// Get customers using a specific pricelist
+export const getCustomersByPricelist = async (pricelistId: number) => {
+  const customersCollection = database.collections.get('customers');
+  return await customersCollection.query(
+    Q.where('property_product_pricelist', pricelistId)
+  ).fetch();
+};

@@ -15,4 +15,6 @@ export default class Customer extends Model {
     @field('route_id') route_id?: number;
     @field('discount_limit') discount_limit? : number;
     @field('discount_precentage') discount_precentage? : number;
+    @field('property_product_pricelist') propertyProductPricelist?: number;
+    @field('pricelist_name') pricelistName?: string;
 }

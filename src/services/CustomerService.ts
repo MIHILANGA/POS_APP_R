@@ -16,6 +16,8 @@ export interface Customer {
   route_name?: string;
   allowed_assortment_id?: number | [number, string];
   allowed_assortment_name?: string;
+  property_product_pricelist?: number;
+  pricelist_name?: string;
 }
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
@@ -95,6 +97,7 @@ class CustomerService {
             'customer_rank',
             'route_id',
             'allowed_assortment_id',
+            'property_product_pricelist',
           ],
           domain: [['customer_rank', '>', 0]],
         },
@@ -115,11 +118,13 @@ class CustomerService {
     const data = await response.json();
     const customers = data.result || [];
 
-    // Process route_id and allowed_assortment_id fields to extract names
+    // Process route_id, allowed_assortment_id, and property_product_pricelist fields to extract names
     return customers.map((customer: any) => ({
       ...customer,
       route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
       allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+      pricelist_name: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[1] : null,
+      property_product_pricelist: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[0] : customer.property_product_pricelist,
     }));
   }
 

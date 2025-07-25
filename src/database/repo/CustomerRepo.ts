@@ -15,6 +15,8 @@ export const createCustomer = async (data: {
   route_id?: number;
   discount_limit?: number;
   discount_precentage?: number;
+  property_product_pricelist?: number;
+  pricelist_name?: string;
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
@@ -29,6 +31,8 @@ export const createCustomer = async (data: {
       customer.route_id = data.route_id;
       customer.discount_limit = data.discount_limit;
       customer.discount_precentage = data.discount_precentage;
+      customer.propertyProductPricelist = data.property_product_pricelist;
+      customer.pricelistName = data.pricelist_name;
     });
   });
 };
@@ -55,6 +59,8 @@ export const replaceAllCustomers = async (customers: any[]) => {
         cust.route_id = data.route_id || 0;
         cust.discount_limit = data.discount_limit || 0;
         cust.discount_precentage = data.discount_precentage || 0;
+        cust.propertyProductPricelist = data.property_product_pricelist || null;
+        cust.pricelistName = data.pricelist_name || null;
       });
     }
   });

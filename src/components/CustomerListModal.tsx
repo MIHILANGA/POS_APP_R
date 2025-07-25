@@ -150,6 +150,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         customer.name.toLowerCase().includes(query) ||
         (customer.route_name && customer.route_name.toLowerCase().includes(query)) ||
         (customer.allowed_assortment_name && customer.allowed_assortment_name.toLowerCase().includes(query)) ||
+        (customer.pricelist_name && customer.pricelist_name.toLowerCase().includes(query)) ||
         (customer.street && customer.street.toLowerCase().includes(query)) ||
         (customer.street2 && customer.street2.toLowerCase().includes(query)) ||
         (customer.city && customer.city.toLowerCase().includes(query)) ||
@@ -191,6 +192,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           <View style={styles.assortmentContainer}>
             <Text style={styles.assortmentLabel}>Assortment:</Text>
             <Text style={styles.assortmentName}>{item.allowed_assortment_name}</Text>
+          </View>
+        )}
+        {item.pricelist_name && (
+          <View style={styles.pricelistContainer}>
+            <Text style={styles.pricelistLabel}>Pricelist:</Text>
+            <Text style={styles.pricelistName}>{item.pricelist_name}</Text>
           </View>
         )}
         {(item.total_due || 0) > 0 && (
@@ -393,6 +400,21 @@ const styles = StyleSheet.create({
   assortmentName: {
     fontSize: 14,
     color: '#9b59b6',
+    fontWeight: '500',
+  },
+  pricelistContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  pricelistLabel: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    marginRight: 4,
+  },
+  pricelistName: {
+    fontSize: 14,
+    color: '#e67e22',
     fontWeight: '500',
   },
   outstandingContainer: {

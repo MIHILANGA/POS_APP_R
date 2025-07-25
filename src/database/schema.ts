@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 16,
+  version: 17,
   tables: [
     tableSchema({
       name: 'journals',
@@ -35,6 +35,8 @@ export default appSchema({
         {name: 'route_id', type: 'number'},
         {name: 'discount_limit', type: 'number'},
         {name: 'discount_precentage', type: 'number'},
+        {name: 'property_product_pricelist', type: 'number', isOptional: true},
+        {name: 'pricelist_name', type: 'string', isOptional: true},
       ],
     }),
     tableSchema({

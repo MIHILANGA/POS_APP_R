@@ -187,6 +187,24 @@ class PricelistService {
     return await getPricelistStats();
   }
 
+  // Get customers using a specific pricelist
+  async getCustomersByPricelist(pricelistId: number) {
+    const { getCustomersByPricelist } = await import('../database/repo/PricelistRepo');
+    return await getCustomersByPricelist(pricelistId);
+  }
+
+  // Get customer's pricelist
+  async getCustomerPricelist(_customerId: number) {
+    try {
+      // This would need to be implemented based on your customer data structure
+      // For now, returning null as placeholder
+      return null;
+    } catch (error) {
+      console.error('Error getting customer pricelist:', error);
+      return null;
+    }
+  }
+
   // Get last sync timestamp
   async getLastSyncTimestamp(): Promise<string | null> {
     return await AsyncStorage.getItem('pricelist_last_sync');
