@@ -38,16 +38,19 @@ class PricelistService {
   }
 
   // Fetch and store pricelists from Odoo
-  async fetchAndStorePricelists(): Promise<{ pricelists: PricelistData[], pricelistItems: PricelistItemData[] }> {
+  async fetchAndStorePricelists(): Promise<{
+    pricelists: PricelistData[];
+    pricelistItems: PricelistItemData[];
+  }> {
     // Prevent concurrent sync operations
     if (this.isSyncing) {
       console.log('⚠️ Pricelist sync already in progress, skipping...');
-      return { pricelists: [], pricelistItems: [] };
+      return {pricelists: [], pricelistItems: []};
     }
 
     this.isSyncing = true;
     console.log('📋 Starting pricelist sync...');
-    
+
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
@@ -65,29 +68,34 @@ class PricelistService {
           method: 'search_read',
           args: [],
           kwargs: {
-            fields: [
-              'id', 'name', 'currency_id',
-            ],
+            fields: ['id', 'name', 'currency_id'],
           },
         },
         id: new Date().getTime(),
       };
 
       console.log('🔄 Fetching pricelists from Odoo...');
-      const pricelistResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
+      const pricelistResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/product.pricelist/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(pricelistPayload),
+          credentials: 'include',
         },
-        body: JSON.stringify(pricelistPayload),
-        credentials: 'include',
-      });
+      );
 
       const pricelistData = await pricelistResponse.json();
-      
+
       if (pricelistData.error) {
-        throw new Error(`Pricelist fetch error: ${pricelistData.error.data?.message || 'Unknown error'}`);
+        throw new Error(
+          `Pricelist fetch error: ${
+            pricelistData.error.data?.message || 'Unknown error'
+          }`,
+        );
       }
 
       const pricelists: PricelistData[] = pricelistData.result || [];
@@ -103,8 +111,13 @@ class PricelistService {
           args: [],
           kwargs: {
             fields: [
-              'id', 'pricelist_id', 'display_applied_on', 'product_tmpl_id',
-              'min_quantity', 'compute_price', 'fixed_price',
+              'id',
+              'pricelist_id',
+              'display_applied_on',
+              'product_tmpl_id',
+              'min_quantity',
+              'compute_price',
+              'fixed_price',
             ],
           },
         },
@@ -112,23 +125,31 @@ class PricelistService {
       };
 
       console.log('🔄 Fetching pricelist items from Odoo...');
-      const pricelistItemResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist.item/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
+      const pricelistItemResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/product.pricelist.item/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(pricelistItemPayload),
+          credentials: 'include',
         },
-        body: JSON.stringify(pricelistItemPayload),
-        credentials: 'include',
-      });
+      );
 
       const pricelistItemData = await pricelistItemResponse.json();
-      
+
       if (pricelistItemData.error) {
-        throw new Error(`Pricelist item fetch error: ${pricelistItemData.error.data?.message || 'Unknown error'}`);
+        throw new Error(
+          `Pricelist item fetch error: ${
+            pricelistItemData.error.data?.message || 'Unknown error'
+          }`,
+        );
       }
 
-      const pricelistItems: PricelistItemData[] = pricelistItemData.result || [];
+      const pricelistItems: PricelistItemData[] =
+        pricelistItemData.result || [];
       console.log(`✅ Fetched ${pricelistItems.length} pricelist items`);
 
       // Store in WatermelonDB
@@ -144,11 +165,13 @@ class PricelistService {
       console.log('✅ Pricelist items stored successfully');
 
       // Update last sync timestamp
-      await AsyncStorage.setItem('pricelist_last_sync', new Date().toISOString());
+      await AsyncStorage.setItem(
+        'pricelist_last_sync',
+        new Date().toISOString(),
+      );
 
       console.log('🎉 Pricelist sync completed successfully');
-      return { pricelists, pricelistItems };
-
+      return {pricelists, pricelistItems};
     } catch (error) {
       console.error('❌ Error in fetchAndStorePricelists:', error);
       throw error;
@@ -189,7 +212,9 @@ class PricelistService {
 
   // Get customers using a specific pricelist
   async getCustomersByPricelist(pricelistId: number) {
-    const { getCustomersByPricelist } = await import('../database/repo/PricelistRepo');
+    const {getCustomersByPricelist} = await import(
+      '../database/repo/PricelistRepo'
+    );
     return await getCustomersByPricelist(pricelistId);
   }
 
@@ -211,14 +236,21 @@ class PricelistService {
   }
 
   // Calculate price for a product using pricelist rules
-  async calculateProductPrice(productId: number, pricelistId: number, quantity: number = 1, basePrice: number): Promise<number> {
+  async calculateProductPrice(
+    productId: number,
+    pricelistId: number,
+    quantity: number = 1,
+    basePrice: number,
+  ): Promise<number> {
     try {
       // Get pricelist items for this product
       const productItems = await getPricelistItemsForProduct(productId);
-      
+
       // Filter items for the specific pricelist
-      const relevantItems = productItems.filter(item => item.pricelistId === pricelistId);
-      
+      const relevantItems = productItems.filter(
+        item => item.pricelistId === pricelistId,
+      );
+
       if (relevantItems.length === 0) {
         return basePrice; // Return base price if no pricelist rules found
       }
@@ -237,7 +269,7 @@ class PricelistService {
           case 'fixed':
             calculatedPrice = item.fixedPrice || basePrice;
             break;
-          
+
           default:
             // For other compute price methods, use fixed price or base price
             calculatedPrice = item.fixedPrice || basePrice;
@@ -248,7 +280,6 @@ class PricelistService {
       }
 
       return basePrice; // Return base price if no applicable rules found
-
     } catch (error) {
       console.error('Error calculating product price:', error);
       return basePrice; // Return base price on error

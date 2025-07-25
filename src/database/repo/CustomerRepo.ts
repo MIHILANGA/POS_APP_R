@@ -4,7 +4,7 @@ import Customer from '../models/Customer';
 const customersCollection = database.collections.get<Customer>('customers');
 
 export const createCustomer = async (data: {
-  odoo_id : number;
+  odoo_id: number;
   name: string;
   street?: string;
   street2?: string;
@@ -37,7 +37,6 @@ export const createCustomer = async (data: {
   });
 };
 
-
 export const replaceAllCustomers = async (customers: any[]) => {
   await database.write(async () => {
     const allCustomers = await customersCollection.query().fetch();
@@ -66,13 +65,14 @@ export const replaceAllCustomers = async (customers: any[]) => {
   });
 };
 
-
-
 export const getAllCustomers = async (): Promise<Customer[]> => {
   return customersCollection.query().fetch();
 };
 
-export const updateCustomer = async (id: string, updates: Partial<Omit<Customer, 'id'>>) => {
+export const updateCustomer = async (
+  id: string,
+  updates: Partial<Omit<Customer, 'id'>>,
+) => {
   const customer = await customersCollection.find(id);
   return database.action(async () => {
     await customer.update(c => {
