@@ -194,7 +194,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
 
     console.log('🔄 Applying customer pricing to order items...');
-    
+
     try {
       const updatedItems = await Promise.all(
         orderItems.map(async (item) => {
@@ -224,10 +224,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
           const product = products[0] as any;
           const basePrice = product._raw.lst_price || item.lst_price;
-          
+
           // Calculate customer-specific price
           const customerPrice = await calculateCustomerPrice(item.id, basePrice, item.quantity);
-          
+
           // Only update if price changed
           if (customerPrice !== item.lst_price) {
             console.log(`💰 Updating price for ${item.name}: ${item.lst_price} → ${customerPrice}`);
@@ -249,7 +249,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       // Update Redux store with new prices
       dispatch(setCurrentItems(updatedItems));
-      
+
     } catch (error) {
       console.error('Error applying customer pricing:', error);
     }
@@ -311,8 +311,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const currentCustomerId = selectedCustomer?.id || null;
 
     if (selectedCustomer?.property_product_pricelist &&
-        orderItems.length > 0 &&
-        currentCustomerId !== lastCustomerId) {
+      orderItems.length > 0 &&
+      currentCustomerId !== lastCustomerId) {
       console.log('🏷️ Customer changed, applying customer pricing...');
       applyCustomerPricing();
       setLastCustomerId(currentCustomerId);
@@ -425,7 +425,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       const prevItemKey = getItemKey(prevItem, index);
       if (prevItemKey === itemKey) {
         let unitPrice = prevItem.lst_price;
-        
+
         // Apply customer pricing if applicable and not a free item
         if (selectedCustomer?.property_product_pricelist && !prevItem.isFreeItem) {
           const customerPrice = await calculateCustomerPrice(prevItem.id, newQuantity);
@@ -434,7 +434,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             unitPrice = customerPrice;
           }
         }
-        
+
         return {
           ...prevItem, // This preserves all fields including lot info
           quantity: newQuantity,
@@ -444,7 +444,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
       return prevItem;
     }));
-    
+
     dispatch(setCurrentItems(updatedItems));
   };
 
@@ -1431,7 +1431,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       <Text style={[
                         styles.modeButtonText,
                         inputMode === 'qty' && styles.activeModeButtonText,
-                        isSelectedItemFree && styles.disabledModeButtonText,
+                        // isSelectedItemFree && styles.disabledModeButtonText,
                       ]}>
                         Qty
                       </Text>
@@ -1463,7 +1463,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         isSelectedItemFree && styles.disabledModeButton,
                       ]}
                       onPress={() => handleModeChange('price')}
-                       // Already disabled + free item check
+                    // Already disabled + free item check
                     >
                       <DollarSignIcon width={20} height={20} color={
                         isSelectedItemFree ? '#ccc' : (inputMode === 'price' ? '#fff' : '#875A7B')
