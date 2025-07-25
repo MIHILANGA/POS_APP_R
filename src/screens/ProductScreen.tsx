@@ -8,6 +8,7 @@ import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import CustomerService from '../services/CustomerService';
 import { FreeIssueService } from '../services/FreeIssueService';
+import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
@@ -63,6 +64,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
   const [showLotDropdown, setShowLotDropdown] = useState(false);
   const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -120,6 +122,12 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, []);
 
   const syncWithServer = useCallback(async (isAutoSync: boolean = false) => {
+    // Prevent concurrent sync operations
+    if (isSyncing) {
+      console.log('⚠️ Sync already in progress, skipping...');
+      return;
+    }
+
     // Check if online first
     if (!isOnline) {
       if (!isAutoSync) {
@@ -132,6 +140,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       return;
     }
 
+    setIsSyncing(true);
     setRefreshing(true);
     try {
       // Show loading indicator to user only for manual sync
@@ -139,7 +148,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
       } else {
         // For auto-sync, show a brief toast notification
-        setAutoSyncToast('Auto-syncing products...');
+        setAutoSyncToast('Auto-syncing products and pricelists...');
         setTimeout(() => setAutoSyncToast(null), 3000);
       }
 
@@ -150,6 +159,20 @@ const ProductScreen = ({ route, navigation }: any) => {
         categories: syncResult.categories.length,
         lots: syncResult.lots?.length || 0,
       });
+
+      // Also sync pricelist data when connection is available
+      console.log('💰 Syncing pricelist data...');
+      try {
+        const pricelistService = PricelistService.getInstance();
+        const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+        console.log('✅ Pricelist data synced:', {
+          pricelists: pricelistSyncResult.pricelists.length,
+          pricelistItems: pricelistSyncResult.pricelistItems.length,
+        });
+      } catch (pricelistError) {
+        console.error('❌ Error syncing pricelist data:', pricelistError);
+        // Don't fail the entire sync if pricelist sync fails
+      }
 
       // The ProductService.syncWithServer() already:
       // 1. Fetches fresh data from server
@@ -180,13 +203,13 @@ const ProductScreen = ({ route, navigation }: any) => {
         setTimeout(() => {
           Alert.alert(
             'Sync Complete',
-            `Successfully synced ${dbProducts.length} products and ${localCategories.length} categories from server.`,
+            `Successfully synced ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
             [{ text: 'OK' }]
           );
         }, 100);
       } else {
         // For auto-sync, show success toast
-        setAutoSyncToast('Products updated automatically');
+        setAutoSyncToast('Products and pricelists updated automatically');
         setTimeout(() => setAutoSyncToast(null), 2000);
       }
 
@@ -212,9 +235,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
     } finally {
       setRefreshing(false);
+      setIsSyncing(false);
       console.log('🏁 Server sync process finished');
     }
-  }, [isOnline]); // Added isOnline as dependency
+  }, [isOnline, isSyncing]); // Added isSyncing as dependency
 
   // Network status monitoring with auto-sync and periodic sync
   useEffect(() => {
@@ -277,6 +301,13 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [loadData]);
 
   const onRefresh = React.useCallback(async () => {
+    // Prevent concurrent refresh operations
+    if (isSyncing) {
+      console.log('⚠️ Sync already in progress, skipping refresh...');
+      return;
+    }
+
+    setIsSyncing(true);
     setRefreshing(true);
     try {
       console.log('🔄 Starting comprehensive refresh...');
@@ -307,6 +338,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         // 2. Sync Customers
         console.log('👥 Syncing customers...');
         try {
+          // Add small delay to reduce database pressure
+          await new Promise(resolve => setTimeout(resolve, 500));
           const customerSyncResult = await CustomerService.syncWithServer();
           console.log('✅ Customers synced:', {
             customers: customerSyncResult.customers.length,
@@ -319,10 +352,27 @@ const ProductScreen = ({ route, navigation }: any) => {
         // 3. Sync Free Issue Data
         console.log('🎁 Syncing free issue data...');
         try {
+          // Add small delay to reduce database pressure
+          await new Promise(resolve => setTimeout(resolve, 500));
           await FreeIssueService.fetchAndStoreFreeIssueData();
           console.log('✅ Free issue data synced');
         } catch (error) {
           console.error('❌ Error syncing free issue data:', error);
+        }
+
+        // 4. Sync Pricelist Data
+        console.log('💰 Syncing pricelist data...');
+        try {
+          // Add small delay to reduce database pressure
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const pricelistService = PricelistService.getInstance();
+          const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+          console.log('✅ Pricelist data synced:', {
+            pricelists: pricelistSyncResult.pricelists.length,
+            pricelistItems: pricelistSyncResult.pricelistItems.length,
+          });
+        } catch (error) {
+          console.error('❌ Error syncing pricelist data:', error);
         }
 
         setAutoSyncToast('All data synced successfully!');
@@ -335,6 +385,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       // Always reload local data (whether synced or not)
       console.log('🔄 Reloading data from local database...');
+      // Add small delay before loading local data to reduce database pressure
+      await new Promise(resolve => setTimeout(resolve, 300));
       const dbProducts = await loadProductsFromDB();
       const localCategories = await ProductService.loadLocalCategories();
 
@@ -368,8 +420,9 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
     } finally {
       setRefreshing(false);
+      setIsSyncing(false);
     }
-  }, []);
+  }, [isSyncing]);
 
   // Enhanced network monitoring with comprehensive auto-sync
   useEffect(() => {
@@ -743,15 +796,18 @@ const ProductScreen = ({ route, navigation }: any) => {
     setShowLotDropdown(false);
 
     try {
-      // Fetch lots for this product from WatermelonDB
-      const lotsCollection = database.collections.get('product_lots');
-      const allLots = await lotsCollection.query().fetch();
+      // Wrap database operations in a single read operation
+      const productLots = await database.read(async () => {
+        // Fetch lots for this product from WatermelonDB
+        const lotsCollection = database.collections.get('product_lots');
+        const allLots = await lotsCollection.query().fetch();
 
-      // Filter lots for this specific product
-      const productLots = allLots.filter((lot: any) => {
-        const lotProductId = lot._raw.product_id; // Access raw data
-        const hasQuantity = (lot._raw.quantity || 0) > 0;
-        return lotProductId === product.id && hasQuantity;
+        // Filter lots for this specific product
+        return allLots.filter((lot: any) => {
+          const lotProductId = lot._raw.product_id; // Access raw data
+          const hasQuantity = (lot._raw.quantity || 0) > 0;
+          return lotProductId === product.id && hasQuantity;
+        });
       });
 
       if (productLots.length > 0) {
@@ -814,72 +870,75 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [showTargetsModal]);
 
   const loadProductsFromDB = async () => {
-    // Fetch all products from WatermelonDB
-    const productsCollection = database.collections.get<Product>('products');
-    const dbProducts = await productsCollection.query().fetch();
+    // Wrap the entire operation in a single database read operation
+    return await database.read(async () => {
+      // Fetch all products from WatermelonDB
+      const productsCollection = database.collections.get<Product>('products');
+      const dbProducts = await productsCollection.query().fetch();
 
-    // Fetch all lots from WatermelonDB to calculate total quantities
-    const lotsCollection = database.collections.get('product_lots');
-    const allLots = await lotsCollection.query().fetch();
+      // Fetch all lots from WatermelonDB to calculate total quantities
+      const lotsCollection = database.collections.get('product_lots');
+      const allLots = await lotsCollection.query().fetch();
 
-    // Create a map of product ID to total quantity from lots
-    const productQuantityMap: { [productId: number]: number } = {};
+      // Create a map of product ID to total quantity from lots
+      const productQuantityMap: { [productId: number]: number } = {};
 
-    allLots.forEach((lot: any) => {
-      const productId = lot._raw.product_id;
-      const lotQuantity = lot._raw.quantity || 0;
+      allLots.forEach((lot: any) => {
+        const productId = lot._raw.product_id;
+        const lotQuantity = lot._raw.quantity || 0;
 
-      if (productId && lotQuantity > 0) {
-        productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
-      }
+        if (productId && lotQuantity > 0) {
+          productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+        }
+      });
+
+      console.log('📊 Product quantity map from lots:', productQuantityMap);
+
+      // Convert WatermelonDB models to plain JS objects with proper field mapping
+      const convertedProducts = dbProducts.map((p: any) => {
+        const productId = p._raw.odoo_id || p._raw.id;
+        const totalQuantityFromLots = productQuantityMap[productId] || 0;
+
+        return {
+          id: productId,
+          name: p._raw.name || '',
+          display_name: p._raw.display_name || '',
+          lst_price: p._raw.lst_price || 0,
+          standard_price: p._raw.standard_price || 0,
+          categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+          pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
+          qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
+          original_qty_available: p._raw.qty_available || 0, // Keep original for reference
+          image_128: p._raw.image_128 || null,
+          has_image: !!(p._raw.image_128),
+          barcode: p._raw.barcode || '',
+          default_code: p._raw.default_code || '',
+          uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
+          tracking: p._raw.tracking || '',
+          type: p._raw.type || '',
+          taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
+          to_weight: p._raw.to_weight ?? false,
+          product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
+          write_date: p._raw.write_date || '',
+          available_in_pos: p._raw.available_in_pos ?? true,
+          description_sale: p._raw.description_sale || '',
+          description: p._raw.description || '',
+        };
+      });
+
+      // Log converted products
+      console.log('✅ Converted products with lot quantities:', convertedProducts.length);
+      console.log('✅ First 3 converted products with quantities:',
+        convertedProducts.slice(0, 3).map(p => ({
+          id: p.id,
+          name: p.name,
+          qty_available: p.qty_available,
+          original_qty_available: p.original_qty_available,
+        }))
+      );
+
+      return convertedProducts;
     });
-
-    console.log('📊 Product quantity map from lots:', productQuantityMap);
-
-    // Convert WatermelonDB models to plain JS objects with proper field mapping
-    const convertedProducts = dbProducts.map((p: any) => {
-      const productId = p._raw.odoo_id || p._raw.id;
-      const totalQuantityFromLots = productQuantityMap[productId] || 0;
-
-      return {
-        id: productId,
-        name: p._raw.name || '',
-        display_name: p._raw.display_name || '',
-        lst_price: p._raw.lst_price || 0,
-        standard_price: p._raw.standard_price || 0,
-        categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-        pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
-        qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
-        original_qty_available: p._raw.qty_available || 0, // Keep original for reference
-        image_128: p._raw.image_128 || null,
-        has_image: !!(p._raw.image_128),
-        barcode: p._raw.barcode || '',
-        default_code: p._raw.default_code || '',
-        uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
-        tracking: p._raw.tracking || '',
-        type: p._raw.type || '',
-        taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
-        to_weight: p._raw.to_weight ?? false,
-        product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
-        write_date: p._raw.write_date || '',
-        available_in_pos: p._raw.available_in_pos ?? true,
-        description_sale: p._raw.description_sale || '',
-        description: p._raw.description || '',
-      };
-    });
-
-    // Log converted products
-    console.log('✅ Converted products with lot quantities:', convertedProducts.length);
-    console.log('✅ First 3 converted products with quantities:',
-      convertedProducts.slice(0, 3).map(p => ({
-        id: p.id,
-        name: p.name,
-        qty_available: p.qty_available,
-        original_qty_available: p.original_qty_available,
-      }))
-    );
-
-    return convertedProducts;
   };
 
   useEffect(() => {
