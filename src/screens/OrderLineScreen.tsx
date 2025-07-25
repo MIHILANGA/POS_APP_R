@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,11 @@ import {
   selectCurrentItems,
   selectCurrentItemsForSync,
 } from '../store/orderSlice';
+import PricelistService from '../services/PricelistService';
+import database from '../database';
+import { Q } from '@nozbe/watermelondb';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
+import FreeIssueService from '../services/FreeIssueService';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -32,8 +36,6 @@ import {
   TagIcon,
   MenuIcon,
 } from '../components/common/SvgIcons';
-import FreeIssueService from '../services/FreeIssueService';
-import database from '../database';
 
 interface FreeIssueItem {
   id: number;
@@ -83,6 +85,8 @@ interface Customer {
   name: string;
   address?: string;
   total_due?: number;
+  property_product_pricelist?: number;
+  pricelist_name?: string;
 }
 
 interface OrderLineScreenProps {
@@ -143,6 +147,114 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     return { serverAddress, session_id };
   };
 
+  // Calculate customer-specific price for a product
+  // This function uses the customer's assigned pricelist to calculate the correct price
+  // based on quantity, product, and pricelist rules from Odoo
+  const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
+    try {
+      if (!selectedCustomer?.property_product_pricelist) {
+        return basePrice; // Return base price if customer has no pricelist
+      }
+
+      const pricelistService = PricelistService.getInstance();
+      const customerPrice = await pricelistService.calculateProductPrice(
+        productId,
+        selectedCustomer.property_product_pricelist,
+        quantity,
+        basePrice
+      );
+
+      console.log('🏷️ Customer price calculation:', {
+        productId,
+        customerId: selectedCustomer.id,
+        customerName: selectedCustomer.name,
+        pricelistId: selectedCustomer.property_product_pricelist,
+        pricelistName: selectedCustomer.pricelist_name,
+        basePrice,
+        customerPrice,
+        quantity,
+        priceChanged: customerPrice !== basePrice,
+        pricelistRuleApplied: customerPrice !== basePrice,
+      });
+
+      return customerPrice;
+    } catch (error) {
+      console.error('Error calculating customer price:', error);
+      return basePrice; // Return base price on error
+    }
+  }, [selectedCustomer]);
+
+  // Apply customer pricing to all order items (excluding free items)
+  // This function iterates through all items in the order and applies
+  // customer-specific pricing based on the selected customer's pricelist
+  // Free items are excluded as they should always remain at 0 price
+  const applyCustomerPricing = useCallback(async () => {
+    if (!selectedCustomer?.property_product_pricelist || orderItems.length === 0) {
+      return;
+    }
+
+    console.log('🔄 Applying customer pricing to order items...');
+    
+    try {
+      const updatedItems = await Promise.all(
+        orderItems.map(async (item) => {
+          // Skip free items - they should always remain at 0 price
+          if (item.isFreeItem) {
+            console.log(`⏭️ Skipping free item: ${item.name}`);
+            return item;
+          }
+
+          // Skip items that might already have customer pricing applied
+          // Check if the item has a flag or if we can detect customer pricing
+          if ((item as any).hasCustomerPricing) {
+            console.log(`⏭️ Skipping already priced item: ${item.name}`);
+            return item;
+          }
+
+          // Get product info to calculate customer price
+          const productsCollection = database.collections.get('products');
+          const products = await productsCollection
+            .query(Q.where('odoo_id', item.id))
+            .fetch();
+
+          if (products.length === 0) {
+            console.log(`⚠️ Product not found in database for ID: ${item.id}`);
+            return item;
+          }
+
+          const product = products[0] as any;
+          const basePrice = product._raw.lst_price || item.lst_price;
+          
+          // Calculate customer-specific price
+          const customerPrice = await calculateCustomerPrice(item.id, basePrice, item.quantity);
+          
+          // Only update if price changed
+          if (customerPrice !== item.lst_price) {
+            console.log(`💰 Updating price for ${item.name}: ${item.lst_price} → ${customerPrice}`);
+            return {
+              ...item,
+              lst_price: customerPrice,
+              total: item.quantity * customerPrice,
+              hasCustomerPricing: true, // Flag to prevent re-processing
+            };
+          }
+
+          // Mark as processed even if price didn't change
+          return {
+            ...item,
+            hasCustomerPricing: true,
+          };
+        })
+      );
+
+      // Update Redux store with new prices
+      dispatch(setCurrentItems(updatedItems));
+      
+    } catch (error) {
+      console.error('Error applying customer pricing:', error);
+    }
+  }, [selectedCustomer, orderItems, dispatch, calculateCustomerPrice]);
+
   // Load saved customer and free items state
   useEffect(() => {
     loadSavedData();
@@ -174,7 +286,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const saveData = async () => {
+  const saveData = useCallback(async () => {
     try {
       const dataToSave = {
         customer: selectedCustomer,
@@ -184,11 +296,40 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     } catch (error) {
       console.error('Error saving data:', error);
     }
-  };
+  }, [selectedCustomer, hasFreeItems]);
 
   useEffect(() => {
     saveData();
-  }, [selectedCustomer, hasFreeItems]);
+  }, [selectedCustomer, hasFreeItems, saveData]);
+
+  // Track if customer pricing has been applied to prevent loops
+  const [_customerPricingApplied, setCustomerPricingApplied] = useState(false);
+  const [lastCustomerId, setLastCustomerId] = useState<number | null>(null);
+
+  // Apply customer pricing when customer changes (only once per customer change)
+  useEffect(() => {
+    const currentCustomerId = selectedCustomer?.id || null;
+
+    if (selectedCustomer?.property_product_pricelist &&
+        orderItems.length > 0 &&
+        currentCustomerId !== lastCustomerId) {
+      console.log('🏷️ Customer changed, applying customer pricing...');
+      applyCustomerPricing();
+      setLastCustomerId(currentCustomerId);
+      setCustomerPricingApplied(true);
+    } else if (!selectedCustomer?.property_product_pricelist) {
+      // Reset flags when customer is cleared
+      setCustomerPricingApplied(false);
+      setLastCustomerId(null);
+    }
+  }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist, orderItems.length, lastCustomerId, applyCustomerPricing]);
+
+  // Reset pricing flags when customer changes to allow re-pricing
+  useEffect(() => {
+    if (selectedCustomer?.id !== lastCustomerId) {
+      setCustomerPricingApplied(false);
+    }
+  }, [selectedCustomer?.id, lastCustomerId]);
 
   // Create a function to generate unique keys for items
   const getItemKey = (item: OrderItem, index: number) => {
@@ -260,7 +401,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const updateItemQuantity = (itemKey: string, newQuantity: number) => {
+  const updateItemQuantity = async (itemKey: string, newQuantity: number) => {
     // Find the item to check if it's a free item
     const selectedItemIndex = orderItems.findIndex((item, index) =>
       getItemKey(item, index) === itemKey
@@ -280,16 +421,30 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
     }
 
-    const updatedItems = orderItems.map((prevItem, index) => {
+    const updatedItems = await Promise.all(orderItems.map(async (prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
-      return prevItemKey === itemKey
-        ? {
+      if (prevItemKey === itemKey) {
+        let unitPrice = prevItem.lst_price;
+        
+        // Apply customer pricing if applicable and not a free item
+        if (selectedCustomer?.property_product_pricelist && !prevItem.isFreeItem) {
+          const customerPrice = await calculateCustomerPrice(prevItem.id, newQuantity);
+          if (customerPrice !== null) {
+            console.log(`💰 Updated customer price for ${prevItem.name}: ${customerPrice} (qty: ${newQuantity})`);
+            unitPrice = customerPrice;
+          }
+        }
+        
+        return {
           ...prevItem, // This preserves all fields including lot info
           quantity: newQuantity,
-          total: newQuantity * prevItem.lst_price,
-        }
-        : prevItem;
-    });
+          lst_price: unitPrice,
+          total: newQuantity * unitPrice,
+        };
+      }
+      return prevItem;
+    }));
+    
     dispatch(setCurrentItems(updatedItems));
   };
 
@@ -365,7 +520,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         }
 
         // Remove if this free item belongs to any of the rule groups being replaced
-        return !newRuleIds.includes(item.ruleId);
+        return !newRuleIds.includes(item.ruleId || -1);
       });
 
       console.log('🔄 Replacement mode: Removed existing free items from rule groups:', newRuleIds);
@@ -595,9 +750,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setShowRefundModal(false);
       setShowLotModal(false);
       setSelectedRefundProduct(null);
+      setCustomerPricingApplied(false); // Reset pricing flag
+      setLastCustomerId(null); // Reset customer tracker
       console.log('🧹 OrderLineScreen - Order cleared, reset local state');
     }
-  }, [orderItems]);
+  }, [orderItems.length]);
 
   // Update the clearSavedData function to be more comprehensive
   const clearSavedData = async () => {

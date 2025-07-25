@@ -152,6 +152,31 @@ class PricelistService {
         pricelistItemData.result || [];
       console.log(`✅ Fetched ${pricelistItems.length} pricelist items`);
 
+      // Log detailed pricelist items data
+      console.log('📋 Detailed pricelist items from Odoo:', {
+        totalItems: pricelistItems.length,
+        itemsForPricelist27: pricelistItems.filter(item =>
+          (Array.isArray(item.pricelist_id) ? item.pricelist_id[0] : item.pricelist_id) === 27
+        ).map(item => ({
+          id: item.id,
+          pricelist_id: item.pricelist_id,
+          product_tmpl_id: item.product_tmpl_id,
+          min_quantity: item.min_quantity,
+          fixed_price: item.fixed_price,
+          compute_price: item.compute_price,
+          display_applied_on: item.display_applied_on,
+        })),
+        sampleItems: pricelistItems.slice(0, 10).map(item => ({
+          id: item.id,
+          pricelist_id: item.pricelist_id,
+          product_tmpl_id: item.product_tmpl_id,
+          min_quantity: item.min_quantity,
+          fixed_price: item.fixed_price,
+          compute_price: item.compute_price,
+          display_applied_on: item.display_applied_on,
+        })),
+      });
+
       // Store in WatermelonDB
       console.log('💾 Storing pricelists in local database...');
       await replaceAllPricelists(pricelists);

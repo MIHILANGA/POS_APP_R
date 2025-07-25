@@ -33,12 +33,34 @@ export const createProduct = async (data: any) => {
 };
 
 export const replaceAllProducts = async (products: any[]) => {
+  console.log('💾 Starting to store products in WatermelonDB:', {
+    totalProducts: products.length,
+  });
+
   await database.write(async () => {
     const allProducts = await productsCollection.query().fetch();
+    console.log('🗑️ Deleting existing products:', allProducts.length);
+    
     for (const product of allProducts) {
       await product.destroyPermanently();
     }
+    
+    console.log('💾 Creating new products:', products.length);
+    
     for (const data of products) {
+      // Log specific data for product 397
+      if (data.id === 397 || data.odoo_id === 397) {
+        console.log('🎯 Storing product 397 data:', {
+          id: data.id,
+          odoo_id: data.odoo_id,
+          name: data.name,
+          lst_price: data.lst_price,
+          product_tmpl_id: data.product_tmpl_id,
+          product_tmpl_id_raw: JSON.stringify(data.product_tmpl_id),
+          template_id_extracted: Array.isArray(data.product_tmpl_id) ? data.product_tmpl_id[0] : data.product_tmpl_id,
+        });
+      }
+
       await productsCollection.create(prod => {
         prod.odoo_id = data.id || data.odoo_id;
         prod.name = data.name;
@@ -64,6 +86,8 @@ export const replaceAllProducts = async (products: any[]) => {
         prod.write_date = data.write_date || '';
       });
     }
+    
+    console.log('✅ Finished storing products in WatermelonDB');
   });
 };
 
