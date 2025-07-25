@@ -12,6 +12,8 @@ import Company from './models/Company';
 import FreeIssueList from './models/FreeIssueList';
 import FreeIssueRule from './models/FreeIssueRule';
 import FreeIssueProduct from './models/FreeIssueProduct';
+import Pricelist from './models/Pricelist';
+import PricelistItem from './models/PricelistItem';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -38,6 +40,8 @@ const database = new Database({
     FreeIssueList,
     FreeIssueRule,
     FreeIssueProduct,
+    Pricelist,
+    PricelistItem,
   ],
   actionsEnabled: true,
 } as any);

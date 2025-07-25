@@ -22,6 +22,7 @@ import { PaymentMethodService } from '../services/PaymentMethodService';
 import ProductService from '../services/ProductService';
 import { OrderReferenceService } from '../services/OrderReferenceService';
 import FreeIssueService from '../services/FreeIssueService';
+import PricelistService from '../services/PricelistService';
 
 
 
@@ -145,6 +146,31 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
+  // Fetch and store pricelists
+  const fetchAndStorePricelists = async () => {
+    console.log('🔄 Starting pricelist sync...');
+    try {
+      const { serverAddress, session_id } = await getSessionInfo();
+      if (!serverAddress || !session_id) {
+        console.log('⚠️ Missing server or session info, skipping pricelist sync');
+        return;
+      }
+
+      const pricelistService = PricelistService.getInstance();
+      const { pricelists, pricelistItems } = await pricelistService.fetchAndStorePricelists();
+      
+      console.log(`✅ Pricelist sync completed: ${pricelists.length} pricelists, ${pricelistItems.length} items`);
+      
+      // Show stats in console
+      const pricelistStats = await pricelistService.getPricelistStats();
+      console.log('📊 Pricelist Stats:', pricelistStats);
+      
+    } catch (e) {
+      console.error('❌ Error fetching/storing pricelists:', e);
+      // Don't throw error to prevent blocking the dashboard load
+    }
+  };
+
   // Check for saved state when app opens
   useEffect(() => {
     // fetchAndReplaceCustomers();
@@ -170,6 +196,9 @@ const DashboardScreen = ({ navigation }: any) => {
             });
           }
         }
+
+        // 🆕 Fetch and store pricelists when dashboard loads
+        await fetchAndStorePricelists();
       } catch (error) {
         console.error('Error loading saved state:', error);
       }
@@ -742,6 +771,7 @@ const DashboardScreen = ({ navigation }: any) => {
       fetchRegisters(),
       loadStats(),
       fetchSalesStats(),
+      fetchAndStorePricelists(), // 🆕 Add pricelist sync to refresh
     ]).finally(() => setRefreshing(false));
   }, []);
 

@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 14,
+  version: 16,
   tables: [
     tableSchema({
       name: 'journals',
@@ -271,6 +271,31 @@ export default appSchema({
         {name: 'categ_id', type: 'string'}, // JSON array [id, name]
         {name: 'tracking', type: 'string', isOptional: true},
         {name: 'is_active', type: 'boolean'},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'pricelists',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'currency_id', type: 'number', isOptional: true},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'pricelist_items',
+      columns: [
+        {name: 'odoo_id', type: 'number'},
+        {name: 'pricelist_id', type: 'number', isIndexed: true},
+        {name: 'display_applied_on', type: 'string'},
+        {name: 'product_tmpl_id', type: 'number', isOptional: true},
+        {name: 'product_id', type: 'number', isOptional: true}, // We'll resolve this from product_tmpl_id
+        {name: 'min_quantity', type: 'number', isOptional: true},
+        {name: 'compute_price', type: 'string'},
+        {name: 'fixed_price', type: 'number', isOptional: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
