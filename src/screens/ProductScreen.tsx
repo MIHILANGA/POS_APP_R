@@ -6,6 +6,8 @@ import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice
 import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
+import CustomerService from '../services/CustomerService';
+import { FreeIssueService } from '../services/FreeIssueService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
@@ -277,22 +279,137 @@ const ProductScreen = ({ route, navigation }: any) => {
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
     try {
-      // Load data from local database instead of server
-      console.log('🔄 Refreshing data from local database...');
+      console.log('🔄 Starting comprehensive refresh...');
+
+      // Check if online for server sync
+      const netInfo = await NetInfo.fetch();
+      const isConnected = netInfo.isConnected ?? false;
+
+      if (isConnected) {
+        console.log('🌐 Online - Syncing all data with Odoo server...');
+
+        // Show sync status to user
+        setAutoSyncToast('Syncing with Odoo server...');
+
+        // 1. Sync Products and Categories
+        console.log('📦 Syncing products and categories...');
+        try {
+          const productSyncResult = await ProductService.syncWithServer();
+          console.log('✅ Products synced:', {
+            products: productSyncResult.products.length,
+            categories: productSyncResult.categories.length,
+            lots: productSyncResult.lots?.length || 0,
+          });
+        } catch (error) {
+          console.error('❌ Error syncing products:', error);
+        }
+
+        // 2. Sync Customers
+        console.log('👥 Syncing customers...');
+        try {
+          const customerSyncResult = await CustomerService.syncWithServer();
+          console.log('✅ Customers synced:', {
+            customers: customerSyncResult.customers.length,
+            pending: customerSyncResult.pendingCustomers.length,
+          });
+        } catch (error) {
+          console.error('❌ Error syncing customers:', error);
+        }
+
+        // 3. Sync Free Issue Data
+        console.log('🎁 Syncing free issue data...');
+        try {
+          await FreeIssueService.fetchAndStoreFreeIssueData();
+          console.log('✅ Free issue data synced');
+        } catch (error) {
+          console.error('❌ Error syncing free issue data:', error);
+        }
+
+        setAutoSyncToast('All data synced successfully!');
+        setTimeout(() => setAutoSyncToast(null), 2000);
+      } else {
+        console.log('� Offline - Loading from local database only...');
+        setAutoSyncToast('Offline - Using cached data');
+        setTimeout(() => setAutoSyncToast(null), 2000);
+      }
+
+      // Always reload local data (whether synced or not)
+      console.log('🔄 Reloading data from local database...');
       const dbProducts = await loadProductsFromDB();
       const localCategories = await ProductService.loadLocalCategories();
 
       setProducts(dbProducts);
       setCategories(localCategories);
 
-      console.log('✅ Refresh completed from database');
+      // Update last sync time
+      const lastSync = await ProductService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
+
+      console.log('✅ Refresh completed with:', {
+        products: dbProducts.length,
+        categories: localCategories.length,
+        isOnline: isConnected,
+      });
+
     } catch (error) {
-      console.error('❌ Error refreshing from database:', error);
-      Alert.alert('Error', 'Failed to refresh data from local database');
+      console.error('❌ Error during refresh:', error);
+      setAutoSyncToast('Refresh failed - using cached data');
+      setTimeout(() => setAutoSyncToast(null), 3000);
+
+      // Fallback: try to load local data
+      try {
+        const dbProducts = await loadProductsFromDB();
+        const localCategories = await ProductService.loadLocalCategories();
+        setProducts(dbProducts);
+        setCategories(localCategories);
+      } catch (localError) {
+        console.error('❌ Error loading local data:', localError);
+        Alert.alert('Error', 'Failed to load data from local database');
+      }
     } finally {
       setRefreshing(false);
     }
   }, []);
+
+  // Enhanced network monitoring with comprehensive auto-sync
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
+      const online = state.isConnected ?? false;
+      const wasOffline = !isOnline;
+      setIsOnline(online);
+
+      // Auto-sync when coming back online - use comprehensive sync
+      if (online && wasOffline) {
+        console.log('📶 Device came back online, performing comprehensive auto-sync...');
+        // Small delay to ensure connection is stable
+        setTimeout(() => {
+          onRefresh(); // Use our comprehensive sync function
+        }, 1000);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [isOnline, onRefresh]);
+
+  // Comprehensive periodic sync when online (every 30 minutes)
+  useEffect(() => {
+    let periodicSyncInterval: NodeJS.Timeout | null = null;
+
+    if (isOnline) {
+      console.log('📅 Setting up comprehensive periodic sync (every 30 minutes)...');
+      periodicSyncInterval = setInterval(() => {
+        console.log('📅 Performing comprehensive periodic sync...');
+        onRefresh(); // Use our comprehensive sync function
+      }, 30 * 60 * 1000); // 30 minutes in milliseconds
+    }
+
+    return () => {
+      if (periodicSyncInterval) {
+        console.log('📅 Clearing comprehensive periodic sync interval');
+        clearInterval(periodicSyncInterval);
+      }
+    };
+  }, [isOnline, onRefresh]);
 
   // Filter products by selected category
   const filteredProducts = useMemo(() => {

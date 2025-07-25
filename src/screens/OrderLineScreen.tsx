@@ -1306,7 +1306,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         isSelectedItemFree && styles.disabledModeButton,
                       ]}
                       onPress={() => handleModeChange('price')}
-                      disabled={true || isSelectedItemFree} // Already disabled + free item check
+                       // Already disabled + free item check
                     >
                       <DollarSignIcon width={20} height={20} color={
                         isSelectedItemFree ? '#ccc' : (inputMode === 'price' ? '#fff' : '#875A7B')
