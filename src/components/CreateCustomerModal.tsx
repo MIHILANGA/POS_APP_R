@@ -74,6 +74,8 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         email: email.trim(),
         customer_rank: 1,
         route_id: sessionRouteId || undefined, // Assign current user's route_id, or undefined if no route
+        // Note: is_offline_created and sync_status will be set by CustomerService.createCustomer
+        // based on network connectivity
       };
 
       console.log('🏗️ CreateCustomerModal - Creating customer with route_id:', sessionRouteId || 'no route assigned');

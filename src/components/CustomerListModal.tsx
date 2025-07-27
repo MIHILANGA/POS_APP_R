@@ -164,20 +164,43 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
   const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
+    const isOfflineCreated = item.is_offline_created;
+    const syncStatus = item.sync_status;
     const addressParts = [item.street, item.street2, item.city].filter(Boolean);
 
     return (
       <TouchableOpacity
-        style={[styles.customerItem, isPending && styles.pendingCustomerItem]}
+        style={[
+          styles.customerItem,
+          isPending && styles.pendingCustomerItem,
+          isOfflineCreated && syncStatus === 'pending' && styles.offlineCustomerItem,
+        ]}
         onPress={() => handleCustomerSelect(item)}
       >
         <View style={styles.customerHeader}>
           <Text style={styles.customerName}>{item.name}</Text>
-          {isPending && (
-            <View style={styles.pendingBadge}>
-              <Text style={styles.pendingText}>Pending</Text>
-            </View>
-          )}
+          <View style={styles.badgeContainer}>
+            {isPending && (
+              <View style={styles.pendingBadge}>
+                <Text style={styles.pendingText}>Pending</Text>
+              </View>
+            )}
+            {isOfflineCreated && syncStatus === 'pending' && (
+              <View style={styles.offlineBadge}>
+                <Text style={styles.offlineText}>Offline</Text>
+              </View>
+            )}
+            {isOfflineCreated && syncStatus === 'syncing' && (
+              <View style={styles.syncingBadge}>
+                <Text style={styles.syncingText}>Syncing</Text>
+              </View>
+            )}
+            {isOfflineCreated && syncStatus === 'error' && (
+              <View style={styles.errorBadge}>
+                <Text style={styles.errorText}>Sync Error</Text>
+              </View>
+            )}
+          </View>
         </View>
         {addressParts.length > 0 && (
           <Text style={styles.customerAddress}>{addressParts.join(', ')}</Text>
@@ -437,10 +460,19 @@ const styles = StyleSheet.create({
   pendingCustomerItem: {
     backgroundColor: '#fff9e6',
   },
+  offlineCustomerItem: {
+    backgroundColor: '#ffeef0',
+    borderLeftWidth: 3,
+    borderLeftColor: '#ff6b7a',
+  },
   customerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  badgeContainer: {
+    flexDirection: 'row',
+    gap: 8,
   },
   pendingBadge: {
     backgroundColor: '#ffd700',
@@ -450,6 +482,34 @@ const styles = StyleSheet.create({
   },
   pendingText: {
     color: '#856404',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  offlineBadge: {
+    backgroundColor: '#ff6b7a',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  syncingBadge: {
+    backgroundColor: '#17a2b8',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  syncingText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  errorBadge: {
+    backgroundColor: '#dc3545',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  errorText: {
+    color: '#fff',
     fontSize: 12,
     fontWeight: '500',
   },

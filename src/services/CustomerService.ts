@@ -18,6 +18,11 @@ export interface Customer {
   allowed_assortment_name?: string;
   property_product_pricelist?: number;
   pricelist_name?: string;
+  // Fields for offline customer management
+  is_offline_created?: boolean;
+  sync_status?: 'synced' | 'pending' | 'syncing' | 'error';
+  created_offline_at?: string;
+  last_sync_attempt?: string;
 }
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
@@ -125,6 +130,9 @@ class CustomerService {
       allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
       pricelist_name: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[1] : null,
       property_product_pricelist: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[0] : customer.property_product_pricelist,
+      // Mark server customers as synced (not offline created)
+      is_offline_created: false,
+      sync_status: 'synced',
     }));
   }
 
@@ -133,12 +141,17 @@ class CustomerService {
       const isConnected = (await NetInfo.fetch()).isConnected;
 
       if (!isConnected) {
-        // Store customer locally with a temporary ID
+        // Store customer locally with a temporary ID and mark as offline created
+        const currentTime = new Date().toISOString();
         const pendingCustomer: PendingCustomer = {
           ...customerData,
           tempId: `temp_${Date.now()}`,
           status: 'pending',
-          createdAt: new Date().toISOString(),
+          createdAt: currentTime,
+          // Add offline creation fields
+          is_offline_created: true,
+          sync_status: 'pending',
+          created_offline_at: currentTime,
         };
 
         const pendingCustomers = await this.getPendingCustomers();
@@ -148,6 +161,9 @@ class CustomerService {
         return {
           ...customerData,
           id: parseInt(pendingCustomer.tempId.replace('temp_', ''), 10),
+          is_offline_created: true,
+          sync_status: 'pending',
+          created_offline_at: currentTime,
         };
       }
 
@@ -214,11 +230,106 @@ class CustomerService {
             ...customer,
             route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
             allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+            // Mark as synced for online created customers
+            is_offline_created: false,
+            sync_status: 'synced',
           };
         }
       }
     } catch (error) {
       console.error('Error creating customer:', error);
+      throw error;
+    }
+    return null;
+  }
+
+  private async syncCustomerToServer(pendingCustomer: PendingCustomer): Promise<Customer | null> {
+    try {
+      const { serverAddress, session_id } = await this.getSessionInfo();
+
+      // Remove temp fields that shouldn't be sent to server
+      const customerData = {
+        name: pendingCustomer.name,
+        street: pendingCustomer.street,
+        street2: pendingCustomer.street2,
+        city: pendingCustomer.city,
+        phone: pendingCustomer.phone,
+        email: pendingCustomer.email,
+        customer_rank: pendingCustomer.customer_rank,
+        route_id: pendingCustomer.route_id,
+        allowed_assortment_id: pendingCustomer.allowed_assortment_id,
+        property_product_pricelist: pendingCustomer.property_product_pricelist,
+      };
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'create',
+          args: [customerData],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error.data.message || 'Failed to sync customer');
+      }
+
+      if (data.result) {
+        // Fetch the created customer details
+        const customerPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'res.partner',
+            method: 'read',
+            args: [data.result],
+            kwargs: {
+              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id', 'allowed_assortment_id'],
+            },
+          },
+          id: new Date().getTime(),
+        };
+
+        const customerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(customerPayload),
+          credentials: 'include',
+        });
+
+        const customerResult = await customerResponse.json();
+        if (customerResult.result && customerResult.result[0]) {
+          const customer = customerResult.result[0];
+          return {
+            ...customer,
+            route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
+            allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+            // Mark as originally offline created but now synced
+            is_offline_created: true,
+            sync_status: 'synced',
+            created_offline_at: pendingCustomer.created_offline_at,
+          };
+        }
+      }
+    } catch (error) {
+      console.error('Error syncing customer to server:', error);
       throw error;
     }
     return null;
@@ -251,20 +362,26 @@ class CustomerService {
       const customer = pendingCustomers[i];
       if (customer.status === 'pending') {
         try {
-          updatedPendingCustomers[i] = { ...customer, status: 'syncing' };
+          // Update status to syncing
+          updatedPendingCustomers[i] = { ...customer, status: 'syncing', last_sync_attempt: new Date().toISOString() };
           await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedPendingCustomers));
 
-          const { ...customerData } = customer;
-          await this.createCustomer(customerData);
-
-          // Remove synced customer from pending list
-          updatedPendingCustomers.splice(i, 1);
-          i--;
+          // Sync to server directly (not through createCustomer to avoid recursion)
+          const syncedCustomer = await this.syncCustomerToServer(customer);
+          
+          if (syncedCustomer) {
+            // Remove synced customer from pending list
+            updatedPendingCustomers.splice(i, 1);
+            i--;
+          } else {
+            throw new Error('Failed to sync customer to server');
+          }
         } catch (error: any) {
           updatedPendingCustomers[i] = {
             ...customer,
             status: 'error',
             error: (error as Error)?.message || 'Unknown error occurred',
+            last_sync_attempt: new Date().toISOString(),
           };
         }
       }
