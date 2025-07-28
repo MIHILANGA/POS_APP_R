@@ -121,7 +121,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  const syncWithServer = useCallback(async (isAutoSync: boolean = false) => {
+  const syncWithServer = useCallback(async () => {
     // Prevent concurrent sync operations
     if (isSyncing) {
       console.log('⚠️ Sync already in progress, skipping...');
@@ -130,29 +130,21 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     // Check if online first
     if (!isOnline) {
-      if (!isAutoSync) {
-        Alert.alert(
-          'No Connection',
-          'Cannot sync with server while offline. Please check your internet connection and try again.',
-          [{ text: 'OK' }]
-        );
-      }
+      Alert.alert(
+        'No Connection',
+        'Cannot sync with server while offline. Please check your internet connection and try again.',
+        [{ text: 'OK' }]
+      );
       return;
     }
 
     setIsSyncing(true);
     setRefreshing(true);
     try {
-      // Show loading indicator to user only for manual sync
-      if (!isAutoSync) {
-        Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
-      } else {
-        // For auto-sync, show a brief toast notification
-        setAutoSyncToast('Auto-syncing products and pricelists...');
-        setTimeout(() => setAutoSyncToast(null), 3000);
-      }
+      // Show loading indicator for manual sync
+      Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
 
-      // Use ProductService to sync with serveru
+      // Use ProductService to sync with server
       const syncResult = await ProductService.syncWithServer();
       console.log('📊 Server sync result:', {
         products: syncResult.products.length,
@@ -174,12 +166,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Don't fail the entire sync if pricelist sync fails
       }
 
-      // The ProductService.syncWithServer() already:
-      // 1. Fetches fresh data from server
-      // 2. Updates WatermelonDB with products and lots via replaceAllProducts() and replaceAllProductLots()
-      // 3. Updates AsyncStorage with categories
-      // 4. Returns the synced data
-
       // Now reload data from database to update UI
       console.log('🔄 Reloading data from updated database...');
       const dbProducts = await loadProductsFromDB();
@@ -199,19 +185,13 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       // Dismiss loading alert and show success message
-      if (!isAutoSync) {
-        setTimeout(() => {
-          Alert.alert(
-            'Sync Complete',
-            `Successfully synced ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
-            [{ text: 'OK' }]
-          );
-        }, 100);
-      } else {
-        // For auto-sync, show success toast
-        setAutoSyncToast('Products and pricelists updated automatically');
-        setTimeout(() => setAutoSyncToast(null), 2000);
-      }
+      setTimeout(() => {
+        Alert.alert(
+          'Sync Complete',
+          `Successfully synced ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
+          [{ text: 'OK' }]
+        );
+      }, 100);
 
     } catch (error) {
       console.error('❌ ========== SERVER SYNC ERROR ==========');
@@ -219,66 +199,37 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.error('❌ Error details:', JSON.stringify(error, null, 2));
 
       // Show error message
-      if (!isAutoSync) {
-        setTimeout(() => {
-          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-          Alert.alert(
-            'Sync Failed',
-            `Failed to sync with server: ${errorMessage}. Please try again.`,
-            [{ text: 'OK' }]
-          );
-        }, 100);
-      } else {
-        // For auto-sync, show error toast
-        setAutoSyncToast('Auto-sync failed');
-        setTimeout(() => setAutoSyncToast(null), 2000);
-      }
+      setTimeout(() => {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        Alert.alert(
+          'Sync Failed',
+          `Failed to sync with server: ${errorMessage}. Please try again.`,
+          [{ text: 'OK' }]
+        );
+      }, 100);
     } finally {
       setRefreshing(false);
       setIsSyncing(false);
       console.log('🏁 Server sync process finished');
     }
-  }, [isOnline, isSyncing]); // Added isSyncing as dependency
+  }, [isOnline, isSyncing]);
 
-  // Network status monitoring with auto-sync and periodic sync
+  // Network status monitoring - ONLY for status display, no auto-sync
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
-      const wasOffline = !isOnline;
       setIsOnline(online);
 
-      // Auto-sync when coming back online
-      if (online && wasOffline) {
-        console.log('📶 Device came back online, auto-syncing products...');
-        // Small delay to ensure connection is stable
-        setTimeout(() => {
-          syncWithServer(true); // Pass true to indicate this is an auto-sync
-        }, 1000);
+      // Just log the status change, no automatic syncing
+      if (online) {
+        console.log('📶 Device came back online');
+      } else {
+        console.log('📵 Device went offline');
       }
     });
 
     return () => unsubscribe();
-  }, [isOnline, syncWithServer]); // Added syncWithServer as dependency
-
-  // Periodic sync when online (every 30 minutes)
-  useEffect(() => {
-    let periodicSyncInterval: NodeJS.Timeout | null = null;
-
-    if (isOnline) {
-      console.log('📅 Setting up periodic sync (every 30 minutes)...');
-      periodicSyncInterval = setInterval(() => {
-        console.log('📅 Performing periodic sync...');
-        syncWithServer(true); // Auto-sync mode
-      }, 30 * 60 * 1000); // 30 minutes in milliseconds
-    }
-
-    return () => {
-      if (periodicSyncInterval) {
-        console.log('📅 Clearing periodic sync interval');
-        clearInterval(periodicSyncInterval);
-      }
-    };
-  }, [isOnline, syncWithServer]);
+  }, []);
 
   // Hardware back button handler
   useEffect(() => {
@@ -335,21 +286,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error syncing products:', error);
         }
 
-        // 2. Sync Customers
-        console.log('👥 Syncing customers...');
-        try {
-          // Add small delay to reduce database pressure
-          await new Promise(resolve => setTimeout(resolve, 500));
-          const customerSyncResult = await CustomerService.syncWithServer();
-          console.log('✅ Customers synced:', {
-            customers: customerSyncResult.customers.length,
-            pending: customerSyncResult.pendingCustomers.length,
-          });
-        } catch (error) {
-          console.error('❌ Error syncing customers:', error);
-        }
-
-        // 3. Sync Free Issue Data
+        // 2. Sync Free Issue Data
         console.log('🎁 Syncing free issue data...');
         try {
           // Add small delay to reduce database pressure
@@ -358,6 +295,19 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.log('✅ Free issue data synced');
         } catch (error) {
           console.error('❌ Error syncing free issue data:', error);
+        }
+
+        // 3. Fetch Customers from Odoo (no offline sync)
+        console.log('👥 Fetching customers from Odoo...');
+        try {
+          // Add small delay to reduce database pressure
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const customers = await CustomerService.fetchCustomers();
+          console.log('✅ Customers fetched from Odoo:', {
+            customers: customers.length,
+          });
+        } catch (error) {
+          console.error('❌ Error fetching customers from Odoo:', error);
         }
 
         // 4. Sync Pricelist Data
@@ -423,46 +373,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       setIsSyncing(false);
     }
   }, [isSyncing]);
-
-  // Enhanced network monitoring with comprehensive auto-sync
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-      const online = state.isConnected ?? false;
-      const wasOffline = !isOnline;
-      setIsOnline(online);
-
-      // Auto-sync when coming back online - use comprehensive sync
-      if (online && wasOffline) {
-        console.log('📶 Device came back online, performing comprehensive auto-sync...');
-        // Small delay to ensure connection is stable
-        setTimeout(() => {
-          onRefresh(); // Use our comprehensive sync function
-        }, 1000);
-      }
-    });
-
-    return () => unsubscribe();
-  }, [isOnline, onRefresh]);
-
-  // Comprehensive periodic sync when online (every 30 minutes)
-  useEffect(() => {
-    let periodicSyncInterval: NodeJS.Timeout | null = null;
-
-    if (isOnline) {
-      console.log('📅 Setting up comprehensive periodic sync (every 30 minutes)...');
-      periodicSyncInterval = setInterval(() => {
-        console.log('📅 Performing comprehensive periodic sync...');
-        onRefresh(); // Use our comprehensive sync function
-      }, 30 * 60 * 1000); // 30 minutes in milliseconds
-    }
-
-    return () => {
-      if (periodicSyncInterval) {
-        console.log('📅 Clearing comprehensive periodic sync interval');
-        clearInterval(periodicSyncInterval);
-      }
-    };
-  }, [isOnline, onRefresh]);
 
   // Filter products by selected category
   const filteredProducts = useMemo(() => {
@@ -1877,7 +1787,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               }}
               onPress={() => {
                 setShowActionModal(false);
-                syncWithServer(false); // Manual sync
+                syncWithServer(); // Manual sync
               }}
               disabled={!isOnline}
             >
