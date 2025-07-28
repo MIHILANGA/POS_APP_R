@@ -41,13 +41,13 @@ export const replaceAllProducts = async (products: any[]) => {
     const allProducts = await productsCollection.query().fetch();
     console.log('🗑️ Deleting existing products:', allProducts.length);
     
-    for (const product of allProducts) {
-      await product.destroyPermanently();
-    }
+    // Prepare delete operations
+    const deleteOperations = allProducts.map(product => product.prepareDestroyPermanently());
     
     console.log('💾 Creating new products:', products.length);
     
-    for (const data of products) {
+    // Prepare create operations
+    const createOperations = products.map(data => {
       // Log specific data for product 397
       if (data.id === 397 || data.odoo_id === 397) {
         console.log('🎯 Storing product 397 data:', {
@@ -61,7 +61,7 @@ export const replaceAllProducts = async (products: any[]) => {
         });
       }
 
-      await productsCollection.create(prod => {
+      return productsCollection.prepareCreate(prod => {
         prod.odoo_id = data.id || data.odoo_id;
         prod.name = data.name;
         prod.display_name = data.display_name;
@@ -85,7 +85,10 @@ export const replaceAllProducts = async (products: any[]) => {
         prod.description = data.description || '';
         prod.write_date = data.write_date || '';
       });
-    }
+    });
+    
+    // Execute all operations in a single batch
+    await database.batch(...deleteOperations, ...createOperations);
     
     console.log('✅ Finished storing products in WatermelonDB');
   });

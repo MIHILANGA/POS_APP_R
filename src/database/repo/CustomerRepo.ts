@@ -39,14 +39,13 @@ export const createCustomer = async (data: {
 
 export const replaceAllCustomers = async (customers: any[]) => {
   await database.write(async () => {
+    // Batch delete all existing customers
     const allCustomers = await customersCollection.query().fetch();
+    const deleteOperations = allCustomers.map(customer => customer.prepareDestroyPermanently());
 
-    for (const customer of allCustomers) {
-      await customer.destroyPermanently();
-    }
-
-    for (const data of customers) {
-      await customersCollection.create(cust => {
+    // Batch create new customers
+    const newCustomers = customers.map(data =>
+      customersCollection.prepareCreate(cust => {
         cust.odoo_id = data.id;
         cust.name = data.name;
         cust.street = data.street || '';
@@ -60,8 +59,11 @@ export const replaceAllCustomers = async (customers: any[]) => {
         cust.discount_precentage = data.discount_precentage || 0;
         cust.propertyProductPricelist = data.property_product_pricelist || null;
         cust.pricelistName = data.pricelist_name || null;
-      });
-    }
+      })
+    );
+
+    // Execute all operations in a single batch
+    await database.batch(...deleteOperations, ...newCustomers);
   });
 };
 

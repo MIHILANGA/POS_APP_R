@@ -147,7 +147,7 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   // Fetch and store pricelists
-  const fetchAndStorePricelists = async () => {
+  const fetchAndStorePricelists = React.useCallback(async () => {
     console.log('🔄 Starting pricelist sync...');
     try {
       const { serverAddress, session_id } = await getSessionInfo();
@@ -169,7 +169,7 @@ const DashboardScreen = ({ navigation }: any) => {
       console.error('❌ Error fetching/storing pricelists:', e);
       // Don't throw error to prevent blocking the dashboard load
     }
-  };
+  }, []);
 
   // Check for saved state when app opens
   useEffect(() => {
@@ -205,7 +205,7 @@ const DashboardScreen = ({ navigation }: any) => {
     };
 
     checkSavedState();
-  }, [dispatch, navigation]);
+  }, [dispatch, navigation, fetchAndStorePricelists]);
 
   // Helper to get login/session info from AsyncStorage
   const getSessionInfo = async () => {
@@ -215,7 +215,7 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   // Fetch POS registers (pos.config)
-  const fetchRegisters = async () => {
+  const fetchRegisters = React.useCallback(async () => {
     setLoading(true);
     try {
       const { serverAddress, session_id } = await getSessionInfo();
@@ -311,9 +311,9 @@ const DashboardScreen = ({ navigation }: any) => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
-  const fetchSalesStats = async () => {
+  const fetchSalesStats = React.useCallback(async () => {
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
@@ -354,7 +354,7 @@ const DashboardScreen = ({ navigation }: any) => {
     } catch (e) {
       console.error('Error fetching sales stats:', e);
     }
-  };
+  }, []);
 
   // Open POS register/session and navigate to ProductScreen
   const handleRegisterAction = async (register: any) => {
@@ -662,7 +662,7 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  const loadStats = async () => {
+  const loadStats = React.useCallback(async () => {
     try {
       const orderService = OrderService.getInstance();
 
@@ -744,7 +744,7 @@ const DashboardScreen = ({ navigation }: any) => {
         Alert.alert('Error', 'Failed to load order statistics');
       }
     }
-  };
+  }, []);
 
   // Add network status monitoring
   useEffect(() => {
@@ -757,23 +757,28 @@ const DashboardScreen = ({ navigation }: any) => {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [loadStats]);
 
   // Initial load and refresh
   useEffect(() => {
     loadStats();
-  }, []);
+  }, [loadStats]);
 
   // Add refresh control to the ScrollView
-  const onRefresh = React.useCallback(() => {
+  const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
-    Promise.all([
-      fetchRegisters(),
-      loadStats(),
-      fetchSalesStats(),
-      fetchAndStorePricelists(), // 🆕 Add pricelist sync to refresh
-    ]).finally(() => setRefreshing(false));
-  }, []);
+    try {
+      // Run operations sequentially to avoid database writer conflicts
+      await fetchRegisters();
+      await loadStats();
+      await fetchSalesStats();
+      await fetchAndStorePricelists(); // Run pricelist sync sequentially
+    } catch (error) {
+      console.error('Error during refresh:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchRegisters, loadStats, fetchSalesStats, fetchAndStorePricelists]);
 
   useEffect(() => {
     let retryTimeout: NodeJS.Timeout;
@@ -789,7 +794,7 @@ const DashboardScreen = ({ navigation }: any) => {
     };
     tryFetchRegisters();
     return () => clearTimeout(retryTimeout);
-  }, []);
+  }, [fetchRegisters, fetchSalesStats]);
 
   useEffect(() => {
     const findActiveRegister = () => {
@@ -944,17 +949,18 @@ const DashboardScreen = ({ navigation }: any) => {
     );
   };
 
-  const syncProductsAndCategories = async () => {
+  const syncProductsAndCategories = React.useCallback(async () => {
     try {
       setLoading(true);
 
       console.log('🔄 Starting product and category sync...');
 
-      // Sync products and categories
+      // Run operations sequentially to avoid database writer conflicts
+      console.log('📦 Syncing products and categories...');
       const { products, categories, lots } = await ProductService.syncWithServer();
       console.log(`✅ Synced ${products.length} products, ${categories.length} categories, ${lots.length} lots`);
 
-      // Sync free issue data
+      // Wait for products to complete before starting free issue data
       console.log('🎁 Syncing free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
       console.log('✅ Free issue data synced');
@@ -967,7 +973,7 @@ const DashboardScreen = ({ navigation }: any) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   // 🆕 Test function for new order reference format
   const testOrderReference = async () => {
@@ -1423,6 +1429,9 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: '500',
+  },
+  buttonLoading: {
+    opacity: 0.7,
   },
 });
 

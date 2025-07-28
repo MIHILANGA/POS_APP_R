@@ -79,20 +79,21 @@ export const replaceAllPricelists = async (
 
     // Delete all existing pricelists
     const existingPricelists = await pricelistsCollection.query().fetch();
-    for (const pricelist of existingPricelists) {
-      await pricelist.markAsDeleted();
-    }
+    const deleteOperations = existingPricelists.map(pricelist => pricelist.prepareMarkAsDeleted());
 
     // Create new pricelists
-    for (const pricelistData of pricelists) {
-      await pricelistsCollection.create((pricelist: any) => {
+    const createOperations = pricelists.map(pricelistData =>
+      pricelistsCollection.prepareCreate((pricelist: any) => {
         pricelist.odooId = pricelistData.odoo_id || pricelistData.id;
         pricelist.name = pricelistData.name;
         pricelist.currencyId = pricelistData.currency_id
           ? pricelistData.currency_id[0]
           : null;
-      });
-    }
+      })
+    );
+
+    // Execute all operations in a single batch
+    await database.batch(...deleteOperations, ...createOperations);
   });
 };
 
@@ -199,14 +200,12 @@ export const replaceAllPricelistItems = async (
     const existingItems = await pricelistItemsCollection.query().fetch();
     console.log('🗑️ Deleting existing pricelist items:', existingItems.length);
     
-    for (const item of existingItems) {
-      await item.markAsDeleted();
-    }
+    const deleteOperations = existingItems.map(item => item.prepareMarkAsDeleted());
 
     console.log('💾 Creating new pricelist items:', resolvedItems.length);
 
     // Create new pricelist items using pre-resolved data
-    for (const itemData of resolvedItems) {
+    const createOperations = resolvedItems.map(itemData => {
       const newItemData = {
         odooId: itemData.odoo_id || itemData.id,
         pricelistId: itemData.pricelist_id
@@ -240,7 +239,7 @@ export const replaceAllPricelistItems = async (
         });
       }
 
-      await pricelistItemsCollection.create((item: any) => {
+      return pricelistItemsCollection.prepareCreate((item: any) => {
         item.odooId = newItemData.odooId;
         item.pricelistId = newItemData.pricelistId;
         item.displayAppliedOn = newItemData.displayAppliedOn;
@@ -250,7 +249,10 @@ export const replaceAllPricelistItems = async (
         item.computePrice = newItemData.computePrice;
         item.fixedPrice = newItemData.fixedPrice;
       });
-    }
+    });
+    
+    // Execute all operations in a single batch
+    await database.batch(...deleteOperations, ...createOperations);
     
     console.log('✅ Finished storing pricelist items in WatermelonDB');
   });
