@@ -197,6 +197,7 @@ export class ProductUpdateService {
         lotUpdates.length,
         'lots',
       );
+      console.log('📦 Lot updates input data:', JSON.stringify(lotUpdates, null, 2));
 
       await database.write(async () => {
         for (const lotUpdate of lotUpdates) {
@@ -205,34 +206,64 @@ export class ProductUpdateService {
               `📦 Updating lot ${lotUpdate.lotId} for product ${lotUpdate.productId}, quantity: ${lotUpdate.quantity}`,
             );
 
+            // First, let's check if the lot exists by searching with different approaches
+            console.log(`🔍 Searching for lot with odoo_id: ${lotUpdate.lotId}`);
+            
             // Find the lot by odoo_id
             const lots = await database
               .get<ProductLot>('product_lots')
               .query(Q.where('odoo_id', lotUpdate.lotId))
               .fetch();
 
+            console.log(`🔍 Found ${lots.length} lots with odoo_id ${lotUpdate.lotId}`);
+
             if (lots.length > 0) {
               const lot = lots[0];
+              console.log(`🔍 Found lot: ID=${lot.id}, Name=${lot.name}, Current Quantity=${lot.quantity}, Odoo ID=${lot.odoo_id}`);
+
+              const oldQuantity = lot.quantity || 0;
+              const newQuantity = Math.max(0, oldQuantity - lotUpdate.quantity);
+
+              console.log(`📦 Lot ${lotUpdate.lotId} quantity calculation: ${oldQuantity} - ${lotUpdate.quantity} = ${newQuantity} (clamped to 0)`);
 
               await lot.update(record => {
-                const newQuantity = Math.max(
-                  0,
-                  (record.quantity || 0) - lotUpdate.quantity,
-                );
                 record.quantity = newQuantity;
-
-                console.log(
-                  `📦 Lot ${lotUpdate.lotId}: ${
-                    ((record.quantity || 0) + lotUpdate.quantity)
-                  } → ${newQuantity}`,
-                );
+                console.log(`📦 Updated lot ${lotUpdate.lotId} record quantity to: ${newQuantity}`);
               });
 
-              console.log(`✅ Updated lot quantity: ${lot.name}`);
+              console.log(`✅ Updated lot quantity: ${lot.name} from ${oldQuantity} to ${newQuantity}`);
             } else {
               console.warn(
                 `⚠️ Lot with odoo_id ${lotUpdate.lotId} not found in local database`,
               );
+              
+              // Let's also try to search by other fields to debug
+              console.log('🔍 Attempting to find lot by other criteria...');
+              
+              // Try to find by product_id
+              const productLots = await database
+                .get<ProductLot>('product_lots')
+                .query(Q.where('product_id', lotUpdate.productId))
+                .fetch();
+              
+              console.log(`🔍 Found ${productLots.length} lots for product ${lotUpdate.productId}:`);
+              productLots.forEach(lot => {
+                console.log(`  - Lot: ID=${lot.id}, Name=${lot.name}, Odoo ID=${lot.odoo_id}, Quantity=${lot.quantity}`);
+              });
+
+              // Try to get all lots to see what's available
+              const allLots = await database
+                .get<ProductLot>('product_lots')
+                .query()
+                .fetch();
+              
+              console.log(`🔍 Total lots in database: ${allLots.length}`);
+              if (allLots.length > 0) {
+                console.log('🔍 Sample lots:');
+                allLots.slice(0, 5).forEach(lot => {
+                  console.log(`  - Lot: ID=${lot.id}, Name=${lot.name}, Odoo ID=${lot.odoo_id}, Product ID=${lot.product_id}, Quantity=${lot.quantity}`);
+                });
+              }
             }
           } catch (error) {
             console.error(

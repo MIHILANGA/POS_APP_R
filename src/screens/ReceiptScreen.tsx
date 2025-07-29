@@ -1819,58 +1819,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           </Text>
         </TouchableOpacity>
 
-        {/* Test: Create Offline Customer Button */}
-        <TouchableOpacity
-          style={styles.testSyncButton}
-          onPress={async () => {
-            try {
-              const testCustomer = {
-                tempId: `temp_${Date.now()}`,
-                name: 'Test Customer ' + Date.now(),
-                phone: '1234567890',
-                status: 'pending',
-                createdAt: new Date().toISOString(),
-                is_offline_created: true,
-                sync_status: 'pending',
-                created_offline_at: new Date().toISOString(),
-              };
-
-              const existingData = await AsyncStorage.getItem('pendingCustomers');
-              const pendingCustomers = existingData ? JSON.parse(existingData) : [];
-              pendingCustomers.push(testCustomer);
-              await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
-              
-              console.log('✅ Test customer created:', testCustomer);
-              Alert.alert('Test Customer Created', `Created: ${testCustomer.name}`);
-              
-              // Reload offline customers
-              await loadOfflineCustomers();
-            } catch (error) {
-              console.error('❌ Error creating test customer:', error);
-              Alert.alert('Error', 'Failed to create test customer');
-            }
-          }}
-        >
-          <AlertCircleIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>Create Test Customer</Text>
-        </TouchableOpacity>
-
-        {/* Sync Offline Customers Button */}
-        <TouchableOpacity
-          style={[styles.testSyncButton, loadingOfflineCustomers && styles.disabledButton]}
-          onPress={handleSyncOfflineCustomers}
-          disabled={loadingOfflineCustomers}
-        >
-          {loadingOfflineCustomers ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <AlertCircleIcon width={20} height={20} color="#fff" />
-          )}
-          <Text style={styles.buttonText}>
-            {loadingOfflineCustomers ? 'Syncing...' : `Sync Offline Customers (${offlineCustomers.length})`}
-          </Text>
-        </TouchableOpacity>
-
         {/* <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
           <AlertCircleIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>View Unsynced Data</Text>

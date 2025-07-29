@@ -408,6 +408,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       }
 
       // 🆕 Update lot quantities for items with lots - ONLY for positive quantities
+      console.log('🔍 DEBUG: All items before lot filtering:', items.map(item => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        has_lot: item.has_lot,
+        lot_id: item.lot_id,
+        lot_name: item.lot_name,
+        lot_qty_available: item.lot_qty_available,
+      })));
+
       const lotUpdates = items
         .filter(item => item.has_lot && item.lot_id && item.quantity > 0) // Filter out negative quantities
         .map(item => ({
@@ -416,11 +426,37 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           quantity: item.quantity,
         }));
 
+      console.log('🔍 DEBUG: Lot updates prepared:', lotUpdates);
+
       if (lotUpdates.length > 0) {
         console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots (positive quantities only)...');
-        await ProductUpdateService.updateLotQuantities(lotUpdates);
+        console.log('📦 Lot update details:', lotUpdates.map(update => ({
+          lotId: update.lotId,
+          productId: update.productId,
+          quantity: update.quantity,
+        })));
+        
+        try {
+          await ProductUpdateService.updateLotQuantities(lotUpdates);
+          console.log('✅ Lot quantity updates completed successfully');
+        } catch (error) {
+          console.error('❌ Error updating lot quantities:', error);
+          // Don't throw error to prevent order creation failure
+        }
       } else {
         console.log('📦 No positive quantity lot items to update');
+        console.log('🔍 DEBUG: Reasons for no lot updates:');
+        items.forEach(item => {
+          if (!item.has_lot) {
+            console.log(`  - ${item.name}: has_lot is false`);
+          }
+          if (!item.lot_id) {
+            console.log(`  - ${item.name}: lot_id is missing/null`);
+          }
+          if (item.quantity <= 0) {
+            console.log(`  - ${item.name}: quantity is ${item.quantity} (non-positive)`);
+          }
+        });
       }
 
       // 🆕 Step 2: Update customer outstanding if there's credit payment
