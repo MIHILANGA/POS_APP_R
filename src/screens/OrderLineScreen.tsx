@@ -386,19 +386,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       getItemKey(item, index) === itemKey
     );
 
-    if (selectedItemIndex >= 0) {
-      const selectedItem = orderItems[selectedItemIndex];
+    // if (selectedItemIndex >= 0) {
+    //   const selectedItem = orderItems[selectedItemIndex];
 
-      // Prevent quantity changes for free issue items
-      if (selectedItem.isFreeItem) {
-        Alert.alert(
-          'Cannot Modify Free Item',
-          'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-    }
+    //   // Prevent quantity changes for free issue items
+    //   if (selectedItem.isFreeItem) {
+    //     Alert.alert(
+    //       'Cannot Modify Free Item',
+    //       'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
+    //       [{ text: 'OK' }]
+    //     );
+    //     return;
+    //   }
+    // }
 
     const updatedItems = await Promise.all(orderItems.map(async (prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
@@ -433,19 +433,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       getItemKey(item, index) === itemKey
     );
 
-    if (selectedItemIndex >= 0) {
-      const selectedItem = orderItems[selectedItemIndex];
+    // if (selectedItemIndex >= 0) {
+    //   const selectedItem = orderItems[selectedItemIndex];
 
-      // Prevent price changes for free issue items
-      if (selectedItem.isFreeItem) {
-        Alert.alert(
-          'Cannot Modify Free Item',
-          'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-    }
+    //   // Prevent price changes for free issue items
+    //   if (selectedItem.isFreeItem) {
+    //     Alert.alert(
+    //       'Cannot Modify Free Item',
+    //       'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
+    //       [{ text: 'OK' }]
+    //     );
+    //     return;
+    //   }
+    // }
 
     const updatedItems = orderItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
@@ -1254,10 +1254,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       style={[
                         styles.modeButton,
                         inputMode === 'qty' && styles.activeModeButton,
-                        isSelectedItemFree && styles.disabledModeButton,
+                        // isSelectedItemFree && styles.disabledModeButton,
                       ]}
                       onPress={() => handleModeChange('qty')}
-                      disabled={isSelectedItemFree}
+                      // disabled={isSelectedItemFree}
                     >
                       <TagIcon width={20} height={20} color={
                         isSelectedItemFree ? '#ccc' : (inputMode === 'qty' ? '#fff' : '#875A7B')
