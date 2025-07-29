@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -36,6 +36,10 @@ import NetInfo from '@react-native-community/netinfo';
 import { captureRef } from 'react-native-view-shot';
 import RNPrint from 'react-native-print';
 import { CompanyService } from '../services/CompanyService';
+import CustomerService from '../services/CustomerService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import database from '../database';
+import { Q } from '@nozbe/watermelondb';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -156,6 +160,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     logo: string | null;
     currencySymbol: string;
   } | null>(null);
+  const [offlineCustomers, setOfflineCustomers] = useState<any[]>([]);
+  const [loadingOfflineCustomers, setLoadingOfflineCustomers] = useState(false);
 
   const dispatch = useDispatch();
 
@@ -174,35 +180,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [orderDetails?.customer]);
 
   // Load complete order details from WatermelonDB
-  useEffect(() => {
-    loadOrderFromDatabase();
-  }, [orderDetails]);
-
-  // Load company data
-  useEffect(() => {
-    const loadCompanyData = async () => {
-      try {
-        const company = await CompanyService.getCompanyForReceipt();
-        setCompanyData(company);
-      } catch (error) {
-        console.error('❌ Error loading company data:', error);
-        // Use fallback company data
-        setCompanyData({
-          name: 'Your Company Name',
-          address: ['Your Company Address'],
-          phone: null,
-          email: null,
-          website: null,
-          vat: null,
-          logo: null,
-          currencySymbol: 'Rs',
-        });
-      }
-    };
-    loadCompanyData();
-  }, []);
-
-  const loadOrderFromDatabase = async () => {
+  const loadOrderFromDatabase = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -237,7 +215,70 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     } finally {
       setLoading(false);
     }
+  }, [orderDetails?.orderId]);
+
+  useEffect(() => {
+    loadOrderFromDatabase();
+  }, [loadOrderFromDatabase]);
+
+  // Load offline customers from AsyncStorage
+  useEffect(() => {
+    loadOfflineCustomers();
+  }, []);
+
+  const loadOfflineCustomers = async () => {
+    try {
+      setLoadingOfflineCustomers(true);
+      console.log('📋 Loading offline customers from AsyncStorage...');
+
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (pendingCustomersJson) {
+        const pendingCustomers = JSON.parse(pendingCustomersJson);
+        setOfflineCustomers(pendingCustomers);
+        console.log('✅ Loaded offline customers:', {
+          count: pendingCustomers.length,
+          customers: pendingCustomers.map((c: any) => ({
+            tempId: c.tempId,
+            name: c.name,
+            status: c.status,
+            createdAt: c.createdAt,
+          })),
+        });
+      } else {
+        console.log('📭 No offline customers found in AsyncStorage');
+        setOfflineCustomers([]);
+      }
+    } catch (error) {
+      console.error('❌ Error loading offline customers:', error);
+      setOfflineCustomers([]);
+    } finally {
+      setLoadingOfflineCustomers(false);
+    }
   };
+
+  // Load company data
+  useEffect(() => {
+    const loadCompanyData = async () => {
+      try {
+        const company = await CompanyService.getCompanyForReceipt();
+        setCompanyData(company);
+      } catch (error) {
+        console.error('❌ Error loading company data:', error);
+        // Use fallback company data
+        setCompanyData({
+          name: 'Your Company Name',
+          address: ['Your Company Address'],
+          phone: null,
+          email: null,
+          website: null,
+          vat: null,
+          logo: null,
+          currencySymbol: 'Rs',
+        });
+      }
+    };
+    loadCompanyData();
+  }, []);
 
   // Get display data (prefer database, fallback to route params)
   const getDisplayData = () => {
@@ -913,6 +954,381 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  const handleSyncOfflineCustomers = async () => {
+    // DISABLED: This manual customer sync was causing duplicate customer creation
+    // Customer sync is now handled automatically by OdooSyncService with proper duplicate prevention
+    console.log('⚠️ Manual customer sync disabled - use automatic sync in OdooSyncService instead');
+    Alert.alert(
+      'Feature Disabled',
+      'Manual customer sync has been disabled to prevent duplicates. Customers are synced automatically when orders are processed.'
+    );
+    return;
+    
+    /* ORIGINAL CODE DISABLED TO PREVENT DUPLICATE CUSTOMERS
+    try {
+      console.log('🔄 Starting offline customer sync process...');
+
+      // Check internet connection
+      const netInfo = await NetInfo.fetch();
+      if (!netInfo.isConnected) {
+        Alert.alert('No Internet', 'Please check your internet connection and try again.');
+        return;
+      }
+
+      // Load current pending customers directly from AsyncStorage (don't rely on state)
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        console.log('❌ No pending customers found in AsyncStorage');
+        Alert.alert('No Offline Customers', 'No offline customers to sync.');
+        return;
+      }
+
+      let currentPendingCustomers = JSON.parse(pendingCustomersJson);
+      console.log('📊 Found pending customers in AsyncStorage:', {
+        count: currentPendingCustomers.length,
+        customers: currentPendingCustomers.map((c: any) => ({
+          tempId: c.tempId,
+          name: c.name,
+          status: c.status,
+          createdAt: c.createdAt,
+        })),
+      });
+
+      // Count only pending customers (not syncing or error status)
+      const pendingCustomers = currentPendingCustomers.filter((c: any) => c.status === 'pending');
+      if (pendingCustomers.length === 0) {
+        Alert.alert('No Pending Customers', 'All offline customers have already been processed.');
+        return;
+      }
+
+      console.log(`🚀 Starting sync for ${pendingCustomers.length} pending customers...`);
+
+      // Start sync process
+      setLoadingOfflineCustomers(true);
+
+      // Test: First check if there are any pending customers at all
+      console.log('🧪 Testing customer sync process...');
+      console.log('🔍 Raw pending customers data:', JSON.stringify(currentPendingCustomers, null, 2));
+      
+      // Also test by calling CustomerService directly
+      console.log('🧪 Testing CustomerService.syncPendingCustomers()...');
+      console.log('📊 BEFORE SYNC - Current AsyncStorage:');
+      const beforeSyncJson = await AsyncStorage.getItem('pendingCustomers');
+      const beforeSyncData = beforeSyncJson ? JSON.parse(beforeSyncJson) : [];
+      console.log('🔍 Customers before sync:', JSON.stringify(beforeSyncData, null, 2));
+      
+      // Instead of calling the complex sync function, let's sync customers one by one manually
+      console.log('� Starting manual customer sync to avoid multiple requests...');
+      
+      let orderUpdateResults = [];
+      let successCount = 0;
+      let failureCount = 0;
+      let errors: string[] = [];
+      
+      for (const customer of beforeSyncData) {
+        if (customer.status !== 'pending') {
+          console.log(`⏭️ Skipping customer ${customer.name} (status: ${customer.status})`);
+          continue;
+        }
+        
+        console.log(`\n🔄 Processing customer: ${customer.name} (${customer.tempId})`);
+        
+        try {
+          // DISABLED: This was causing duplicate customer creation!
+          // const syncedCustomer = await CustomerService.createCustomer({
+            name: customer.name,
+            phone: customer.phone,
+            email: customer.email,
+            street: customer.street,
+            city: customer.city,
+            customer_rank: 1, // Default rank
+          });
+          
+          if (syncedCustomer) {
+            console.log(`✅ Customer ${customer.name} synced successfully with Odoo ID: ${syncedCustomer.id}`);
+            
+            // Update orders with this customer's temp ID
+            const updatedOrdersCount = await updateOrdersWithNewCustomerId(customer.tempId, syncedCustomer.id);
+            
+            orderUpdateResults.push({
+              customerName: customer.name,
+              tempId: customer.tempId,
+              odooId: syncedCustomer.id,
+              ordersUpdated: updatedOrdersCount,
+            });
+            
+            successCount++;
+            console.log(`🎯 Updated ${updatedOrdersCount} orders for customer ${customer.name}`);
+          } else {
+            throw new Error('Failed to sync customer - no response from server');
+          }
+        } catch (error) {
+          console.error(`❌ Error syncing customer ${customer.name}:`, error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          errors.push(`${customer.name}: ${errorMessage}`);
+          failureCount++;
+        }
+      }
+      
+      // Remove successfully synced customers from AsyncStorage
+      const remainingCustomers = beforeSyncData.filter((customer: any) =>
+        !orderUpdateResults.some(result => result.tempId === customer.tempId)
+      );
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(remainingCustomers));
+      
+      console.log('🎯 MANUAL SYNC RESULTS:');
+      console.log('   ✅ Successfully synced:', successCount);
+      console.log('   ❌ Failed:', failureCount);
+      console.log('   📝 Synced customers:', orderUpdateResults.map(r => `${r.customerName} (${r.tempId}) → ID ${r.odooId}`));
+      console.log('   📝 Errors:', errors);
+
+      let syncResults = {
+        success: successCount,
+        failed: failureCount,
+        errors: errors,
+        syncedCustomers: orderUpdateResults,
+        orderSyncResult: null as { success: number; failed: number; errors: string[] } | null,
+      };
+
+      console.log('🏆 CUSTOMER SYNC SUMMARY:');
+      console.log('=====================================');
+      console.log(`👥 Customers synced: ${syncResults.success}`);
+      console.log(`❌ Customers failed: ${syncResults.failed}`);
+      console.log(`📦 Orders updated: ${orderUpdateResults.reduce((sum, r) => sum + r.ordersUpdated, 0)}`);
+      console.log('=====================================');
+
+      if (orderUpdateResults.length > 0) {
+        console.log('🎯 ORDER UPDATE DETAILS:');
+        orderUpdateResults.forEach(result => {
+          console.log(`   📋 ${result.customerName}: ${result.ordersUpdated} orders updated`);
+          console.log(`      🆔 TempId: ${result.tempId} → Odoo ID: ${result.odooId}`);
+        });
+      }
+
+      // Reload offline customers from AsyncStorage
+      await loadOfflineCustomers();
+
+      // Also reload the current order details in case this order was updated
+      if (syncResults.success > 0) {
+        console.log('🔄 Reloading current order details after customer sync...');
+        await loadOrderFromDatabase();
+      }
+
+      console.log('🏁 Offline customer sync completed:', syncResults);
+
+      // Now sync the updated orders to Odoo
+      if (syncResults.success > 0) {
+        console.log('🔄 Starting order sync after customer updates...');
+        
+        try {
+          // Get sync status to see if there are orders to sync
+          const orderSyncStatus = await OdooSyncService.getSyncStatus();
+          
+          if (orderSyncStatus.unsyncedOrders > 0) {
+            console.log(`📦 Found ${orderSyncStatus.unsyncedOrders} orders to sync after customer updates`);
+            
+            // Sync the updated orders
+            const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
+            
+            console.log('🏁 Order sync completed:', orderSyncResult);
+            
+            // Update sync results to include order sync info
+            syncResults.orderSyncResult = orderSyncResult;
+            
+            if (orderSyncResult.success > 0) {
+              console.log(`✅ Successfully synced ${orderSyncResult.success} orders with updated customer IDs`);
+            }
+            
+            if (orderSyncResult.failed > 0) {
+              console.warn(`⚠️ Failed to sync ${orderSyncResult.failed} orders`);
+              syncResults.errors.push(`Order sync failures: ${orderSyncResult.failed}`);
+            }
+          } else {
+            console.log('✅ No orders need syncing after customer updates');
+            syncResults.orderSyncResult = { success: 0, failed: 0, errors: [] };
+          }
+        } catch (error) {
+          console.error('❌ Error syncing orders after customer updates:', error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          syncResults.errors.push(`Order sync error: ${errorMessage}`);
+          syncResults.orderSyncResult = { success: 0, failed: 1, errors: [errorMessage] };
+        }
+      }
+
+      // Show detailed sync results
+      if (syncResults.syncedCustomers.length > 0) {
+        console.log('🎯 SUCCESSFULLY SYNCED CUSTOMERS:');
+        syncResults.syncedCustomers.forEach(customer => {
+          console.log(`   ✅ ${customer.customerName} (${customer.tempId}) → Odoo ID: ${customer.odooId}`);
+        });
+        
+        if (syncResults.orderSyncResult) {
+          console.log(`🎯 ORDER SYNC SUMMARY: ${syncResults.orderSyncResult.success} success, ${syncResults.orderSyncResult.failed} failed`);
+        }
+      }
+
+      console.log('🏆 COMPLETE SYNC SUMMARY:');
+      console.log('=====================================');
+      console.log(`👥 Customers synced: ${syncResults.success}`);
+      console.log(`📦 Orders synced: ${syncResults.orderSyncResult?.success || 0}`);
+      console.log(`❌ Total errors: ${syncResults.failed + (syncResults.orderSyncResult?.failed || 0)}`);
+      console.log('=====================================');
+
+      // Show sync results
+      const customerSyncMessage = `Customer Sync:\nSuccess: ${syncResults.success}\nFailed: ${syncResults.failed}`;
+      
+      const orderSyncMessage = syncResults.orderSyncResult
+        ? `\n\nOrder Sync:\nSuccess: ${syncResults.orderSyncResult.success}\nFailed: ${syncResults.orderSyncResult.failed}`
+        : '\n\nNo orders to sync';
+
+      const resultMessage = customerSyncMessage + orderSyncMessage;
+      
+      const detailMessage = syncResults.errors.length > 0
+        ? `\n\nErrors:\n${syncResults.errors.slice(0, 3).join('\n')}`
+        : '';
+
+      const successDetails = syncResults.syncedCustomers.length > 0
+        ? `\n\nSynced customers:\n${syncResults.syncedCustomers.map(c => `• ${c.customerName} → ID ${c.odooId}`).join('\n')}`
+        : '';
+
+      Alert.alert(
+        'Sync Complete',
+        resultMessage + detailMessage + successDetails,
+        [
+          {
+            text: 'View Details',
+            onPress: () => {
+              console.log('📊 DETAILED SYNC RESULTS:');
+              console.log('Customer Success:', syncResults.success);
+              console.log('Customer Failed:', syncResults.failed);
+              console.log('Synced Customers:', syncResults.syncedCustomers);
+              console.log('Order Sync Result:', syncResults.orderSyncResult);
+              console.log('All Errors:', syncResults.errors);
+            },
+          },
+          { text: 'OK' },
+        ]
+      );
+
+    } catch (error) {
+      console.error('❌ Error during offline customer sync:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      Alert.alert('Sync Error', `Failed to sync offline customers: ${errorMessage}`);
+    } finally {
+      setLoadingOfflineCustomers(false);
+    }
+    */ // END OF DISABLED CODE
+  };
+
+  const updateOrdersWithNewCustomerId = async (tempCustomerId: string, newOdooCustomerId: number) => {
+    try {
+      console.log(`🔄 Updating orders with temp customer ID ${tempCustomerId} to Odoo ID ${newOdooCustomerId}`);
+
+      const db = database;
+      const ordersCollection = db.get('orders');
+      
+      // Get all unsynced orders to check
+      const unsyncedOrders = await ordersCollection
+        .query(Q.where('needs_sync', true))
+        .fetch();
+
+      console.log(`📋 Checking ${unsyncedOrders.length} unsynced orders for customer updates`);
+
+      let updatedOrdersCount = 0;
+      const currentOrderDetails = [];
+
+      // First, let's examine what partner IDs are in the orders
+      for (const order of unsyncedOrders) {
+        const typedOrder = order as Order;
+        currentOrderDetails.push({
+          posReference: typedOrder.posReference,
+          partnerId: typedOrder.partnerId,
+          partnerIdType: typeof typedOrder.partnerId,
+          partnerIdString: String(typedOrder.partnerId),
+        });
+      }
+
+      console.log('📊 Current order partner IDs:', currentOrderDetails);
+      console.log(`🔍 Looking for orders with temp customer ID: "${tempCustomerId}"`);
+
+      for (const order of unsyncedOrders) {
+        const typedOrder = order as Order;
+        let shouldUpdate = false;
+        let matchReason = '';
+
+        // Extract the numeric part from temp customer ID for comparison
+        // tempCustomerId format: "temp_1234567890"
+        // The actual partnerId stored in orders: 1234567890 (numeric)
+        const tempIdNumeric = tempCustomerId.startsWith('temp_')
+          ? parseInt(tempCustomerId.replace('temp_', ''), 10)
+          : null;
+
+        console.log(`🔍 Checking order ${typedOrder.posReference}:`);
+        console.log(`   partnerId: ${typedOrder.partnerId} (${typeof typedOrder.partnerId})`);
+        console.log(`   tempCustomerId: ${tempCustomerId}`);
+        console.log(`   tempIdNumeric: ${tempIdNumeric}`);
+
+        // Check multiple possible ways the temp customer ID might be stored:
+        
+        // 1. Direct numeric match (most likely scenario based on CustomerService code)
+        if (tempIdNumeric && typedOrder.partnerId === tempIdNumeric) {
+          shouldUpdate = true;
+          matchReason = 'Numeric temp ID match';
+        }
+        
+        // 2. Direct string match
+        else if (typedOrder.partnerId && String(typedOrder.partnerId) === tempCustomerId) {
+          shouldUpdate = true;
+          matchReason = 'Direct string match';
+        }
+        
+        // 3. String numeric match
+        else if (tempIdNumeric && String(typedOrder.partnerId) === String(tempIdNumeric)) {
+          shouldUpdate = true;
+          matchReason = 'String numeric match';
+        }
+        
+        // 4. If the temp ID is stored as negative (some systems use this pattern)
+        else if (tempIdNumeric && typedOrder.partnerId === -tempIdNumeric) {
+          shouldUpdate = true;
+          matchReason = 'Negative temp ID match';
+        }
+
+        if (shouldUpdate) {
+          console.log(`🎯 Found order ${typedOrder.posReference} with temp customer ID (${matchReason})`);
+          console.log(`   Current partnerId: ${typedOrder.partnerId} (${typeof typedOrder.partnerId})`);
+          console.log(`   Updating to Odoo ID: ${newOdooCustomerId}`);
+
+          await typedOrder.update((orderToUpdate: any) => {
+            orderToUpdate.partnerId = newOdooCustomerId;
+            orderToUpdate.needsSync = true; // Ensure it gets synced with new customer ID
+          });
+
+          updatedOrdersCount++;
+          console.log(`✅ Updated order ${typedOrder.posReference} partner_id to ${newOdooCustomerId}`);
+        } else {
+          console.log(`⏭️ Order ${typedOrder.posReference} does not match temp customer ID`);
+        }
+      }
+
+      if (updatedOrdersCount === 0) {
+        console.log(`⚠️ No orders found with temp customer ID: ${tempCustomerId}`);
+        console.log('📋 This could mean:');
+        console.log('   1. No orders were created with this customer');
+        console.log('   2. Temp customer ID is stored in a different format');
+        console.log('   3. Orders are already updated or synced');
+        console.log('📊 All order partner IDs:', currentOrderDetails);
+      }
+
+      console.log(`📊 Updated ${updatedOrdersCount} orders with new customer ID`);
+      return updatedOrdersCount;
+
+    } catch (error) {
+      console.error('❌ Error updating orders with new customer ID:', error);
+      throw error;
+    }
+  };
+
   const handleTestSync = async () => {
     try {
       console.log('🔍 Displaying unsynced data in console...');
@@ -1400,6 +1816,58 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           )}
           <Text style={styles.buttonText}>
             {printing ? 'Printing...' : 'Print Receipt'}
+          </Text>
+        </TouchableOpacity>
+
+        {/* Test: Create Offline Customer Button */}
+        <TouchableOpacity
+          style={styles.testSyncButton}
+          onPress={async () => {
+            try {
+              const testCustomer = {
+                tempId: `temp_${Date.now()}`,
+                name: 'Test Customer ' + Date.now(),
+                phone: '1234567890',
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                is_offline_created: true,
+                sync_status: 'pending',
+                created_offline_at: new Date().toISOString(),
+              };
+
+              const existingData = await AsyncStorage.getItem('pendingCustomers');
+              const pendingCustomers = existingData ? JSON.parse(existingData) : [];
+              pendingCustomers.push(testCustomer);
+              await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+              
+              console.log('✅ Test customer created:', testCustomer);
+              Alert.alert('Test Customer Created', `Created: ${testCustomer.name}`);
+              
+              // Reload offline customers
+              await loadOfflineCustomers();
+            } catch (error) {
+              console.error('❌ Error creating test customer:', error);
+              Alert.alert('Error', 'Failed to create test customer');
+            }
+          }}
+        >
+          <AlertCircleIcon width={20} height={20} color="#fff" />
+          <Text style={styles.buttonText}>Create Test Customer</Text>
+        </TouchableOpacity>
+
+        {/* Sync Offline Customers Button */}
+        <TouchableOpacity
+          style={[styles.testSyncButton, loadingOfflineCustomers && styles.disabledButton]}
+          onPress={handleSyncOfflineCustomers}
+          disabled={loadingOfflineCustomers}
+        >
+          {loadingOfflineCustomers ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <AlertCircleIcon width={20} height={20} color="#fff" />
+          )}
+          <Text style={styles.buttonText}>
+            {loadingOfflineCustomers ? 'Syncing...' : `Sync Offline Customers (${offlineCustomers.length})`}
           </Text>
         </TouchableOpacity>
 

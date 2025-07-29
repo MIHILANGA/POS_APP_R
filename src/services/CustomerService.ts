@@ -27,14 +27,17 @@ export interface Customer {
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
   tempId: string;
-  status: 'pending' | 'syncing' | 'error';
+  status: 'pending' | 'syncing' | 'error' | 'synced';
   error?: string;
   createdAt: string;
+  odooId?: number; // Add this field to track Odoo ID
 }
 
 class CustomerService {
   private static instance: CustomerService;
   private lastSyncTimestamp: string | null = null;
+  private isCreatingCustomer: boolean = false; // Service-level lock
+  private isSyncing: boolean = false; // Sync operation lock
 
   private constructor() {}
 
@@ -137,6 +140,15 @@ class CustomerService {
   }
 
   async createCustomer(customerData: Omit<Customer, 'id'>): Promise<Customer | null> {
+    // Service-level protection against multiple simultaneous customer creation
+    if (this.isCreatingCustomer) {
+      console.log('🚫 CustomerService - Already creating customer, ignoring duplicate request');
+      return null;
+    }
+
+    this.isCreatingCustomer = true;
+    console.log('🔒 CustomerService - Customer creation locked');
+
     try {
       const isConnected = (await NetInfo.fetch()).isConnected;
 
@@ -148,6 +160,7 @@ class CustomerService {
           tempId: `temp_${Date.now()}`,
           status: 'pending',
           createdAt: currentTime,
+          odooId: undefined, // Initialize as undefined, will be set when synced
           // Add offline creation fields
           is_offline_created: true,
           sync_status: 'pending',
@@ -239,6 +252,9 @@ class CustomerService {
     } catch (error) {
       console.error('Error creating customer:', error);
       throw error;
+    } finally {
+      this.isCreatingCustomer = false;
+      console.log('🔓 CustomerService - Customer creation lock released');
     }
     return null;
   }
@@ -346,15 +362,33 @@ class CustomerService {
   }
 
   async syncPendingCustomers(): Promise<void> {
-    const pendingCustomers = await this.getPendingCustomers();
-    if (pendingCustomers.length === 0) {
+    // DISABLED: This was causing duplicate customer creation
+    // Customer sync is now handled by OdooSyncService with proper duplicate prevention
+    console.log('⚠️ CustomerService.syncPendingCustomers() DISABLED - sync handled by OdooSyncService');
+    return;
+    
+    /* ORIGINAL CODE DISABLED TO PREVENT DUPLICATE CUSTOMERS
+    // Prevent multiple simultaneous sync operations
+    if (this.isSyncing) {
+      console.log('🚫 CustomerService - Sync already in progress, skipping duplicate sync request');
       return;
     }
 
-    const isConnected = (await NetInfo.fetch()).isConnected;
-    if (!isConnected) {
-      return;
-    }
+    this.isSyncing = true;
+    console.log('🔒 CustomerService - Sync operation locked');
+
+    try {
+      const pendingCustomers = await this.getPendingCustomers();
+      if (pendingCustomers.length === 0) {
+        console.log('✅ No pending customers to sync');
+        return;
+      }
+
+      const isConnected = (await NetInfo.fetch()).isConnected;
+      if (!isConnected) {
+        console.log('❌ No internet connection, skipping sync');
+        return;
+      }
 
     const updatedPendingCustomers = [...pendingCustomers];
 
@@ -388,22 +422,34 @@ class CustomerService {
     }
 
     await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedPendingCustomers));
+    } finally {
+      this.isSyncing = false;
+      console.log('🔓 CustomerService - Sync operation lock released');
+    }
+    */ // END OF DISABLED CODE
   }
 
   async syncWithServer(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+    // DISABLED: Customer sync is now handled by OdooSyncService
+    console.log('⚠️ CustomerService.syncWithServer() - customer sync DISABLED, only fetching customers');
+    
     try {
       const isConnected = (await NetInfo.fetch()).isConnected;
       if (!isConnected) {
+        console.log('❌ No internet connection, returning local data');
         return this.loadLocalData();
       }
 
-      // First sync any pending customers
-      await this.syncPendingCustomers();
+      console.log('🔄 Starting customer fetch (sync disabled)...');
+      // DISABLED: Customer sync handled by OdooSyncService
+      // await this.syncPendingCustomers();
 
       // Then fetch all customers
+      console.log('📥 Fetching customers from server...');
       const customers = await this.fetchCustomers();
       if (customers.length > 0) {
         await this.saveLocalData(customers);
+        console.log(`✅ Saved ${customers.length} customers locally`);
       }
 
       const pendingCustomers = await this.getPendingCustomers();

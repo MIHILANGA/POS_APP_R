@@ -751,13 +751,16 @@ const DashboardScreen = ({ navigation }: any) => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
+      
+      // DISABLED: Automatic stats reload when network comes online
       if (online) {
-        loadStats(); // Refresh stats when coming online
+        console.log('🚫 DashboardScreen - Network came online, but automatic stats reload is DISABLED');
+        // Automatic stats reload has been disabled to prevent API request storms
       }
     });
 
     return () => unsubscribe();
-  }, [loadStats]);
+  }, []); // Dependencies removed since automatic reload is disabled
 
   // Initial load and refresh
   useEffect(() => {

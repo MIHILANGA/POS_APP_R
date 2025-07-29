@@ -19,12 +19,10 @@ import {
   setCurrentItems,
   selectSessionInfo,
   selectCurrentItems,
-  selectCurrentItemsForSync,
 } from '../store/orderSlice';
 import PricelistService from '../services/PricelistService';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
-import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import FreeIssueService from '../services/FreeIssueService';
 import {
   ArrowLeftIcon,
@@ -66,7 +64,7 @@ interface OrderItem {
   total: number;
   image_128?: string;
   isFreeItem?: boolean; // Add flag to track free items
-  // Add lot information for Odoo POS sync
+  // Add lot information for Odoo POS compatibility
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -99,7 +97,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // Use the correct selector to get complete order items with lot info
   const orderItems = useSelector(selectCurrentItems);
-  const itemsForSync = useSelector(selectCurrentItemsForSync); // Add this line
   const { register, sessionId } = useSelector(selectSessionInfo);
 
   // Debug the received data
@@ -123,29 +120,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [showFreeIssueModal, setShowFreeIssueModal] = useState(false);
   const [hasFreeItems, setHasFreeItems] = useState(false);
-  const [isOnline, setIsOnline] = useState(true);
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [showLotModal, setShowLotModal] = useState(false);
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
-  const [pendingChanges, setPendingChanges] = useState<{
-    adds: OrderItem[],
-    updates: OrderItem[],
-    deletes: number[]
-  }>({
-    adds: [],
-    updates: [],
-    deletes: [],
-  });
-
-  // Helper to get login/session info from AsyncStorage
-  const getSessionInfo = async () => {
-    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-    const session_id = await AsyncStorage.getItem('session_id');
-    if (!serverAddress || !session_id) { throw new Error('Missing server or session info'); }
-    return { serverAddress, session_id };
-  };
 
   // Calculate customer-specific price for a product
   // This function uses the customer's assigned pricelist to calculate the correct price
@@ -685,8 +664,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     console.log('💰 OrderLineScreen - Customer total_due balance:', customerData?.total_due);
     console.log('💰 OrderLineScreen - Original customer total_due:', selectedCustomer?.total_due);
 
-    // Use the items formatted for Odoo sync
-    const itemsForPayment = itemsForSync.map(item => ({
+    // Use the order items for payment
+    const itemsForPayment = orderItems.map(item => ({
       ...item,
       price: item.lst_price,
       unit_price: item.lst_price,
@@ -700,7 +679,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       quantity: item.quantity,
       lot_name: item.lot_name,
       pack_lot_ids: item.pack_lot_ids,
-      has_lot: item.has_lot,
+      has_lot: !!item.lot_id || !!item.pack_lot_ids,
     })));
 
     // Navigate to validation screen with customer and lot info
@@ -761,7 +740,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     try {
       await AsyncStorage.removeItem('orderLineData');
       await AsyncStorage.removeItem('currentOrderItems');
-      await AsyncStorage.removeItem('pendingChanges');
       console.log('🧹 OrderLineScreen - Cleared all saved data');
     } catch (error) {
       console.error('Error clearing saved data:', error);
@@ -994,150 +972,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const totalAmount = orderItems.reduce((sum, item) => sum + item.total, 0);
-
-  // Sync functions for server communication
-  const syncAddItem = async (item: OrderItem): Promise<void> => {
-    try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      const response = await fetch(`${serverAddress}/api/pos/order/line`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Session-ID': session_id || '',
-        },
-        body: JSON.stringify(item),
-      });
-      if (!response.ok) { throw new Error('Failed to add item to server'); }
-    } catch (error) {
-      console.error('Error syncing add item:', error);
-      throw error;
-    }
-  };
-
-  const syncUpdateItem = async (item: OrderItem): Promise<void> => {
-    try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      const response = await fetch(`${serverAddress}/api/pos/order/line/${item.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Session-ID': session_id || '',
-        },
-        body: JSON.stringify(item),
-      });
-      if (!response.ok) { throw new Error('Failed to update item on server'); }
-    } catch (error) {
-      console.error('Error syncing update item:', error);
-      throw error;
-    }
-  };
-
-  const syncDeleteItem = async (itemId: number): Promise<void> => {
-    try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      const response = await fetch(`${serverAddress}/api/pos/order/line/${itemId}`, {
-        method: 'DELETE',
-        headers: {
-          'X-Session-ID': session_id || '',
-        },
-      });
-      if (!response.ok) { throw new Error('Failed to delete item from server'); }
-    } catch (error) {
-      console.error('Error syncing delete item:', error);
-      throw error;
-    }
-  };
-
-  // Network status monitoring
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
-      const online = state.isConnected ?? false;
-      setIsOnline(online);
-      if (online && (pendingChanges.adds.length > 0 ||
-        pendingChanges.updates.length > 0 ||
-        pendingChanges.deletes.length > 0)) {
-        syncPendingChanges();
-      }
-    });
-
-    return () => unsubscribe();
-  }, [pendingChanges]);
-
-  const syncPendingChanges = async () => {
-    try {
-      // Sync adds
-      for (const item of pendingChanges.adds) {
-        await syncAddItem(item);
-      }
-      // Sync updates
-      for (const item of pendingChanges.updates) {
-        await syncUpdateItem(item);
-      }
-      // Sync deletes
-      for (const id of pendingChanges.deletes) {
-        await syncDeleteItem(id);
-      }
-
-      setPendingChanges({ adds: [], updates: [], deletes: [] });
-    } catch (error) {
-      console.error('Error syncing pending changes:', error);
-    }
-  };
-
-  const handleItemOperation = async (operation: 'add' | 'update' | 'delete', item: OrderItem) => {
-    try {
-      if (isOnline) {
-        // If online, perform operation immediately
-        switch (operation) {
-          case 'add':
-            await syncAddItem(item);
-            break;
-          case 'update':
-            await syncUpdateItem(item);
-            break;
-          case 'delete':
-            await syncDeleteItem(item.id);
-            break;
-        }
-      } else {
-        // If offline, store in pending changes
-        const newPendingChanges = { ...pendingChanges };
-        switch (operation) {
-          case 'add':
-            newPendingChanges.adds.push(item);
-            break;
-          case 'update':
-            newPendingChanges.updates.push(item);
-            break;
-          case 'delete':
-            newPendingChanges.deletes.push(item.id);
-            break;
-        }
-        setPendingChanges(newPendingChanges);
-
-        // Update local state optimistically
-        let newItems = [...orderItems];
-        switch (operation) {
-          case 'add':
-            newItems.push(item);
-            break;
-          case 'update':
-            newItems = newItems.map(i => i.id === item.id ? item : i);
-            break;
-          case 'delete':
-            newItems = newItems.filter(i => i.id !== item.id);
-            break;
-        }
-        dispatch(setCurrentItems(newItems));
-
-        // Save to local storage
-        await AsyncStorage.setItem('orderItems', JSON.stringify(newItems));
-        await AsyncStorage.setItem('pendingChanges', JSON.stringify(newPendingChanges));
-      }
-    } catch (error) {
-      console.error('Error handling item operation:', error);
-    }
-  };
 
   const handleFreeIssueButton = async () => {
     const rules = await FreeIssueService.getLocalFreeIssueRules();

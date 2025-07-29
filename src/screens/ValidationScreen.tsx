@@ -13,7 +13,6 @@ import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
-import { OdooSyncService } from '../services/SyncService'; // 🆕 Import sync service
 import PaymentMethod from '../database/models/PaymentMethod';
 import {
   DollarSignIcon,
@@ -338,30 +337,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
-      console.log('💳 Starting payment validation with sync and inventory updates...');
-
-      // 🆕 Step 1: Check and sync unsynced data first
-      console.log('🔄 Checking for unsynced data...');
-      const syncStatus = await OdooSyncService.getSyncStatus();
-
-      if (syncStatus.unsyncedOrders > 0) {
-        console.log(`🔄 Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing first...`);
-
-        Alert.alert(
-          'Syncing Data',
-          `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing before payment...`,
-          [{ text: 'OK' }]
-        );
-
-        const syncResult = await OdooSyncService.syncUnsyncedOrders();
-        console.log('🔄 Sync completed:', syncResult);
-
-        if (syncResult.failed > 0) {
-          console.warn('⚠️ Some orders failed to sync, but continuing with payment...');
-        }
-      } else {
-        console.log('✅ No unsynced data found. Proceeding with payment...');
-      }
+      console.log('💳 Starting payment validation with inventory updates...');
 
       // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
@@ -398,7 +374,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log('💰 Credit amount to add to outstanding:', creditAmount);
 
-      // 🆕 Step 2: Update inventory quantities (products and lots) - ONLY for positive quantities
+      // 🆕 Step 1: Update inventory quantities (products and lots) - ONLY for positive quantities
       console.log('📦 Starting inventory updates...');
 
       // Prepare inventory items for product quantity updates - FILTER OUT negative quantities
@@ -447,7 +423,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         console.log('📦 No positive quantity lot items to update');
       }
 
-      // 🆕 Step 3: Update customer outstanding if there's credit payment
+      // 🆕 Step 2: Update customer outstanding if there's credit payment
       if (customer && creditAmount > 0) {
         console.log('👤 Updating customer outstanding balance...');
         await ProductUpdateService.updateCustomerOutstanding(customer.id, creditAmount);

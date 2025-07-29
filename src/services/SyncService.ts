@@ -7,7 +7,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Q} from '@nozbe/watermelondb';
 
 export class OdooSyncService {
+  private static isSyncing = false; // Global sync lock
+
   static async syncUnsyncedOrders() {
+    // Check if sync is already in progress
+    if (this.isSyncing) {
+      console.log('🔄 Sync already in progress, skipping duplicate request...');
+      return {success: 0, failed: 0, errors: ['Sync already in progress']};
+    }
+
+    // Set sync lock
+    this.isSyncing = true;
+    console.log('🔒 Starting sync operation with lock...');
+
     try {
       console.log('🔄 Starting sync of unsynced orders with Odoo 18...');
 
@@ -38,6 +50,13 @@ export class OdooSyncService {
         try {
           console.log(`🔄 Syncing order: ${order.posReference}`);
 
+          // Step 0: Validate and handle customer ID before order sync
+          const validatedOrder = await this.validateAndHandleCustomer(
+            order,
+            serverAddress,
+            sessionId,
+          );
+
           // Get order details with lot information
           const orderDetails = await PosOrderService.getOrderWithDetails(
             order.id,
@@ -45,7 +64,7 @@ export class OdooSyncService {
 
           // Step 1: Create the POS order
           const odooOrderData = await this.prepareOrderDataForOdoo(
-            order,
+            validatedOrder,
             orderDetails,
           );
           const createdOrderId = await this.createPosOrder(
@@ -115,6 +134,186 @@ export class OdooSyncService {
     } catch (error) {
       console.error('❌ Error in sync process:', error);
       throw error;
+    } finally {
+      // Always release the sync lock
+      this.isSyncing = false;
+      console.log('🔓 Sync lock released');
+    }
+  }
+
+  // Method to validate and handle customer IDs before order sync
+  private static async validateAndHandleCustomer(
+    order: Order,
+    serverAddress: string,
+    sessionId: string,
+  ): Promise<Order> {
+    // Check if partnerId is a temporary ID (greater than 1000000000)
+    if (order.partnerId && order.partnerId > 1000000000) {
+      console.log(`⚠️ Order ${order.posReference} has temporary customer ID: ${order.partnerId}`);
+      console.log('🔄 Attempting to sync offline customer to Odoo first...');
+      
+      try {
+        // Try to sync the offline customer to Odoo
+        const realCustomerId = await this.syncOfflineCustomerToOdoo(
+          order.partnerId,
+          serverAddress,
+          sessionId,
+        );
+        
+        if (realCustomerId) {
+          console.log(`✅ Customer synced successfully! New Odoo ID: ${realCustomerId}`);
+          
+          // Update the order with the real customer ID
+          await database.write(async () => {
+            await order.update((orderRecord) => {
+              orderRecord.partnerId = realCustomerId;
+            });
+          });
+          
+          console.log(`✅ Order ${order.posReference} updated with real customer ID: ${realCustomerId}`);
+          return order;
+        } else {
+          throw new Error('Failed to sync customer to Odoo');
+        }
+      } catch (customerSyncError) {
+        console.warn('⚠️ Failed to sync customer to Odoo:', customerSyncError);
+        console.log('🔄 Converting to anonymous customer as fallback...');
+        
+        // Fallback: Update the order's partnerId to null (anonymous customer) in place
+        await database.write(async () => {
+          await order.update((orderRecord) => {
+            orderRecord.partnerId = null;
+          });
+        });
+        
+        console.log(`✅ Order ${order.posReference} updated with anonymous customer (fallback)`);
+        return order;
+      }
+    }
+    
+    // Additional validation: Check for any extremely large numbers that might cause overflow
+    if (order.partnerId && order.partnerId > 2147483647) {
+      console.log(`⚠️ Order ${order.posReference} has partner ID exceeding PostgreSQL integer limit: ${order.partnerId}`);
+      console.log('🔄 Converting to anonymous customer to prevent integer overflow...');
+      
+      await database.write(async () => {
+        await order.update((orderRecord) => {
+          orderRecord.partnerId = null;
+        });
+      });
+      
+      console.log(`✅ Order ${order.posReference} converted to anonymous customer`);
+      return order;
+    }
+    
+    // If partnerId is valid (less than 1000000000) or null, return as is
+    console.log(`✅ Order ${order.posReference} has valid customer ID: ${order.partnerId || 'anonymous'}`);
+    return order;
+  }
+
+  // Method to sync an offline customer to Odoo and return the real customer ID
+  private static async syncOfflineCustomerToOdoo(
+    tempCustomerId: number,
+    serverAddress: string,
+    sessionId: string,
+  ): Promise<number | null> {
+    try {
+      console.log(`🔄 Syncing offline customer with temp ID: ${tempCustomerId}`);
+      
+      // Load offline customers from AsyncStorage (they're stored as 'pendingCustomers')
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      console.log('📱 Raw pending customers JSON:', pendingCustomersJson);
+      
+      if (!pendingCustomersJson) {
+        console.log('❌ No pending customers found in storage');
+        return null;
+      }
+      
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      console.log('📱 Parsed pending customers:', pendingCustomers);
+      console.log('📱 Looking for customer with temp ID:', tempCustomerId);
+      
+      // Find customer by tempId (need to extract numeric part from temp_ prefix)
+      const customer = pendingCustomers.find((c: any) => {
+        const tempIdNumber = c.tempId ? parseInt(c.tempId.replace('temp_', ''), 10) : null;
+        console.log(`📱 Checking customer ${c.name}: tempId="${c.tempId}", extracted=${tempIdNumber}, looking for=${tempCustomerId}`);
+        return tempIdNumber === tempCustomerId;
+      });
+      console.log('📱 Found customer match:', customer);
+      
+      if (!customer) {
+        console.log(`❌ Customer with temp ID ${tempCustomerId} not found in offline storage`);
+        return null;
+      }
+      
+      console.log('📋 Found offline customer:', {
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email,
+      });
+      
+      // Prepare customer data for Odoo
+      const customerData = {
+        name: customer.name,
+        phone: customer.phone || false,
+        email: customer.email || false,
+        is_company: false,
+        customer_rank: 1, // Mark as customer
+        supplier_rank: 0, // Not a supplier
+      };
+      
+      console.log('🔄 Creating customer in Odoo:', customerData);
+      
+      // Create customer in Odoo
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/res.partner/create`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'res.partner',
+              method: 'create',
+              args: [customerData],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+      
+      console.log('📡 Customer creation API response status:', response.status);
+      const result = await response.json();
+      console.log('📡 Customer creation API response:', result);
+      
+      if (result.error) {
+        console.error('❌ Error creating customer in Odoo:', result.error);
+        throw new Error(
+          result.error.message || result.error.data?.message || 'Unknown error',
+        );
+      }
+      
+      const realCustomerId = result.result;
+      console.log(`✅ Customer created in Odoo with ID: ${realCustomerId}`);
+      console.log(`🔄 Mapping temp ID ${tempCustomerId} -> real ID ${realCustomerId}`);
+      
+      // Update the pending customer record with the real ID and mark as synced
+      const updatedCustomers = pendingCustomers.map((c: any) =>
+        c.tempId && parseInt(c.tempId.replace('temp_', ''), 10) === tempCustomerId
+          ? {...c, odooId: realCustomerId, status: 'synced', synced_at: new Date().toISOString()}
+          : c,
+      );
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedCustomers));
+      
+      return realCustomerId;
+    } catch (error) {
+      console.error('❌ Error syncing offline customer to Odoo:', error);
+      throw error;
     }
   }
 
@@ -177,7 +376,7 @@ export class OdooSyncService {
           payment_method_id: payment.paymentMethodId,
           payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
           session_id: order.sessionId,
-          partner_id: order.partnerId || false,
+          partner_id: this.validatePartnerId(order.partnerId),
         };
 
         const response = await fetch(
@@ -229,7 +428,7 @@ export class OdooSyncService {
 
     // Prepare order lines in Odoo format: [0, 0, line_data]
     const lines = orderDetails.orderLines.map(
-      (line: OrderLine, index: number) => {
+      (line: OrderLine, _index: number) => {
         const lineData = {
           product_id: line.productId,
           qty: line.qty,
@@ -250,7 +449,7 @@ export class OdooSyncService {
     // Return the order data with all required fields
     const orderData = {
       pos_reference: order.posReference,
-      partner_id: order.partnerId || false,
+      partner_id: this.validatePartnerId(order.partnerId),
       session_id: order.sessionId,
       config_id: order.configId,
       cashier: order.cashierName,
@@ -286,6 +485,23 @@ export class OdooSyncService {
     });
 
     return orderData;
+  }
+
+  // Helper method to validate partner ID for Odoo sync
+  private static validatePartnerId(partnerId: number | null): number | false {
+    // If no partner ID, return false for anonymous customer
+    if (!partnerId) {
+      return false;
+    }
+    
+    // If partner ID is too large (temp ID or exceeds PostgreSQL integer limit), return false
+    if (partnerId > 1000000000 || partnerId > 2147483647) {
+      console.log(`⚠️ Partner ID ${partnerId} is too large, using anonymous customer`);
+      return false;
+    }
+    
+    // If partner ID is valid, return it
+    return partnerId;
   }
 
   // Helper method to parse pack lot IDs in Odoo format
@@ -384,7 +600,7 @@ export class OdooSyncService {
     order: Order,
   ): Promise<void> {
     try {
-      console.log(`📄 Creating invoice for order ID: ${orderId}`);
+      console.log(`📄 Creating invoice for order ID: ${orderId} (Customer: ${order.partnerId || 'anonymous'})`);
 
       const response = await fetch(
         `${serverAddress}/web/dataset/call_kw/pos.order/action_pos_order_invoice`,
@@ -412,6 +628,15 @@ export class OdooSyncService {
 
       if (result.error) {
         console.error('❌ Error creating invoice:', result.error);
+        
+        // For anonymous customers, invoice creation might fail due to Odoo configuration
+        // Log the error but don't fail the entire sync process
+        if (!order.partnerId) {
+          console.warn('⚠️ Invoice creation failed for anonymous customer - this is often expected behavior');
+          console.warn('⚠️ POS order sync completed successfully, continuing without invoice...');
+          return; // Continue without throwing error
+        }
+        
         throw new Error(
           `Invoice creation failed: ${
             result.error.message ||
@@ -514,7 +739,7 @@ export class OdooSyncService {
 
       // Create the stock picking with minimal required fields
       const pickingData = {
-        partner_id: order.partnerId || false,
+        partner_id: this.validatePartnerId(order.partnerId),
         move_type: 'direct',
         date: new Date().toISOString().replace('T', ' ').slice(0, 19),
         pos_session_id: order.sessionId,
