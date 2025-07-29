@@ -20,6 +20,8 @@ import { CompanyService } from '../services/CompanyService';
 import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
 
+const Separator = () => <View style={styles.separator} />;
+
 const LoginScreen = () => {
   const [serverAddress, setServerAddress] = useState('');
   const [database, setDatabase] = useState('');
@@ -29,6 +31,7 @@ const LoginScreen = () => {
   const [showDatabaseModal, setShowDatabaseModal] = useState(false);
   const [databaseList, setDatabaseList] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [serverHistory, setServerHistory] = useState<string[]>([]);
   const [usernameHistory, setUsernameHistory] = useState<string[]>([]);
   const [showServerDropdown, setShowServerDropdown] = useState(false);
@@ -118,6 +121,7 @@ const LoginScreen = () => {
 
   const handleLogin = async () => {
     if (serverAddress && database && username && password) {
+      setIsLoggingIn(true);
       try {
         let formattedAddress = serverAddress;
         if (!formattedAddress.startsWith('http://') && !formattedAddress.startsWith('https://')) {
@@ -215,6 +219,8 @@ const LoginScreen = () => {
         }
       } catch (error) {
         Alert.alert('Login Error', 'Could not connect to Odoo server.');
+      } finally {
+        setIsLoggingIn(false);
       }
     } else {
       Alert.alert('Error', 'Please fill in all fields');
@@ -335,11 +341,21 @@ const LoginScreen = () => {
       </View>
 
       <TouchableOpacity
-        style={styles.loginButton}
+        style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
         onPress={handleLogin}
+        disabled={isLoggingIn}
       >
-        <Text style={styles.loginButtonText}>Log In</Text>
-        <ArrowRightIcon width={20} height={20} color="#fff" />
+        {isLoggingIn ? (
+          <>
+            <ActivityIndicator size="small" color="#fff" style={styles.loader} />
+            <Text style={styles.loginButtonText}>Logging In...</Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.loginButtonText}>Log In</Text>
+            <ArrowRightIcon width={20} height={20} color="#fff" />
+          </>
+        )}
       </TouchableOpacity>
 
       {/* Database Selection Modal */}
@@ -369,7 +385,7 @@ const LoginScreen = () => {
                   <Text style={styles.databaseItemText}>{item}</Text>
                 </TouchableOpacity>
               )}
-              ItemSeparatorComponent={() => <View style={styles.separator} />}
+              ItemSeparatorComponent={Separator}
               style={styles.databaseList}
             />
           </View>
@@ -433,12 +449,21 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 5,
     alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
     marginTop: 10,
+  },
+  loginButtonDisabled: {
+    backgroundColor: '#D3B3C8',
+    opacity: 0.7,
   },
   loginButtonText: {
     color: 'white',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  loader: {
+    marginRight: 10,
   },
   modalOverlay: {
     flex: 1,
