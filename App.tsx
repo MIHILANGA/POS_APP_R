@@ -20,6 +20,7 @@ import { PaymentReceiptScreen } from './src/screens/PaymentReceiptScreen';
 import PaySlipScreen from './src/screens/PaySlipScreen';
 import OrderListScreen from './src/screens/OrderListScreen';
 import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
+import { OdooSyncService } from './src/services/SyncService'; // 🆕 Import sync service
 
 // Define the navigation param list types
 export type RootStackParamList = {
@@ -93,6 +94,14 @@ const MainNavigator = () => {
         if (savedUsername) {
           dispatch(login(savedUsername));
         }
+        
+        // 🆕 Clean up any expired sync flags on app startup
+        try {
+          await OdooSyncService.cleanupExpiredSyncFlags();
+        } catch (cleanupError) {
+          console.warn('⚠️ Error cleaning up sync flags on startup:', cleanupError);
+        }
+        
       } catch (e) {
         // handle error
       } finally {

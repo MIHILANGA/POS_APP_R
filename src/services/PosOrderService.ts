@@ -269,10 +269,29 @@ export class PosOrderService {
 
   static async getUnsyncedOrders(): Promise<Order[]> {
     try {
-      return await database
+      const orders = await database
         .get<Order>('orders')
-        .query(Q.where('needs_sync', true), Q.where('is_synced', false))
+        .query(
+          Q.where('needs_sync', true), 
+          Q.where('is_synced', false),
+          // 🆕 Additional safety check: exclude orders that already have Odoo IDs
+          Q.or(
+            Q.where('odoo_id', null),
+            Q.where('odoo_id', 0)
+          )
+        )
         .fetch();
+      
+      console.log(`📊 Found ${orders.length} unsynced orders (excluding already synced)`);
+      
+      // 🆕 Additional verification: filter out any orders that somehow have Odoo IDs
+      const trulyUnsyncedOrders = orders.filter(order => !order.odooId || order.odooId === 0);
+      
+      if (trulyUnsyncedOrders.length !== orders.length) {
+        console.warn(`⚠️ Filtered out ${orders.length - trulyUnsyncedOrders.length} orders that had Odoo IDs but were marked as unsynced`);
+      }
+      
+      return trulyUnsyncedOrders;
     } catch (error) {
       console.error('❌ Error fetching unsynced orders:', error);
       return [];
@@ -286,6 +305,13 @@ export class PosOrderService {
     try {
       await database.write(async () => {
         const order = await database.get<Order>('orders').find(orderId);
+        
+        // 🆕 Additional safety check: only update if not already synced
+        if (order.isSynced && order.odooId && order.odooId !== 0) {
+          console.warn(`⚠️ Order ${orderId} is already synced with Odoo ID ${order.odooId}, skipping update`);
+          return;
+        }
+        
         await order.update(orderRecord => {
           orderRecord.isSynced = true;
           orderRecord.needsSync = false;

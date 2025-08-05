@@ -8,6 +8,7 @@ import {
   TextInput,
   Alert,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
@@ -71,6 +72,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false); // 🆕 Add processing state
 
   // Refs for TextInputs
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
@@ -309,6 +311,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   };
 
   const handleValidate = () => {
+    // Prevent multiple clicks while processing
+    if (processing) return;
+
     // Allow validation when remaining amount is 0 or very close to 0 (for floating point precision)
     const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
 
@@ -323,7 +328,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           },
           {
             text: 'Confirm',
-            onPress: handlePaymentComplete,
+            onPress: () => {
+              setProcessing(true); // 🆕 Set processing state when user confirms
+              handlePaymentComplete();
+            },
           },
         ]
       );
@@ -592,11 +600,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         });
 
       } else {
+        setProcessing(false); // 🆕 Reset processing state on error
         Alert.alert('Error', 'Failed to create order in database');
       }
 
     } catch (error) {
       console.error('❌ Error processing payment and creating order:', error);
+      setProcessing(false); // 🆕 Reset processing state on error
       Alert.alert('Error', 'Failed to process payment and save order. Please try again.');
     }
   };
@@ -789,16 +799,23 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       <TouchableOpacity
         style={[
           styles.validateButton,
-          Math.abs(remainingAmount) > 0.01 && styles.validateButtonDisabled,
+          processing && styles.validateButtonProcessing,
+          (Math.abs(remainingAmount) > 0.01 || processing) && !processing && styles.validateButtonDisabled,
         ]}
         onPress={handleValidate}
-        disabled={Math.abs(remainingAmount) > 0.01}
+        disabled={Math.abs(remainingAmount) > 0.01 || processing}
       >
-        <CheckCircleIcon width={20} height={20} color="#fff" />
+        {processing ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <CheckCircleIcon width={20} height={20} color="#fff" />
+        )}
         <Text style={styles.validateButtonText}>
-          {Math.abs(remainingAmount) > 0.01 ?
-            `Remaining: LKR ${remainingAmount.toFixed(2)}` :
-            'Validate Payment'
+          {processing ? 
+            'Processing Payment...' :
+            Math.abs(remainingAmount) > 0.01 ?
+              `Remaining: LKR ${remainingAmount.toFixed(2)}` :
+              'Validate Payment'
           }
         </Text>
       </TouchableOpacity>
@@ -1000,6 +1017,9 @@ const styles = StyleSheet.create({
   },
   validateButtonDisabled: {
     backgroundColor: '#A0AEC0',
+  },
+  validateButtonProcessing: {
+    backgroundColor: '#805AD5', // Purple color for processing state
   },
   validateButtonText: {
     color: '#fff',

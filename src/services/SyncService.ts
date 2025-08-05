@@ -8,20 +8,33 @@ import {Q} from '@nozbe/watermelondb';
 
 export class OdooSyncService {
   private static isSyncing = false; // Global sync lock
+  private static readonly SYNC_LOCK_KEY = 'odoo_sync_in_progress';
+  private static readonly SYNC_LOCK_TIMEOUT = 30 * 60 * 1000; // 30 minutes timeout
 
   static async syncUnsyncedOrders() {
-    // Check if sync is already in progress
+    // Check if sync is already in progress using both memory and persistent storage
     if (this.isSyncing) {
-      console.log('🔄 Sync already in progress, skipping duplicate request...');
+      console.log('🔄 Sync already in progress (memory lock), skipping duplicate request...');
       return {success: 0, failed: 0, errors: ['Sync already in progress']};
     }
 
-    // Set sync lock
+    // Check persistent sync lock
+    const persistentLock = await this.checkPersistentSyncLock();
+    if (persistentLock) {
+      console.log('🔄 Sync already in progress (persistent lock), skipping duplicate request...');
+      return {success: 0, failed: 0, errors: ['Sync already in progress']};
+    }
+
+    // Set both memory and persistent sync locks
     this.isSyncing = true;
-    console.log('🔒 Starting sync operation with lock...');
+    await this.setPersistentSyncLock();
+    console.log('🔒 Starting sync operation with both memory and persistent locks...');
 
     try {
       console.log('🔄 Starting sync of unsynced orders with Odoo 18...');
+
+      // 🆕 Clean up any expired sync flags first
+      await this.cleanupExpiredSyncFlags();
 
       const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
 
@@ -49,6 +62,15 @@ export class OdooSyncService {
       for (const order of unsyncedOrders) {
         try {
           console.log(`🔄 Syncing order: ${order.posReference}`);
+
+          // 🆕 Check if this specific order is already being synced
+          if (await this.isOrderBeingSynced(order.id)) {
+            console.log(`⚠️ Order ${order.posReference} is already being synced, skipping...`);
+            continue;
+          }
+
+          // 🆕 Mark this order as being synced to prevent concurrent processing
+          await this.markOrderSyncInProgress(order.id, true);
 
           // Step 0: Validate and handle customer ID before order sync
           const validatedOrder = await this.validateAndHandleCustomer(
@@ -117,9 +139,21 @@ export class OdooSyncService {
 
           // Mark order as synced
           await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
+          
+          // 🆕 Clear the sync-in-progress flag
+          await this.markOrderSyncInProgress(order.id, false);
+          
           results.success++;
         } catch (error) {
           console.error(`❌ Error syncing order ${order.posReference}:`, error);
+          
+          // 🆕 Clear the sync-in-progress flag on error
+          try {
+            await this.markOrderSyncInProgress(order.id, false);
+          } catch (clearError) {
+            console.error(`❌ Error clearing sync flag for order ${order.posReference}:`, clearError);
+          }
+          
           results.failed++;
           results.errors.push(
             `${order.posReference}: ${
@@ -135,9 +169,10 @@ export class OdooSyncService {
       console.error('❌ Error in sync process:', error);
       throw error;
     } finally {
-      // Always release the sync lock
+      // Always release both memory and persistent sync locks
       this.isSyncing = false;
-      console.log('🔓 Sync lock released');
+      await this.clearPersistentSyncLock();
+      console.log('🔓 Both memory and persistent sync locks released');
     }
   }
 
@@ -1172,6 +1207,137 @@ export class OdooSyncService {
       console.error('❌ Error confirming stock picking:', error);
       // Don't throw error to prevent sync failure
       console.log('⚠️ Continuing without picking confirmation');
+    }
+  }
+
+  // 🆕 Helper methods for persistent sync lock management
+  private static async checkPersistentSyncLock(): Promise<boolean> {
+    try {
+      const lockInfo = await AsyncStorage.getItem(this.SYNC_LOCK_KEY);
+      if (!lockInfo) {
+        return false;
+      }
+
+      const { timestamp } = JSON.parse(lockInfo);
+      const now = Date.now();
+      
+      // Check if lock has expired (30 minutes timeout)
+      if (now - timestamp > this.SYNC_LOCK_TIMEOUT) {
+        console.log('🔓 Persistent sync lock expired, clearing...');
+        await this.clearPersistentSyncLock();
+        return false;
+      }
+
+      return true;
+    } catch (error) {
+      console.error('❌ Error checking persistent sync lock:', error);
+      return false;
+    }
+  }
+
+  private static async setPersistentSyncLock(): Promise<void> {
+    try {
+      const lockInfo = {
+        timestamp: Date.now(),
+        processId: Math.random().toString(36).substring(7),
+      };
+      await AsyncStorage.setItem(this.SYNC_LOCK_KEY, JSON.stringify(lockInfo));
+    } catch (error) {
+      console.error('❌ Error setting persistent sync lock:', error);
+    }
+  }
+
+  private static async clearPersistentSyncLock(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(this.SYNC_LOCK_KEY);
+    } catch (error) {
+      console.error('❌ Error clearing persistent sync lock:', error);
+    }
+  }
+
+  // 🆕 Helper methods for individual order sync tracking
+  private static async isOrderBeingSynced(orderId: string): Promise<boolean> {
+    try {
+      const syncFlag = await AsyncStorage.getItem(`order_sync_${orderId}`);
+      if (!syncFlag) {
+        return false;
+      }
+
+      const { timestamp } = JSON.parse(syncFlag);
+      const now = Date.now();
+      
+      // Check if order sync has expired (10 minutes timeout for individual orders)
+      if (now - timestamp > 10 * 60 * 1000) {
+        console.log(`🔓 Order sync flag expired for ${orderId}, clearing...`);
+        await this.markOrderSyncInProgress(orderId, false);
+        return false;
+      }
+
+      return true;
+    } catch (error) {
+      console.error(`❌ Error checking order sync flag for ${orderId}:`, error);
+      return false;
+    }
+  }
+
+  private static async markOrderSyncInProgress(orderId: string, inProgress: boolean): Promise<void> {
+    try {
+      const key = `order_sync_${orderId}`;
+      
+      if (inProgress) {
+        const syncInfo = {
+          timestamp: Date.now(),
+          orderId: orderId,
+        };
+        await AsyncStorage.setItem(key, JSON.stringify(syncInfo));
+        console.log(`🔒 Marked order ${orderId} as sync in progress`);
+      } else {
+        await AsyncStorage.removeItem(key);
+        console.log(`🔓 Cleared sync flag for order ${orderId}`);
+      }
+    } catch (error) {
+      console.error(`❌ Error managing sync flag for order ${orderId}:`, error);
+    }
+  }
+
+  // 🆕 Method to clean up expired sync flags (can be called on app startup)
+  static async cleanupExpiredSyncFlags(): Promise<void> {
+    try {
+      console.log('🧹 Cleaning up expired sync flags...');
+      
+      // Get all AsyncStorage keys
+      const allKeys = await AsyncStorage.getAllKeys();
+      const orderSyncKeys = allKeys.filter(key => key.startsWith('order_sync_'));
+      
+      let cleanedCount = 0;
+      const now = Date.now();
+      
+      for (const key of orderSyncKeys) {
+        try {
+          const syncFlag = await AsyncStorage.getItem(key);
+          if (syncFlag) {
+            const { timestamp } = JSON.parse(syncFlag);
+            
+            // Remove expired flags (older than 10 minutes)
+            if (now - timestamp > 10 * 60 * 1000) {
+              await AsyncStorage.removeItem(key);
+              cleanedCount++;
+            }
+          }
+        } catch (error) {
+          // If parsing fails, remove the corrupted key
+          await AsyncStorage.removeItem(key);
+          cleanedCount++;
+        }
+      }
+      
+      console.log(`🧹 Cleaned up ${cleanedCount} expired sync flags`);
+      
+      // Also check and clean persistent sync lock if expired
+      await this.checkPersistentSyncLock();
+      
+    } catch (error) {
+      console.error('❌ Error cleaning up sync flags:', error);
     }
   }
 }
