@@ -30,6 +30,11 @@ import Product from '../database/models/Product';
 interface OrderItem extends OdooProduct {
   quantity: number;
   total: number;
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  has_lot?: boolean;
+  pack_lot_ids?: any[];
 }
 
 const ProductScreen = ({ route, navigation }: any) => {
@@ -1489,10 +1494,11 @@ const ProductScreen = ({ route, navigation }: any) => {
                         ...existingItem,
                         quantity: newQuantity, // Replace with new quantity (not add)
                         total: selectedProduct.lst_price * newQuantity,
-                      };
+                        has_lot: selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial', // Set has_lot based on tracking
+                      } as OrderItem;
 
                       dispatch(setCurrentItems(updatedItems));
-                      console.log(`✅ Updated existing order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - New Qty: ${newQuantity}`);
+                      console.log(`✅ Updated existing order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - New Qty: ${newQuantity} - HasLot: ${(updatedItems[existingItemIndex] as any).has_lot}`);
                     } else {
                       // Add as new order line (different product or different lot)
                       const newOrderItem = {
@@ -1502,6 +1508,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         lot_id: selectedLot ? selectedLot.id : null,
                         lot_name: selectedLot ? selectedLot.name : null,
                         lot_qty_available: selectedLot ? selectedLot.quantity : null,
+                        has_lot: selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial', // Set has_lot based on tracking
                         pack_lot_ids: selectedLot ? [{
                           lot_id: selectedLot.id,
                           lot_name: selectedLot.name,
@@ -1509,10 +1516,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                         }] : [],
                         // Add unique identifier for easier tracking
                         order_line_key: productLotKey,
-                      };
+                      } as OrderItem;
 
                       dispatch(setCurrentItems([...currentItems, newOrderItem]));
-                      console.log(`✅ Added new order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - Qty: ${newQuantity}`);
+                      console.log(`✅ Added new order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - Qty: ${newQuantity} - HasLot: ${(newOrderItem as any).has_lot}`);
                     }
 
                     // Update UI quantities (sum all quantities for this product across all lots)
@@ -2120,15 +2127,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 8,
-    width: 24,
+    minWidth: 24,
     height: 24,
+    paddingHorizontal: 6,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
   qtyBadgeText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: 'bold',
   },
   productName: {

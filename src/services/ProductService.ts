@@ -24,6 +24,12 @@ export interface OdooProduct {
   write_date: string;
   available_in_pos: boolean;
   image_128?: string;
+  // Lot-related fields for order items
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  has_lot?: boolean;
+  pack_lot_ids?: any[];
 }
 
 export interface POSCategory {

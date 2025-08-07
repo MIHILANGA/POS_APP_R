@@ -384,6 +384,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       // 🆕 Step 1: Update inventory quantities (products and lots) - ONLY for positive quantities
       console.log('📦 Starting inventory updates...');
+      console.log('🔍 IMMEDIATE DEBUG: Raw items array:', JSON.stringify(items, null, 2));
 
       // Prepare inventory items for product quantity updates - FILTER OUT negative quantities
       const inventoryItems = items
@@ -426,6 +427,45 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         lot_qty_available: item.lot_qty_available,
       })));
 
+      // Debug item structure to understand the data flow
+      console.log('🔍 DEBUG: Detailed item structure analysis:');
+      items.forEach((item, index) => {
+        console.log(`🔍 Item ${index + 1}:`, {
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          has_lot: item.has_lot,
+          lot_id: item.lot_id,
+          lot_id_type: typeof item.lot_id,
+          lot_name: item.lot_name,
+          lot_qty_available: item.lot_qty_available,
+        });
+      });
+
+      // Debug database content before processing lot updates
+      await ProductUpdateService.debugDatabaseContent();
+
+      console.log('🔍 CRITICAL DEBUG: About to filter items for lot updates');
+      console.log('🔍 Total items to check:', items.length);
+      
+      // Check each item individually for lot update eligibility
+      items.forEach((item, index) => {
+        const hasLot = item.has_lot;
+        const hasLotId = !!item.lot_id;
+        const hasPositiveQty = item.quantity > 0;
+        const isEligible = hasLot && hasLotId && hasPositiveQty;
+        
+        console.log(`🔍 Item ${index + 1} eligibility check:`, {
+          name: item.name,
+          has_lot: hasLot,
+          lot_id: item.lot_id,
+          hasLotId: hasLotId,
+          quantity: item.quantity,
+          hasPositiveQty: hasPositiveQty,
+          isEligibleForLotUpdate: isEligible
+        });
+      });
+
       const lotUpdates = items
         .filter(item => item.has_lot && item.lot_id && item.quantity > 0) // Filter out negative quantities
         .map(item => ({
@@ -435,6 +475,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         }));
 
       console.log('🔍 DEBUG: Lot updates prepared:', lotUpdates);
+      console.log('🔍 DEBUG: Lot updates count:', lotUpdates.length);
 
       if (lotUpdates.length > 0) {
         console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots (positive quantities only)...');
