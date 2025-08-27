@@ -1,5 +1,6 @@
 {
     "python.languageServer": "None",
     "java.configuration.updateBuildConfiguration": "interactive",
-    "java.compile.nullAnalysis.mode": "automatic"
+    "java.compile.nullAnalysis.mode": "automatic",
+    "xml.symbols.enabled": false
 }

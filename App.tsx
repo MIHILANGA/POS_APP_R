@@ -119,7 +119,7 @@ const MainNavigator = () => {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        gestureEnabled: false, // Disable swipe back gesture
+        gestureEnabled: false,
       }}
     >
       {username ? (

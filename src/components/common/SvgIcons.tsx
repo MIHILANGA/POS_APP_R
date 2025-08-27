@@ -8,7 +8,6 @@ interface IconProps {
   strokeWidth?: number;
 }
 
-// Authentication & User Icons
 export const UserIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path
@@ -96,7 +95,6 @@ export const TrendingUpIcon = ({ width = 24, height = 24, color = '#666', stroke
   </Svg>
 );
 
-// Product & Shopping Icons
 export const ShoppingCartIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Circle cx="9" cy="21" r="1" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -130,7 +128,6 @@ export const GridIcon = ({ width = 24, height = 24, color = '#666', strokeWidth 
   </Svg>
 );
 
-// Payment & Money Icons
 export const CreditCardIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Rect x="1" y="4" width="22" height="16" rx="2" ry="2" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -161,7 +158,6 @@ export const WalletIcon = ({ width = 24, height = 24, color = '#666', strokeWidt
   </Svg>
 );
 
-// Navigation & Action Icons
 export const ArrowLeftIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Line x1="19" y1="12" x2="5" y2="12" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -219,7 +215,6 @@ export const RefreshIcon = ({ width = 24, height = 24, color = '#666', strokeWid
   </Svg>
 );
 
-// Status & Notification Icons
 export const CheckIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Polyline points="20,6 9,17 4,12" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -258,7 +253,6 @@ export const PercentIcon = ({ width = 24, height = 24, color = '#666', strokeWid
   </Svg>
 );
 
-// Loading & Sync Icons
 export const LoaderIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Line x1="12" y1="2" x2="12" y2="6" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />

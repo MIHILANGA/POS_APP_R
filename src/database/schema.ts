@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 17,
+  version: 18, // 🚀 Increment version for new indexes
   tables: [
     tableSchema({
       name: 'journals',
@@ -73,10 +73,10 @@ export default appSchema({
     tableSchema({
       name: 'orders',
       columns: [
-        {name: 'odoo_id', type: 'number', isOptional: true},
-        {name: 'pos_reference', type: 'string'},
-        {name: 'partner_id', type: 'number', isOptional: true},
-        {name: 'session_id', type: 'number'},
+        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for Odoo sync
+        {name: 'pos_reference', type: 'string', isIndexed: true}, // 🚀 Add index for reference lookup
+        {name: 'partner_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for customer lookup
+        {name: 'session_id', type: 'number', isIndexed: true}, // 🚀 Add index for session filtering
         {name: 'config_id', type: 'number'},
         {name: 'user_id', type: 'number'},
         {name: 'cashier_name', type: 'string'},
@@ -84,16 +84,16 @@ export default appSchema({
         {name: 'amount_tax', type: 'number'},
         {name: 'amount_paid', type: 'number'},
         {name: 'amount_return', type: 'number'},
-        {name: 'state', type: 'string'},
+        {name: 'state', type: 'string', isIndexed: true}, // 🚀 Add index for state filtering
         {name: 'fiscal_position_id', type: 'number', isOptional: true},
         {name: 'pricelist_id', type: 'number', isOptional: true},
         {name: 'company_id', type: 'number'},
-        {name: 'date_order', type: 'number'},
+        {name: 'date_order', type: 'number', isIndexed: true}, // 🚀 Add index for date sorting
         {name: 'sequence_number', type: 'number'},
         {name: 'note', type: 'string', isOptional: true},
-        {name: 'is_synced', type: 'boolean'},
-        {name: 'needs_sync', type: 'boolean'},
-        {name: 'created_at', type: 'number'},
+        {name: 'is_synced', type: 'boolean', isIndexed: true}, // 🚀 Add index for sync status
+        {name: 'needs_sync', type: 'boolean', isIndexed: true}, // 🚀 Add index for sync filtering
+        {name: 'created_at', type: 'number', isIndexed: true}, // 🚀 Add index for creation time sorting
         {name: 'updated_at', type: 'number'},
         {name: 'order_lines', type: 'string'}, // JSON
         {name: 'payment_lines', type: 'string'}, // JSON
@@ -149,28 +149,28 @@ export default appSchema({
     tableSchema({
       name: 'products',
       columns: [
-        {name: 'odoo_id', type: 'number', isOptional: true},
-        {name: 'name', type: 'string', isOptional: true},
+        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for faster lookups
+        {name: 'name', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for search
         {name: 'display_name', type: 'string', isOptional: true},
-        {name: 'barcode', type: 'string', isOptional: true},
+        {name: 'barcode', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for barcode search
         {name: 'default_code', type: 'string', isOptional: true},
         {name: 'lst_price', type: 'number', isOptional: true}, // Changed from list_price
         {name: 'standard_price', type: 'number', isOptional: true}, // Added
-        {name: 'qty_available', type: 'number', isOptional: true},
-        {name: 'tracking', type: 'string', isOptional: true},
+        {name: 'qty_available', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for stock filtering
+        {name: 'tracking', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for lot tracking
         {name: 'pos_categ_ids', type: 'string', isOptional: true}, // JSON array
         {name: 'categ_id', type: 'string', isOptional: true}, // JSON array [id, name]
         {name: 'taxes_id', type: 'string', isOptional: true}, // JSON array
         {name: 'uom_id', type: 'string', isOptional: true}, // JSON array [id, name]
         {name: 'product_tmpl_id', type: 'string', isOptional: true}, // JSON array [id, name]
         {name: 'to_weight', type: 'boolean', isOptional: true},
-        {name: 'available_in_pos', type: 'boolean', isOptional: true},
-        {name: 'active', type: 'boolean', isOptional: true},
+        {name: 'available_in_pos', type: 'boolean', isOptional: true, isIndexed: true}, // 🚀 Add index for POS filtering
+        {name: 'active', type: 'boolean', isOptional: true, isIndexed: true}, // 🚀 Add index for active filtering
         {name: 'image_128', type: 'string', isOptional: true},
         {name: 'type', type: 'string', isOptional: true},
         {name: 'description_sale', type: 'string', isOptional: true},
         {name: 'description', type: 'string', isOptional: true},
-        {name: 'write_date', type: 'string', isOptional: true},
+        {name: 'write_date', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for date sorting
       ],
     }),
     tableSchema({

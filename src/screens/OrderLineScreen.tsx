@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -126,13 +126,24 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
 
-  // Calculate customer-specific price for a product
-  // This function uses the customer's assigned pricelist to calculate the correct price
-  // based on quantity, product, and pricelist rules from Odoo
+  // 🚀 Performance optimizations for input handling
+  const [inputTimeout, setInputTimeout] = useState<NodeJS.Timeout | null>(null);
+  const [pendingUpdates, setPendingUpdates] = useState<{[key: string]: any}>({});
+  
+  // 🚀 Pricing cache to avoid repeated calculations
+  const [pricingCache, setPricingCache] = useState<Map<string, number>>(new Map());
+
+  // 🚀 Optimized calculateCustomerPrice with caching
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
     try {
       if (!selectedCustomer?.property_product_pricelist) {
         return basePrice; // Return base price if customer has no pricelist
+      }
+
+      // 🚀 Check cache first
+      const cacheKey = `${productId}_${selectedCustomer.property_product_pricelist}_${quantity}_${basePrice}`;
+      if (pricingCache.has(cacheKey)) {
+        return pricingCache.get(cacheKey)!;
       }
 
       const pricelistService = PricelistService.getInstance();
@@ -142,6 +153,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         quantity,
         basePrice
       );
+
+      // 🚀 Cache the result
+      setPricingCache(prev => new Map(prev.set(cacheKey, customerPrice)));
 
       console.log('🏷️ Customer price calculation:', {
         productId,
@@ -154,6 +168,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         quantity,
         priceChanged: customerPrice !== basePrice,
         pricelistRuleApplied: customerPrice !== basePrice,
+        cached: false,
       });
 
       return customerPrice;
@@ -161,7 +176,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.error('Error calculating customer price:', error);
       return basePrice; // Return base price on error
     }
-  }, [selectedCustomer]);
+  }, [selectedCustomer, pricingCache]);
 
   // Apply customer pricing to all order items (excluding free items)
   // This function iterates through all items in the order and applies
@@ -307,6 +322,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   useEffect(() => {
     if (selectedCustomer?.id !== lastCustomerId) {
       setCustomerPricingApplied(false);
+      // 🚀 Clear pricing cache when customer changes
+      setPricingCache(new Map());
     }
   }, [selectedCustomer?.id, lastCustomerId]);
 
@@ -318,7 +335,44 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     return `${item.id}-nolot-${index}`;
   };
 
-  const handleKeyPress = (key: string) => {
+  // 🚀 Optimized debounced update function
+  const debouncedApplyValueChange = useCallback((value: string) => {
+    if (inputTimeout) {
+      clearTimeout(inputTimeout);
+    }
+
+    const newTimeout = setTimeout(() => {
+      if (selectedItemKey && value) {
+        const numValue = parseFloat(value);
+        if (!isNaN(numValue)) {
+          switch (inputMode) {
+            case 'qty':
+              updateItemQuantity(selectedItemKey, numValue);
+              break;
+            case 'disc':
+              // Find the selected item to get its original price
+              const selectedItemIndex = orderItems.findIndex((item, index) =>
+                getItemKey(item, index) === selectedItemKey
+              );
+              if (selectedItemIndex >= 0) {
+                const selectedItem = orderItems[selectedItemIndex];
+                const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
+                updateItemPrice(selectedItemKey, discountedPrice);
+              }
+              break;
+            case 'price':
+              updateItemPrice(selectedItemKey, numValue);
+              break;
+          }
+        }
+      }
+    }, 300); // 300ms debounce
+
+    setInputTimeout(newTimeout);
+  }, [selectedItemKey, inputMode, orderItems, inputTimeout]);
+
+  // 🚀 Optimized key press handler with instant UI updates
+  const handleKeyPress = useCallback((key: string) => {
     if (key === 'clear') {
       setInputValue('');
       if (selectedItemKey) {
@@ -345,42 +399,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     } else if (key === 'backspace') {
       const newValue = inputValue.slice(0, -1);
       setInputValue(newValue);
-      applyValueChange(newValue);
+      debouncedApplyValueChange(newValue);
     } else {
       const newValue = inputValue + key;
       setInputValue(newValue);
-      applyValueChange(newValue);
+      debouncedApplyValueChange(newValue);
     }
-  };
+  }, [inputValue, selectedItemKey, inputMode, orderItems, debouncedApplyValueChange]);
 
-  const applyValueChange = (value: string) => {
-    if (selectedItemKey && value) {
-      const numValue = parseFloat(value);
-      if (!isNaN(numValue)) {
-        switch (inputMode) {
-          case 'qty':
-            updateItemQuantity(selectedItemKey, numValue);
-            break;
-          case 'disc':
-            // Find the selected item to get its original price
-            const selectedItemIndex = orderItems.findIndex((item, index) =>
-              getItemKey(item, index) === selectedItemKey
-            );
-            if (selectedItemIndex >= 0) {
-              const selectedItem = orderItems[selectedItemIndex];
-              const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
-              updateItemPrice(selectedItemKey, discountedPrice);
-            }
-            break;
-          case 'price':
-            updateItemPrice(selectedItemKey, numValue);
-            break;
-        }
-      }
-    }
-  };
-
-  const updateItemQuantity = async (itemKey: string, newQuantity: number) => {
+  // 🚀 Optimized updateItemQuantity with reduced database calls
+  const updateItemQuantity = useCallback(async (itemKey: string, newQuantity: number) => {
     // Find the item to check if it's a free item
     const selectedItemIndex = orderItems.findIndex((item, index) =>
       getItemKey(item, index) === itemKey
@@ -425,9 +453,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }));
 
     dispatch(setCurrentItems(updatedItems));
-  };
+  }, [orderItems, selectedCustomer, dispatch]);
 
-  const updateItemPrice = (itemKey: string, newPrice: number) => {
+  // 🚀 Optimized updateItemPrice with memoization
+  const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
     // Find the item to check if it's a free item
     const selectedItemIndex = orderItems.findIndex((item, index) =>
       getItemKey(item, index) === itemKey
@@ -458,9 +487,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         : prevItem;
     });
     dispatch(setCurrentItems(updatedItems));
-  };
+  }, [orderItems, dispatch]);
 
-  const handleItemPress = (item: OrderItem, index: number) => {
+  // 🚀 Memoized mode button handling
+  const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
+    setInputMode(mode);
+    setInputValue(''); // Reset input when changing modes
+  }, []);
+
+  const handleItemPress = useCallback((item: OrderItem, index: number) => {
     const itemKey = getItemKey(item, index);
     setSelectedItemKey(itemKey);
     setInputValue(''); // Start with empty input when selecting item
@@ -473,12 +508,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       lot_name: item.lot_name,
       itemKey: itemKey,
     });
-  };
-
-  const handleModeChange = (mode: 'qty' | 'disc' | 'price') => {
-    setInputMode(mode);
-    setInputValue(''); // Reset input when changing modes
-  };
+  }, []);
 
   const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomer(customer);
@@ -694,8 +724,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     });
   };
 
-  const isPaymentEnabled = selectedCustomer && orderItems.length > 0; // 🔥 REMOVED: && hasFreeItems
-
   const handleRemoveItem = () => {
     if (selectedItemKey) {
       const selectedItemIndex = orderItems.findIndex((item, index) =>
@@ -711,11 +739,34 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const renderKeypadButton = (text: string, onPress: () => void) => (
+  // 🚀 Memoized keypad button component for better performance
+  const KeypadButton = React.memo(({ text, onPress }: { text: string; onPress: () => void }) => (
     <TouchableOpacity style={styles.keypadButton} onPress={onPress}>
       <Text style={styles.keypadButtonText}>{text}</Text>
     </TouchableOpacity>
-  );
+  ));
+
+  // 🚀 Optimized keypad button renderer
+  const renderKeypadButton = useCallback((text: string, onPress: () => void) => (
+    <KeypadButton text={text} onPress={onPress} />
+  ), []);
+
+  // 🚀 Memoized keypad numbers with optimized handlers
+  const keypadNumbers = useMemo(() => {
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(num => ({
+      num,
+      handler: () => handleKeyPress(num.toString())
+    }));
+  }, [handleKeyPress]);
+
+  // 🚀 Cleanup function for timeout
+  useEffect(() => {
+    return () => {
+      if (inputTimeout) {
+        clearTimeout(inputTimeout);
+      }
+    };
+  }, [inputTimeout]);
 
   // Add useEffect to handle when order is cleared
   useEffect(() => {
@@ -971,8 +1022,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const totalAmount = orderItems.reduce((sum, item) => sum + item.total, 0);
-
   const handleFreeIssueButton = async () => {
     const rules = await FreeIssueService.getLocalFreeIssueRules();
     // Log free issue rules for debug
@@ -1053,7 +1102,88 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowMoreDropdown(!showMoreDropdown);
   };
 
-  const renderOrderItem = ({ item, index }: { item: any; index: number }) => {
+  // 🚀 Memoized OrderItem component for optimal FlatList performance
+  const OrderItemComponent = React.memo(({ item, index }: { item: any; index: number }) => {
+    const itemKey = getItemKey(item, index);
+    const isSelected = selectedItemKey === itemKey;
+    const isRefund = item.quantity < 0;
+    const isFreeItem = item.isFreeItem;
+
+    const handlePress = useCallback(() => {
+      handleItemPress(item, index);
+    }, [item, index]);
+
+    return (
+      <TouchableOpacity
+        style={[
+          styles.orderItem,
+          isSelected && styles.selectedOrderItem,
+          isFreeItem && styles.freeOrderItem,
+        ]}
+        onPress={handlePress}
+      >
+        <View style={styles.itemDetails}>
+          <View style={styles.itemNameContainer}>
+            <Text style={styles.itemName}>
+              {item.name}
+            </Text>
+            {isFreeItem && (
+              <View style={styles.freeItemBadge}>
+                <GiftIcon width={12} height={12} color="#fff" />
+                <Text style={styles.freeItemBadgeText}>FREE</Text>
+              </View>
+            )}
+          </View>
+          {item.lot_name && (
+            <Text style={styles.lotInfoText}>
+              Lot: {item.lot_name}
+            </Text>
+          )}
+          {isRefund && (
+            <Text style={styles.refundBadge}>
+              {item.total < 0 ? 'CASH REFUND' : 'ITEM REFUND'}
+            </Text>
+          )}
+          {isFreeItem && (
+            <Text style={styles.freeItemNote}>
+              Cannot be modified - Use Free Issues to change
+            </Text>
+          )}
+        </View>
+        <Text style={[
+          styles.itemQuantity,
+          isFreeItem && styles.freeItemText,
+        ]}>
+          {item.quantity} x {item.lst_price || item.price || 0}
+        </Text>
+        <Text style={[
+          styles.itemTotal,
+          isFreeItem && styles.freeItemText,
+        ]}>
+          {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
+        </Text>
+      </TouchableOpacity>
+    );
+  });
+
+  // 🚀 Optimized render function with memoization
+  const renderOrderItem = useCallback(({ item, index }: { item: any; index: number }) => (
+    <OrderItemComponent item={item} index={index} />
+  ), [selectedItemKey]);
+
+  // 🚀 Optimized keyExtractor
+  const keyExtractor = useCallback((item: any, index: number) => getItemKey(item, index), []);
+
+  // 🚀 Memoized calculations for better performance
+  const totalAmount = useMemo(() => {
+    return orderItems.reduce((sum, item) => sum + (item.total || 0), 0);
+  }, [orderItems]);
+
+  const isPaymentEnabled = useMemo(() => {
+    return selectedCustomer && orderItems.length > 0;
+  }, [selectedCustomer, orderItems.length]);
+
+  const renderOrderItem_old = ({ item, index }: { item: any; index: number }) => {
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
     const isRefund = item.quantity < 0;
@@ -1129,9 +1259,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       <View style={styles.orderSection}>
         <FlatList
           data={orderItems}
-          keyExtractor={(item, index) => getItemKey(item, index)}
+          keyExtractor={keyExtractor}
           renderItem={renderOrderItem}
           showsVerticalScrollIndicator={false}
+          // 🚀 Performance optimizations
+          removeClippedSubviews={true}
+          maxToRenderPerBatch={8}
+          windowSize={10}
+          initialNumToRender={8}
+          updateCellsBatchingPeriod={50}
+          getItemLayout={(data, index) => ({
+            length: 80, // Approximate item height
+            offset: 80 * index,
+            index,
+          })}
         />
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total</Text>
@@ -1231,11 +1372,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <View style={styles.keypadGrid}>
             {/* Numbers */}
             <View style={styles.numbersSection}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, '+/-', 0, '.'].map((num) => (
+              {keypadNumbers.map(({ num, handler }) => (
                 <View key={num} style={styles.keypadCell}>
-                  {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
+                  {renderKeypadButton(num.toString(), handler)}
                 </View>
               ))}
+              <View style={styles.keypadCell}>
+                {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
+              </View>
+              <View style={styles.keypadCell}>
+                {renderKeypadButton('.', () => handleKeyPress('.'))}
+              </View>
             </View>
 
             {/* Right Column: Mode & Action Buttons */}

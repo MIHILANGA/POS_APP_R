@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import {replaceAllProducts} from '../database/repo/ProductRepo';
 import {replaceAllProductLots} from '../database/repo/ProductLotRepo';
+import PerformanceService from './PerformanceService'; // 🚀 Add performance service
 
 export interface OdooProduct {
   id: number;
@@ -47,6 +48,7 @@ export interface POSCategory {
 class ProductService {
   private static instance: ProductService;
   private lastSyncTimestamp: string | null = null;
+  private performanceService = PerformanceService.getInstance(); // 🚀 Add performance service
 
   private constructor() {}
 
@@ -89,61 +91,68 @@ class ProductService {
   }
 
   async fetchProducts(): Promise<OdooProduct[]> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
-    const payload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'product.product',
-        method: 'search_read',
-        args: [],
-        kwargs: {
-          domain: [
-            ['available_in_pos', '=', true],
-            ['sale_ok', '=', true],
-            ['active', '=', true],
-          ],
-          fields: [
-            'id',
-            'name',
-            'display_name',
-            'lst_price',
-            'standard_price',
-            'categ_id',
-            'pos_categ_ids',
-            'taxes_id',
-            'barcode',
-            'default_code',
-            'to_weight',
-            'uom_id',
-            'description_sale',
-            'description',
-            'product_tmpl_id',
-            'tracking',
-            'write_date',
-            'available_in_pos',
-            'image_128',
-          ],
-        },
-      },
-      id: new Date().getTime(),
-    };
+    // 🚀 OPTIMIZATION: Use performance service for caching and monitoring
+    return await this.performanceService.cachedOperation(
+      'fetchProducts',
+      async () => {
+        const {serverAddress, session_id} = await this.getSessionInfo();
+        const payload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.product',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              domain: [
+                ['available_in_pos', '=', true],
+                ['sale_ok', '=', true],
+                ['active', '=', true],
+              ],
+              fields: [
+                'id',
+                'name',
+                'display_name',
+                'lst_price',
+                'standard_price',
+                'categ_id',
+                'pos_categ_ids',
+                'taxes_id',
+                'barcode',
+                'default_code',
+                'to_weight',
+                'uom_id',
+                'description_sale',
+                'description',
+                'product_tmpl_id',
+                'tracking',
+                'write_date',
+                'available_in_pos',
+                'image_128',
+              ],
+            },
+          },
+          id: new Date().getTime(),
+        };
 
-    const response = await fetch(
-      `${serverAddress}/web/dataset/call_kw/product.product/search_read`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
+        const response = await fetch(
+          `${serverAddress}/web/dataset/call_kw/product.product/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${session_id}`,
+            },
+            body: JSON.stringify(payload),
+            credentials: 'include',
+          },
+        );
+
+        const data = await response.json();
+        return data.result || [];
       },
+      120000 // Cache for 2 minutes
     );
-
-    const data = await response.json();
-    return data.result || [];
   }
 
   async fetchProductLots(): Promise<any[]> {
@@ -237,59 +246,91 @@ class ProductService {
     lots: any[];
     quantities: {[productId: number]: number};
   }> {
-    try {
-      const isConnected = (await NetInfo.fetch()).isConnected;
-      if (!isConnected) {
-        return {
-          products: [],
-          categories: await this.loadLocalCategories(),
-          lots: [],
-          quantities: {},
-        };
+    // 🚀 OPTIMIZATION: Use performance service to queue requests and prevent duplicates
+    return await this.performanceService.queuedRequest(
+      'syncWithServer',
+      async () => {
+        return await this.performanceService.measurePerformance(
+          'fullServerSync',
+          async () => {
+            try {
+              const isConnected = (await NetInfo.fetch()).isConnected;
+              if (!isConnected) {
+                return {
+                  products: [],
+                  categories: await this.loadLocalCategories(),
+                  lots: [],
+                  quantities: {},
+                };
+              }
+
+              // 🚀 OPTIMIZATION: Use batch operations for better performance
+              console.log('🔄 Starting optimized server sync...');
+
+              // 1. Fetch location ID first (needed for lots and quantities)
+              const locationId = await this.performanceService.measurePerformance(
+                'fetchSessionLocationId',
+                () => this.fetchSessionLocationId()
+              );
+
+              // 2. Execute core operations in parallel where possible
+              const [products, categories, quantities, lots] = await Promise.all([
+                this.performanceService.measurePerformance('fetchProducts', () => this.fetchProducts()),
+                this.performanceService.measurePerformance('fetchCategories', () => this.fetchCategories()),
+                this.performanceService.measurePerformance('fetchQuantities', () => 
+                  this.fetchProductQuantitiesByLocation(locationId)
+                ),
+                this.performanceService.measurePerformance('fetchLots', () => 
+                  this.fetchProductLotsByLocation(locationId)
+                )
+              ]);
+
+              console.log('📊 Sync results:', {
+                products: products.length,
+                categories: categories.length,
+                lots: lots.length,
+                quantities: Object.keys(quantities).length,
+              });
+
+              // 3. Merge quantities into products
+              const productsWithQty = products.map(product => ({
+                ...product,
+                qty_available: quantities[product.id] || 0,
+              }));
+
+              // 4. Store data in parallel
+              await Promise.all([
+                this.performanceService.measurePerformance('storeProducts', () => 
+                  replaceAllProducts(productsWithQty)
+                ),
+                this.performanceService.measurePerformance('storeLots', () => 
+                  replaceAllProductLots(lots)
+                ),
+                this.performanceService.measurePerformance('storeCategories', () => 
+                  this.saveLocalCategories(categories)
+                )
+              ]);
+
+              // 5. Update sync timestamp
+              this.lastSyncTimestamp = new Date().toISOString();
+              await AsyncStorage.setItem('lastProductSync', this.lastSyncTimestamp);
+
+              console.log('✅ Optimized sync completed successfully');
+
+              return {products: productsWithQty, categories, lots, quantities};
+            } catch (error) {
+              console.error('❌ Error in optimized sync:', error);
+              return {
+                products: [],
+                categories: await this.loadLocalCategories(),
+                lots: [],
+                quantities: {},
+              };
+            }
+          }
+        );
       }
-
-      // 1. Fetch all products
-      const products = await this.fetchProducts();
-
-      // 3. Fetch categories
-      const categories = await this.fetchCategories();
-
-      // 4. Fetch product quantities by location
-      const locationId = await this.fetchSessionLocationId();
-      const quantities = await this.fetchProductQuantitiesByLocation(locationId);
-
-      // 2. Fetch lots/serials with quantities from the specific location
-      console.log('Fetching lots for location ID:', locationId);
-      const lots = await this.fetchProductLotsByLocation(locationId);
-
-      // 5. Merge quantities into products
-      const productsWithQty = products.map(product => ({
-        ...product,
-        qty_available: quantities[product.id] || 0,
-      }));
-
-      // 6. Store in WatermelonDB
-      console.log('Storing products in WatermelonDB:', productsWithQty);
-      await replaceAllProducts(productsWithQty);
-      console.log('Storing lots in WatermelonDB:', lots);
-      await replaceAllProductLots(lots);
-
-      // 7. Store categories in AsyncStorage
-      await this.saveLocalCategories(categories);
-
-      // 8. Log quantities
-      console.log('Available quantities by product for location:', quantities);
-
-      return {products: productsWithQty, categories, lots, quantities};
-    } catch (error) {
-      console.error('Error syncing with server:', error);
-      return {
-        products: [],
-        categories: await this.loadLocalCategories(),
-        lots: [],
-        quantities: {},
-      };
-    }
+    );
   }
 
   async initialize(): Promise<{

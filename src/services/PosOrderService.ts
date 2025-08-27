@@ -242,21 +242,30 @@ export class PosOrderService {
 
   static async getOrderWithDetails(orderId: string) {
     try {
-      const order = await database.get<Order>('orders').find(orderId);
-      const orderLines = await database
-        .get<OrderLine>('order_lines')
-        .query(Q.where('order_id', orderId))
-        .fetch();
-      const paymentLines = await database
-        .get<PaymentLine>('payment_lines')
-        .query(Q.where('order_id', orderId))
-        .fetch();
+      // 🚀 OPTIMIZATION: Use single database read operation to fetch all related data
+      const result = await database.read(async () => {
+        const order = await database.get<Order>('orders').find(orderId);
+        
+        // Use batch queries for better performance
+        const [orderLines, paymentLines] = await Promise.all([
+          database
+            .get<OrderLine>('order_lines')
+            .query(Q.where('order_id', orderId))
+            .fetch(),
+          database
+            .get<PaymentLine>('payment_lines')
+            .query(Q.where('order_id', orderId))
+            .fetch()
+        ]);
 
-      return {
-        order,
-        orderLines,
-        paymentLines,
-      };
+        return {
+          order,
+          orderLines,
+          paymentLines,
+        };
+      });
+
+      return result;
     } catch (error) {
       console.error('❌ Error fetching order details:', error);
       return {
@@ -269,18 +278,23 @@ export class PosOrderService {
 
   static async getUnsyncedOrders(): Promise<Order[]> {
     try {
-      const orders = await database
-        .get<Order>('orders')
-        .query(
-          Q.where('needs_sync', true), 
-          Q.where('is_synced', false),
-          // 🆕 Additional safety check: exclude orders that already have Odoo IDs
-          Q.or(
-            Q.where('odoo_id', null),
-            Q.where('odoo_id', 0)
+      // 🚀 OPTIMIZATION: Use more efficient query with combined conditions
+      const orders = await database.read(async () => {
+        return await database
+          .get<Order>('orders')
+          .query(
+            Q.where('needs_sync', true), 
+            Q.where('is_synced', false),
+            // 🆕 Additional safety check: exclude orders that already have Odoo IDs
+            Q.or(
+              Q.where('odoo_id', null),
+              Q.where('odoo_id', 0)
+            ),
+            // 🚀 OPTIMIZATION: Order by creation date for consistent processing
+            Q.sortBy('created_at', Q.asc)
           )
-        )
-        .fetch();
+          .fetch();
+      });
       
       console.log(`📊 Found ${orders.length} unsynced orders (excluding already synced)`);
       

@@ -12,6 +12,7 @@ import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
+import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
 import {
   WifiOffIcon,
   MenuIcon,
@@ -26,6 +27,7 @@ import {
 } from '../components/common/SvgIcons';
 import database from '../database';
 import Product from '../database/models/Product';
+import {Q} from '@nozbe/watermelondb'; // 🚀 Add Q import
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -85,15 +87,28 @@ const ProductScreen = ({ route, navigation }: any) => {
     dispatch(setSessionInfo({ sessionId, register }));
   }, [dispatch, sessionId, register]);
 
-  // Load quantities from currentItems when component mounts
+  // Load quantities from currentItems when component mounts and when currentItems change
   useEffect(() => {
-    if (currentItems.length > 0) {
-      const loadedQuantities = currentItems.reduce((acc, item) => ({
-        ...acc,
-        [item.id]: item.quantity,
-      }), {});
-      setQuantities(loadedQuantities);
-    }
+    console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
+    // Calculate total quantity for each product from all order items
+    const calculatedQuantities: { [id: number]: number } = {};
+    
+    currentItems.forEach(item => {
+      calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
+    });
+    
+    console.log('📊 Calculated quantities:', calculatedQuantities);
+    
+    // Only update if there's a meaningful difference to avoid unnecessary re-renders
+    setQuantities(prev => {
+      const hasChanges = Object.keys(calculatedQuantities).some(id => 
+        calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
+      ) || Object.keys(prev).some(id => 
+        (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
+      );
+      
+      return hasChanges ? calculatedQuantities : prev;
+    });
   }, [currentItems]);
 
   const totalAmount = useMemo(() => {
@@ -291,44 +306,44 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error syncing products:', error);
         }
 
-        // 2. Sync Free Issue Data
-        console.log('🎁 Syncing free issue data...');
-        try {
-          // Add small delay to reduce database pressure
-          await new Promise(resolve => setTimeout(resolve, 500));
-          await FreeIssueService.fetchAndStoreFreeIssueData();
-          console.log('✅ Free issue data synced');
-        } catch (error) {
-          console.error('❌ Error syncing free issue data:', error);
-        }
+        // 🚀 OPTIMIZATION: Execute remaining sync operations in parallel with controlled delays
+        const syncOperations = [
+          // 2. Sync Free Issue Data
+          new Promise(resolve => setTimeout(resolve, 300)).then(async () => {
+            console.log('🎁 Syncing free issue data...');
+            await FreeIssueService.fetchAndStoreFreeIssueData();
+            console.log('✅ Free issue data synced');
+          }).catch(error => {
+            console.error('❌ Error syncing free issue data:', error);
+          }),
 
-        // 3. Fetch Customers from Odoo (no offline sync)
-        console.log('👥 Fetching customers from Odoo...');
-        try {
-          // Add small delay to reduce database pressure
-          await new Promise(resolve => setTimeout(resolve, 500));
-          const customers = await CustomerService.fetchCustomers();
-          console.log('✅ Customers fetched from Odoo:', {
-            customers: customers.length,
-          });
-        } catch (error) {
-          console.error('❌ Error fetching customers from Odoo:', error);
-        }
+          // 3. Fetch Customers from Odoo
+          new Promise(resolve => setTimeout(resolve, 600)).then(async () => {
+            console.log('👥 Fetching customers from Odoo...');
+            const customers = await CustomerService.fetchCustomers();
+            console.log('✅ Customers fetched from Odoo:', {
+              customers: customers.length,
+            });
+          }).catch(error => {
+            console.error('❌ Error fetching customers from Odoo:', error);
+          }),
 
-        // 4. Sync Pricelist Data
-        console.log('💰 Syncing pricelist data...');
-        try {
-          // Add small delay to reduce database pressure
-          await new Promise(resolve => setTimeout(resolve, 500));
-          const pricelistService = PricelistService.getInstance();
-          const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
-          console.log('✅ Pricelist data synced:', {
-            pricelists: pricelistSyncResult.pricelists.length,
-            pricelistItems: pricelistSyncResult.pricelistItems.length,
-          });
-        } catch (error) {
-          console.error('❌ Error syncing pricelist data:', error);
-        }
+          // 4. Sync Pricelist Data
+          new Promise(resolve => setTimeout(resolve, 900)).then(async () => {
+            console.log('💰 Syncing pricelist data...');
+            const pricelistService = PricelistService.getInstance();
+            const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+            console.log('✅ Pricelist data synced:', {
+              pricelists: pricelistSyncResult.pricelists.length,
+              pricelistItems: pricelistSyncResult.pricelistItems.length,
+            });
+          }).catch(error => {
+            console.error('❌ Error syncing pricelist data:', error);
+          })
+        ];
+
+        // Wait for all parallel operations to complete
+        await Promise.allSettled(syncOperations);
 
         setAutoSyncToast('All data synced successfully!');
         setTimeout(() => setAutoSyncToast(null), 2000);
@@ -400,61 +415,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     // Sort by available quantity descending
     return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
   }, [products, selectedCategory, categories]);
-
-  const handleAdd = (id: number) => {
-    // Always open the product modal for lot selection
-    const product = products.find(p => p.id === id);
-    if (product) {
-      handleProductPress(product);
-    }
-  };
-
-  const handleRemove = (id: number) => {
-    // Get all items for this product
-    const productItems = currentItems.filter(item => item.id === id);
-
-    if (productItems.length === 0) { return; }
-
-    if (productItems.length === 1) {
-      // Only one item for this product, decrease its quantity or remove it
-      const item = productItems[0];
-      if (item.quantity > 1) {
-        // Decrease quantity
-        const updatedItems = currentItems.map(orderItem =>
-          orderItem.id === id && orderItem.lot_id === item.lot_id
-            ? { ...orderItem, quantity: orderItem.quantity - 1, total: (orderItem.quantity - 1) * orderItem.lst_price }
-            : orderItem
-        );
-        dispatch(setCurrentItems(updatedItems));
-      } else {
-        // Remove item completely
-        const updatedItems = currentItems.filter(orderItem =>
-          !(orderItem.id === id && orderItem.lot_id === item.lot_id)
-        );
-        dispatch(setCurrentItems(updatedItems));
-      }
-    } else {
-      // Multiple items for this product (different lots), show selection modal
-      Alert.alert(
-        'Multiple Lots',
-        'This product has multiple lots in the cart. Please use the Review modal to modify specific lot quantities.',
-        [{ text: 'OK' }]
-      );
-      return;
-    }
-
-    // Update UI quantities
-    const newTotalQuantity = currentItems
-      .filter(item => item.id === id)
-      .reduce((sum, item) => {
-        if (productItems.length === 1 && item.lot_id === productItems[0].lot_id) {
-          return sum + Math.max(item.quantity - 1, 0);
-        }
-        return sum + item.quantity;
-      }, 0);
-
-    setQuantities(q => ({ ...q, [id]: newTotalQuantity }));
-  };
 
   const handlePayment = async () => {
     // Save order to local storage
@@ -706,40 +666,57 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  const handleProductPress = async (product: OdooProduct) => {
+  // 🚀 OPTIMIZATION: Memoize and optimize handleProductPress
+  const handleProductPress = useCallback(async (product: OdooProduct) => {
+    // 🚀 OPTIMIZATION: Set modal states immediately for instant UI response
     setSelectedProduct(product);
     setShowLotDropdown(false);
+    setQuantityInput('');
+    setQuantityError('');
+    setShowQuantityModal(true); // Show modal immediately
 
+    // 🚀 OPTIMIZATION: Load lots asynchronously after modal is shown
     try {
-      // Wrap database operations in a single read operation
-      const productLots = await database.read(async () => {
-        // Fetch lots for this product from WatermelonDB
-        const lotsCollection = database.collections.get('product_lots');
-        const allLots = await lotsCollection.query().fetch();
+      // Use performance service for caching lot data
+      const cacheKey = `lots_${product.id}`;
+      const cachedLots = PerformanceService.getInstance().getCache(cacheKey);
+      
+      if (cachedLots) {
+        setAvailableLots(cachedLots);
+        setSelectedLot(cachedLots[0] || null);
+        return;
+      }
 
-        // Filter lots for this specific product
-        return allLots.filter((lot: any) => {
-          const lotProductId = lot._raw.product_id; // Access raw data
-          const hasQuantity = (lot._raw.quantity || 0) > 0;
-          return lotProductId === product.id && hasQuantity;
-        });
+      // 🚀 OPTIMIZATION: Use indexed query with specific product filter
+      const productLots = await database.read(async () => {
+        const lotsCollection = database.collections.get('product_lots');
+        // Use indexed query for better performance
+        const productSpecificLots = await lotsCollection
+          .query(
+            Q.where('product_id', product.id),
+            Q.where('quantity', Q.gt(0))
+          )
+          .fetch();
+
+        return productSpecificLots;
       });
 
       if (productLots.length > 0) {
-        // Format lots properly - use correct field names from your model
+        // 🚀 OPTIMIZATION: More efficient lot formatting
         const formattedLots = productLots.map((lot: any) => ({
-          id: lot._raw.odoo_id, // Use odoo_id as the identifier
-          name: lot._raw.name, // Use 'name' field, not 'lot_name'
+          id: lot._raw.odoo_id,
+          name: lot._raw.name,
           quantity: lot._raw.quantity || 0,
           product_id: lot._raw.product_id,
           expiration_date: lot._raw.expiration_date || null,
         }));
 
+        // Cache the lots for quick access
+        PerformanceService.getInstance().setCache(cacheKey, formattedLots, 60000); // Cache for 1 minute
+
         setAvailableLots(formattedLots);
         setSelectedLot(formattedLots[0]);
-        console.log('✅ Found lots for product:', formattedLots);
       } else {
-        console.log('❌ No lots found for product:', product.id);
         setAvailableLots([]);
         setSelectedLot(null);
       }
@@ -748,21 +725,182 @@ const ProductScreen = ({ route, navigation }: any) => {
       setAvailableLots([]);
       setSelectedLot(null);
     }
+  }, []);
 
-    setQuantityInput('');
-    setShowQuantityModal(true);
-  };
-
-  const handleQuantitySubmit = () => {
-    if (selectedProduct) {
-      const qty = parseInt(quantityInput) || 0;
-      setQuantities(prev => ({
-        ...prev,
-        [selectedProduct.id]: qty,
-      }));
+  // 🚀 Optimized add product handler with instant response
+  const handleAdd = useCallback((id: number) => {
+    // Find product in filtered list for faster lookup
+    const product = filteredProducts.find(p => p.id === id);
+    if (product) {
+      // Use optimized product press handler
+      handleProductPress(product);
     }
-    setShowQuantityModal(false);
-  };
+  }, [filteredProducts, handleProductPress]);
+
+  // 🚀 Optimized remove product handler with batched updates
+  const handleRemove = useCallback((id: number) => {
+    // Get all items for this product
+    const productItems = currentItems.filter(item => item.id === id);
+
+    if (productItems.length === 0) { return; }
+
+    if (productItems.length === 1) {
+      const item = productItems[0];
+      
+      if (item.quantity > 1) {
+        // Decrease quantity - optimized update
+        const updatedItems = currentItems.map(orderItem =>
+          orderItem.id === id && orderItem.lot_id === item.lot_id
+            ? { ...orderItem, quantity: orderItem.quantity - 1, total: (orderItem.quantity - 1) * orderItem.lst_price }
+            : orderItem
+        );
+        dispatch(setCurrentItems(updatedItems));
+        
+        // 🚀 Immediate UI update
+        const newTotalQuantity = updatedItems
+          .filter(orderItem => orderItem.id === id)
+          .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+        setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
+      } else {
+        // Remove item completely
+        const updatedItems = currentItems.filter(orderItem =>
+          !(orderItem.id === id && orderItem.lot_id === item.lot_id)
+        );
+        dispatch(setCurrentItems(updatedItems));
+        
+        // 🚀 Immediate UI update
+        const newTotalQuantity = updatedItems
+          .filter(orderItem => orderItem.id === id)
+          .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+        setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
+      }
+    } else {
+      // Multiple items for this product (different lots), show selection modal
+      Alert.alert(
+        'Multiple Lots',
+        'This product has multiple lots in the cart. Please use the Review modal to modify specific lot quantities.',
+        [{ text: 'OK' }]
+      );
+    }
+  }, [currentItems, dispatch]);
+
+  // 🚀 Memoized product card component for optimal FlatList performance
+  const ProductCard = React.memo(({ item, quantity }: { item: OdooProduct; quantity: number }) => {
+    const isAvailable = (item.qty_available || 0) > 0;
+    const isSelected = quantity > 0;
+
+    return (
+      <TouchableOpacity
+        onPress={() => {
+          if (isAvailable) {
+            handleProductPress(item);
+          }
+        }}
+        style={[
+          styles.productCard,
+          isSelected && styles.selectedProduct,
+          !isAvailable && styles.disabledProduct,
+        ]}
+        disabled={!isAvailable}
+      >
+        <View style={styles.productImageContainer}>
+          {item.image_128 ? (
+            <Image
+              source={{ uri: `data:image/png;base64,${item.image_128}` }}
+              style={[
+                styles.productImage,
+                !isAvailable && { opacity: 0.5 },
+              ]}
+            />
+          ) : (
+            <View style={[
+              styles.productImagePlaceholder,
+              !isAvailable && { opacity: 0.5 },
+            ]} />
+          )}
+
+          <View style={[
+            styles.qtyBadge,
+            { backgroundColor: isAvailable ? '#28a745' : '#dc3545' },
+          ]}>
+            <Text style={styles.qtyBadgeText}>
+              {item.qty_available || 0}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={[
+          styles.productName,
+          !isAvailable && styles.disabledText,
+        ]}>
+          {item.name}
+        </Text>
+
+        <Text style={[
+          styles.productPrice,
+          !isAvailable && styles.disabledText,
+        ]}>
+          {item.lst_price} Rs
+        </Text>
+
+        {item.tracking && (
+          <View style={[
+            styles.trackingContainer,
+            { backgroundColor: getTrackingBackgroundColor(item.tracking) },
+            !isAvailable && { opacity: 0.5 },
+          ]}>
+            <Text style={[
+              styles.trackingText,
+              { color: getTrackingColor(item.tracking) },
+              !isAvailable && styles.disabledText,
+            ]}>
+              {getTrackingDisplayText(item.tracking)}
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.qtyRow}>
+          <TouchableOpacity
+            onPress={() => handleRemove(item.id)}
+            style={[
+              styles.qtyButton,
+              !isAvailable && styles.disabledButton,
+            ]}
+            disabled={!isAvailable}
+          >
+            <MinusIcon width={16} height={16} color={!isAvailable ? '#ccc' : '#875A7B'} />
+          </TouchableOpacity>
+
+          <Text style={[
+            styles.qtyText,
+            !isAvailable && styles.disabledText,
+          ]}>
+            {quantity}
+          </Text>
+
+          <TouchableOpacity
+            onPress={() => handleAdd(item.id)}
+            style={[
+              styles.qtyButton,
+              !isAvailable && styles.disabledButton,
+            ]}
+            disabled={!isAvailable}
+          >
+            <PlusIcon width={16} height={16} color={!isAvailable ? '#ccc' : '#875A7B'} />
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    );
+  });
+
+  // 🚀 Optimized renderItem function with direct quantity dependency
+  const renderProduct = useCallback(({ item }: { item: OdooProduct }) => {
+    const itemQuantity = quantities[item.id] || 0;
+    return <ProductCard item={item} quantity={itemQuantity} />;
+  }, [quantities]);
+
+  // 🚀 Optimized keyExtractor
+  const keyExtractor = useCallback((item: OdooProduct) => item.id.toString(), []);
 
   const handleBackPress = () => {
     Alert.alert(
@@ -784,77 +922,85 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [showTargetsModal]);
 
-  const loadProductsFromDB = async () => {
-    // Wrap the entire operation in a single database read operation
+  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
+  const loadProductsFromDB = useCallback(async () => {
+    // 🚀 OPTIMIZATION: Use memoized database operation with better error handling
     return await database.read(async () => {
-      // Fetch all products from WatermelonDB
-      const productsCollection = database.collections.get<Product>('products');
-      const dbProducts = await productsCollection.query().fetch();
+      try {
+        // 🚀 OPTIMIZATION: Use Promise.all for concurrent fetching
+        const [dbProducts, allLots] = await Promise.all([
+          database.collections.get<Product>('products').query().fetch(),
+          database.collections.get('product_lots').query().fetch()
+        ]);
 
-      // Fetch all lots from WatermelonDB to calculate total quantities
-      const lotsCollection = database.collections.get('product_lots');
-      const allLots = await lotsCollection.query().fetch();
+        // 🚀 OPTIMIZATION: Create quantity map more efficiently
+        const productQuantityMap: { [productId: number]: number } = {};
 
-      // Create a map of product ID to total quantity from lots
-      const productQuantityMap: { [productId: number]: number } = {};
+        // Use for...of loop for better performance with large datasets
+        for (const lot of allLots) {
+          const productId = (lot as any)._raw.product_id;
+          const lotQuantity = (lot as any)._raw.quantity || 0;
 
-      allLots.forEach((lot: any) => {
-        const productId = lot._raw.product_id;
-        const lotQuantity = lot._raw.quantity || 0;
-
-        if (productId && lotQuantity > 0) {
-          productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+          if (productId && lotQuantity > 0) {
+            productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+          }
         }
-      });
 
-      console.log('📊 Product quantity map from lots:', productQuantityMap);
+        console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
 
-      // Convert WatermelonDB models to plain JS objects with proper field mapping
-      const convertedProducts = dbProducts.map((p: any) => {
-        const productId = p._raw.odoo_id || p._raw.id;
-        const totalQuantityFromLots = productQuantityMap[productId] || 0;
+        // 🚀 OPTIMIZATION: Use more efficient mapping with early filtering
+        const convertedProducts = dbProducts
+          .map((p: any) => {
+            const productId = p._raw.odoo_id || p._raw.id;
+            const totalQuantityFromLots = productQuantityMap[productId] || 0;
 
-        return {
-          id: productId,
-          name: p._raw.name || '',
-          display_name: p._raw.display_name || '',
-          lst_price: p._raw.lst_price || 0,
-          standard_price: p._raw.standard_price || 0,
-          categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-          pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
-          qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
-          original_qty_available: p._raw.qty_available || 0, // Keep original for reference
-          image_128: p._raw.image_128 || null,
-          has_image: !!(p._raw.image_128),
-          barcode: p._raw.barcode || '',
-          default_code: p._raw.default_code || '',
-          uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
-          tracking: p._raw.tracking || '',
-          type: p._raw.type || '',
-          taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
-          to_weight: p._raw.to_weight ?? false,
-          product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
-          write_date: p._raw.write_date || '',
-          available_in_pos: p._raw.available_in_pos ?? true,
-          description_sale: p._raw.description_sale || '',
-          description: p._raw.description || '',
-        };
-      });
+            return {
+              id: productId,
+              name: p._raw.name || '',
+              display_name: p._raw.display_name || '',
+              lst_price: p._raw.lst_price || 0,
+              standard_price: p._raw.standard_price || 0,
+              categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+              pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
+              qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
+              original_qty_available: p._raw.qty_available || 0, // Keep original for reference
+              image_128: p._raw.image_128 || null,
+              has_image: !!(p._raw.image_128),
+              barcode: p._raw.barcode || '',
+              default_code: p._raw.default_code || '',
+              uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
+              tracking: p._raw.tracking || '',
+              type: p._raw.type || '',
+              taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
+              to_weight: p._raw.to_weight ?? false,
+              product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
+              write_date: p._raw.write_date || '',
+              available_in_pos: p._raw.available_in_pos ?? true,
+              description_sale: p._raw.description_sale || '',
+              description: p._raw.description || '',
+            };
+          })
+          // 🚀 OPTIMIZATION: Sort by availability and name for better UX
+          .sort((a, b) => {
+            // First sort by availability (items with stock first)
+            if (a.qty_available > 0 && b.qty_available === 0) return -1;
+            if (a.qty_available === 0 && b.qty_available > 0) return 1;
+            // Then sort by quantity descending
+            if (a.qty_available !== b.qty_available) return b.qty_available - a.qty_available;
+            // Finally sort by name
+            return a.name.localeCompare(b.name);
+          });
 
-      // Log converted products
-      console.log('✅ Converted products with lot quantities:', convertedProducts.length);
-      console.log('✅ First 3 converted products with quantities:',
-        convertedProducts.slice(0, 3).map(p => ({
-          id: p.id,
-          name: p.name,
-          qty_available: p.qty_available,
-          original_qty_available: p.original_qty_available,
-        }))
-      );
+        console.log('✅ Converted and sorted products:', convertedProducts.length);
+        console.log('✅ Products with stock:', convertedProducts.filter(p => p.qty_available > 0).length);
 
-      return convertedProducts;
+        return convertedProducts;
+      } catch (error) {
+        console.error('❌ Error in loadProductsFromDB:', error);
+        throw error; // Re-throw to be handled by caller
+      }
     });
-  };
+  }, []);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -900,44 +1046,167 @@ const ProductScreen = ({ route, navigation }: any) => {
     return true;
   };
 
-  // Update the quantity input handler
-  const handleQuantityInputChange = (value: string) => {
+  // 🚀 Optimized quantity input handler with debounced validation
+  const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
+  
+  const handleQuantityInputChange = useCallback((value: string) => {
+    // Immediately update input for responsive UI
     setQuantityInput(value);
-    if (availableLots.length > 0 && selectedLot) {
-      validateQuantity(value, selectedLot);
-    } else if (availableLots.length === 0) {
-      // For products without lots, validate against total available quantity
-      const qty = parseInt(value) || 0;
-      if (qty > (selectedProduct?.qty_available || 0)) {
-        setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
-      } else if (qty <= 0) {
-        setQuantityError('Quantity must be greater than 0');
-      } else {
-        setQuantityError('');
-      }
+    
+    // Clear previous validation timeout
+    if (validationTimeout) {
+      clearTimeout(validationTimeout);
     }
-  };
+    
+    // Debounce validation to avoid excessive processing
+    const newTimeout = setTimeout(() => {
+      if (availableLots.length > 0 && selectedLot) {
+        validateQuantity(value, selectedLot);
+      } else if (availableLots.length === 0) {
+        // For products without lots, validate against total available quantity
+        const qty = parseInt(value) || 0;
+        if (qty > (selectedProduct?.qty_available || 0)) {
+          setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
+        } else if (qty <= 0 && value.length > 0) {
+          setQuantityError('Quantity must be greater than 0');
+        } else {
+          setQuantityError('');
+        }
+      }
+    }, 300); // 300ms debounce
+    
+    setValidationTimeout(newTimeout);
+  }, [availableLots.length, selectedLot, selectedProduct?.qty_available, validationTimeout]);
+  
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (validationTimeout) {
+        clearTimeout(validationTimeout);
+      }
+    };
+  }, [validationTimeout]);
 
-  // Update the lot selection handler
-  const handleLotSelection = (lot: any) => {
+  // 🚀 Optimized lot selection handler with instant UI response
+  const handleLotSelection = useCallback((lot: any) => {
+    // Immediate UI updates for responsiveness
     setSelectedLot(lot);
     setShowLotDropdown(false);
-    // Re-validate quantity when lot changes
-    if (quantityInput) {
-      validateQuantity(quantityInput, lot);
-    }
-  };
+    
+    // Async validation to avoid blocking UI
+    setTimeout(() => {
+      if (quantityInput) {
+        validateQuantity(quantityInput, lot);
+      }
+    }, 0);
+  }, [quantityInput]);
 
-  // Check if confirm button should be disabled
-  const isConfirmDisabled = () => {
+  // 🚀 Memoized confirm button state check
+  const isConfirmDisabled = useCallback(() => {
     const qty = parseInt(quantityInput) || 0;
+    return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
+  }, [quantityInput, availableLots.length, selectedLot, quantityError]);
 
-    if (!quantityInput || qty <= 0) { return true; }
-    if (availableLots.length > 0 && !selectedLot) { return true; }
-    if (quantityError) { return true; }
+  // 🚀 Optimized quantity confirmation handler
+  const handleQuantityConfirm = useCallback(async () => {
+    if (!selectedProduct || !quantityInput || isConfirmDisabled()) {
+      return;
+    }
 
-    return false;
-  };
+    try {
+      console.time('⚡ quantity_confirm');
+      
+      const newQuantity = parseInt(quantityInput);
+      const hasLotTracking = selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial';
+      
+      // Pre-calculate values to avoid repeated calculations
+      const newTotal = selectedProduct.lst_price * newQuantity;
+      const productLotKey = selectedLot ? `${selectedProduct.id}_${selectedLot.id}` : `${selectedProduct.id}_no_lot`;
+      
+      // Optimized search for existing item
+      const existingItemIndex = currentItems.findIndex(item => 
+        selectedLot 
+          ? (item.id === selectedProduct.id && item.lot_id === selectedLot.id)
+          : (item.id === selectedProduct.id && !item.lot_id)
+      );
+
+      if (existingItemIndex !== -1) {
+        // Update existing item - batch state updates
+        const updatedItems = [...currentItems];
+        updatedItems[existingItemIndex] = {
+          ...updatedItems[existingItemIndex],
+          quantity: newQuantity,
+          total: newTotal,
+          has_lot: hasLotTracking,
+        } as OrderItem;
+
+        dispatch(setCurrentItems(updatedItems));
+        console.log(`✅ Updated order line: ${selectedProduct.name} - Qty: ${newQuantity}`);
+      } else {
+        // Add new item - optimize object creation
+        const newOrderItem = {
+          ...selectedProduct,
+          quantity: newQuantity,
+          total: newTotal,
+          lot_id: selectedLot?.id || null,
+          lot_name: selectedLot?.name || null,
+          lot_qty_available: selectedLot?.quantity || null,
+          has_lot: hasLotTracking,
+          pack_lot_ids: selectedLot ? [{
+            lot_id: selectedLot.id,
+            lot_name: selectedLot.name,
+            quantity: newQuantity,
+          }] : [],
+          order_line_key: productLotKey,
+        } as OrderItem;
+
+        dispatch(setCurrentItems([...currentItems, newOrderItem]));
+        console.log(`✅ Added order line: ${selectedProduct.name} - Qty: ${newQuantity}`);
+      }
+
+      // 🚀 Immediate UI update for better responsiveness
+      const immediateQuantityUpdate = currentItems
+        .filter(item => item.id === selectedProduct.id)
+        .reduce((sum, item) => {
+          if (existingItemIndex !== -1 && item === currentItems[existingItemIndex]) {
+            return sum + newQuantity;
+          }
+          return sum + item.quantity;
+        }, existingItemIndex === -1 ? newQuantity : 0);
+
+      // Update quantities immediately for instant UI feedback
+      setQuantities(prev => ({ ...prev, [selectedProduct.id]: immediateQuantityUpdate }));
+
+      // Reset modal state
+      setShowQuantityModal(false);
+      setShowLotDropdown(false);
+      setQuantityInput('');
+      setSelectedLot(null);
+      setAvailableLots([]);
+      setQuantityError('');
+      
+      console.timeEnd('⚡ quantity_confirm');
+    } catch (error) {
+      console.error('❌ Error confirming quantity:', error);
+      Alert.alert('Error', 'Failed to add product to cart');
+    }
+  }, [selectedProduct, quantityInput, selectedLot, currentItems, isConfirmDisabled, dispatch]);
+
+  // 🚀 Optimized modal close handler
+  const handleModalClose = useCallback(() => {
+    // Clear timeout to prevent memory leaks
+    if (validationTimeout) {
+      clearTimeout(validationTimeout);
+    }
+    
+    // Batch state updates
+    setShowQuantityModal(false);
+    setShowLotDropdown(false);
+    setQuantityError('');
+    setQuantityInput('');
+    setSelectedLot(null);
+    setAvailableLots([]);
+  }, [validationTimeout]);
 
   // Fetch closing balance from Odoo
   const calculateClosingBalance = useCallback(async () => {
@@ -1201,9 +1470,19 @@ const ProductScreen = ({ route, navigation }: any) => {
       ) : (
         <FlatList
           data={filteredProducts}
-          keyExtractor={item => item.id.toString()}
+          keyExtractor={keyExtractor}
           numColumns={2}
           contentContainerStyle={{ paddingBottom: 120 }}
+          // 🚀 OPTIMIZATION: Add performance optimization props
+          initialNumToRender={10} // Render only 10 items initially
+          maxToRenderPerBatch={5} // Render 5 items per batch
+          windowSize={10} // Keep 10 screens worth of items in memory
+          removeClippedSubviews={true} // Remove off-screen items from memory
+          getItemLayout={(data, index) => ({
+            length: 180, // Approximate item height
+            offset: 180 * Math.floor(index / 2), // Offset for 2 column layout
+            index,
+          })}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -1211,124 +1490,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               colors={['#875A7B']}
             />
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              onPress={() => {
-                // Only allow press if quantity is available
-                if ((item.qty_available || 0) > 0) {
-                  handleProductPress(item);
-                }
-              }}
-              style={[
-                styles.productCard,
-                quantities[item.id] > 0 && styles.selectedProduct,
-                // Add disabled style when no quantity available
-                (item.qty_available || 0) === 0 && styles.disabledProduct,
-              ]}
-              disabled={(item.qty_available || 0) === 0} // Disable touch when no quantity
-            >
-              <View style={styles.productImageContainer}>
-                {item.image_128 ? (
-                  <Image
-                    source={{ uri: `data:image/png;base64,${item.image_128}` }}
-                    style={[
-                      styles.productImage,
-                      // Make image grayscale when no quantity
-                      (item.qty_available || 0) === 0 && { opacity: 0.5 },
-                    ]}
-                  />
-                ) : (
-                  <View style={[
-                    styles.productImagePlaceholder,
-                    (item.qty_available || 0) === 0 && { opacity: 0.5 },
-                  ]} />
-                )}
-
-                {/* Available Quantity Badge */}
-                <View style={[
-                  styles.qtyBadge,
-                  { backgroundColor: (item.qty_available || 0) > 0 ? '#28a745' : '#dc3545' },
-                ]}>
-                  <Text style={styles.qtyBadgeText}>
-                    {item.qty_available || 0}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={[
-                styles.productName,
-                (item.qty_available || 0) === 0 && styles.disabledText,
-              ]}>
-                {item.name}
-              </Text>
-
-              <Text style={[
-                styles.productPrice,
-                (item.qty_available || 0) === 0 && styles.disabledText,
-              ]}>
-                {item.lst_price} Rs
-              </Text>
-
-              {/* Add Tracking Type Display */}
-              {item.tracking && (
-                <View style={[
-                  styles.trackingContainer,
-                  { backgroundColor: getTrackingBackgroundColor(item.tracking) },
-                  (item.qty_available || 0) === 0 && { opacity: 0.5 },
-                ]}>
-                  <Text style={[
-                    styles.trackingText,
-                    { color: getTrackingColor(item.tracking) },
-                    (item.qty_available || 0) === 0 && styles.disabledText,
-                  ]}>
-                    {getTrackingDisplayText(item.tracking)}
-                  </Text>
-                </View>
-              )}
-
-              {/* Disable quantity buttons when no stock */}
-              <View style={styles.qtyRow}>
-                <TouchableOpacity
-                  onPress={() => handleRemove(item.id)}
-                  style={[
-                    styles.qtyButton,
-                    (item.qty_available || 0) === 0 && styles.disabledButton,
-                  ]}
-                  disabled={(item.qty_available || 0) === 0}
-                >
-                  <MinusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? '#ccc' : '#875A7B'} />
-                </TouchableOpacity>
-
-                <Text style={[
-                  styles.qtyText,
-                  (item.qty_available || 0) === 0 && styles.disabledText,
-                ]}>
-                  {quantities[item.id] || 0}
-                </Text>
-
-                <TouchableOpacity
-                  onPress={() => handleAdd(item.id)}
-                  style={[
-                    styles.qtyButton,
-                    (item.qty_available || 0) === 0 && styles.disabledButton,
-                  ]}
-                  disabled={(item.qty_available || 0) === 0}
-                >
-                  <PlusIcon width={16} height={16} color={(item.qty_available || 0) === 0 ? '#ccc' : '#875A7B'} />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.qtyRow}>
-                <Text style={[
-                  styles.qtyText,
-                  (item.qty_available || 0) === 0 ? styles.disabledQtyText : styles.qtySelectedText,
-                ]}>
-                  {quantities[item.id] ? `${quantities[item.id]} Selected` :
-                    (item.qty_available || 0) === 0 ? 'Out of Stock' : ''}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
+          renderItem={renderProduct}
         />
       )}
 
@@ -1450,12 +1612,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
                 style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => {
-                  setShowQuantityModal(false);
-                  setShowLotDropdown(false);
-                  setQuantityError('');
-                  setQuantityInput('');
-                }}
+                onPress={handleModalClose}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
@@ -1465,87 +1622,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                   styles.confirmButton,
                   isConfirmDisabled() && styles.disabledConfirmButton,
                 ]}
-                onPress={() => {
-                  if (selectedProduct && quantityInput && !isConfirmDisabled()) {
-                    const newQuantity = parseInt(quantityInput);
-
-                    // Create a unique identifier for product-lot combination
-                    const productLotKey = selectedLot
-                      ? `${selectedProduct.id}_${selectedLot.id}`
-                      : `${selectedProduct.id}_no_lot`;
-
-                    // Check if this exact product-lot combination already exists in currentItems
-                    const existingItemIndex = currentItems.findIndex(item => {
-                      if (selectedLot) {
-                        // For lot-tracked products, match both product ID and lot ID
-                        return item.id === selectedProduct.id && item.lot_id === selectedLot.id;
-                      } else {
-                        // For non-lot products, match product ID and ensure no lot
-                        return item.id === selectedProduct.id && !item.lot_id;
-                      }
-                    });
-
-                    if (existingItemIndex !== -1) {
-                      // Update existing item quantity (same product + same lot)
-                      const updatedItems = [...currentItems];
-                      const existingItem = updatedItems[existingItemIndex];
-
-                      updatedItems[existingItemIndex] = {
-                        ...existingItem,
-                        quantity: newQuantity, // Replace with new quantity (not add)
-                        total: selectedProduct.lst_price * newQuantity,
-                        has_lot: selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial', // Set has_lot based on tracking
-                      } as OrderItem;
-
-                      dispatch(setCurrentItems(updatedItems));
-                      console.log(`✅ Updated existing order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - New Qty: ${newQuantity} - HasLot: ${(updatedItems[existingItemIndex] as any).has_lot}`);
-                    } else {
-                      // Add as new order line (different product or different lot)
-                      const newOrderItem = {
-                        ...selectedProduct,
-                        quantity: newQuantity,
-                        total: selectedProduct.lst_price * newQuantity,
-                        lot_id: selectedLot ? selectedLot.id : null,
-                        lot_name: selectedLot ? selectedLot.name : null,
-                        lot_qty_available: selectedLot ? selectedLot.quantity : null,
-                        has_lot: selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial', // Set has_lot based on tracking
-                        pack_lot_ids: selectedLot ? [{
-                          lot_id: selectedLot.id,
-                          lot_name: selectedLot.name,
-                          quantity: newQuantity,
-                        }] : [],
-                        // Add unique identifier for easier tracking
-                        order_line_key: productLotKey,
-                      } as OrderItem;
-
-                      dispatch(setCurrentItems([...currentItems, newOrderItem]));
-                      console.log(`✅ Added new order line for ${selectedProduct.name} - Lot: ${selectedLot?.name || 'No Lot'} - Qty: ${newQuantity} - HasLot: ${(newOrderItem as any).has_lot}`);
-                    }
-
-                    // Update UI quantities (sum all quantities for this product across all lots)
-                    const totalQuantityForProduct = currentItems
-                      .filter(item => item.id === selectedProduct.id)
-                      .reduce((sum, item) => {
-                        if (existingItemIndex !== -1 && currentItems.indexOf(item) === existingItemIndex) {
-                          return sum + newQuantity; // Use new quantity for updated item
-                        }
-                        return sum + item.quantity;
-                      }, existingItemIndex === -1 ? newQuantity : 0); // Add new quantity if it's a new item
-
-                    setQuantities(prev => ({
-                      ...prev,
-                      [selectedProduct.id]: totalQuantityForProduct,
-                    }));
-
-                    // Close modal and reset states
-                    setShowQuantityModal(false);
-                    setShowLotDropdown(false);
-                    setQuantityInput('');
-                    setSelectedLot(null);
-                    setAvailableLots([]);
-                    setQuantityError('');
-                  }
-                }}
+                onPress={handleQuantityConfirm}
                 disabled={isConfirmDisabled()}
               >
                 <Text style={[

@@ -252,7 +252,9 @@ export const replaceAllPricelistItems = async (
     });
     
     // Execute all operations in a single batch
-    await database.batch(...deleteOperations, ...createOperations);
+    // 🚀 Fix: Combine arrays first to avoid "Maximum call stack exceeded" with large datasets
+    const allOperations = [...deleteOperations, ...createOperations];
+    await database.batch(allOperations);
     
     console.log('✅ Finished storing pricelist items in WatermelonDB');
   });

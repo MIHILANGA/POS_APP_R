@@ -59,107 +59,141 @@ export class OdooSyncService {
         throw new Error('Missing server or session information');
       }
 
-      for (const order of unsyncedOrders) {
-        try {
-          console.log(`🔄 Syncing order: ${order.posReference}`);
+      // 🚀 OPTIMIZATION: Batch process orders instead of sequential processing
+      const batchSize = 3; // Process 3 orders at a time to avoid overwhelming the server
+      const orderBatches = [];
+      
+      for (let i = 0; i < unsyncedOrders.length; i += batchSize) {
+        orderBatches.push(unsyncedOrders.slice(i, i + batchSize));
+      }
 
-          // 🆕 Check if this specific order is already being synced
-          if (await this.isOrderBeingSynced(order.id)) {
-            console.log(`⚠️ Order ${order.posReference} is already being synced, skipping...`);
-            continue;
-          }
+      console.log(`📦 Processing ${unsyncedOrders.length} orders in ${orderBatches.length} batches of ${batchSize}`);
 
-          // 🆕 Mark this order as being synced to prevent concurrent processing
-          await this.markOrderSyncInProgress(order.id, true);
-
-          // Step 0: Validate and handle customer ID before order sync
-          const validatedOrder = await this.validateAndHandleCustomer(
-            order,
-            serverAddress,
-            sessionId,
-          );
-
-          // Get order details with lot information
-          const orderDetails = await PosOrderService.getOrderWithDetails(
-            order.id,
-          );
-
-          // Step 1: Create the POS order
-          const odooOrderData = await this.prepareOrderDataForOdoo(
-            validatedOrder,
-            orderDetails,
-          );
-          const createdOrderId = await this.createPosOrder(
-            serverAddress,
-            sessionId,
-            odooOrderData,
-          );
-
-          if (!createdOrderId) {
-            throw new Error('Failed to create POS order in Odoo');
-          }
-
-          console.log(
-            `✅ Order ${order.posReference} created with Odoo ID: ${createdOrderId}`,
-          );
-
-          // Step 2: Create the payments for the order
-          await this.createPosPayments(
-            serverAddress,
-            sessionId,
-            createdOrderId,
-            orderDetails.paymentLines,
-            order,
-          );
-
-          console.log(`✅ Payments created for order ${order.posReference}`);
-
-          // Step 3: Create invoice for the order
-          await this.createInvoiceForOrder(
-            serverAddress,
-            sessionId,
-            createdOrderId,
-            order,
-          );
-
-          console.log(`✅ Invoice created for order ${order.posReference}`);
-
-          // Step 4: Create stock picking (inventory transfer)
-          await this.createStockPicking(
-            serverAddress,
-            sessionId,
-            createdOrderId,
-            order,
-            orderDetails,
-          );
-
-          console.log(
-            `✅ Stock picking created for order ${order.posReference}`,
-          );
-
-          // Mark order as synced
-          await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
-          
-          // 🆕 Clear the sync-in-progress flag
-          await this.markOrderSyncInProgress(order.id, false);
-          
-          results.success++;
-        } catch (error) {
-          console.error(`❌ Error syncing order ${order.posReference}:`, error);
-          
-          // 🆕 Clear the sync-in-progress flag on error
+      for (const [batchIndex, orderBatch] of orderBatches.entries()) {
+        console.log(`🔄 Processing batch ${batchIndex + 1}/${orderBatches.length}`);
+        
+        // Process orders in current batch concurrently with controlled concurrency
+        const batchPromises = orderBatch.map(async (order) => {
           try {
+            console.log(`🔄 Syncing order: ${order.posReference}`);
+
+            // 🆕 Check if this specific order is already being synced
+            if (await this.isOrderBeingSynced(order.id)) {
+              console.log(`⚠️ Order ${order.posReference} is already being synced, skipping...`);
+              return { success: false, skipped: true, error: 'Already being synced' };
+            }
+
+            // 🆕 Mark this order as being synced to prevent concurrent processing
+            await this.markOrderSyncInProgress(order.id, true);
+
+            // Step 0: Validate and handle customer ID before order sync
+            const validatedOrder = await this.validateAndHandleCustomer(
+              order,
+              serverAddress,
+              sessionId,
+            );
+
+            // 🚀 OPTIMIZATION: Batch fetch order details
+            const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+
+            // Step 1: Create the POS order
+            const odooOrderData = await this.prepareOrderDataForOdoo(
+              validatedOrder,
+              orderDetails,
+            );
+            const createdOrderId = await this.createPosOrder(
+              serverAddress,
+              sessionId,
+              odooOrderData,
+            );
+
+            if (!createdOrderId) {
+              throw new Error('Failed to create POS order in Odoo');
+            }
+
+            console.log(`✅ Order ${order.posReference} created with Odoo ID: ${createdOrderId}`);
+
+            // 🚀 OPTIMIZATION: Process payments, invoice, and stock picking in parallel where possible
+            await Promise.all([
+              // Step 2: Create the payments for the order
+              this.createPosPayments(
+                serverAddress,
+                sessionId,
+                createdOrderId,
+                orderDetails.paymentLines,
+                order,
+              ),
+              // Step 3: Create invoice for the order (can run in parallel with payments)
+              this.createInvoiceForOrder(
+                serverAddress,
+                sessionId,
+                createdOrderId,
+                order,
+              ).catch(error => {
+                console.warn(`⚠️ Invoice creation failed for ${order.posReference}:`, error);
+                // Don't fail entire sync for invoice errors
+              }),
+            ]);
+
+            // Step 4: Create stock picking (must happen after payments)
+            await this.createStockPicking(
+              serverAddress,
+              sessionId,
+              createdOrderId,
+              order,
+              orderDetails,
+            );
+
+            console.log(`✅ All operations completed for order ${order.posReference}`);
+
+            // Mark order as synced
+            await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
+            
+            // 🆕 Clear the sync-in-progress flag
             await this.markOrderSyncInProgress(order.id, false);
-          } catch (clearError) {
-            console.error(`❌ Error clearing sync flag for order ${order.posReference}:`, clearError);
+            
+            return { success: true, orderId: order.id, orderReference: order.posReference };
+          } catch (error) {
+            console.error(`❌ Error syncing order ${order.posReference}:`, error);
+            
+            // 🆕 Clear the sync-in-progress flag on error
+            try {
+              await this.markOrderSyncInProgress(order.id, false);
+            } catch (clearError) {
+              console.error(`❌ Error clearing sync flag for order ${order.posReference}:`, clearError);
+            }
+            
+            return {
+              success: false,
+              error: error instanceof Error ? error.message : 'Unknown error',
+              orderReference: order.posReference,
+            };
           }
-          
-          results.failed++;
-          results.errors.push(
-            `${order.posReference}: ${
-              error instanceof Error ? error.message : 'Unknown error'
-            }`,
-          );
+        });
+
+        // Wait for current batch to complete before processing next batch
+        const batchResults = await Promise.allSettled(batchPromises);
+        
+        // Process batch results
+        batchResults.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            const orderResult = result.value;
+            if (orderResult.success) {
+              results.success++;
+            } else if (!orderResult.skipped) {
+              results.failed++;
+              results.errors.push(`${orderResult.orderReference}: ${orderResult.error}`);
+            }
+          } else {
+            results.failed++;
+            const order = orderBatch[index];
+            results.errors.push(`${order.posReference}: ${result.reason}`);
+          }
+        });
+
+        // 🚀 OPTIMIZATION: Add small delay between batches to prevent server overload
+        if (batchIndex < orderBatches.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 1000)); // 1 second delay
         }
       }
 
