@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -99,6 +99,43 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const orderItems = useSelector(selectCurrentItems);
   const { register, sessionId } = useSelector(selectSessionInfo);
 
+  // 🚀 Performance monitoring refs
+  const renderCountRef = useRef(0);
+  const lastRenderTimeRef = useRef(performance.now());
+  
+  // 🚀 Performance: Memoize expensive calculations
+  const memoizedOrderItems = useMemo(() => {
+    const startTime = performance.now();
+    const result = orderItems.map((item, index) => ({
+      ...item,
+      itemKey: item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`,
+      displayPrice: item.lst_price || 0,
+      displayTotal: item.total || (item.quantity * (item.lst_price || 0)),
+    }));
+    const endTime = performance.now();
+    
+    if (endTime - startTime > 16) {
+      console.warn(`⚠️ OrderLineScreen - Expensive order items calculation: ${(endTime - startTime).toFixed(2)}ms`);
+    }
+    
+    return result;
+  }, [orderItems]);
+
+  // 🚀 Performance: Track component render frequency
+  useEffect(() => {
+    renderCountRef.current += 1;
+    const now = performance.now();
+    const timeSinceLastRender = now - lastRenderTimeRef.current;
+    
+    console.log(`🔄 OrderLineScreen render #${renderCountRef.current} (${timeSinceLastRender.toFixed(2)}ms since last)`);
+    
+    if (timeSinceLastRender < 16 && renderCountRef.current > 1) {
+      console.warn(`⚠️ OrderLineScreen - Potential excessive re-renders detected`);
+    }
+    
+    lastRenderTimeRef.current = now;
+  });
+
   // Debug the received data
   useEffect(() => {
     console.log('🔍 OrderLineScreen - Complete order items:', orderItems);
@@ -126,12 +163,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
 
-  // 🚀 Performance optimizations for input handling
-  const [inputTimeout, setInputTimeout] = useState<NodeJS.Timeout | null>(null);
-  const [pendingUpdates, setPendingUpdates] = useState<{[key: string]: any}>({});
+  // 🚀 Performance optimizations for input handling with refs
+  const inputTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingUpdatesRef = useRef<{[key: string]: any}>({});
   
   // 🚀 Pricing cache to avoid repeated calculations
   const [pricingCache, setPricingCache] = useState<Map<string, number>>(new Map());
+  
+  // 🚀 Optimized refs for avoiding unnecessary re-renders
+  const customerPricingAppliedRef = useRef(false);
+  const lastCustomerIdRef = useRef<number | null>(null);
 
   // 🚀 Optimized calculateCustomerPrice with caching
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
@@ -183,6 +224,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // customer-specific pricing based on the selected customer's pricelist
   // Free items are excluded as they should always remain at 0 price
   const applyCustomerPricing = useCallback(async () => {
+    const startTime = performance.now();
+    
     if (!selectedCustomer?.property_product_pricelist || orderItems.length === 0) {
       return;
     }
@@ -242,10 +285,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       );
 
       // Update Redux store with new prices
-      dispatch(setCurrentItems(updatedItems));
+      React.startTransition(() => {
+        dispatch(setCurrentItems(updatedItems));
+      });
 
     } catch (error) {
       console.error('Error applying customer pricing:', error);
+    } finally {
+      const endTime = performance.now();
+      console.log(`⚡ applyCustomerPricing completed in ${(endTime - startTime).toFixed(2)}ms`);
+      if (endTime - startTime > 100) {
+        console.warn(`⚠️ applyCustomerPricing took longer than expected: ${(endTime - startTime).toFixed(2)}ms`);
+      }
     }
   }, [selectedCustomer, orderItems, dispatch, calculateCustomerPrice]);
 
@@ -306,26 +357,26 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     if (selectedCustomer?.property_product_pricelist &&
       orderItems.length > 0 &&
-      currentCustomerId !== lastCustomerId) {
+      currentCustomerId !== lastCustomerIdRef.current) {
       console.log('🏷️ Customer changed, applying customer pricing...');
       applyCustomerPricing();
-      setLastCustomerId(currentCustomerId);
-      setCustomerPricingApplied(true);
+      lastCustomerIdRef.current = currentCustomerId;
+      customerPricingAppliedRef.current = true;
     } else if (!selectedCustomer?.property_product_pricelist) {
       // Reset flags when customer is cleared
-      setCustomerPricingApplied(false);
-      setLastCustomerId(null);
+      customerPricingAppliedRef.current = false;
+      lastCustomerIdRef.current = null;
     }
-  }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist, orderItems.length, lastCustomerId, applyCustomerPricing]);
+  }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist, orderItems.length, applyCustomerPricing]);
 
   // Reset pricing flags when customer changes to allow re-pricing
   useEffect(() => {
-    if (selectedCustomer?.id !== lastCustomerId) {
-      setCustomerPricingApplied(false);
+    if (selectedCustomer?.id !== lastCustomerIdRef.current) {
+      customerPricingAppliedRef.current = false;
       // 🚀 Clear pricing cache when customer changes
       setPricingCache(new Map());
     }
-  }, [selectedCustomer?.id, lastCustomerId]);
+  }, [selectedCustomer?.id]);
 
   // Create a function to generate unique keys for items
   const getItemKey = (item: OrderItem, index: number) => {
@@ -337,8 +388,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // 🚀 Optimized debounced update function
   const debouncedApplyValueChange = useCallback((value: string) => {
-    if (inputTimeout) {
-      clearTimeout(inputTimeout);
+    if (inputTimeoutRef.current) {
+      clearTimeout(inputTimeoutRef.current);
     }
 
     const newTimeout = setTimeout(() => {
@@ -351,11 +402,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               break;
             case 'disc':
               // Find the selected item to get its original price
-              const selectedItemIndex = orderItems.findIndex((item, index) =>
-                getItemKey(item, index) === selectedItemKey
+              const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
+                item.itemKey === selectedItemKey
               );
               if (selectedItemIndex >= 0) {
-                const selectedItem = orderItems[selectedItemIndex];
+                const selectedItem = memoizedOrderItems[selectedItemIndex];
                 const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
                 updateItemPrice(selectedItemKey, discountedPrice);
               }
@@ -368,8 +419,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
     }, 300); // 300ms debounce
 
-    setInputTimeout(newTimeout);
-  }, [selectedItemKey, inputMode, orderItems, inputTimeout]);
+    inputTimeoutRef.current = newTimeout;
+  }, [selectedItemKey, inputMode, memoizedOrderItems]);
 
   // 🚀 Optimized key press handler with instant UI updates
   const handleKeyPress = useCallback((key: string) => {
@@ -377,12 +428,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setInputValue('');
       if (selectedItemKey) {
         // Find the selected item
-        const selectedItemIndex = orderItems.findIndex((item, index) =>
-          getItemKey(item, index) === selectedItemKey
+        const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
+          item.itemKey === selectedItemKey
         );
 
         if (selectedItemIndex >= 0) {
-          const selectedItem = orderItems[selectedItemIndex];
+          const selectedItem = memoizedOrderItems[selectedItemIndex];
           switch (inputMode) {
             case 'qty':
               updateItemQuantity(selectedItemKey, 0);
@@ -405,17 +456,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setInputValue(newValue);
       debouncedApplyValueChange(newValue);
     }
-  }, [inputValue, selectedItemKey, inputMode, orderItems, debouncedApplyValueChange]);
+  }, [inputValue, selectedItemKey, inputMode, memoizedOrderItems, debouncedApplyValueChange]);
 
   // 🚀 Optimized updateItemQuantity with reduced database calls
   const updateItemQuantity = useCallback(async (itemKey: string, newQuantity: number) => {
+    const startTime = performance.now();
+    
     // Find the item to check if it's a free item
-    const selectedItemIndex = orderItems.findIndex((item, index) =>
-      getItemKey(item, index) === itemKey
+    const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
+      item.itemKey === itemKey
     );
 
     // if (selectedItemIndex >= 0) {
-    //   const selectedItem = orderItems[selectedItemIndex];
+    //   const selectedItem = memoizedOrderItems[selectedItemIndex];
 
     //   // Prevent quantity changes for free issue items
     //   if (selectedItem.isFreeItem) {
@@ -453,17 +506,24 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }));
 
     dispatch(setCurrentItems(updatedItems));
-  }, [orderItems, selectedCustomer, dispatch]);
+    
+    const endTime = performance.now();
+    if (endTime - startTime > 16) {
+      console.warn(`⚠️ updateItemQuantity took ${(endTime - startTime).toFixed(2)}ms`);
+    }
+  }, [memoizedOrderItems, orderItems, selectedCustomer, dispatch, calculateCustomerPrice]);
 
   // 🚀 Optimized updateItemPrice with memoization
   const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
+    const startTime = performance.now();
+    
     // Find the item to check if it's a free item
-    const selectedItemIndex = orderItems.findIndex((item, index) =>
-      getItemKey(item, index) === itemKey
+    const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
+      item.itemKey === itemKey
     );
 
     // if (selectedItemIndex >= 0) {
-    //   const selectedItem = orderItems[selectedItemIndex];
+    //   const selectedItem = memoizedOrderItems[selectedItemIndex];
 
     //   // Prevent price changes for free issue items
     //   if (selectedItem.isFreeItem) {
@@ -486,8 +546,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         }
         : prevItem;
     });
-    dispatch(setCurrentItems(updatedItems));
-  }, [orderItems, dispatch]);
+    
+    React.startTransition(() => {
+      dispatch(setCurrentItems(updatedItems));
+    });
+    
+    const endTime = performance.now();
+    if (endTime - startTime > 16) {
+      console.warn(`⚠️ updateItemPrice took ${(endTime - startTime).toFixed(2)}ms`);
+    }
+  }, [memoizedOrderItems, orderItems, dispatch]);
 
   // 🚀 Memoized mode button handling
   const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
@@ -515,140 +583,99 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowCustomerModal(false);
   };
 
-  const handleFreeItemsApply = (freeItems: FreeIssueItem[], replaceExisting = false) => {
-    const updatedItems = [...orderItems];
+  const handleFreeItemsApply = useCallback((freeItems: FreeIssueItem[], replaceExisting = false) => {
+    const startTime = performance.now();
+    console.log('🎁 Starting handleFreeItemsApply with', freeItems.length, 'items, replaceExisting:', replaceExisting);
 
-    if (replaceExisting) {
-      // Get all rule IDs from the new free items
-      const newRuleIds = freeItems.map(item => item.ruleId).filter(id => id !== undefined);
+    // Use React.startTransition for non-urgent updates
+    React.startTransition(() => {
+      const updatedItems = [...orderItems];
 
-      // Remove all existing free items that belong to any of these rule groups
-      const filteredItems = updatedItems.filter(item => {
-        if (!item.isFreeItem) {
-          return true; // Keep non-free items
-        }
+      if (replaceExisting) {
+        // Optimized replacement logic
+        const newRuleIds = new Set(freeItems.map(item => item.ruleId).filter(id => id !== undefined));
 
-        // Remove if this free item belongs to any of the rule groups being replaced
-        return !newRuleIds.includes(item.ruleId || -1);
-      });
-
-      console.log('🔄 Replacement mode: Removed existing free items from rule groups:', newRuleIds);
-      console.log('🔄 Items before replacement:', updatedItems.length);
-      console.log('🔄 Items after removal:', filteredItems.length);
-
-      // Add all new free items
-      freeItems.forEach(newFreeItem => {
-        console.log('➕ Adding replacement free item:', {
-          productId: newFreeItem.id,
-          productName: newFreeItem.name,
-          ruleId: newFreeItem.ruleId,
-          ruleDescription: newFreeItem.ruleDescription,
-          lotName: newFreeItem.lot_name || 'No lot',
-          quantity: newFreeItem.quantity,
-          hasLotTracking: !!newFreeItem.pack_lot_ids,
-          lots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
-        });
-
-        const newOrderItem: OrderItem = {
-          ...newFreeItem,
-          lst_price: 0,
-          total: 0,
-          isFreeItem: true,
-          ruleId: newFreeItem.ruleId, // Store rule ID for tracking
-          ruleDescription: newFreeItem.ruleDescription, // Store rule description for reference
-        };
-        filteredItems.push(newOrderItem);
-      });
-
-      dispatch(setCurrentItems(filteredItems));
-    } else {
-      // Original logic for adding/updating free items
-      freeItems.forEach(newFreeItem => {
-        // Check if an existing free item with the same product ID, lot information, and rule ID exists
-        const existingItemIndex = updatedItems.findIndex(item =>
-          item.isFreeItem === true &&
-          item.id === newFreeItem.id &&
-          item.ruleId === newFreeItem.ruleId && // Check rule ID match
-          // Compare lot information - both must have same lot_id and lot_name, or both must be null/undefined
-          ((item.lot_id === newFreeItem.lot_id && item.lot_name === newFreeItem.lot_name) ||
-            (!item.lot_id && !newFreeItem.lot_id && !item.lot_name && !newFreeItem.lot_name))
+        // Single pass filter to remove existing free items from same rule groups
+        const filteredItems = updatedItems.filter(item => 
+          !item.isFreeItem || !newRuleIds.has(item.ruleId || -1)
         );
 
-        if (existingItemIndex >= 0) {
-          // Update quantity of existing item
-          console.log('🔄 Updating existing free item quantity:', {
+        console.log('🔄 Replacement mode: Removed existing free items from rule groups:', Array.from(newRuleIds));
+
+        // Batch add all new free items (optimized)
+        const newOrderItems = freeItems.map(newFreeItem => {
+          console.log('➕ Adding replacement free item:', {
             productId: newFreeItem.id,
             productName: newFreeItem.name,
             ruleId: newFreeItem.ruleId,
-            ruleDescription: newFreeItem.ruleDescription,
-            lotName: newFreeItem.lot_name || 'No lot',
-            currentQty: updatedItems[existingItemIndex].quantity,
-            addingQty: newFreeItem.quantity,
-            newTotal: updatedItems[existingItemIndex].quantity + newFreeItem.quantity,
-            hasLotTracking: !!newFreeItem.pack_lot_ids,
-            existingLots: updatedItems[existingItemIndex].pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
-            newLots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
-          });
-
-          updatedItems[existingItemIndex] = {
-            ...updatedItems[existingItemIndex],
-            quantity: updatedItems[existingItemIndex].quantity + newFreeItem.quantity,
-            // Update pack_lot_ids if lot tracking is used
-            pack_lot_ids: newFreeItem.pack_lot_ids && updatedItems[existingItemIndex].pack_lot_ids
-              ? (() => {
-                // Merge lot quantities for the same lot_id
-                const existingLots = updatedItems[existingItemIndex].pack_lot_ids!;
-                const newLots = newFreeItem.pack_lot_ids;
-                const mergedLots = [...existingLots];
-
-                newLots.forEach((newLot: { lot_id: number; lot_name: string; quantity: number }) => {
-                  const existingLotIndex = mergedLots.findIndex(lot => lot.lot_id === newLot.lot_id);
-                  if (existingLotIndex >= 0) {
-                    // Add to existing lot quantity
-                    mergedLots[existingLotIndex] = {
-                      ...mergedLots[existingLotIndex],
-                      quantity: mergedLots[existingLotIndex].quantity + newLot.quantity,
-                    };
-                  } else {
-                    // Add as new lot entry
-                    mergedLots.push(newLot);
-                  }
-                });
-
-                return mergedLots;
-              })()
-              : newFreeItem.pack_lot_ids || updatedItems[existingItemIndex].pack_lot_ids,
-          };
-        } else {
-          // Add as new free item
-          console.log('➕ Adding new free item:', {
-            productId: newFreeItem.id,
-            productName: newFreeItem.name,
-            ruleId: newFreeItem.ruleId,
-            ruleDescription: newFreeItem.ruleDescription,
-            lotName: newFreeItem.lot_name || 'No lot',
             quantity: newFreeItem.quantity,
-            hasLotTracking: !!newFreeItem.pack_lot_ids,
-            lots: newFreeItem.pack_lot_ids?.map(lot => `${lot.lot_name}(${lot.quantity})`).join(', ') || 'None',
+            lotName: newFreeItem.lot_name || 'No lot',
           });
 
-          const newOrderItem: OrderItem = {
+          return {
             ...newFreeItem,
             lst_price: 0,
             total: 0,
             isFreeItem: true,
-            ruleId: newFreeItem.ruleId, // Store rule ID for tracking
-            ruleDescription: newFreeItem.ruleDescription, // Store rule description for reference
-          };
-          updatedItems.push(newOrderItem);
-        }
-      });
+            ruleId: newFreeItem.ruleId,
+            ruleDescription: newFreeItem.ruleDescription,
+          } as OrderItem;
+        });
 
-      dispatch(setCurrentItems(updatedItems));
-    }
+        // Single dispatch with all changes
+        dispatch(setCurrentItems([...filteredItems, ...newOrderItems]));
+      } else {
+        // Optimized original logic
+        const itemsMap = new Map(updatedItems.map((item, index) => [`${item.id}_${item.ruleId}_${item.lot_id}`, { item, index }]));
 
-    setHasFreeItems(true);
-  };
+        freeItems.forEach(newFreeItem => {
+          const itemKey = `${newFreeItem.id}_${newFreeItem.ruleId}_${newFreeItem.lot_id || 'null'}`;
+          const existing = itemsMap.get(itemKey);
+
+          if (existing && existing.item.isFreeItem) {
+            // Update existing item quantity
+            console.log('🔄 Updating existing free item quantity:', {
+              productId: newFreeItem.id,
+              productName: newFreeItem.name,
+              ruleId: newFreeItem.ruleId,
+              addingQty: newFreeItem.quantity,
+            });
+
+            updatedItems[existing.index] = {
+              ...existing.item,
+              quantity: existing.item.quantity + newFreeItem.quantity,
+              pack_lot_ids: newFreeItem.pack_lot_ids || existing.item.pack_lot_ids,
+            };
+          } else {
+            // Add new free item
+            console.log('➕ Adding new free item:', {
+              productId: newFreeItem.id,
+              productName: newFreeItem.name,
+              ruleId: newFreeItem.ruleId,
+              quantity: newFreeItem.quantity,
+            });
+
+            const newOrderItem: OrderItem = {
+              ...newFreeItem,
+              lst_price: 0,
+              total: 0,
+              isFreeItem: true,
+              ruleId: newFreeItem.ruleId,
+              ruleDescription: newFreeItem.ruleDescription,
+            };
+            updatedItems.push(newOrderItem);
+          }
+        });
+
+        dispatch(setCurrentItems(updatedItems));
+      }
+
+      setHasFreeItems(true);
+
+      const endTime = performance.now();
+      console.log(`⚡ handleFreeItemsApply completed in ${(endTime - startTime).toFixed(2)}ms`);
+    });
+  }, [orderItems, dispatch]);
 
   const handlePayment = async () => {
     // First, validate quantities before proceeding
@@ -726,15 +753,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleRemoveItem = () => {
     if (selectedItemKey) {
-      const selectedItemIndex = orderItems.findIndex((item, index) =>
-        getItemKey(item, index) === selectedItemKey
+      const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
+        item.itemKey === selectedItemKey
       );
 
       if (selectedItemIndex >= 0) {
-        const updatedItems = orderItems.filter((item, index) => index !== selectedItemIndex);
-        dispatch(setCurrentItems(updatedItems));
-        setSelectedItemKey(null);
-        setInputValue('');
+        // 🚀 Use React.startTransition for non-urgent state updates
+        React.startTransition(() => {
+          const updatedItems = orderItems.filter((item, index) => index !== selectedItemIndex);
+          dispatch(setCurrentItems(updatedItems));
+          setSelectedItemKey(null);
+          setInputValue('');
+        });
       }
     }
   };
@@ -762,11 +792,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Cleanup function for timeout
   useEffect(() => {
     return () => {
-      if (inputTimeout) {
-        clearTimeout(inputTimeout);
+      if (inputTimeoutRef.current) {
+        clearTimeout(inputTimeoutRef.current);
       }
     };
-  }, [inputTimeout]);
+  }, []);
 
   // Add useEffect to handle when order is cleared
   useEffect(() => {
@@ -780,8 +810,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setShowRefundModal(false);
       setShowLotModal(false);
       setSelectedRefundProduct(null);
-      setCustomerPricingApplied(false); // Reset pricing flag
-      setLastCustomerId(null); // Reset customer tracker
+      customerPricingAppliedRef.current = false; // Reset pricing flag
+      lastCustomerIdRef.current = null; // Reset customer tracker
       console.log('🧹 OrderLineScreen - Order cleared, reset local state');
     }
   }, [orderItems.length]);
@@ -797,8 +827,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  // Validation function to check if selected quantities are available
-  const validateOrderQuantities = async (): Promise<{ isValid: boolean; errors: string[] }> => {
+  // 🚀 Memoized validation function to avoid repeated calculations
+  const validateOrderQuantities = useCallback(async (): Promise<{ isValid: boolean; errors: string[] }> => {
+    const startTime = performance.now();
     const errors: string[] = [];
 
     try {
@@ -1019,8 +1050,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         isValid: false,
         errors: [`Validation error: ${error instanceof Error ? error.message : 'Unknown error'}`],
       };
+    } finally {
+      const endTime = performance.now();
+      if (endTime - startTime > 100) {
+        console.warn(`⚠️ validateOrderQuantities took ${(endTime - startTime).toFixed(2)}ms`);
+      }
     }
-  };
+  }, [orderItems]);
 
   const handleFreeIssueButton = async () => {
     const rules = await FreeIssueService.getLocalFreeIssueRules();
@@ -1102,7 +1138,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowMoreDropdown(!showMoreDropdown);
   };
 
-  // 🚀 Memoized OrderItem component for optimal FlatList performance
+  // 🚀 Highly optimized OrderItem component for maximum FlatList performance
   const OrderItemComponent = React.memo(({ item, index }: { item: any; index: number }) => {
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
@@ -1111,7 +1147,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     const handlePress = useCallback(() => {
       handleItemPress(item, index);
-    }, [item, index]);
+    }, [item.id, item.lot_id, index]); // More specific dependencies
 
     return (
       <TouchableOpacity
@@ -1154,13 +1190,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           styles.itemQuantity,
           isFreeItem && styles.freeItemText,
         ]}>
-          {item.quantity} x {item.lst_price || item.price || 0}
+          {item.quantity} x {item.lst_price || 0}
         </Text>
         <Text style={[
           styles.itemTotal,
           isFreeItem && styles.freeItemText,
         ]}>
-          {(item.total || (item.quantity * (item.lst_price || item.price || 0))).toFixed(2)}
+          {(item.total || (item.quantity * (item.lst_price || 0))).toFixed(2)}
         </Text>
       </TouchableOpacity>
     );
@@ -1258,16 +1294,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       {/* Order Items */}
       <View style={styles.orderSection}>
         <FlatList
-          data={orderItems}
+          data={memoizedOrderItems}
           keyExtractor={keyExtractor}
           renderItem={renderOrderItem}
           showsVerticalScrollIndicator={false}
-          // 🚀 Performance optimizations
+          // 🚀 Maximum performance optimizations
           removeClippedSubviews={true}
-          maxToRenderPerBatch={8}
-          windowSize={10}
-          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={8}
+          initialNumToRender={6}
           updateCellsBatchingPeriod={50}
+          maintainVisibleContentPosition={{
+            minIndexForVisible: 0,
+            autoscrollToTopThreshold: 10,
+          }}
           getItemLayout={(data, index) => ({
             length: 80, // Approximate item height
             offset: 80 * index,
@@ -1388,11 +1428,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             {/* Right Column: Mode & Action Buttons */}
             <View style={styles.rightColumnButtons}>
               {(() => {
-                // Check if selected item is a free issue item
-                const selectedItemIndex = selectedItemKey ? orderItems.findIndex((item, index) =>
-                  getItemKey(item, index) === selectedItemKey
-                ) : -1;
-                const selectedItem = selectedItemIndex >= 0 ? orderItems[selectedItemIndex] : null;
+                // 🚀 Optimized check using memoized data
+                const selectedItem = selectedItemKey ? memoizedOrderItems.find(item => item.itemKey === selectedItemKey) : null;
                 const isSelectedItemFree = selectedItem?.isFreeItem || false;
 
                 return (

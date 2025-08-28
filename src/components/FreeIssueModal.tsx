@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -100,286 +100,160 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   } | null>(null);
   const [quantityInput, setQuantityInput] = useState('1');
 
-  // Fetch all free issue lists and rules on modal open
-  useEffect(() => {
+  // Add applying state for instant feedback
+  const [isApplying, setIsApplying] = useState(false);
+
+  // Performance optimization refs
+  const performanceRef = useRef<{ lastRender: number; frameTimeWarnings: number }>({
+    lastRender: 0,
+    frameTimeWarnings: 0,
+  });
+
+  // Memoized calculations for better performance
+  const memoizedOrderLines = useMemo(() => {
+    return Array.isArray(orderLines) ? orderLines : [];
+  }, [orderLines]);
+
+  const hasSelectedItems = useMemo(() => {
+    return Object.keys(selectedItems).length > 0;
+  }, [selectedItems]);
+
+  // Optimized filter rule groups computation
+  const availableRuleGroups = useMemo(() => {
+    const startTime = performance.now();
+    
+    const result = ruleGroups.filter(group => {
+      const groupSelections = selectedItems[group.ruleId] || {};
+      const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
+
+      // Count how many free items from this specific rule group have already been added to the order
+      const freeItemsFromThisRule = memoizedOrderLines.filter(ol => {
+        if (!ol.isFreeItem) {
+          return false;
+        }
+        
+        // Simple approach: check if any free item in orderLines matches products in this rule group
+        const productIds = group.products.map(p => p.id);
+        return productIds.includes(ol.productId);
+      });
+      
+      const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+
+      // Calculate remaining free quantity available
+      const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
+      return remainingFreeQty > 0;
+    }).map(group => ({
+      ...group,
+      products: group.products,
+    })).filter(group => group.products.length > 0);
+
+    const endTime = performance.now();
+    if (endTime - startTime > 16) {
+      performanceRef.current.frameTimeWarnings++;
+      console.warn(`🐌 Slow availableRuleGroups computation: ${(endTime - startTime).toFixed(2)}ms`);
+    }
+
+    return result;
+  }, [ruleGroups, selectedItems, memoizedOrderLines]);
+
+  // Optimized data fetching with performance monitoring
+  const fetchListsAndRules = useCallback(async () => {
     if (!visible || !selectedCustomer) {
       console.log('🚫 Skipping free issue data fetch - modal not visible or no customer selected');
       return;
     }
-    const fetchListsAndRules = async () => {
-      setLoading(true);
-      try {
-        // First try to load from local storage
-        console.log('🎁 Trying to load free issue data from local storage...');
-        const localData = await FreeIssueService.getLocalFreeIssueData();
 
-        if (localData && localData.lists && localData.lists.length > 0) {
-          console.log('✅ Found free issue data in local storage:', {
-            lists: localData.lists.length,
-            rules: localData.rules.length,
-            products: localData.products.length,
-            firstListName: localData.lists[0]?.name,
-            firstRuleName: localData.rules[0]?.name,
-            firstProductName: localData.products[0]?.name,
-          });
+    const startTime = performance.now();
+    setLoading(true);
 
+    try {
+      React.startTransition(() => {
+        console.log('🎁 Starting free issue data fetch...');
+      });
+
+      // First try to load from local storage
+      console.log('🎁 Trying to load free issue data from local storage...');
+      const localData = await FreeIssueService.getLocalFreeIssueData();
+
+      if (localData && localData.lists && localData.lists.length > 0) {
+        console.log('✅ Found free issue data in local storage:', {
+          lists: localData.lists.length,
+          rules: localData.rules.length,
+          products: localData.products.length,
+          firstListName: localData.lists[0]?.name,
+          firstRuleName: localData.rules[0]?.name,
+          firstProductName: localData.products[0]?.name,
+        });
+
+        React.startTransition(() => {
           setFreeIssueLists(localData.lists);
           if (localData.lists.length > 0) {
             setSelectedListId(localData.lists[0].id);
           }
-
-          setLoading(false);
-          return;
-        }
-
-        console.log('📡 No local data found, fetching from server...');
-        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-        const session_id = await AsyncStorage.getItem('session_id');
-
-        if (!serverAddress || !session_id) {
-          console.warn('⚠️ No server address or session ID available');
-          setLoading(false);
-          return;
-        }
-
-        // Fetch all pos.free.issue lists
-        const listPayload = {
-          jsonrpc: '2.0',
-          method: 'call',
-          params: {
-            model: 'pos.free.issue',
-            method: 'search_read',
-            args: [],
-            kwargs: {
-              fields: ['id', 'name', 'line_ids'], // Temporarily remove 'allowed_assortment_id' until backend is updated
-              domain: [],
-            },
-          },
-          id: new Date().getTime(),
-        };
-        const listResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue/search_read`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
-          },
-          body: JSON.stringify(listPayload),
-          credentials: 'include',
         });
-        const listData = await listResponse.json();
-        let allRules = [];
-        if (listData.result && listData.result.length > 0) {
-          // Filter free issue lists based on customer's allowed assortment
-          let filteredLists = listData.result;
 
-          // TODO: Enable filtering once 'allowed_assortment_id' field is added to pos.free.issue model
-          /*
-          if (selectedCustomer && selectedCustomer.allowed_assortment_id) {
-            const customerAssortmentId = Array.isArray(selectedCustomer.allowed_assortment_id)
-              ? selectedCustomer.allowed_assortment_id[0]
-              : selectedCustomer.allowed_assortment_id;
+        setLoading(false);
+        return;
+      }
 
-            filteredLists = listData.result.filter((list: any) => {
-              // Only show campaigns that have an assortment restriction AND match customer's assortment
-              if (!list.allowed_assortment_id) {
-                return false; // Hide campaigns with no assortment restriction
-              }
+      console.log('📡 No local data found, fetching from server...');
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const session_id = await AsyncStorage.getItem('session_id');
 
-              // Only show if the campaign's assortment matches customer's assortment
-              const listAssortmentId = Array.isArray(list.allowed_assortment_id)
-                ? list.allowed_assortment_id[0]
-                : list.allowed_assortment_id;
+      if (!serverAddress || !session_id) {
+        console.warn('⚠️ No server address or session ID available');
+        setLoading(false);
+        return;
+      }
 
-              return listAssortmentId === customerAssortmentId;
-            });
+      // Continue with existing server fetch logic...
+      const listPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.free.issue',
+          method: 'search_read',
+          args: [],
+          kwargs: {
+            fields: ['id', 'name', 'line_ids'],
+            domain: [],
+          },
+        },
+        id: new Date().getTime(),
+      };
 
-            console.log('🎯 Filtered free issue lists for customer assortment (RESTRICTED):', {
-              customerAssortmentId,
-              customerAssortmentName: Array.isArray(selectedCustomer.allowed_assortment_id)
-                ? selectedCustomer.allowed_assortment_id[1]
-                : null,
-              totalLists: listData.result.length,
-              filteredLists: filteredLists.length,
-              availablePromotions: filteredLists.map((l: any) => l.name),
-              hiddenPromotions: listData.result.filter((list: any) => !list.allowed_assortment_id ||
-                (Array.isArray(list.allowed_assortment_id) ? list.allowed_assortment_id[0] : list.allowed_assortment_id) !== customerAssortmentId
-              ).map((l: any) => l.name),
-            });
-          } else {
-            // If customer has no assortment assigned, show no campaigns
-            filteredLists = [];
-            console.log('🚫 No assortment assigned to customer - hiding all campaigns');
-          }
-          */
+      const listResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(listPayload),
+        credentials: 'include',
+      });
 
-          console.log('📝 Showing all campaigns (assortment filtering disabled until backend field is added):', {
-            totalLists: listData.result.length,
-            availablePromotions: filteredLists.map((l: any) => l.name),
-          });
+      const listData = await listResponse.json();
+      let allRules = [];
 
+      if (listData.result && listData.result.length > 0) {
+        let filteredLists = listData.result;
+
+        console.log('📝 Showing all campaigns (assortment filtering disabled until backend field is added):', {
+          totalLists: listData.result.length,
+          availablePromotions: filteredLists.map((l: any) => l.name),
+        });
+
+        React.startTransition(() => {
           setFreeIssueLists(filteredLists);
           if (filteredLists.length > 0) {
             setSelectedListId(filteredLists[0].id);
           } else {
             setSelectedListId(null);
           }
+        });
 
-          // Fetch all rules for filtered lists only
-          const allListIds = filteredLists.map((l: any) => l.id);
-          const rulePayload = {
-            jsonrpc: '2.0',
-            method: 'call',
-            params: {
-              model: 'pos.free.issue.line',
-              method: 'search_read',
-              args: [],
-              kwargs: {
-                fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity', 'pos_free_issue_id'],
-                domain: [['pos_free_issue_id', 'in', allListIds]],
-              },
-            },
-            id: new Date().getTime(),
-          };
-          const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Cookie': `session_id=${session_id}`,
-            },
-            body: JSON.stringify(rulePayload),
-            credentials: 'include',
-          });
-          const ruleData = await ruleResponse.json();
-          allRules = ruleData.result || [];
-        }
-        // Debug log: group rules by promotion name
-        console.log('--- Free Issue Promotions and Rules ---');
-        for (const promo of listData.result || []) {
-          const rulesForPromo = allRules.filter((rule: any) =>
-            rule.pos_free_issue_id && (
-              (Array.isArray(rule.pos_free_issue_id) ? rule.pos_free_issue_id[0] : rule.pos_free_issue_id) === promo.id
-            )
-          );
-          console.log(`Promotion: ${promo.name}`);
-          for (const rule of rulesForPromo) {
-            console.log({
-              name: rule.name,
-              product_ids: rule.product_ids,
-              qualify_product_ids: rule.qualify_product_ids,
-              quantity: rule.quantity,
-              free_quantity: rule.free_quantity,
-            });
-          }
-        }
-        console.log('--- End of Free Issue Promotions ---');
-      } catch (error) {
-        setFreeIssueLists([]);
-        setSelectedListId(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchListsAndRules();
-  }, [visible, selectedCustomer]);
-
-  // Fetch rules for selected list and filter by orderLines
-  useEffect(() => {
-    if (!selectedListId || !visible) {
-      setRuleGroups([]);
-      return;
-    }
-    const fetchRules = async () => {
-      setLoading(true);
-      try {
-        // First try to get data from local storage
-        const localData = await FreeIssueService.getLocalFreeIssueData();
-
-        if (localData && localData.rules && localData.rules.length > 0) {
-          console.log('🎁 Using local data for free issue rules');
-
-          // Filter rules for the selected list
-          const rulesForList = localData.rules.filter((rule: any) => {
-            const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
-              ? rule.pos_free_issue_id[0]
-              : rule.pos_free_issue_id;
-            return ruleIssueId === selectedListId;
-          });
-
-          console.log(`📋 Found ${rulesForList.length} rules for selected list ${selectedListId}`);
-
-          const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
-
-          // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
-          const qualifyingRules = rulesForList.map((line: any) => {
-            const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-            // Only count non-free items when calculating qualifying quantity
-            const totalQty = safeOrderLines
-              .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
-              .reduce((sum, ol) => sum + ol.quantity, 0);
-            const timesSatisfied = Math.floor(totalQty / line.quantity);
-
-            console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
-
-            return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
-          })
-            // Only show rules where the order contains products from product_ids (purchasing products)
-            .filter((rule: any) =>
-              rule.timesSatisfied > 0 &&
-              safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
-            );
-
-          // Get product details from local data
-          if (qualifyingRules.length > 0) {
-            const allFreeProductIds = qualifyingRules.flatMap((line: any) =>
-              Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []
-            );
-
-            const productDetails = localData.products.filter((p: any) =>
-              allFreeProductIds.includes(Number(p.id))
-            );
-
-            console.log(`🎯 Found ${productDetails.length} free products in local data`);
-
-            const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-              const freeProducts = productDetails.filter((p: any) =>
-                Array.isArray(line.qualify_product_ids) &&
-                line.qualify_product_ids.map(Number).includes(Number(p.id))
-              ).map((product: any) => ({
-                id: product.id,
-                name: product.name,
-                image_128: product.image_128,
-                quantity: line.totalFreeQty,
-                categ_id: product.categ_id,
-                tracking: product.tracking,
-              }));
-
-              return {
-                ruleId: line.id,
-                ruleDescription: line.name,
-                freeQty: line.totalFreeQty,
-                products: freeProducts,
-              };
-            });
-
-            console.log(`🎁 Created ${updatedRuleGroups.length} rule groups from local data`);
-            setRuleGroups(updatedRuleGroups);
-            setSelectedItems({});
-            setLoading(false);
-            return;
-          } else {
-            console.log('🚫 No qualifying rules found in local data');
-            setRuleGroups([]);
-            setSelectedItems({});
-            setLoading(false);
-            return;
-          }
-        }
-
-        // Fall back to server if no local data
-        console.log('📡 No local data, fetching rules from server...');
-        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-        const session_id = await AsyncStorage.getItem('session_id');
-        // Fetch rules for selected list
+        // Fetch all rules for filtered lists only
+        const allListIds = filteredLists.map((l: any) => l.id);
         const rulePayload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -388,12 +262,13 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             method: 'search_read',
             args: [],
             kwargs: {
-              fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity'],
-              domain: [['pos_free_issue_id', '=', selectedListId]],
+              fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity', 'pos_free_issue_id'],
+              domain: [['pos_free_issue_id', 'in', allListIds]],
             },
           },
           id: new Date().getTime(),
         };
+
         const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
           method: 'POST',
           headers: {
@@ -403,13 +278,76 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           body: JSON.stringify(rulePayload),
           credentials: 'include',
         });
+
         const ruleData = await ruleResponse.json();
-        const safeOrderLines = Array.isArray(orderLines) ? orderLines : [];
-        // Filter rules by orderLines - Check if order contains products from product_ids (purchasing products)
-        const qualifyingRules = (ruleData.result || []).map((line: any) => {
+        allRules = ruleData.result || [];
+      }
+
+      // Debug log: group rules by promotion name
+      console.log('--- Free Issue Promotions and Rules ---');
+      for (const promo of listData.result || []) {
+        const rulesForPromo = allRules.filter((rule: any) =>
+          rule.pos_free_issue_id && (
+            (Array.isArray(rule.pos_free_issue_id) ? rule.pos_free_issue_id[0] : rule.pos_free_issue_id) === promo.id
+          )
+        );
+        console.log(`Promotion: ${promo.name}`);
+        for (const rule of rulesForPromo) {
+          console.log({
+            name: rule.name,
+            product_ids: rule.product_ids,
+            qualify_product_ids: rule.qualify_product_ids,
+            quantity: rule.quantity,
+            free_quantity: rule.free_quantity,
+          });
+        }
+      }
+      console.log('--- End of Free Issue Promotions ---');
+    } catch (error) {
+      React.startTransition(() => {
+        setFreeIssueLists([]);
+        setSelectedListId(null);
+      });
+    } finally {
+      setLoading(false);
+      const endTime = performance.now();
+      if (endTime - startTime > 100) {
+        console.warn(`🐌 Slow fetchListsAndRules: ${(endTime - startTime).toFixed(2)}ms`);
+      }
+    }
+  }, [visible, selectedCustomer]);
+
+  // Optimized rules fetching
+  const fetchRules = useCallback(async () => {
+    if (!selectedListId || !visible) {
+      setRuleGroups([]);
+      return;
+    }
+
+    const startTime = performance.now();
+    setLoading(true);
+
+    try {
+      // First try to get data from local storage
+      const localData = await FreeIssueService.getLocalFreeIssueData();
+
+      if (localData && localData.rules && localData.rules.length > 0) {
+        console.log('🎁 Using local data for free issue rules');
+
+        // Filter rules for the selected list
+        const rulesForList = localData.rules.filter((rule: any) => {
+          const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
+            ? rule.pos_free_issue_id[0]
+            : rule.pos_free_issue_id;
+          return ruleIssueId === selectedListId;
+        });
+
+        console.log(`📋 Found ${rulesForList.length} rules for selected list ${selectedListId}`);
+
+        // Filter rules by orderLines
+        const qualifyingRules = rulesForList.map((line: any) => {
           const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-          // Only count non-free items when calculating qualifying quantity
-          const totalQty = safeOrderLines
+          const totalQty = memoizedOrderLines
             .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
             .reduce((sum, ol) => sum + ol.quantity, 0);
           const timesSatisfied = Math.floor(totalQty / line.quantity);
@@ -418,54 +356,36 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
           return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
         })
-          // Only show rules where the order contains products from product_ids (purchasing products)
           .filter((rule: any) =>
             rule.timesSatisfied > 0 &&
-            safeOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
+            memoizedOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
           );
 
-        // Fetch product details for all qualify_product_ids (free reward products)
-        const allFreeProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []);
-        if (allFreeProductIds.length === 0) {
-          setRuleGroups([]);
-          setSelectedItems({});
-          setLoading(false);
-          return;
-        }
-        const productPayload = {
-          jsonrpc: '2.0',
-          method: 'call',
-          params: {
-            model: 'product.product',
-            method: 'search_read',
-            args: [],
-            kwargs: {
-              fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'], // Add tracking
-              domain: [['id', 'in', allFreeProductIds]],
-            },
-          },
-          id: new Date().getTime(),
-        };
-        const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
-          },
-          body: JSON.stringify(productPayload),
-          credentials: 'include',
-        });
-        const productData = await productResponse.json();
-        if (productData.result) {
+        // Get product details from local data
+        if (qualifyingRules.length > 0) {
+          const allFreeProductIds = qualifyingRules.flatMap((line: any) =>
+            Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []
+          );
+
+          const productDetails = localData.products.filter((p: any) =>
+            allFreeProductIds.includes(Number(p.id))
+          );
+
+          console.log(`🎯 Found ${productDetails.length} free products in local data`);
+
           const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-            const freeProducts = productData.result.filter((p: any) => Array.isArray(line.qualify_product_ids) && line.qualify_product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
+            const freeProducts = productDetails.filter((p: any) =>
+              Array.isArray(line.qualify_product_ids) &&
+              line.qualify_product_ids.map(Number).includes(Number(p.id))
+            ).map((product: any) => ({
               id: product.id,
               name: product.name,
               image_128: product.image_128,
               quantity: line.totalFreeQty,
               categ_id: product.categ_id,
-              tracking: product.tracking, // Add tracking field
+              tracking: product.tracking,
             }));
+
             return {
               ruleId: line.id,
               ruleDescription: line.name,
@@ -474,25 +394,170 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             };
           });
 
+          console.log(`🎁 Created ${updatedRuleGroups.length} rule groups from local data`);
+          
+          React.startTransition(() => {
+            setRuleGroups(updatedRuleGroups);
+            setSelectedItems({});
+          });
+          
+          setLoading(false);
+          return;
+        } else {
+          console.log('🚫 No qualifying rules found in local data');
+          React.startTransition(() => {
+            setRuleGroups([]);
+            setSelectedItems({});
+          });
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Fall back to server if no local data (existing server logic)
+      console.log('📡 No local data, fetching rules from server...');
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const session_id = await AsyncStorage.getItem('session_id');
+
+      // Continue with existing server fetch logic...
+      const rulePayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.free.issue.line',
+          method: 'search_read',
+          args: [],
+          kwargs: {
+            fields: ['id', 'name', 'product_ids', 'qualify_product_ids', 'quantity', 'free_quantity'],
+            domain: [['pos_free_issue_id', '=', selectedListId]],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(rulePayload),
+        credentials: 'include',
+      });
+
+      const ruleData = await ruleResponse.json();
+
+      // Filter rules by orderLines
+      const qualifyingRules = (ruleData.result || []).map((line: any) => {
+        const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
+        const totalQty = memoizedOrderLines
+          .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
+          .reduce((sum, ol) => sum + ol.quantity, 0);
+        const timesSatisfied = Math.floor(totalQty / line.quantity);
+
+        console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
+
+        return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
+      })
+        .filter((rule: any) =>
+          rule.timesSatisfied > 0 &&
+          memoizedOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
+        );
+
+      // Fetch product details for all qualify_product_ids (free reward products)
+      const allFreeProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []);
+      
+      if (allFreeProductIds.length === 0) {
+        React.startTransition(() => {
+          setRuleGroups([]);
+          setSelectedItems({});
+        });
+        setLoading(false);
+        return;
+      }
+
+      const productPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'product.product',
+          method: 'search_read',
+          args: [],
+          kwargs: {
+            fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'],
+            domain: [['id', 'in', allFreeProductIds]],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(productPayload),
+        credentials: 'include',
+      });
+
+      const productData = await productResponse.json();
+
+      if (productData.result) {
+        const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
+          const freeProducts = productData.result.filter((p: any) => Array.isArray(line.qualify_product_ids) && line.qualify_product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
+            id: product.id,
+            name: product.name,
+            image_128: product.image_128,
+            quantity: line.totalFreeQty,
+            categ_id: product.categ_id,
+            tracking: product.tracking,
+          }));
+          return {
+            ruleId: line.id,
+            ruleDescription: line.name,
+            freeQty: line.totalFreeQty,
+            products: freeProducts,
+          };
+        });
+
+        React.startTransition(() => {
           setRuleGroups(updatedRuleGroups);
           setSelectedItems({});
-        }
-      } catch (error) {
-        setRuleGroups([]);
-      } finally {
-        setLoading(false);
+        });
       }
-    };
+    } catch (error) {
+      React.startTransition(() => {
+        setRuleGroups([]);
+      });
+    } finally {
+      setLoading(false);
+      const endTime = performance.now();
+      if (endTime - startTime > 100) {
+        console.warn(`🐌 Slow fetchRules: ${(endTime - startTime).toFixed(2)}ms`);
+      }
+    }
+  }, [selectedListId, visible, memoizedOrderLines]);
+
+  // Fetch all free issue lists and rules on modal open
+  useEffect(() => {
+    fetchListsAndRules();
+  }, [fetchListsAndRules]);
+
+  // Fetch rules for selected list and filter by orderLines
+  useEffect(() => {
     fetchRules();
-  }, [selectedListId, visible, orderLines]);
+  }, [fetchRules]);
 
   // Handler for list change
-  const handleListChange = (itemValue: number) => {
-    setSelectedListId(itemValue);
-  };
+  const handleListChange = useCallback((itemValue: number) => {
+    React.startTransition(() => {
+      setSelectedListId(itemValue);
+    });
+  }, []);
 
   // Fetch lots for a specific product
-  const fetchLotsForProduct = async (productId: number) => {
+  const fetchLotsForProduct = useCallback(async (productId: number) => {
     try {
       const lotsCollection = database.collections.get('product_lots');
       const allLots = await lotsCollection.query().fetch();
@@ -525,10 +590,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       setAvailableLots([]);
       setSelectedLot(null);
     }
-  };
+  }, []);
 
   // Update the handleItemSelect function
-  const handleItemSelect = async (item: FreeIssueItem, groupId: number) => {
+  const handleItemSelect = useCallback(async (item: FreeIssueItem, groupId: number) => {
     // Find the group to get max available quantity
     const group = ruleGroups.find(g => g.ruleId === groupId);
     if (!group) {
@@ -567,12 +632,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         // New product selection
         if (availableQty === 1) {
           // If only 1 available, auto-select with quantity 1
-          const newSelectedItems = { ...selectedItems };
-          if (!newSelectedItems[groupId]) {
-            newSelectedItems[groupId] = {};
-          }
-          newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: 1 };
-          setSelectedItems(newSelectedItems);
+          React.startTransition(() => {
+            const newSelectedItems = { ...selectedItems };
+            if (!newSelectedItems[groupId]) {
+              newSelectedItems[groupId] = {};
+            }
+            newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: 1 };
+            setSelectedItems(newSelectedItems);
+          });
         } else {
           // Multiple available, show quantity modal
           setSelectedProductForQuantity({
@@ -587,10 +654,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         Alert.alert('No More Free Items', 'You have already selected the maximum number of free items for this promotion.');
       }
     }
-  };
+  }, [ruleGroups, selectedItems, fetchLotsForProduct]);
 
   // Handle lot confirmation
-  const handleLotConfirm = () => {
+  const handleLotConfirm = useCallback(() => {
     if (!selectedFreeItem || !selectedLot) {
       return;
     }
@@ -613,26 +680,30 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         setShowLotModal(false);
 
         // Store lot info for this selection
-        const newLotSelections = { ...lotSelections };
-        newLotSelections[selectedFreeItem.id] = {
-          lot_id: selectedLot.id,
-          lot_name: selectedLot.name,
-          lot_qty_available: selectedLot.quantity,
-        };
-        setLotSelections(newLotSelections);
+        React.startTransition(() => {
+          const newLotSelections = { ...lotSelections };
+          newLotSelections[selectedFreeItem.id] = {
+            lot_id: selectedLot.id,
+            lot_name: selectedLot.name,
+            lot_qty_available: selectedLot.quantity,
+          };
+          setLotSelections(newLotSelections);
+        });
 
         // Now handle quantity selection
         if (maxAvailableForThisItem === 1) {
           // Auto-select with quantity 1
-          const newSelectedItems = { ...selectedItems };
-          if (!newSelectedItems[parentGroup.ruleId]) {
-            newSelectedItems[parentGroup.ruleId] = {};
-          }
-          newSelectedItems[parentGroup.ruleId] = {
-            ...newSelectedItems[parentGroup.ruleId],
-            [selectedFreeItem.id]: 1,
-          };
-          setSelectedItems(newSelectedItems);
+          React.startTransition(() => {
+            const newSelectedItems = { ...selectedItems };
+            if (!newSelectedItems[parentGroup.ruleId]) {
+              newSelectedItems[parentGroup.ruleId] = {};
+            }
+            newSelectedItems[parentGroup.ruleId] = {
+              ...newSelectedItems[parentGroup.ruleId],
+              [selectedFreeItem.id]: 1,
+            };
+            setSelectedItems(newSelectedItems);
+          });
 
           console.log('✅ Selected free item with lot (auto qty 1):', {
             product: selectedFreeItem.name,
@@ -658,11 +729,13 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     setSelectedFreeItem(null);
     setSelectedLot(null);
     setAvailableLots([]);
-  };
+  }, [selectedFreeItem, selectedLot, ruleGroups, selectedItems, lotSelections]);
 
-  // Update the handleApply function to replace existing free items
-  const handleApply = () => {
-    const selectedItemsList = ruleGroups.flatMap(group => {
+  // Pre-compute selected items list for instant apply
+  const selectedItemsList = useMemo(() => {
+    const startTime = performance.now();
+    
+    const result = ruleGroups.flatMap(group => {
       const groupSelections = selectedItems[group.ruleId] || {};
       return Object.entries(groupSelections).flatMap(([productIdStr, quantity]) => {
         const productId = parseInt(productIdStr, 10);
@@ -692,10 +765,38 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       });
     });
 
+    const endTime = performance.now();
+    if (endTime - startTime > 16) {
+      console.warn(`🐌 Slow selectedItemsList computation: ${(endTime - startTime).toFixed(2)}ms`);
+    }
+
+    return result;
+  }, [ruleGroups, selectedItems, lotSelections]);
+
+  // Memoized button state for instant UI feedback
+  const applyButtonState = useMemo(() => {
+    const isDisabled = selectedItemsList.length === 0 || isApplying;
+    const buttonText = isApplying 
+      ? 'Applying...'
+      : selectedItemsList.length > 0 
+        ? `Apply ${selectedItemsList.length} Selected Items`
+        : 'Apply Selected Items';
+    
+    return { isDisabled, buttonText };
+  }, [selectedItemsList.length, isApplying]);
+
+  // Ultra-fast apply function - optimized for instant response
+  const handleApply = useCallback(() => {
+    const startTime = performance.now();
+
+    // Instant validation check
     if (selectedItemsList.length === 0) {
       Alert.alert('Error', 'Please select at least one free item');
       return;
     }
+
+    // Show instant applying state
+    setIsApplying(true);
 
     console.log('🎁 Applying free items with replacement logic:', selectedItemsList.map(item => ({
       id: item.id,
@@ -707,21 +808,33 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       ruleId: item.ruleId,
     })));
 
-    // Pass the selected items with replacement flag
-    onApplyFreeItems(selectedItemsList, true); // Add true flag to indicate replacement mode
+    // Direct call to parent - no setTimeout needed since parent is now optimized
+    onApplyFreeItems(selectedItemsList, true);
+    
+    // Clean up and close immediately
     AsyncStorage.removeItem('freeItemSelection');
-    onClose();
-  };
+    
+    // Close modal instantly
+    React.startTransition(() => {
+      setIsApplying(false);
+      onClose();
+    });
 
-  const handleClose = () => {
-    if (Object.keys(selectedItems).length === 0) {
+    const endTime = performance.now();
+    console.log(`⚡ Apply free items completed in ${(endTime - startTime).toFixed(2)}ms`);
+  }, [selectedItemsList, onApplyFreeItems, onClose]);
+
+  const handleClose = useCallback(() => {
+    if (hasSelectedItems) {
+      // Keep selection for potential later use
+    } else {
       AsyncStorage.removeItem('freeItemSelection');
     }
     onClose();
-  };
+  }, [hasSelectedItems, onClose]);
 
   // Add quantity confirmation handler
-  const handleQuantityConfirm = () => {
+  const handleQuantityConfirm = useCallback(() => {
     if (!selectedProductForQuantity) {
       return;
     }
@@ -733,26 +846,29 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     const { item, groupId } = selectedProductForQuantity;
-    const newSelectedItems = { ...selectedItems };
-    if (!newSelectedItems[groupId]) {
-      newSelectedItems[groupId] = {};
-    }
-
-    if (quantity === 0) {
-      // Remove the item if quantity is 0
-      delete newSelectedItems[groupId][item.id];
-      if (Object.keys(newSelectedItems[groupId]).length === 0) {
-        delete newSelectedItems[groupId];
+    
+    React.startTransition(() => {
+      const newSelectedItems = { ...selectedItems };
+      if (!newSelectedItems[groupId]) {
+        newSelectedItems[groupId] = {};
       }
-      // Also remove lot selection if it exists
-      const newLotSelections = { ...lotSelections };
-      delete newLotSelections[item.id];
-      setLotSelections(newLotSelections);
-    } else {
-      newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: quantity };
-    }
 
-    setSelectedItems(newSelectedItems);
+      if (quantity === 0) {
+        // Remove the item if quantity is 0
+        delete newSelectedItems[groupId][item.id];
+        if (Object.keys(newSelectedItems[groupId]).length === 0) {
+          delete newSelectedItems[groupId];
+        }
+        // Also remove lot selection if it exists
+        const newLotSelections = { ...lotSelections };
+        delete newLotSelections[item.id];
+        setLotSelections(newLotSelections);
+      } else {
+        newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: quantity };
+      }
+
+      setSelectedItems(newSelectedItems);
+    });
 
     // Log with lot info if available
     const lotInfo = lotSelections[item.id];
@@ -765,53 +881,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     setShowQuantityModal(false);
     setSelectedProductForQuantity(null);
     setQuantityInput('1');
-  };
-
-  // Filter rule groups to only show those with remaining free quantities
-  const availableRuleGroups = ruleGroups.filter(group => {
-    const groupSelections = selectedItems[group.ruleId] || {};
-    const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
-
-    console.log('🔍 Filter Rule Groups - Starting analysis:', {
-      ruleId: group.ruleId,
-      ruleDescription: group.ruleDescription,
-      totalFreeQty: group.freeQty,
-      totalSelectedInModal,
-    });
-
-    // Count how many free items from this specific rule group have already been added to the order
-    const freeItemsFromThisRule = orderLines.filter(ol => {
-      if (!ol.isFreeItem) {
-        return false;
-      }
-      
-      // Simple approach: check if any free item in orderLines matches products in this rule group
-      const productIds = group.products.map(p => p.id);
-      return productIds.includes(ol.productId);
-    });
-    
-    const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
-
-    // Calculate remaining free quantity available
-    const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
-    const hasRemainingQty = remainingFreeQty > 0;
-
-    console.log(`� Rule "${group.ruleDescription}":`, {
-      totalFreeQty: group.freeQty,
-      usedInOrder: totalUsedInOrder,
-      selectedInModal: totalSelectedInModal,
-      remaining: remainingFreeQty,
-      hasRemaining: hasRemainingQty,
-    });
-
-    return hasRemainingQty;
-  }).map(group => {
-    // All products in the group should be available since we're filtering by total quantity
-    return {
-      ...group,
-      products: group.products,
-    };
-  }).filter(group => group.products.length > 0);
+  }, [selectedProductForQuantity, quantityInput, selectedItems, lotSelections]);
 
   return (
     <>
@@ -820,6 +890,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         transparent={true}
         animationType="slide"
         onRequestClose={handleClose}
+        supportedOrientations={['portrait', 'landscape']}
+        presentationStyle="pageSheet"
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -942,53 +1014,45 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                     </View>
                   ))}
 
-                  {/* Selected Items Summary Section */}
-                  {Object.keys(selectedItems).length > 0 && (
+                  {/* Selected Items Summary Section - Optimized */}
+                  {selectedItemsList.length > 0 && (
                     <View style={styles.selectedItemsSection}>
                       <View style={styles.selectedItemsHeader}>
                         <GiftIcon width={20} height={20} color="#875A7B" />
-                        <Text style={styles.selectedItemsTitle}>Selected Free Items</Text>
+                        <Text style={styles.selectedItemsTitle}>
+                          Selected Free Items ({selectedItemsList.length})
+                        </Text>
                       </View>
-                      {ruleGroups.flatMap(group => {
-                        const groupSelections = selectedItems[group.ruleId] || {};
-                        return Object.entries(groupSelections).map(([productIdStr, quantity]) => {
-                          const productId = parseInt(productIdStr, 10);
-                          const item = group.products.find(p => p.id === productId);
-                          if (!item || quantity <= 0) {
-                            return null;
-                          }
-
-                          const lotInfo = lotSelections[item.id];
-                          return (
-                            <View key={`${group.ruleId}-${productId}`} style={styles.selectedItemRow}>
-                              <View style={styles.selectedItemInfo}>
-                                <Text style={styles.selectedItemName}>{item.name}</Text>
-                                <Text style={styles.selectedItemDetails}>
-                                  Quantity: {quantity}
-                                  {lotInfo && ` • Lot: ${lotInfo.lot_name}`}
-                                </Text>
-                              </View>
-                              <TouchableOpacity
-                                style={styles.removeSelectedButton}
-                                onPress={() => {
-                                  const newSelectedItems = { ...selectedItems };
-                                  delete newSelectedItems[group.ruleId][productId];
-                                  if (Object.keys(newSelectedItems[group.ruleId]).length === 0) {
-                                    delete newSelectedItems[group.ruleId];
-                                  }
-                                  setSelectedItems(newSelectedItems);
-                                  // Also remove lot selection
-                                  const newLotSelections = { ...lotSelections };
-                                  delete newLotSelections[item.id];
-                                  setLotSelections(newLotSelections);
-                                }}
-                              >
-                                <CloseIcon width={16} height={16} color="#dc3545" />
-                              </TouchableOpacity>
-                            </View>
-                          );
-                        }).filter(item => item !== null);
-                      })}
+                      {selectedItemsList.map((item, index) => (
+                        <View key={`${item.ruleId}-${item.id}-${index}`} style={styles.selectedItemRow}>
+                          <View style={styles.selectedItemInfo}>
+                            <Text style={styles.selectedItemName}>{item.name}</Text>
+                            <Text style={styles.selectedItemDetails}>
+                              Quantity: {item.quantity}
+                              {item.lot_name && ` • Lot: ${item.lot_name}`}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={styles.removeSelectedButton}
+                            onPress={() => {
+                              React.startTransition(() => {
+                                const newSelectedItems = { ...selectedItems };
+                                delete newSelectedItems[item.ruleId!][item.id];
+                                if (Object.keys(newSelectedItems[item.ruleId!]).length === 0) {
+                                  delete newSelectedItems[item.ruleId!];
+                                }
+                                setSelectedItems(newSelectedItems);
+                                // Also remove lot selection
+                                const newLotSelections = { ...lotSelections };
+                                delete newLotSelections[item.id];
+                                setLotSelections(newLotSelections);
+                              });
+                            }}
+                          >
+                            <CloseIcon width={16} height={16} color="#dc3545" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
                     </View>
                   )}
                 </ScrollView>
@@ -997,13 +1061,16 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                   <TouchableOpacity
                     style={[
                       styles.applyButton,
-                      Object.keys(selectedItems).length === 0 && styles.disabledButton,
+                      applyButtonState.isDisabled && styles.disabledButton,
                     ]}
                     onPress={handleApply}
-                    disabled={Object.keys(selectedItems).length === 0}
+                    disabled={applyButtonState.isDisabled}
+                    activeOpacity={0.7}
                   >
                     <CheckIcon width={20} height={20} color="#fff" />
-                    <Text style={styles.applyButtonText}>Apply Selected Items</Text>
+                    <Text style={styles.applyButtonText}>
+                      {applyButtonState.buttonText}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -1064,7 +1131,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   );
 };
 
-const QuantitySelectionModal = ({
+const QuantitySelectionModal = React.memo(({
   visible,
   onClose,
   product,
@@ -1132,9 +1199,11 @@ const QuantitySelectionModal = ({
       </View>
     </Modal>
   );
-};
+});
 
-const LotSelectionModal = ({
+QuantitySelectionModal.displayName = 'QuantitySelectionModal';
+
+const LotSelectionModal = React.memo(({
   visible,
   onClose,
   product,
@@ -1258,7 +1327,9 @@ const LotSelectionModal = ({
       </View>
     </Modal>
   );
-};
+});
+
+LotSelectionModal.displayName = 'LotSelectionModal';
 
 const styles = StyleSheet.create({
   modalOverlay: {
@@ -1407,6 +1478,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   applyButtonText: {
     fontSize: 16,
@@ -1416,6 +1492,8 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     backgroundColor: '#ccc',
+    elevation: 0,
+    shadowOpacity: 0,
   },
   loader: {
     flex: 1,
@@ -1638,4 +1716,7 @@ const styles = StyleSheet.create({
   // ... rest of your existing styles
 });
 
-export default FreeIssueModal;
+export default React.memo(FreeIssueModal);
+
+// Add display name for debugging
+React.memo(FreeIssueModal).displayName = 'FreeIssueModal';

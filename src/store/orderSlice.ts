@@ -87,7 +87,7 @@ export const orderSlice = createSlice({
     setCurrentItems: (state, action: PayloadAction<OrderItem[]>) => {
       state.currentItems = action.payload;
 
-      // Ensure lot information is saved to AsyncStorage with all fields
+      // Non-blocking AsyncStorage save for better performance
       const itemsToSave = action.payload.map(item => ({
         ...item,
         // Explicitly preserve lot fields
@@ -97,18 +97,26 @@ export const orderSlice = createSlice({
         pack_lot_ids: item.pack_lot_ids || [],
       }));
 
-      AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave));
-      console.log(
-        '💾 Saving to AsyncStorage with lot info:',
-        itemsToSave.map(item => ({
-          id: item.id,
-          name: item.name,
-          quantity: item.quantity,
-          lot_id: item.lot_id,
-          lot_name: item.lot_name,
-          pack_lot_ids: item.pack_lot_ids,
-        })),
-      );
+      // Use setTimeout to make AsyncStorage non-blocking
+      setTimeout(() => {
+        AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave))
+          .then(() => {
+            console.log(
+              '💾 Saved to AsyncStorage with lot info:',
+              itemsToSave.map(item => ({
+                id: item.id,
+                name: item.name,
+                quantity: item.quantity,
+                lot_id: item.lot_id,
+                lot_name: item.lot_name,
+                pack_lot_ids: item.pack_lot_ids?.length || 0,
+              }))
+            );
+          })
+          .catch(error => {
+            console.error('❌ Failed to save to AsyncStorage:', error);
+          });
+      }, 0);
     },
     updateItemLotInfo: (
       state,
