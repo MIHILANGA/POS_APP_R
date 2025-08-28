@@ -17,6 +17,7 @@ import {
   CloseIcon,
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
+import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
 
@@ -167,22 +168,36 @@ const LoginScreen = () => {
         }
 
         if (data.result && data.result.uid && session_id) {
+          const userId = data.result.uid;
+          const companyId = data.result.company_id || 1;
+
           dispatch(login(username));
           await AsyncStorage.setItem('username', username);
-          await AsyncStorage.setItem('user_id', data.result.uid.toString());
-          await AsyncStorage.setItem('company_id', (data.result.company_id || 1).toString());
+          await AsyncStorage.setItem('user_id', userId.toString());
+          await AsyncStorage.setItem('company_id', companyId.toString());
           await AsyncStorage.setItem('lastServerAddress', formattedAddress);
           await AsyncStorage.setItem('lastDatabase', database);
           await AsyncStorage.setItem('session_id', session_id);
+          await AsyncStorage.setItem('password', password); // Store for API calls
 
           // Fetch and store company details
           try {
             console.log('🏢 Fetching company details after login...');
-            await CompanyService.fetchAndStoreCompanyDetails(data.result.company_id || 1);
+            await CompanyService.fetchAndStoreCompanyDetails(companyId);
             console.log('✅ Company details stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch company details:', error);
             // Don't fail login if company fetch fails
+          }
+
+          // Fetch and store employee profile
+          try {
+            console.log('👤 Fetching employee profile after login...');
+            await EmployeeService.fetchAndStoreEmployeeProfile(userId);
+            console.log('✅ Employee profile stored successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch employee profile:', error);
+            // Don't fail login if employee profile fetch fails
           }
 
           // Fetch and store payment data (journals and payment methods)
@@ -229,6 +244,14 @@ const LoginScreen = () => {
 
   const handleLogoutCleanup = async () => {
     await AsyncStorage.removeItem('username');
+    await AsyncStorage.removeItem('user_id');
+    await AsyncStorage.removeItem('company_id');
+    await AsyncStorage.removeItem('session_id');
+    await AsyncStorage.removeItem('password');
+    await AsyncStorage.removeItem('employee_profile');
+    await AsyncStorage.removeItem('company_details');
+    await CompanyService.clearCompanyData();
+    await EmployeeService.clearEmployeeProfile();
   };
 
   // For DashboardScreen: call handleLogoutCleanup on logout

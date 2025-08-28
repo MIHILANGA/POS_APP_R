@@ -2,8 +2,39 @@ import database from '../database';
 import Company from '../database/models/Company';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+export interface CompanyDetails {
+  id: number;
+  name: string;
+  street?: string;
+  street2?: string;
+  city?: string;
+  state_id?: [number, string];
+  zip?: string;
+  country_id?: [number, string];
+  phone?: string;
+  mobile?: string;
+  email?: string;
+  website?: string;
+  vat?: string;
+  company_registry?: string;
+  logo?: string; // Base64 encoded company logo
+  currency_id?: [number, string];
+  currency_name?: string;
+  currency_symbol?: string;
+  partner_id?: [number, string];
+  report_header?: string;
+  report_footer?: string;
+  paperformat_id?: [number, string];
+  external_report_layout_id?: [number, string];
+  base_onboarding_company_state?: string;
+  favicon?: string;
+  font?: string;
+  primary_color?: string;
+  secondary_color?: string;
+}
+
 export class CompanyService {
-  // Fetch company details from Odoo and store in WatermelonDB
+  // Fetch company details from Odoo and store in WatermelonDB and AsyncStorage
   static async fetchAndStoreCompanyDetails(companyId: number): Promise<Company | null> {
     try {
       console.log('🏢 Fetching company details for ID:', companyId);
@@ -16,7 +47,7 @@ export class CompanyService {
         throw new Error('Missing server address or session ID');
       }
 
-      // Fetch company details from Odoo
+      // Fetch company details from Odoo with expanded fields
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -28,7 +59,9 @@ export class CompanyService {
             fields: [
               'id', 'name', 'street', 'street2', 'city', 'state_id', 'zip', 'country_id',
               'phone', 'mobile', 'email', 'website', 'vat', 'company_registry',
-              'logo', 'currency_id',
+              'logo', 'currency_id', 'partner_id', 'report_header', 'report_footer',
+              'paperformat_id', 'external_report_layout_id', 'base_onboarding_company_state',
+              'favicon', 'font', 'primary_color', 'secondary_color'
             ],
           },
         },
@@ -99,9 +132,25 @@ export class CompanyService {
         }
       }
 
+      // Store complete company details in AsyncStorage
+      const companyDetails: CompanyDetails = {
+        ...companyData,
+        currency_name: currencyName,
+        currency_symbol: currencySymbol,
+      };
+      
+      await AsyncStorage.setItem('company_details', JSON.stringify(companyDetails));
+      console.log('✅ Company details stored in AsyncStorage:', {
+        id: companyDetails.id,
+        name: companyDetails.name,
+        email: companyDetails.email,
+        phone: companyDetails.phone,
+        hasLogo: !!companyDetails.logo,
+      });
+
       // Store company in WatermelonDB
       const company = await this.storeCompanyInDB(companyData, currencyName, currencySymbol);
-      console.log('✅ Company stored successfully:', company.name);
+      console.log('✅ Company stored successfully in WatermelonDB:', company.name);
 
       return company;
     } catch (error) {
@@ -154,6 +203,37 @@ export class CompanyService {
     });
 
     return company;
+  }
+
+  // Get stored company details from AsyncStorage
+  static async getStoredCompanyDetails(): Promise<CompanyDetails | null> {
+    try {
+      const companyData = await AsyncStorage.getItem('company_details');
+      if (companyData) {
+        return JSON.parse(companyData) as CompanyDetails;
+      }
+      return null;
+    } catch (error) {
+      console.error('❌ Error getting stored company details:', error);
+      return null;
+    }
+  }
+
+  // Get company logo as base64 string
+  static async getCompanyLogo(): Promise<string | null> {
+    try {
+      const companyDetails = await this.getStoredCompanyDetails();
+      if (companyDetails && companyDetails.logo) {
+        // Return the base64 image data (already includes data:image/jpeg;base64, prefix from Odoo)
+        return companyDetails.logo.startsWith('data:') 
+          ? companyDetails.logo 
+          : `data:image/jpeg;base64,${companyDetails.logo}`;
+      }
+      return null;
+    } catch (error) {
+      console.error('❌ Error getting company logo:', error);
+      return null;
+    }
   }
 
   // Get stored company details
@@ -225,6 +305,7 @@ export class CompanyService {
   // Clear company data (for logout)
   static async clearCompanyData(): Promise<void> {
     try {
+      // Clear from WatermelonDB
       const companiesCollection = database.collections.get<Company>('companies');
       const companies = await companiesCollection.query().fetch();
 
@@ -234,7 +315,10 @@ export class CompanyService {
         });
       }
 
-      console.log('✅ Company data cleared');
+      // Clear from AsyncStorage
+      await AsyncStorage.removeItem('company_details');
+
+      console.log('✅ Company data cleared from both WatermelonDB and AsyncStorage');
     } catch (error) {
       console.error('❌ Error clearing company data:', error);
     }

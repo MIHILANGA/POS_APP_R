@@ -40,6 +40,8 @@ import CustomerService from '../services/CustomerService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
+import { useUserProfile } from '../hooks/useUserProfile';
+import { EmployeeProfile } from '../services/EmployeeService';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -162,8 +164,28 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   } | null>(null);
   const [offlineCustomers, setOfflineCustomers] = useState<any[]>([]);
   const [loadingOfflineCustomers, setLoadingOfflineCustomers] = useState(false);
+  
+  // Add user profile hook to get employee data
+  const { employee, company, companyLogo, loading: profileLoading } = useUserProfile();
 
   const dispatch = useDispatch();
+
+  // Helper function to get sales rep contact number
+  const getSalesRepContact = (): string | null => {
+    if (!employee) return null;
+    
+    // Prefer mobile phone, then work phone
+    if (employee.mobile_phone) return employee.mobile_phone;
+    if (employee.work_phone) return employee.work_phone;
+    
+    return null;
+  };
+
+  // Helper function to get sales rep name (fallback to cashier name)
+  const getSalesRepName = (): string => {
+    if (employee?.name) return employee.name;
+    return displayData?.cashierName || 'Unknown';
+  };
 
   // Add debug logging for customer data
   useEffect(() => {
@@ -260,8 +282,24 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const loadCompanyData = async () => {
       try {
-        const company = await CompanyService.getCompanyForReceipt();
-        setCompanyData(company);
+        // First try to get company data from the user profile hook
+        if (company && companyLogo) {
+          setCompanyData({
+            name: company.name || 'Your Company Name',
+            address: company.street ? [company.street] : ['Your Company Address'],
+            phone: company.phone || null,
+            email: company.email || null,
+            website: company.website || null,
+            vat: company.vat || null,
+            logo: companyLogo,
+            currencySymbol: company.currency_symbol || 'Rs',
+          });
+          return;
+        }
+
+        // Fallback to the existing CompanyService method
+        const companyFromService = await CompanyService.getCompanyForReceipt();
+        setCompanyData(companyFromService);
       } catch (error) {
         console.error('❌ Error loading company data:', error);
         // Use fallback company data
@@ -278,7 +316,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       }
     };
     loadCompanyData();
-  }, []);
+  }, [company, companyLogo]);
 
   // Get display data (prefer database, fallback to route params)
   const getDisplayData = () => {
@@ -582,19 +620,23 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : '<div class="company-details">http://www.malindudairy.com</div>'}
           </div>
 
-          <div class="divider"></div>
+            <div class="divider"></div>
 
-          <!-- Sales Officer and Customer -->
-          <div class="info-row">
-            <span style="font-weight: 500;">Sales officer</span>
-            <span>${displayData.cashierName}</span>
-          </div>
-          <div class="info-row">
-            <span style="font-weight: 500;">Customer</span>
-            <span>${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</span>
-          </div>
-
-          <div class="divider"></div>
+            <!-- Sales Officer and Customer -->
+            <div class="info-row">
+              <span style="font-weight: 500;">Sales officer</span>
+              <span>${getSalesRepName()}</span>
+            </div>
+            ${getSalesRepContact() ? `
+            <div class="info-row">
+              <span style="font-weight: 500;">Sales rep contact</span>
+              <span>${getSalesRepContact()}</span>
+            </div>
+            ` : ''}
+            <div class="info-row">
+              <span style="font-weight: 500;">Customer</span>
+              <span>${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</span>
+            </div>          <div class="divider"></div>
 
           <!-- Order Details -->
           <div class="order-details">
@@ -780,6 +822,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               <div class="content">
                 <p>Thank you for your purchase!</p>
                 <p><strong>Order Date:</strong> ${new Date(displayData.dateOrder).toLocaleDateString()}</p>
+                <p><strong>Sales Officer:</strong> ${getSalesRepName()}</p>
+                ${getSalesRepContact() ? `<p><strong>Sales Rep Contact:</strong> ${getSalesRepContact()}</p>` : ''}
+                <p><strong>Customer:</strong> ${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</p>
                 <p><strong>Total Amount:</strong> LKR ${displayData.amountTotal.toFixed(2)}</p>
                 
                 <div style="border: 1px solid #ddd; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
@@ -1636,8 +1681,16 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             {/* Sales Officer */}
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Sales officer</Text>
-              <Text style={styles.infoValue}>{displayData.cashierName}</Text>
+              <Text style={styles.infoValue}>{getSalesRepName()}</Text>
             </View>
+
+            {/* Sales Rep Contact (only show if available) */}
+            {getSalesRepContact() && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Sales rep contact</Text>
+                <Text style={styles.infoValue}>{getSalesRepContact()}</Text>
+              </View>
+            )}
 
             {/* Customer Info */}
             {orderDetails?.customer ? (
