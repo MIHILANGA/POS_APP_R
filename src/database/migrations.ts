@@ -14,5 +14,17 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 20 to 21: Add payment_direction field to payment_methods table
+    {
+      toVersion: 21,
+      steps: [
+        addColumns({
+          table: 'payment_methods',
+          columns: [
+            {name: 'payment_direction', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

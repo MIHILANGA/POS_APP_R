@@ -179,7 +179,7 @@ export class JournalService {
       }
 
       // Fetch payment method lines from account.payment.method.line
-      // Only for journals that have is_allow_for_app=true
+      // Only for journals that have is_allow_for_app=true AND only inbound payment methods
       const paymentMethods = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.payment.method.line',
         method: 'search_read',
@@ -188,6 +188,7 @@ export class JournalService {
             ['journal_id.company_id', '=', parseInt(companyId, 10)],
             ['journal_id.type', 'in', ['cash', 'bank']], // Only cash and bank journals
             ['journal_id.is_allow_for_app', '=', true], // ✅ Only for app-allowed journals
+            ['payment_method_id.payment_type', '=', 'inbound'], // ✅ Only inbound payment methods
           ],
           [
             'id', 'name', 'code', 'payment_type', 'journal_id',
@@ -197,7 +198,7 @@ export class JournalService {
         kwargs: {},
       });
 
-      console.log(`💳 Found ${paymentMethods.length} payment method lines for app-allowed journals`);
+      console.log(`💳 Found ${paymentMethods.length} INBOUND payment method lines for app-allowed journals`);
 
       // Store payment methods in WatermelonDB
       await database.write(async () => {
@@ -221,7 +222,7 @@ export class JournalService {
             const methodRecord = database.collections.get<PaymentMethod>('payment_methods').prepareCreate(record => {
               record.odooId = method.id;
               record.name = method.name || `Payment Method ${i + 1}`;
-              record.type = method.payment_type || 'inbound'; // Use payment_type from payment method line
+              record.type = 'inbound'; // ✅ All payment methods are inbound since we filtered for them
               record.usePaymentTerminal = false; // Default for payment method lines
               record.isCashCount = false; // Default for payment method lines
               record.splitTransactions = false; // Default for payment method lines
@@ -229,6 +230,7 @@ export class JournalService {
               record.sessionId = 0; // Will be updated when session starts
               record.isActive = true;
               record.journalId = method.journal_id ? method.journal_id[0] : 0;
+              record.paymentDirection = 'inbound'; // ✅ Explicitly set as inbound
             });
             
             methodRecords.push(methodRecord);
@@ -268,7 +270,7 @@ export class JournalService {
       
       // Sync payment methods for the allowed journals
       const paymentMethods = await this.fetchAndStorePaymentMethods();
-      console.log(`💳 Synced ${paymentMethods.length} payment methods for app-allowed journals`);
+      console.log(`💳 Synced ${paymentMethods.length} INBOUND payment methods for app-allowed journals`);
 
       // Verify what was actually stored in local database
       const storedJournals = await database.collections.get<Journal>('journals').query().fetch();
@@ -457,6 +459,7 @@ export class JournalService {
             ['journal_id.company_id', '=', parseInt(companyId, 10)],
             ['journal_id.type', 'in', ['cash', 'bank']],
             ['journal_id.is_allow_for_app', '=', true],
+            ['payment_method_id.payment_type', '=', 'inbound'], // ✅ Only inbound payment methods
           ],
           [
             'id', 'name', 'code', 'payment_type', 'journal_id',
@@ -466,7 +469,7 @@ export class JournalService {
         kwargs: {},
       });
 
-      console.log('🐛 DEBUG: Payment methods for app-allowed journals:', paymentMethods.map((pm: any) => ({
+      console.log('🐛 DEBUG: INBOUND payment methods for app-allowed journals:', paymentMethods.map((pm: any) => ({
         id: pm.id,
         name: pm.name,
         payment_type: pm.payment_type,

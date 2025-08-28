@@ -237,7 +237,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         // Log the sync results for debugging
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
-        console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+        console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
         
       } catch (journalError) {
         console.error('❌ Error syncing journals and payment methods:', journalError);
@@ -416,8 +416,8 @@ const ProductScreen = ({ route, navigation }: any) => {
             const { JournalService } = await import('../services/JournalService');
             const syncResult = await JournalService.syncAllPaymentData();
             console.log('✅ Journals and payment methods synced:', syncResult);
-            console.log(`📊 Sync summary: ${syncResult.journalsSynced} from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
-            console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+            console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
+            console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
           }).catch(error => {
             console.error('❌ Error syncing journals and payment methods:', error);
           }),

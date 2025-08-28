@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 20, // 🚀 Increment version for is_allow_for_app field
+  version: 21, // 🚀 Increment version for payment_direction field
   tables: [
     tableSchema({
       name: 'journals',
@@ -67,6 +67,7 @@ export default appSchema({
         {name: 'session_id', type: 'number'},
         {name: 'is_active', type: 'boolean'},
         {name: 'journal_id', type: 'number'},
+        {name: 'payment_direction', type: 'string', isOptional: true}, // 🚀 Add missing field
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
