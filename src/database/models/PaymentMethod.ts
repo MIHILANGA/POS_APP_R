@@ -19,6 +19,7 @@ export default class PaymentMethod extends Model {
   @field('session_id') sessionId!: number;
   @field('is_active') isActive!: boolean;
   @field('journal_id') journalId!: number;
+  @field('payment_direction') paymentDirection?: string; // 🚀 New field: 'inbound', 'outbound', 'both' (optional for migration)
 
   @readonly @date('created_at') createdAt!: Date;
   @readonly @date('updated_at') updatedAt!: Date;

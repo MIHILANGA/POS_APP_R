@@ -16,6 +16,13 @@ export class PaymentRepository {
       .fetch();
   }
 
+  // 🚀 Get journals allowed for app use (now redundant since server-side filtering)
+  // Note: getActiveJournals() now returns only is_allow_for_app=true journals
+  static async getAppAllowedJournals() {
+    // Since we filter at server level, all active journals are app-allowed
+    return await this.getActiveJournals();
+  }
+
   static async getJournalById(id: string) {
     return await database.collections.get<Journal>('journals').find(id);
   }
@@ -47,6 +54,14 @@ export class PaymentRepository {
       .fetch();
   }
 
+  // 🚀 Get inbound payment methods (in-memory filtering)
+  static async getInboundPaymentMethods() {
+    const activePaymentMethods = await this.getActivePaymentMethods();
+    return activePaymentMethods.filter(method => 
+      method.paymentDirection === 'inbound' || method.paymentDirection === 'both'
+    );
+  }
+
   static async getPaymentMethodById(id: string) {
     return await database.collections.get<PaymentMethod>('payment_methods').find(id);
   }
@@ -64,6 +79,15 @@ export class PaymentRepository {
       .get<PaymentMethod>('payment_methods')
       .query(Q.where('journal_id', journalId))
       .fetch();
+  }
+
+  // 🚀 Get inbound payment methods for a specific journal (in-memory filtering)
+  static async getInboundPaymentMethodsByJournal(journalId: number) {
+    const journalMethods = await this.getPaymentMethodsByJournal(journalId);
+    const activeMethods = journalMethods.filter(method => method.isActive);
+    return activeMethods.filter(method => 
+      method.paymentDirection === 'inbound' || method.paymentDirection === 'both'
+    );
   }
 
   static async getPaymentMethodsByType(type: string) {

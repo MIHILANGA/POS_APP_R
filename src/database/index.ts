@@ -1,6 +1,7 @@
 import {Database} from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import schema from './schema';
+import migrations from './migrations';
 import Customer from './models/Customer';
 import OfflineCustomer from './models/OfflineCustomer';
 import PaymentMethod from './models/PaymentMethod';
@@ -21,6 +22,7 @@ import PaymentLine from './models/PaymentLine';
 
 const adapter = new SQLiteAdapter({
   schema,
+  migrations, // 🚀 Add migrations support
 });
 
 const database = new Database({

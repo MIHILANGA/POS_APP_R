@@ -1,0 +1,18 @@
+import {schemaMigrations, addColumns} from '@nozbe/watermelondb/Schema/migrations';
+
+export default schemaMigrations({
+  migrations: [
+    // Migration from version 19 to 20: Add is_allow_for_app field to journals table
+    {
+      toVersion: 20,
+      steps: [
+        addColumns({
+          table: 'journals',
+          columns: [
+            {name: 'is_allow_for_app', type: 'boolean', isOptional: true},
+          ],
+        }),
+      ],
+    },
+  ],
+});

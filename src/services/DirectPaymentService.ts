@@ -28,13 +28,14 @@ export interface DirectPaymentResult {
 export class DirectPaymentService {
   /**
    * Get all available journals for payment selection
+   * Only returns journals with is_allow_for_app=True (now filtered at server level)
    */
   static async getAvailableJournals(): Promise<Journal[]> {
     try {
-      // Get active journals that can be used for payments
+      // Get all active journals (now already filtered by is_allow_for_app=true from server)
       const journals = await PaymentRepository.getActiveJournals();
 
-      // Filter for payment-relevant journal types (cash, bank)
+      // Filter for payment-relevant journal types (cash, bank) - optional additional filtering
       const paymentJournals = journals.filter(
         journal =>
           journal.type === 'cash' ||
@@ -42,7 +43,22 @@ export class DirectPaymentService {
           journal.isPosJournal,
       );
 
-      console.log('💳 Available payment journals:', paymentJournals.length);
+      console.log('💳 Available app-allowed payment journals:', paymentJournals.length);
+      console.log('📋 Journal details:', paymentJournals.map(j => ({
+        id: j.odooId,
+        name: j.name,
+        type: j.type,
+        isAllowForApp: j.isAllowForApp,
+        isActive: j.isActive,
+      })));
+      
+      if (paymentJournals.length === 0) {
+        console.warn('⚠️ No app-allowed journals found! Check:');
+        console.warn('   1. Journals in Odoo have is_allow_for_app=True');
+        console.warn('   2. Journal sync completed successfully');
+        console.warn('   3. Journals are of type cash or bank');
+      }
+      
       return paymentJournals;
     } catch (error) {
       console.error('Error fetching available journals:', error);
@@ -52,11 +68,20 @@ export class DirectPaymentService {
 
   /**
    * Get all available payment methods
+   * Only returns inbound payment methods
    */
   static async getAvailablePaymentMethods(): Promise<PaymentMethod[]> {
     try {
-      const paymentMethods = await PaymentRepository.getActivePaymentMethods();
-      console.log('💳 Available payment methods:', paymentMethods.length);
+      const paymentMethods = await PaymentRepository.getInboundPaymentMethods();
+      console.log('💳 Available inbound payment methods:', paymentMethods.length);
+      console.log('📋 Payment method details:', paymentMethods.map(pm => ({
+        id: pm.odooId,
+        name: pm.name,
+        type: pm.type,
+        paymentDirection: pm.paymentDirection,
+        journalId: pm.journalId,
+      })));
+      
       return paymentMethods;
     } catch (error) {
       console.error('Error fetching available payment methods:', error);
@@ -365,17 +390,23 @@ export class DirectPaymentService {
 
   /**
    * Get payment methods for a specific journal
+   * Only returns inbound payment methods
    */
   static async getPaymentMethodsForJournal(
     journalId: number,
   ): Promise<PaymentMethod[]> {
     try {
-      const paymentMethods = await PaymentRepository.getPaymentMethodsByJournal(
-        journalId,
-      );
+      const paymentMethods = await PaymentRepository.getInboundPaymentMethodsByJournal(journalId);
 
-      const activeMethods = paymentMethods.filter(method => method.isActive);
-      return activeMethods;
+      console.log(`💳 Loaded inbound payment methods for journal ${journalId}:`, paymentMethods.length);
+      console.log('📋 Payment method details:', paymentMethods.map(pm => ({
+        id: pm.odooId,
+        name: pm.name,
+        type: pm.type,
+        paymentDirection: pm.paymentDirection,
+      })));
+
+      return paymentMethods;
     } catch (error) {
       console.error('Error fetching payment methods for journal:', error);
       return [];

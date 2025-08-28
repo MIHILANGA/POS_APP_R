@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 19, // 🚀 Increment version for new free item fields
+  version: 20, // 🚀 Increment version for is_allow_for_app field
   tables: [
     tableSchema({
       name: 'journals',
@@ -17,6 +17,7 @@ export default appSchema({
         {name: 'currency_symbol', type: 'string', isOptional: true},
         {name: 'company_id', type: 'number'},
         {name: 'is_active', type: 'boolean'},
+        {name: 'is_allow_for_app', type: 'boolean', isOptional: true}, // 🚀 Add missing field
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],

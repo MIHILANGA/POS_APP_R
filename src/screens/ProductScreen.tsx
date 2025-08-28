@@ -228,6 +228,22 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Don't fail the entire sync if pricelist sync fails
       }
 
+      // Also sync journals and payment methods data
+      console.log('🏦💳 Syncing journals and payment methods...');
+      try {
+        const { JournalService } = await import('../services/JournalService');
+        const syncResult = await JournalService.syncAllPaymentData();
+        console.log('✅ Journals and payment methods synced:', syncResult);
+        
+        // Log the sync results for debugging
+        console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
+        console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+        
+      } catch (journalError) {
+        console.error('❌ Error syncing journals and payment methods:', journalError);
+        // Don't fail the entire sync if journal sync fails
+      }
+
       // Now reload data from database to update UI
       console.log('🔄 Reloading data from updated database...');
       const dbProducts = await loadProductsFromDB();
@@ -250,7 +266,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       setTimeout(() => {
         Alert.alert(
           'Sync Complete',
-          `Successfully synced ${syncStatus.unsyncedOrders} orders and fetched ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
+          `Successfully synced ${syncStatus.unsyncedOrders} orders and fetched ${dbProducts.length} products, ${localCategories.length} categories, journals, payment methods, and pricelist data from server.`,
           [{ text: 'OK' }]
         );
       }, 100);
@@ -394,7 +410,19 @@ const ProductScreen = ({ route, navigation }: any) => {
             console.error('❌ Error fetching customers from Odoo:', error);
           }),
 
-          // 4. Sync Pricelist Data
+          // 4. Sync Journals and Payment Methods Data
+          new Promise(resolve => setTimeout(resolve, 750)).then(async () => {
+            console.log('🏦💳 Syncing journals and payment methods...');
+            const { JournalService } = await import('../services/JournalService');
+            const syncResult = await JournalService.syncAllPaymentData();
+            console.log('✅ Journals and payment methods synced:', syncResult);
+            console.log(`📊 Sync summary: ${syncResult.journalsSynced} from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
+            console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+          }).catch(error => {
+            console.error('❌ Error syncing journals and payment methods:', error);
+          }),
+
+          // 5. Sync Pricelist Data
           new Promise(resolve => setTimeout(resolve, 900)).then(async () => {
             console.log('💰 Syncing pricelist data...');
             const pricelistService = PricelistService.getInstance();
@@ -1959,6 +1987,116 @@ const ProductScreen = ({ route, navigation }: any) => {
                   Sync Data {!isOnline && '(Offline)'}
                 </Text>
               </View>
+            </TouchableOpacity>
+
+            {/* Debug Journal Field Option */}
+            <TouchableOpacity
+              style={{ 
+                padding: 20, 
+                borderBottomWidth: 1, 
+                borderBottomColor: '#eee',
+                backgroundColor: '#f8f9fa' 
+              }}
+              onPress={async () => {
+                setShowActionModal(false);
+                try {
+                  const { JournalService } = await import('../services/JournalService');
+                  const debugResult = await JournalService.debugJournalField();
+                  Alert.alert(
+                    'Journal Debug Info',
+                    `Total journals: ${debugResult.total}\nAllowed for app: ${debugResult.allowed}\n\nCheck console for detailed logs.`,
+                    [{ text: 'OK' }]
+                  );
+                } catch (error) {
+                  Alert.alert(
+                    'Debug Error',
+                    `Error checking journals: ${error instanceof Error ? error.message : String(error)}`,
+                    [{ text: 'OK' }]
+                  );
+                }
+              }}
+            >
+              <Text style={{ fontSize: 16, color: '#6c757d', textAlign: 'center' }}>🐛 Debug Journal Field</Text>
+            </TouchableOpacity>
+
+            {/* Debug Local Database Option */}
+            <TouchableOpacity
+              style={{ 
+                padding: 20, 
+                borderBottomWidth: 1, 
+                borderBottomColor: '#eee',
+                backgroundColor: '#fff3cd' 
+              }}
+              onPress={async () => {
+                setShowActionModal(false);
+                try {
+                  const { JournalService } = await import('../services/JournalService');
+                  const localResult = await JournalService.debugLocalJournals();
+                  Alert.alert(
+                    'Local Database Debug',
+                    `Local journals: ${localResult.totalLocal}\nLocal allowed: ${localResult.allowedLocal}\n\nCheck console for detailed logs.`,
+                    [{ text: 'OK' }]
+                  );
+                } catch (error) {
+                  Alert.alert(
+                    'Local Debug Error',
+                    `Error checking local database: ${error instanceof Error ? error.message : String(error)}`,
+                    [{ text: 'OK' }]
+                  );
+                }
+              }}
+            >
+              <Text style={{ fontSize: 16, color: '#856404', textAlign: 'center' }}>🏪 Debug Local Database</Text>
+            </TouchableOpacity>
+
+            {/* Compare Odoo vs Local Journals */}
+            <TouchableOpacity
+              style={{ 
+                padding: 20, 
+                borderBottomWidth: 1, 
+                borderBottomColor: '#eee',
+                backgroundColor: '#e7f3ff' 
+              }}
+              onPress={async () => {
+                setShowActionModal(false);
+                try {
+                  const { JournalService } = await import('../services/JournalService');
+                  
+                  console.log('🔍 COMPARISON: Starting Odoo vs Local comparison...');
+                  
+                  // Check Odoo first
+                  const odooResult = await JournalService.debugJournalField();
+                  console.log('🔍 COMPARISON: Odoo results:', odooResult);
+                  
+                  // Check local database
+                  const localResult = await JournalService.checkLocalJournals();
+                  console.log('🔍 COMPARISON: Local results:', localResult);
+                  
+                  // Check payment methods
+                  const odooPaymentMethods = await JournalService.debugPaymentMethods();
+                  const localPaymentMethods = await JournalService.checkLocalPaymentMethods();
+                  console.log('🔍 PAYMENT METHODS: Odoo vs Local:', { odooPaymentMethods, localPaymentMethods });
+                  
+                  Alert.alert(
+                    'Journal & Payment Method Comparison',
+                    `Journals - Odoo: ${odooResult.total} total, ${odooResult.allowed} allowed\n` +
+                    `Journals - Local: ${localResult.count} stored, ${localResult.allowedCount} allowed\n\n` +
+                    `Payment Methods - Odoo: ${odooPaymentMethods.total}\n` +
+                    `Payment Methods - Local: ${localPaymentMethods.count}\n\n` +
+                    `Expected match: ${odooResult.allowed === localResult.allowedCount ? '✅ YES' : '❌ NO'}\n\n` +
+                    `Check console for full comparison details.`,
+                    [{ text: 'OK' }]
+                  );
+                } catch (error) {
+                  Alert.alert(
+                    'Comparison Error',
+                    `Error comparing data: ${error instanceof Error ? error.message : String(error)}`,
+                    [{ text: 'OK' }]
+                  );
+                }
+              }}
+            >
+              <Text style={{ fontSize: 16, color: '#0066cc', textAlign: 'center' }}>🔍 Compare Odoo vs Local</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
