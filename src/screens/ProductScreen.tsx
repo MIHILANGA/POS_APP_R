@@ -15,6 +15,7 @@ import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
 import LightOfflineWrapper from '../components/LightOfflineWrapper'; // 🌐 Add offline support
 import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
+import SalesTargetService, { SalesAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
 import {
   WifiOffIcon,
   MenuIcon,
@@ -81,10 +82,9 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [showTargetsModal, setShowTargetsModal] = useState(false);
-  const [todayCompleted, setTodayCompleted] = useState(0);
-  const [monthCompleted, setMonthCompleted] = useState(0);
-  const dailyTarget = 10;
-  const monthlyTarget = 200;
+  const [salesAchievement, setSalesAchievement] = useState<SalesAchievement | null>(null);
+  const [loadingTargets, setLoadingTargets] = useState(false);
+  const [targetsError, setTargetsError] = useState<string | null>(null);
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
   const [showLotDropdown, setShowLotDropdown] = useState(false);
@@ -1042,13 +1042,53 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   useEffect(() => {
     if (showTargetsModal) {
-      const fetchStats = async () => {
-        const todayStats = await OrderService.getInstance().getTodayStats();
-        const monthStats = await OrderService.getInstance().getMonthlyStats();
-        setTodayCompleted(todayStats.orderCount);
-        setMonthCompleted(monthStats.orderCount);
+      const fetchSalesTargetData = async () => {
+        setLoadingTargets(true);
+        setTargetsError(null);
+        
+        try {
+          const salesTargetService = SalesTargetService.getInstance();
+          
+          // Try to get cached data first for instant loading
+          const cachedAchievement = await salesTargetService.getCachedSalesAchievement();
+          if (cachedAchievement) {
+            setSalesAchievement(cachedAchievement);
+          }
+          
+          // Always try to sync fresh data for debugging
+          console.log('🔄 Force syncing sales target data for debugging...');
+          await salesTargetService.syncTargetData();
+          
+          // Fetch fresh achievement data
+          const achievementData = await salesTargetService.fetchSalesAchievement();
+          setSalesAchievement(achievementData);
+          
+          // Cache the fresh data
+          await salesTargetService.cacheSalesAchievement(achievementData);
+          
+        } catch (error) {
+          console.error('❌ Error fetching sales target data:', error);
+          
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          
+          if (errorMessage.includes('404')) {
+            setTargetsError('Sales target addon not found. Please install the pos_sales_value_target addon.');
+          } else {
+            setTargetsError('Failed to load sales targets. Using cached data if available.');
+            
+            // Try to use cached data as fallback
+            const salesTargetService = SalesTargetService.getInstance();
+            const cachedAchievement = await salesTargetService.getCachedSalesAchievement();
+            if (cachedAchievement) {
+              setSalesAchievement(cachedAchievement);
+            }
+          }
+        } finally {
+          setLoadingTargets(false);
+        }
       };
-      fetchStats();
+      
+      fetchSalesTargetData();
     }
   }, [showTargetsModal]);
 
@@ -2047,7 +2087,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Targets Modal */}
+      {/* Sales Targets Modal */}
       <Modal
         visible={showTargetsModal}
         transparent={true}
@@ -2056,27 +2096,140 @@ const ProductScreen = ({ route, navigation }: any) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.reviewModalContent}>
-            <Text style={styles.modalTitle}>Order Targets</Text>
-            <View style={{ marginBottom: 24 }}>
-              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Target</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
-                  <View style={{ width: `${Math.min(todayCompleted / dailyTarget * 100, 100)}%`, height: 10, backgroundColor: '#4a90e2', borderRadius: 5 }} />
-                </View>
-                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>{todayCompleted}/{dailyTarget}</Text>
+            <Text style={styles.modalTitle}>Sales Targets & Achievement</Text>
+            
+            {loadingTargets ? (
+              <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+                <ActivityIndicator size="large" color="#C77BAD" />
+                <Text style={{ marginTop: 12, color: '#666' }}>Loading targets...</Text>
               </View>
-              <Text style={{ fontSize: 14, color: '#666' }}>Completed {todayCompleted} of {dailyTarget} orders today</Text>
-            </View>
-            <View style={{ marginBottom: 24 }}>
-              <Text style={styles.monthlyTargetTitle}>Monthly Target</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
-                  <View style={{ width: `${Math.min(monthCompleted / monthlyTarget * 100, 100)}%`, height: 10, backgroundColor: '#C77BAD', borderRadius: 5 }} />
-                </View>
-                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>{monthCompleted}/{monthlyTarget}</Text>
+            ) : targetsError ? (
+              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                <Text style={{ color: '#dc3545', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                  {targetsError}
+                </Text>
+                {targetsError.includes('addon not found') && (
+                  <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                    <Text style={{ color: '#0066cc', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                      📋 To set up real sales targets:
+                    </Text>
+                    <Text style={{ color: '#0066cc', fontSize: 11, textAlign: 'center', lineHeight: 16 }}>
+                      1. Install the 'pos_sales_value_target' addon in Odoo{'\n'}
+                      2. Go to Sales → Configuration → Sales Targets{'\n'}
+                      3. Create daily and monthly targets for sales reps{'\n'}
+                      4. Restart this app to sync targets
+                    </Text>
+                  </View>
+                )}
+                {salesAchievement && (
+                  <Text style={{ color: '#666', fontSize: 12 }}>
+                    {targetsError.includes('addon not found') ? 'Showing demo data' : 'Showing cached data'}
+                  </Text>
+                )}
               </View>
-              <Text style={{ fontSize: 14, color: '#666' }}>Completed {monthCompleted} of {monthlyTarget} orders this month</Text>
-            </View>
+            ) : null}
+            
+            {salesAchievement ? (
+              <>
+                {/* Check if targets are set */}
+                {salesAchievement.daily_target === 0 && salesAchievement.monthly_target === 0 ? (
+                  <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                    <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                      No Targets Set
+                    </Text>
+                    <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                      No sales targets have been assigned to your user account.
+                    </Text>
+                    <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                      <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                        📋 Your Current Sales:
+                      </Text>
+                      <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                        Today: LKR {salesAchievement.daily_achievement.toFixed(2)}{'\n'}
+                        This Month: LKR {salesAchievement.monthly_achievement.toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <>
+                    {/* Daily Target */}
+                    {salesAchievement.daily_target > 0 && (
+                      <View style={{ marginBottom: 24 }}>
+                        <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                          <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                            <View 
+                              style={{ 
+                                width: `${Math.min(salesAchievement.achievement_percentage_daily, 100)}%`, 
+                                height: 10, 
+                                backgroundColor: salesAchievement.achievement_percentage_daily >= 100 ? '#28a745' : '#4a90e2', 
+                                borderRadius: 5 
+                              }} 
+                            />
+                          </View>
+                          <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                            {salesAchievement.achievement_percentage_daily.toFixed(1)}%
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                          Achieved: LKR {salesAchievement.daily_achievement.toFixed(2)} / LKR {salesAchievement.daily_target.toFixed(2)}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: salesAchievement.achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                          {salesAchievement.achievement_percentage_daily >= 100 
+                            ? '🎉 Daily target achieved!' 
+                            : `LKR ${(salesAchievement.daily_target - salesAchievement.daily_achievement).toFixed(2)} remaining`}
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Monthly Target */}
+                    {salesAchievement.monthly_target > 0 && (
+                      <View style={{ marginBottom: 24 }}>
+                        <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                          <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                            <View 
+                              style={{ 
+                                width: `${Math.min(salesAchievement.achievement_percentage_monthly, 100)}%`, 
+                                height: 10, 
+                                backgroundColor: salesAchievement.achievement_percentage_monthly >= 100 ? '#28a745' : '#C77BAD', 
+                                borderRadius: 5 
+                              }} 
+                            />
+                          </View>
+                          <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                            {salesAchievement.achievement_percentage_monthly.toFixed(1)}%
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                          Achieved: LKR {salesAchievement.monthly_achievement.toFixed(2)} / LKR {salesAchievement.monthly_target.toFixed(2)}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: salesAchievement.achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                          {salesAchievement.achievement_percentage_monthly >= 100 
+                            ? '🎉 Monthly target achieved!' 
+                            : `LKR ${(salesAchievement.monthly_target - salesAchievement.monthly_achievement).toFixed(2)} remaining`}
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Last Updated */}
+                    <View style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                      <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
+                        Last updated: {new Date().toLocaleString()}
+                      </Text>
+                    </View>
+                  </>
+                )}
+              </>
+            ) : !loadingTargets && !targetsError && (
+              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                <Text style={{ color: '#6c757d', fontSize: 14 }}>No target data available</Text>
+                <Text style={{ color: '#6c757d', fontSize: 12, marginTop: 4 }}>
+                  Contact your manager to set up sales targets
+                </Text>
+              </View>
+            )}
+            
             <TouchableOpacity style={styles.closeButton} onPress={() => setShowTargetsModal(false)}>
               <Text style={styles.closeButtonText}>Close</Text>
             </TouchableOpacity>
