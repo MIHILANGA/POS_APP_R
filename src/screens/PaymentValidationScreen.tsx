@@ -12,6 +12,7 @@ import {
   FlatList,
   ActivityIndicator,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -24,6 +25,7 @@ import {
   SearchIcon,
   CloudOffIcon,
 } from '../components/common/SvgIcons';
+import CustomerListModal from '../components/CustomerListModal';
 import DirectPaymentService, { DirectPaymentData } from '../services/DirectPaymentService';
 import CustomerService from '../services/CustomerService';
 import Journal from '../database/models/Journal';
@@ -61,28 +63,14 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [customers, setCustomers] = useState<any[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [filteredCustomers, setFilteredCustomers] = useState<any[]>([]);
 
   // Search state
-  const [customerSearch, setCustomerSearch] = useState('');
   const [unsyncedCount, setUnsyncedCount] = useState(0);
 
   useEffect(() => {
     loadInitialData();
     checkUnsyncedPayments();
   }, []);
-
-  useEffect(() => {
-    // Filter customers based on search
-    if (customerSearch.trim() === '') {
-      setFilteredCustomers(customers);
-    } else {
-      const filtered = customers.filter(customer =>
-        customer.name && customer.name.toLowerCase().includes(customerSearch.toLowerCase())
-      );
-      setFilteredCustomers(filtered);
-    }
-  }, [customerSearch, customers]);
 
   useEffect(() => {
     // Load payment methods when journal changes
@@ -105,7 +93,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
       setCustomers(customersData);
       setJournals(journalsData);
-      setFilteredCustomers(customersData);
 
       console.log('📊 Loaded initial data:', {
         customers: customersData.length,
@@ -237,20 +224,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       Alert.alert('Error', 'Failed to sync payments');
     }
   };
-
-  const renderCustomerItem = ({ item }: { item: any }) => (
-    <TouchableOpacity
-      style={styles.modalItem}
-      onPress={() => {
-        setSelectedCustomer(item);
-        setShowCustomerModal(false);
-        setCustomerSearch('');
-      }}
-    >
-      <Text style={styles.modalItemText}>{item.name}</Text>
-      <Text style={styles.modalItemSubtext}>{item.phone || item.email || 'No contact info'}</Text>
-    </TouchableOpacity>
-  );
 
   const renderJournalItem = ({ item }: { item: Journal }) => (
     <TouchableOpacity
@@ -425,41 +398,14 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       </ScrollView>
 
       {/* Customer Selection Modal */}
-      <Modal
+      <CustomerListModal
         visible={showCustomerModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowCustomerModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Customer</Text>
-              <TouchableOpacity onPress={() => setShowCustomerModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.searchContainer}>
-              <SearchIcon width={20} height={20} color="#666" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search customers..."
-                value={customerSearch}
-                onChangeText={setCustomerSearch}
-                placeholderTextColor="#999"
-              />
-            </View>
-
-            <FlatList
-              data={filteredCustomers}
-              keyExtractor={(item) => item.id.toString()}
-              renderItem={renderCustomerItem}
-              style={styles.modalList}
-            />
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setShowCustomerModal(false)}
+        onSelectCustomer={(customer) => {
+          setSelectedCustomer(customer);
+          setShowCustomerModal(false);
+        }}
+      />
 
       {/* Journal Selection Modal */}
       <Modal
