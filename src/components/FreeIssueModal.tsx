@@ -34,6 +34,7 @@ interface FreeIssueItem {
   quantity: number;
   categ_id: [number, string];
   tracking?: string; // Add tracking field
+  has_lot?: boolean; // 🆕 Add has_lot field for Odoo compatibility
   // Add lot information
   lot_id?: number | null;
   lot_name?: string | null;
@@ -384,6 +385,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               quantity: line.totalFreeQty,
               categ_id: product.categ_id,
               tracking: product.tracking,
+              has_lot: product.tracking === 'lot' || product.tracking === 'serial', // 🆕 Set has_lot field
             }));
 
             return {

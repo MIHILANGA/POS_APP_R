@@ -52,6 +52,9 @@ export class OrderRepository {
       lot_qty_available?: number;
       has_lot: boolean;
       tracking?: string;
+      is_free_item?: boolean; // 🆕 Add free item flag
+      rule_id?: number; // 🆕 Add rule ID for free items
+      rule_description?: string; // 🆕 Add rule description
     }>;
     paymentLines: Array<{
       id?: number;
@@ -184,6 +187,9 @@ export class OrderRepository {
           record.lotQtyAvailable = lineData.lot_qty_available || null;
           record.hasLot = lineData.has_lot;
           record.tracking = lineData.tracking || null;
+          record.isFreeItem = lineData.is_free_item || null; // 🆕 Save free item flag
+          record.ruleId = lineData.rule_id || null; // 🆕 Save rule ID
+          record.ruleDescription = lineData.rule_description || null; // 🆕 Save rule description
         });
         orderLines.push(orderLine);
       }

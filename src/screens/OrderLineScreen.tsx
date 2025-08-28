@@ -68,6 +68,8 @@ interface OrderItem {
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
+  has_lot?: boolean; // 🆕 Add has_lot field for lot tracking
+  tracking?: string; // 🆕 Add tracking field
   pack_lot_ids?: Array<{
     lot_id: number;
     lot_name: string;

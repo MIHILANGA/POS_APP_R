@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 18, // 🚀 Increment version for new indexes
+  version: 19, // 🚀 Increment version for new free item fields
   tables: [
     tableSchema({
       name: 'journals',
@@ -121,6 +121,9 @@ export default appSchema({
         {name: 'lot_qty_available', type: 'number', isOptional: true},
         {name: 'has_lot', type: 'boolean'},
         {name: 'tracking', type: 'string', isOptional: true},
+        {name: 'is_free_item', type: 'boolean', isOptional: true}, // 🆕 Add free item flag
+        {name: 'rule_id', type: 'number', isOptional: true}, // 🆕 Add rule ID for free items
+        {name: 'rule_description', type: 'string', isOptional: true}, // 🆕 Add rule description
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],

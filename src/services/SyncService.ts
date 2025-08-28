@@ -501,9 +501,11 @@ export class OdooSyncService {
           product_id: line.productId,
           name: line.productName || 'Product',
           qty: line.qty,
-          price_unit: line.priceUnit,
-          price_subtotal: line.priceSubtotal,
-          price_subtotal_incl: line.priceSubtotalIncl,
+          // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
+          price_unit: line.isFreeItem ? 0 : line.priceUnit,
+          // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
+          price_subtotal: line.isFreeItem ? 0 : line.priceSubtotal,
+          price_subtotal_incl: line.isFreeItem ? 0 : line.priceSubtotalIncl,
           discount: line.discount || 0,
           tax_ids: [[6, false, line.taxIds ? JSON.parse(line.taxIds) : []]],
           full_product_name: line.fullProductName || line.productName,
@@ -518,6 +520,8 @@ export class OdooSyncService {
         console.log(`📋 Prepared line for product ${line.productId}:`, {
           qty: lineData.qty,
           price_unit: lineData.price_unit,
+          isFreeItem: line.isFreeItem,
+          originalPrice: line.priceUnit,
           hasLots: line.hasLot,
           lotCount: lineData.pack_lot_ids.length,
           uuid: lineData.uuid,
@@ -599,14 +603,17 @@ export class OdooSyncService {
     const lines = orderDetails.orderLines.map((line: OrderLine) => {
       // Prepare lot data if the line has lot numbers
       let packLotIds = [];
-      if (line.hasLot && line.packLotIds && line.packLotIds !== '[]') {
+      // 🆕 CRITICAL FIX: Check for lot data more comprehensively - include free items with lot tracking
+      const hasLotData = (line.hasLot || line.lotId || line.lotName || (line.packLotIds && line.packLotIds !== '[]' && line.packLotIds !== 'null'));
+      
+      if (hasLotData && line.packLotIds && line.packLotIds !== '[]' && line.packLotIds !== 'null') {
         try {
           const parsedLots = JSON.parse(line.packLotIds);
           packLotIds = parsedLots.map((lot: any) => [0, 0, {
             lot_name: lot.lot_name,
             product_id: safeInteger(line.productId),
           }]);
-          console.log(`📦 Line ${line.id} has ${packLotIds.length} lot numbers`);
+          console.log(`📦 Line ${line.id} has ${packLotIds.length} lot numbers, isFreeItem: ${line.isFreeItem}, price: ${line.isFreeItem ? 0 : line.priceUnit}`);
         } catch (error) {
           console.error('❌ Error parsing lot data for line:', error);
           packLotIds = [];
@@ -617,9 +624,11 @@ export class OdooSyncService {
         id: false, // New line
         product_id: safeInteger(line.productId),
         qty: safeDecimal(line.qty, 3), // 3 decimal places for quantity
-        price_unit: safeDecimal(line.priceUnit, 2),
-        price_subtotal: safeDecimal(line.priceSubtotal, 2),
-        price_subtotal_incl: safeDecimal(line.priceSubtotalIncl, 2),
+        // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
+        price_unit: line.isFreeItem ? 0 : safeDecimal(line.priceUnit, 2),
+        // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
+        price_subtotal: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotal, 2),
+        price_subtotal_incl: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotalIncl, 2),
         discount: safeDecimal(line.discount || 0, 2),
         full_product_name: line.fullProductName || line.productName,
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`, // Shorter UUID to avoid integer overflow

@@ -35,6 +35,9 @@ export class PosOrderService {
             lot_name: item.lot_name,
             has_lot: item.has_lot,
             pack_lot_ids: item.pack_lot_ids,
+            isFreeItem: item.isFreeItem,
+            ruleId: item.ruleId,
+            ruleDescription: item.ruleDescription,
           })) || [],
 
         // Payment details analysis
@@ -109,6 +112,10 @@ export class PosOrderService {
               lotName: item.lot_name,
               hasLot: item.has_lot,
               packLotIds: item.pack_lot_ids,
+              isFreeItem: item.isFreeItem,
+              finalPrice: item.isFreeItem ? 0 : (item.price || item.lst_price),
+              ruleId: item.ruleId,
+              ruleDescription: item.ruleDescription,
             },
           );
 
@@ -120,13 +127,16 @@ export class PosOrderService {
               line.productName = item.name;
               line.productUomId = item.product_uom_id || 1;
               line.qty = item.quantity;
-              line.priceUnit = item.price || item.lst_price || 0;
-              line.priceSubtotal =
+              // 🆕 CRITICAL FIX: Set price to 0 for free items (consistent with Odoo logic)
+              line.priceUnit = item.isFreeItem ? 0 : (item.price || item.lst_price || 0);
+              line.priceSubtotal = item.isFreeItem ? 0 : (
                 item.total ||
-                item.quantity * (item.price || item.lst_price || 0);
-              line.priceSubtotalIncl =
+                item.quantity * (item.price || item.lst_price || 0)
+              );
+              line.priceSubtotalIncl = item.isFreeItem ? 0 : (
                 item.total ||
-                item.quantity * (item.price || item.lst_price || 0);
+                item.quantity * (item.price || item.lst_price || 0)
+              );
               line.discount = item.discount || 0;
               line.fullProductName = item.name;
               line.taxIds = item.taxIds || '[]';
@@ -140,6 +150,11 @@ export class PosOrderService {
               line.packLotIds = item.pack_lot_ids
                 ? JSON.stringify(item.pack_lot_ids)
                 : null;
+
+              // 🆕 Free item information
+              line.isFreeItem = item.isFreeItem || false;
+              line.ruleId = item.ruleId || null;
+              line.ruleDescription = item.ruleDescription || null;
             });
 
           orderLines.push(orderLine);
@@ -150,9 +165,13 @@ export class PosOrderService {
             productName: orderLine.productName,
             qty: orderLine.qty,
             priceUnit: orderLine.priceUnit,
+            priceSubtotal: orderLine.priceSubtotal,
             lotId: orderLine.lotId,
             lotName: orderLine.lotName,
             hasLot: orderLine.hasLot,
+            isFreeItem: orderLine.isFreeItem,
+            ruleId: orderLine.ruleId,
+            ruleDescription: orderLine.ruleDescription,
           });
         }
 
@@ -204,6 +223,8 @@ export class PosOrderService {
           itemsCount: orderLines.length,
           paymentsCount: paymentLines.length,
           hasLotInfo: orderLines.some(line => line.lotId !== null),
+          hasFreeItems: orderLines.some(line => line.isFreeItem),
+          freeItemsCount: orderLines.filter(line => line.isFreeItem).length,
           totalAmount: newOrder.amountTotal,
           partnerId: newOrder.partnerId,
           needsSync: newOrder.needsSync,
