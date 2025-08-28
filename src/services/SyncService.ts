@@ -5,6 +5,7 @@ import PaymentLine from '../database/models/PaymentLine';
 import {PosOrderService} from './PosOrderService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Q} from '@nozbe/watermelondb';
+import {OrderWithDetails} from '../database/repo/OrderRepository';
 
 export class OdooSyncService {
   private static isSyncing = false; // Global sync lock
@@ -95,59 +96,51 @@ export class OdooSyncService {
 
             // 🚀 OPTIMIZATION: Batch fetch order details
             const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+            
+            if (!orderDetails || !orderDetails.order) {
+              throw new Error(`Could not fetch order details for ${order.posReference}`);
+            }
 
-            // Step 1: Create the POS order
-            const odooOrderData = await this.prepareOrderDataForOdoo(
+            // ✅ NEW APPROACH: Use Odoo's native sync_from_ui method
+            // This method handles everything: order creation, payments, picking, and invoicing automatically
+            const nativeOrderData = await this.prepareNativeOdooOrderData(
               validatedOrder,
               orderDetails,
             );
-            const createdOrderId = await this.createPosOrder(
+            
+            console.log('📦 Prepared native Odoo order data:', {
+              name: nativeOrderData.name,
+              linesCount: nativeOrderData.lines?.length || 0,
+              paymentsCount: nativeOrderData.payment_ids?.length || 0,
+              state: nativeOrderData.state,
+              toInvoice: nativeOrderData.to_invoice,
+            });
+
+            // Use Odoo's native sync_from_ui method - this handles everything automatically
+            const syncResult = await this.callOdooSyncFromUI(
               serverAddress,
               sessionId,
-              odooOrderData,
+              [nativeOrderData], // Array of orders
             );
 
-            if (!createdOrderId) {
-              throw new Error('Failed to create POS order in Odoo');
+            if (!syncResult || !syncResult.success) {
+              throw new Error(`Native sync failed: ${syncResult?.error || 'Unknown error'}`);
             }
 
-            console.log(`✅ Order ${order.posReference} created with Odoo ID: ${createdOrderId}`);
+            console.log(`✅ Native sync completed successfully for order ${order.posReference}`);
+            console.log('📊 Sync result details:', syncResult.data);
 
-            // 🚀 OPTIMIZATION: Process payments, invoice, and stock picking in parallel where possible
-            await Promise.all([
-              // Step 2: Create the payments for the order
-              this.createPosPayments(
-                serverAddress,
-                sessionId,
-                createdOrderId,
-                orderDetails.paymentLines,
-                order,
-              ),
-              // Step 3: Create invoice for the order (can run in parallel with payments)
-              this.createInvoiceForOrder(
-                serverAddress,
-                sessionId,
-                createdOrderId,
-                order,
-              ).catch(error => {
-                console.warn(`⚠️ Invoice creation failed for ${order.posReference}:`, error);
-                // Don't fail entire sync for invoice errors
-              }),
-            ]);
-
-            // Step 4: Create stock picking (must happen after payments)
-            await this.createStockPicking(
-              serverAddress,
-              sessionId,
-              createdOrderId,
-              order,
-              orderDetails,
-            );
-
-            console.log(`✅ All operations completed for order ${order.posReference}`);
-
-            // Mark order as synced
-            await PosOrderService.markOrderAsSynced(order.id, createdOrderId);
+            // Mark order as synced with the returned order ID
+            const syncedOrderId = syncResult.orderId || syncResult.data?.['pos.order']?.[0]?.id;
+            if (syncedOrderId) {
+              await PosOrderService.markOrderAsSynced(order.id, syncedOrderId);
+              console.log(`✅ Order ${order.posReference} marked as synced with Odoo ID: ${syncedOrderId}`);
+              
+              // 🆕 Fix stock move quantities for lot-tracked products
+              await this.fixStockMoveQuantitiesForLots(serverAddress, sessionId, syncedOrderId, orderDetails);
+            } else {
+              console.warn(`⚠️ Could not extract order ID from sync result for ${order.posReference}`);
+            }
             
             // 🆕 Clear the sync-in-progress flag
             await this.markOrderSyncInProgress(order.id, false);
@@ -386,6 +379,12 @@ export class OdooSyncService {
     }
   }
 
+  // ==================================================================================
+  // 🚫 DEPRECATED METHODS - The following methods are no longer used in favor of 
+  // Odoo's native sync_from_ui approach. They are kept for reference but should 
+  // not be called. The new approach handles everything automatically.
+  // ==================================================================================
+
   private static async createPosOrder(
     serverAddress: string,
     sessionId: string,
@@ -552,6 +551,8 @@ export class OdooSyncService {
       nb_print: 0,
       sequence_number: Math.floor(Math.random() * 999999) + 1,
       uuid: `order_${Date.now()}_${Math.random()}`, // ✅ Generate UUID for order tracking
+      // ✅ FIX: Explicitly set name to '/' to trigger Odoo's auto-sequence generation
+      name: '/', // This will trigger _compute_order_name() in Odoo when state='paid'
     };
 
     console.log('📋 Prepared order data structure:', {
@@ -566,9 +567,215 @@ export class OdooSyncService {
       amountTax: orderData.amount_tax,
       pricelistId: orderData.pricelist_id || 'default', // Log pricelist status
       uuid: orderData.uuid,
+      name: orderData.name, // ✅ Log the name field to see what we're sending
+      state: orderData.state, // ✅ Log the state to confirm it's 'paid'
     });
 
     return orderData;
+  }
+
+  // ✅ NEW: Prepare order data in Odoo's native format for sync_from_ui
+  private static async prepareNativeOdooOrderData(
+    order: Order,
+    orderDetails: OrderWithDetails,
+  ): Promise<any> {
+    console.log(`📋 Preparing native Odoo order data for ${order.posReference}...`);
+
+    // Helper function to ensure integers are within safe range
+    const safeInteger = (value: number, max: number = 2147483647): number => {
+      const result = Math.min(Math.max(Math.floor(value), 0), max);
+      if (value !== result) {
+        console.log(`🔧 Integer value adjusted: ${value} -> ${result} (max: ${max})`);
+      }
+      return result;
+    };
+
+    // Helper function to ensure decimal precision
+    const safeDecimal = (value: number, precision: number = 2): number => {
+      return Math.round(value * Math.pow(10, precision)) / Math.pow(10, precision);
+    };
+
+    // Prepare order lines in Odoo's native format
+    const lines = orderDetails.orderLines.map((line: OrderLine) => {
+      // Prepare lot data if the line has lot numbers
+      let packLotIds = [];
+      if (line.hasLot && line.packLotIds && line.packLotIds !== '[]') {
+        try {
+          const parsedLots = JSON.parse(line.packLotIds);
+          packLotIds = parsedLots.map((lot: any) => [0, 0, {
+            lot_name: lot.lot_name,
+            product_id: safeInteger(line.productId),
+          }]);
+          console.log(`📦 Line ${line.id} has ${packLotIds.length} lot numbers`);
+        } catch (error) {
+          console.error('❌ Error parsing lot data for line:', error);
+          packLotIds = [];
+        }
+      }
+
+      const lineData = {
+        id: false, // New line
+        product_id: safeInteger(line.productId),
+        qty: safeDecimal(line.qty, 3), // 3 decimal places for quantity
+        price_unit: safeDecimal(line.priceUnit, 2),
+        price_subtotal: safeDecimal(line.priceSubtotal, 2),
+        price_subtotal_incl: safeDecimal(line.priceSubtotalIncl, 2),
+        discount: safeDecimal(line.discount || 0, 2),
+        full_product_name: line.fullProductName || line.productName,
+        uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`, // Shorter UUID to avoid integer overflow
+        // Include lot/serial number data if present  
+        pack_lot_ids: packLotIds,
+      };
+
+      return [0, 0, lineData]; // [operation, id, data] format for Odoo
+    });
+
+    // Prepare payment lines in Odoo's native format
+    const paymentIds = orderDetails.paymentLines.map((payment: PaymentLine) => {
+      const paymentData = {
+        amount: safeDecimal(payment.amount, 2),
+        payment_method_id: safeInteger(payment.paymentMethodId),
+        payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        name: `Payment - ${order.posReference}`,
+      };
+
+      return [0, 0, paymentData]; // [operation, id, data] format for Odoo
+    });
+
+    // Return order data in Odoo's native format expected by sync_from_ui
+    const nativeOrderData = {
+      // Basic identification
+      name: order.posReference,
+      uuid: order.posReference, // Use pos_reference as UUID for uniqueness
+      pos_reference: order.posReference,
+      
+      // Relations
+      partner_id: order.partnerId || false,
+      session_id: safeInteger(order.sessionId),
+      config_id: safeInteger(order.configId),
+      user_id: safeInteger(order.userId),
+      company_id: safeInteger(order.companyId),
+      
+      // Financial data with safe decimal handling
+      amount_tax: safeDecimal(order.amountTax, 2),
+      amount_total: safeDecimal(order.amountTotal, 2),
+      amount_paid: safeDecimal(order.amountPaid, 2),
+      amount_return: safeDecimal(order.amountReturn || 0.0, 2),
+      
+      // Date and sequence  
+      date_order: order.dateOrder.toISOString().replace('T', ' ').slice(0, 19),
+      sequence_number: safeInteger(order.sequenceNumber && order.sequenceNumber < 10000 ? order.sequenceNumber : Math.floor(Math.random() * 999) + 1, 9999), // Keep it very small
+      
+      // Optional fields (only include if they have values and are valid)
+      ...(order.fiscalPositionId ? { fiscal_position_id: safeInteger(order.fiscalPositionId) } : {}),
+      // Don't include pricelist_id to let Odoo use the default from the session
+      // ...(order.pricelistId ? { pricelist_id: safeInteger(order.pricelistId) } : {}),
+      
+      // ✅ KEY: Set state to 'paid' to trigger all automated processing
+      state: 'paid',
+      
+      // ✅ KEY: Set to_invoice to trigger invoice creation if customer exists
+      to_invoice: order.partnerId ? true : false,
+      
+      // Include lines and payments
+      lines: lines,
+      payment_ids: paymentIds,
+      
+      // Additional safe metadata
+      nb_print: 0,
+    };
+
+    console.log('📋 Native order data prepared:', {
+      name: nativeOrderData.name,
+      state: nativeOrderData.state,
+      toInvoice: nativeOrderData.to_invoice,
+      linesCount: nativeOrderData.lines.length,
+      paymentsCount: nativeOrderData.payment_ids.length,
+      amountTotal: nativeOrderData.amount_total,
+      partnerId: nativeOrderData.partner_id,
+      sequenceNumber: nativeOrderData.sequence_number, // Debug sequence number
+      sessionId: nativeOrderData.session_id,
+      configId: nativeOrderData.config_id,
+      userId: nativeOrderData.user_id,
+      companyId: nativeOrderData.company_id,
+      pricelistId: 'default (not sent)', // Will use session's default
+    });
+
+    return nativeOrderData;
+  }
+
+  // ✅ NEW: Call Odoo's native sync_from_ui method
+  private static async callOdooSyncFromUI(
+    serverAddress: string,
+    sessionId: string,
+    orders: any[],
+  ): Promise<any> {
+    try {
+      console.log(`🔄 Calling Odoo's native sync_from_ui for ${orders.length} order(s)...`);
+      
+      // Log the order data being sent for debugging
+      console.log('📦 Order data being sent to Odoo:', JSON.stringify(orders[0], null, 2));
+
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/sync_from_ui`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'sync_from_ui',
+              args: [orders], // Array of orders in native format
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.error('❌ Error in sync_from_ui:', result.error);
+        
+        // Log more details for field validation errors
+        if (result.error.message && result.error.message.includes('Invalid field')) {
+          console.error('🔍 Field validation error details:', {
+            message: result.error.message,
+            orderData: orders[0],
+            errorData: result.error.data,
+          });
+        }
+        
+        return {
+          success: false,
+          error: result.error.message || result.error.data?.message || 'Unknown sync error',
+          errorDetails: result.error,
+        };
+      }
+
+      // sync_from_ui returns the synced data including created order info
+      console.log('✅ sync_from_ui completed successfully');
+      console.log('📊 Sync result data:', result.result);
+      
+      return {
+        success: true,
+        data: result.result,
+        orderId: result.result?.['pos.order']?.[0]?.id,
+      };
+
+    } catch (error: any) {
+      console.error('❌ Error calling sync_from_ui:', error);
+      return {
+        success: false,
+        error: error?.message || 'Network error during sync',
+      };
+    }
   }
 
   // Helper method to validate partner ID for Odoo sync
@@ -607,7 +814,7 @@ export class OdooSyncService {
     }
   }
 
-  // ✅ NEW: Enhanced lot data preparation for order lines
+  // ✅ FIXED: Enhanced lot data preparation for order lines
   private static prepareLotDataForOrder(packLotIdsStr: string) {
     try {
       const packLotIds = JSON.parse(packLotIdsStr);
@@ -616,10 +823,11 @@ export class OdooSyncService {
       return packLotIds.map((lot: any, index: number) => {
         const lotData = {
           lot_name: lot.lot_name,
-          qty: lot.quantity || 1, // ✅ FIXED: Use 'qty' not 'quantity' for Odoo POS lots
+          // ✅ CRITICAL FIX: Removed 'qty' field - pos.pack.operation.lot only has lot_name and pos_order_line_id
+          // The quantity is handled at the pos.order.line level, not at the lot level
         };
         
-        console.log(`📦 Lot ${index + 1}: ${lotData.lot_name} (qty: ${lotData.qty})`);
+        console.log(`📦 Lot ${index + 1}: ${lotData.lot_name}`);
         return [0, 0, lotData];
       });
     } catch (error) {
@@ -759,13 +967,20 @@ export class OdooSyncService {
       if (result.result) {
         console.log('📄 Invoice creation result:', result.result);
       }
+
+      // ✅ NEW: After invoice creation, reconcile payments with the invoice
+      await this.reconcileInvoiceWithPosPayments(serverAddress, sessionId, orderId, order);
+
+      // ✅ NEW: Verify that the invoice is properly paid
+      await this.verifyInvoicePaymentStatus(serverAddress, sessionId, orderId, order);
+
     } catch (error) {
-      console.error('❌ Error creating invoice:', error);
+      console.error(`❌ Error in createInvoiceForOrder for ${order.posReference}:`, error);
       throw error;
     }
   }
 
-  // ✅ SIMPLIFIED: Use Odoo's native POS order processing for stock operations
+  // ✅ FIXED: Avoid concurrent updates by checking order state and letting Odoo handle picking naturally
   private static async createStockPicking(
     serverAddress: string,
     sessionId: string,
@@ -774,15 +989,110 @@ export class OdooSyncService {
     orderDetails: any,
   ): Promise<void> {
     try {
-      console.log(`📦 Processing stock operations for POS order ID: ${orderId}`);
+      console.log(`📦 Checking stock operations for POS order ID: ${orderId}`);
 
-      // ✅ APPROACH: Let Odoo handle everything through its native POS workflow
-      // When we create a POS order with state='paid', Odoo automatically:
-      // 1. Creates stock pickings
+      // ✅ STRATEGY: Don't force picking creation - Odoo handles it automatically
+      // When we create a POS order with state='paid', Odoo's workflow automatically:
+      // 1. Creates stock pickings via _create_order_picking()
       // 2. Handles lot/serial numbers from pack_lot_ids
-      // 3. Validates pickings if configured to do so
+      // 3. Validates pickings immediately via _action_done()
       
-      // Force trigger the picking creation process
+      // Instead of forcing picking creation, let's verify the order was processed correctly
+      console.log('⏳ Allowing Odoo to complete order processing...');
+      
+      // Give Odoo time to complete its workflow (reduced from 1000ms to 500ms)
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Check if pickings were created automatically
+      await this.verifyOrderProcessing(serverAddress, sessionId, orderId, order);
+
+    } catch (error) {
+      console.error('❌ Error in stock operations verification:', error);
+      // Don't throw - let the order sync complete
+      console.log('⚠️ Continuing order sync despite verification issues');
+    }
+  }
+
+  // ✅ NEW: Verify that Odoo processed the order correctly instead of forcing operations
+  private static async verifyOrderProcessing(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔍 Verifying order processing for order ID: ${orderId}`);
+
+      // Check order state first
+      const orderResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'read',
+              args: [[orderId], ['state', 'picking_ids']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const orderResult = await orderResponse.json();
+      
+      if (orderResult.error) {
+        console.warn('⚠️ Could not verify order state:', orderResult.error);
+        return;
+      }
+
+      const orderData = orderResult.result?.[0];
+      if (!orderData) {
+        console.warn('⚠️ Order not found for verification');
+        return;
+      }
+
+      console.log(`📋 Order ${order.posReference} state: ${orderData.state}`);
+      console.log(`📦 Pickings created: ${orderData.picking_ids?.length || 0}`);
+
+      // If no pickings were created, check if they need to be created manually
+      if (!orderData.picking_ids || orderData.picking_ids.length === 0) {
+        console.log('📦 No pickings found, checking if manual creation is needed...');
+        
+        // Only try manual creation if the order state is 'paid' but no pickings exist
+        if (orderData.state === 'paid') {
+          await this.attemptManualPickingCreation(serverAddress, sessionId, orderId, order);
+        }
+      } else {
+        console.log(`✅ Order processing verified - ${orderData.picking_ids.length} picking(s) created`);
+        
+        // Optionally verify picking states
+        await this.verifyPickingStates(serverAddress, sessionId, orderData.picking_ids, order);
+      }
+
+    } catch (error) {
+      console.error('❌ Error verifying order processing:', error);
+    }
+  }
+
+  // ✅ NEW: Attempt manual picking creation only if needed
+  private static async attemptManualPickingCreation(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔧 Attempting manual picking creation for order ${order.posReference}`);
+      
+      // Use a more specific method that's safer from concurrent updates
       const response = await fetch(
         `${serverAddress}/web/dataset/call_kw/pos.order/_create_order_picking`,
         {
@@ -808,22 +1118,89 @@ export class OdooSyncService {
       const result = await response.json();
       
       if (result.error) {
-        console.warn('⚠️ Picking creation warning:', result.error);
-        // Don't throw - picking might already exist or be handled differently
+        // Check if it's a concurrent update error
+        if (result.error.message?.includes('could not serialize access due to concurrent update')) {
+          console.log('⚠️ Concurrent update detected - order processing may already be in progress');
+          console.log('⏳ Waiting for other process to complete...');
+          
+          // Wait and verify again
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          await this.verifyOrderProcessing(serverAddress, sessionId, orderId, order);
+        } else {
+          console.warn('⚠️ Manual picking creation warning:', result.error);
+        }
       } else {
-        console.log(`✅ Picking creation triggered for order ${order.posReference}`);
+        console.log(`✅ Manual picking creation completed for order ${order.posReference}`);
       }
 
-      // Give Odoo a moment to process
-      await new Promise(resolve => setTimeout(resolve, 1000));
+    } catch (error) {
+      console.error('❌ Error in manual picking creation:', error);
+    }
+  }
 
-      // Now check if we need to validate any pickings
-      await this.validateOrderPickings(serverAddress, sessionId, orderId, order);
+  // ✅ NEW: Verify picking states without forcing updates
+  private static async verifyPickingStates(
+    serverAddress: string,
+    sessionId: string,
+    pickingIds: number[],
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔍 Verifying ${pickingIds.length} picking(s) for order ${order.posReference}`);
+
+      // Read picking states
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'read',
+              args: [pickingIds, ['id', 'name', 'state']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn('⚠️ Could not verify picking states:', result.error);
+        return;
+      }
+
+      const pickings = result.result || [];
+      
+      let doneCount = 0;
+      let pendingCount = 0;
+      
+      for (const picking of pickings) {
+        console.log(`📦 Picking ${picking.name}: ${picking.state}`);
+        if (picking.state === 'done') {
+          doneCount++;
+        } else {
+          pendingCount++;
+        }
+      }
+
+      console.log(`📊 Picking summary: ${doneCount} done, ${pendingCount} pending`);
+
+      // If some pickings are not done, that's normal - Odoo handles validation based on configuration
+      if (doneCount > 0) {
+        console.log(`✅ Order ${order.posReference} has ${doneCount} completed picking(s)`);
+      }
 
     } catch (error) {
-      console.error('❌ Error in stock operations:', error);
-      // Don't throw - let the order sync complete
-      console.log('⚠️ Continuing order sync despite stock operation issues');
+      console.error('❌ Error verifying picking states:', error);
     }
   }
 
@@ -873,13 +1250,19 @@ export class OdooSyncService {
       const pickings = result.result || [];
       console.log(`📦 Found ${pickings.length} picking(s) for order ${order.posReference}`);
 
-      // Validate each picking that's not already done
+      // Log picking states without forcing validation on all non-done pickings
       for (const picking of pickings) {
-        if (picking.state !== 'done') {
-          console.log(`� Validating picking ${picking.name} (current state: ${picking.state})`);
-          await this.validateSinglePicking(serverAddress, sessionId, picking.id, order);
+        console.log(`📦 Picking ${picking.name}: ${picking.state}`);
+        
+        // Only attempt validation if picking is in 'confirmed' or 'assigned' state
+        // Avoid validating 'done' pickings to prevent concurrent update conflicts
+        if (picking.state === 'confirmed' || picking.state === 'assigned') {
+          console.log(`⚡ Attempting validation for picking ${picking.name} in state ${picking.state}`);
+          await this.validateSinglePickingCarefully(serverAddress, sessionId, picking.id, order);
+        } else if (picking.state === 'done') {
+          console.log(`✅ Picking ${picking.name} already completed`);
         } else {
-          console.log(`✅ Picking ${picking.name} already validated`);
+          console.log(`ℹ️ Picking ${picking.name} in state '${picking.state}' - will wait for natural progression`);
         }
       }
 
@@ -888,17 +1271,470 @@ export class OdooSyncService {
     }
   }
 
-  // ✅ NEW: Validate a single picking
-  private static async validateSinglePicking(
+  // ✅ NEW: Verify that the invoice is properly paid
+  private static async verifyInvoicePaymentStatus(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔍 Verifying invoice payment status for order ID: ${orderId}`);
+
+      // Get the invoice ID first
+      const invoiceId = await this.getInvoiceIdForPosOrder(serverAddress, sessionId, orderId);
+      if (!invoiceId) {
+        console.warn(`⚠️ No invoice found for verification for order ${orderId}`);
+        return;
+      }
+
+      // Read the invoice payment state
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/account.move/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.move',
+              method: 'read',
+              args: [[invoiceId], ['payment_state', 'amount_total', 'amount_residual', 'name']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error || !result.result || !result.result[0]) {
+        console.warn(`⚠️ Could not verify invoice payment status for ${orderId}:`, result.error);
+        return;
+      }
+
+      const invoice = result.result[0];
+      console.log(`📄 Invoice ${invoice.name} - Payment State: "${invoice.payment_state}", Total: ${invoice.amount_total}, Residual: ${invoice.amount_residual}`);
+
+      if (invoice.payment_state === 'paid' || invoice.amount_residual === 0) {
+        console.log(`✅ Invoice ${invoice.name} is fully paid for order ${order.posReference}`);
+      } else if (invoice.payment_state === 'partial') {
+        console.log(`⚠️ Invoice ${invoice.name} is partially paid - Remaining: ${invoice.amount_residual}`);
+      } else {
+        console.log(`❌ Invoice ${invoice.name} is not paid - Payment state: ${invoice.payment_state}`);
+        
+        // If the invoice is not paid, we might need to try a different reconciliation approach
+        console.log(`🔧 Attempting alternative payment reconciliation for invoice ${invoiceId}`);
+        await this.attemptAlternativePaymentReconciliation(serverAddress, sessionId, invoiceId, orderId, order);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error verifying invoice payment status for order ${orderId}:`, error);
+    }
+  }
+
+  // ✅ NEW: Alternative payment reconciliation approach
+  private static async attemptAlternativePaymentReconciliation(
+    serverAddress: string,
+    sessionId: string,
+    invoiceId: number,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔄 Attempting alternative payment reconciliation for invoice ${invoiceId}`);
+
+      // Try to use Odoo's auto-reconciliation for POS orders
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/action_pos_order_paid`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'action_pos_order_paid',
+              args: [[orderId]],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not execute alternative payment reconciliation:`, result.error);
+      } else {
+        console.log(`✅ Alternative payment reconciliation completed for order ${order.posReference}`);
+        
+        // Verify again after the alternative approach
+        setTimeout(async () => {
+          await this.verifyInvoicePaymentStatus(serverAddress, sessionId, orderId, order);
+        }, 2000);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error in alternative payment reconciliation:`, error);
+    }
+  }
+
+  // ✅ NEW: Reconcile POS payments with the created invoice
+  private static async reconcileInvoiceWithPosPayments(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`💰 Reconciling invoice payments for order ID: ${orderId}`);
+
+      // Step 1: Get the invoice associated with this POS order
+      const invoiceId = await this.getInvoiceIdForPosOrder(serverAddress, sessionId, orderId);
+      if (!invoiceId) {
+        console.warn(`⚠️ No invoice found for POS order ${orderId}, skipping payment reconciliation`);
+        return;
+      }
+
+      console.log(`📄 Found invoice ID: ${invoiceId} for POS order ${orderId}`);
+
+      // Step 2: Get the POS payments for this order
+      const posPayments = await this.getPosPaymentsForOrder(serverAddress, sessionId, orderId);
+      if (!posPayments || posPayments.length === 0) {
+        console.warn(`⚠️ No POS payments found for order ${orderId}`);
+        return;
+      }
+
+      console.log(`💳 Found ${posPayments.length} payment(s) for order ${orderId}`);
+
+      // Step 3: Register payments against the invoice
+      await this.registerPaymentsOnInvoice(serverAddress, sessionId, invoiceId, posPayments, order);
+
+    } catch (error) {
+      console.error(`❌ Error reconciling invoice payments for order ${orderId}:`, error);
+      // Don't throw - this is an enhancement, not critical to sync process
+    }
+  }
+
+  // ✅ NEW: Get invoice ID for a POS order
+  private static async getInvoiceIdForPosOrder(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+  ): Promise<number | null> {
+    try {
+      // Search for the invoice linked to this POS order
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'read',
+              args: [[orderId], ['account_move']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error || !result.result || !result.result[0]) {
+        console.warn(`⚠️ Could not get invoice for POS order ${orderId}:`, result.error);
+        return null;
+      }
+
+      const accountMove = result.result[0].account_move;
+      if (accountMove && Array.isArray(accountMove) && accountMove.length > 0) {
+        return accountMove[0]; // Return the first invoice ID
+      } else if (typeof accountMove === 'number') {
+        return accountMove;
+      }
+
+      return null;
+    } catch (error) {
+      console.error(`❌ Error getting invoice ID for POS order ${orderId}:`, error);
+      return null;
+    }
+  }
+
+  // ✅ NEW: Get POS payments for an order
+  private static async getPosPaymentsForOrder(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+  ): Promise<any[] | null> {
+    try {
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.payment/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.payment',
+              method: 'search_read',
+              args: [
+                [['pos_order_id', '=', orderId]],
+                ['amount', 'payment_method_id', 'id'],
+              ],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not get POS payments for order ${orderId}:`, result.error);
+        return null;
+      }
+
+      return result.result || [];
+    } catch (error) {
+      console.error(`❌ Error getting POS payments for order ${orderId}:`, error);
+      return null;
+    }
+  }
+
+  // ✅ NEW: Register payments on the invoice
+  private static async registerPaymentsOnInvoice(
+    serverAddress: string,
+    sessionId: string,
+    invoiceId: number,
+    posPayments: any[],
+    order: Order,
+  ): Promise<void> {
+    try {
+      const totalPaymentAmount = posPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      console.log(`💰 Registering ${totalPaymentAmount} total payment on invoice ${invoiceId}`);
+
+      // Group payments by payment method for cleaner registration
+      const paymentsByMethod = posPayments.reduce((acc, payment) => {
+        const methodId = payment.payment_method_id[0] || payment.payment_method_id;
+        const methodName = payment.payment_method_id[1] || `Method ${methodId}`;
+        
+        if (!acc[methodId]) {
+          acc[methodId] = { methodId, methodName, amount: 0, payments: [] };
+        }
+        acc[methodId].amount += payment.amount;
+        acc[methodId].payments.push(payment);
+        return acc;
+      }, {});
+
+      // Register each payment method group
+      for (const [methodId, methodData] of Object.entries(paymentsByMethod)) {
+        await this.registerSinglePaymentOnInvoice(
+          serverAddress, 
+          sessionId, 
+          invoiceId, 
+          methodData as any, 
+          order
+        );
+      }
+
+    } catch (error) {
+      console.error(`❌ Error registering payments on invoice ${invoiceId}:`, error);
+    }
+  }
+
+  // ✅ NEW: Register a single payment on the invoice
+  private static async registerSinglePaymentOnInvoice(
+    serverAddress: string,
+    sessionId: string,
+    invoiceId: number,
+    paymentData: any,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`💳 Registering ${paymentData.amount} payment via ${paymentData.methodName} on invoice ${invoiceId}`);
+
+      // Use Odoo's register_payment wizard
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/account.payment.register/action_create_payments`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.payment.register',
+              method: 'action_create_payments',
+              args: [],
+              kwargs: {
+                context: {
+                  active_model: 'account.move',
+                  active_ids: [invoiceId],
+                  active_id: invoiceId,
+                },
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not register payment on invoice ${invoiceId}:`, result.error);
+        
+        // Try alternative method - direct payment creation
+        await this.createDirectPaymentForInvoice(serverAddress, sessionId, invoiceId, paymentData, order);
+      } else {
+        console.log(`✅ Payment registered successfully on invoice ${invoiceId}`);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error in registerSinglePaymentOnInvoice:`, error);
+    }
+  }
+
+  // ✅ NEW: Create direct payment for invoice (fallback method)
+  private static async createDirectPaymentForInvoice(
+    serverAddress: string,
+    sessionId: string,
+    invoiceId: number,
+    paymentData: any,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`💰 Creating direct payment for invoice ${invoiceId} via ${paymentData.methodName}`);
+
+      const paymentPayload = {
+        payment_type: 'inbound',
+        partner_type: 'customer',
+        partner_id: order.partnerId || false,
+        amount: paymentData.amount,
+        currency_id: 1, // Default to main currency (will be resolved by Odoo)
+        payment_date: new Date().toISOString().split('T')[0],
+        communication: `POS Payment - Order ${order.posReference}`,
+        journal_id: paymentData.methodId, // Use payment method as journal
+        reconciled_invoice_ids: [[6, 0, [invoiceId]]],
+      };
+
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/account.payment/create`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.payment',
+              method: 'create',
+              args: [paymentPayload],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not create direct payment for invoice ${invoiceId}:`, result.error);
+      } else {
+        console.log(`✅ Direct payment created for invoice ${invoiceId}: Payment ID ${result.result}`);
+        
+        // Post the payment to make it effective
+        await this.postPayment(serverAddress, sessionId, result.result);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error creating direct payment for invoice ${invoiceId}:`, error);
+    }
+  }
+
+  // ✅ NEW: Post the payment to make it effective
+  private static async postPayment(
+    serverAddress: string,
+    sessionId: string,
+    paymentId: number,
+  ): Promise<void> {
+    try {
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/account.payment/action_post`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.payment',
+              method: 'action_post',
+              args: [[paymentId]],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not post payment ${paymentId}:`, result.error);
+      } else {
+        console.log(`✅ Payment ${paymentId} posted successfully`);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error posting payment ${paymentId}:`, error);
+    }
+  }
+
+  // ✅ UPDATED: More careful picking validation to avoid concurrent updates
+  private static async validateSinglePickingCarefully(
     serverAddress: string,
     sessionId: string,
     pickingId: number,
     order: Order,
   ): Promise<void> {
     try {
-      // First try to confirm if not confirmed
-      const confirmResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/stock.picking/action_confirm`,
+      // Read current picking state first to avoid conflicts
+      const stateResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/read`,
         {
           method: 'POST',
           headers: {
@@ -910,8 +1746,8 @@ export class OdooSyncService {
             method: 'call',
             params: {
               model: 'stock.picking',
-              method: 'action_confirm',
-              args: [[pickingId]],
+              method: 'read',
+              args: [[pickingId], ['state']],
               kwargs: {},
             },
             id: Date.now().toString(),
@@ -919,12 +1755,29 @@ export class OdooSyncService {
         },
       );
 
-      const confirmResult = await confirmResponse.json();
-      if (confirmResult.error) {
-        console.warn(`⚠️ Could not confirm picking ${pickingId}:`, confirmResult.error);
+      const stateResult = await stateResponse.json();
+      
+      if (stateResult.error || !stateResult.result?.length) {
+        console.warn(`⚠️ Could not read picking ${pickingId} state`);
+        return;
       }
 
-      // Then try to validate (mark as done)
+      const currentState = stateResult.result[0].state;
+      
+      // Only proceed if picking is in a state that can be validated
+      if (currentState === 'done') {
+        console.log(`✅ Picking ${pickingId} already done, skipping validation`);
+        return;
+      }
+
+      if (currentState !== 'confirmed' && currentState !== 'assigned') {
+        console.log(`ℹ️ Picking ${pickingId} in state '${currentState}', not ready for validation`);
+        return;
+      }
+
+      console.log(`⚡ Validating picking ${pickingId} from state '${currentState}'`);
+
+      // Try to validate the picking
       const validateResponse = await fetch(
         `${serverAddress}/web/dataset/call_kw/stock.picking/button_validate`,
         {
@@ -950,13 +1803,134 @@ export class OdooSyncService {
       const validateResult = await validateResponse.json();
       
       if (validateResult.error) {
-        console.warn(`⚠️ Could not validate picking ${pickingId}:`, validateResult.error);
+        // Check for specific concurrent update errors
+        if (validateResult.error.message?.includes('could not serialize access due to concurrent update')) {
+          console.log(`⚠️ Concurrent update detected for picking ${pickingId} - another process is handling it`);
+        } else {
+          console.warn(`⚠️ Could not validate picking ${pickingId}:`, validateResult.error);
+        }
       } else {
         console.log(`✅ Picking ${pickingId} validated successfully for order ${order.posReference}`);
       }
 
     } catch (error) {
       console.error(`❌ Error validating picking ${pickingId}:`, error);
+    }
+  }
+
+  // ✅ NEW: Verify that order name was generated correctly by Odoo
+  private static async verifyOrderNameGeneration(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔍 Verifying order name generation for order ID: ${orderId}`);
+
+      // Read the order to check its name field
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'read',
+              args: [[orderId], ['name', 'pos_reference', 'state']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn('⚠️ Could not verify order name:', result.error);
+        return;
+      }
+
+      const orderData = result.result?.[0];
+      if (!orderData) {
+        console.warn('⚠️ No order data returned for verification');
+        return;
+      }
+
+      console.log(`📋 Order verification - Name: "${orderData.name}", Reference: "${orderData.pos_reference}", State: "${orderData.state}"`);
+
+      // Check if name is still '/' (indicating it wasn't generated)
+      if (orderData.name === '/' || !orderData.name) {
+        console.warn(`⚠️ Order ${order.posReference} (ID: ${orderId}) name not generated properly - attempting fix`);
+        
+        // Try to trigger name generation by updating the order
+        await this.fixOrderNameGeneration(serverAddress, sessionId, orderId, order);
+      } else {
+        console.log(`✅ Order name generated successfully: "${orderData.name}" for ${order.posReference}`);
+      }
+
+    } catch (error) {
+      console.error('❌ Error verifying order name:', error);
+      // Don't throw - this is verification, not critical to sync process
+    }
+  }
+
+  // ✅ NEW: Fix order name generation if it failed
+  private static async fixOrderNameGeneration(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    order: Order,
+  ): Promise<void> {
+    try {
+      console.log(`🔧 Attempting to fix order name generation for order ID: ${orderId}`);
+
+      // Try to trigger name generation by writing to the order with state='paid'
+      // This should trigger the _compute_order_name method in Odoo
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/write`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'write',
+              args: [[orderId], { state: 'paid' }], // This should trigger name generation
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.warn(`⚠️ Could not fix order name for ${orderId}:`, result.error);
+      } else {
+        console.log(`✅ Order name fix triggered for ${order.posReference}`);
+        
+        // Verify the fix worked
+        setTimeout(async () => {
+          await this.verifyOrderNameGeneration(serverAddress, sessionId, orderId, order);
+        }, 1000);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error fixing order name for ${orderId}:`, error);
     }
   }
 
@@ -1313,6 +2287,252 @@ export class OdooSyncService {
   }
 
   // 🆕 Helper methods for persistent sync lock management
+  private static async fixStockMoveQuantitiesForLots(
+    serverAddress: string,
+    sessionId: string,
+    orderId: number,
+    orderDetails: any,
+  ): Promise<void> {
+    try {
+      console.log(`📦 Checking and fixing stock move quantities for order ${orderId}...`);
+
+      // Get the pickings for this order
+      const pickingsResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'read',
+              args: [[orderId], ['picking_ids']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const pickingsResult = await pickingsResponse.json();
+      if (pickingsResult.error || !pickingsResult.result?.[0]?.picking_ids) {
+        console.log(`⚠️ No pickings found for order ${orderId}`);
+        return;
+      }
+
+      const pickingIds = pickingsResult.result[0].picking_ids;
+      console.log(`📦 Found ${pickingIds.length} pickings for order ${orderId}:`, pickingIds);
+
+      // Process each picking
+      for (const pickingId of pickingIds) {
+        await this.fixPickingStockMoves(serverAddress, sessionId, pickingId, orderDetails);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error fixing stock move quantities for order ${orderId}:`, error);
+      // Don't throw - this is a post-processing step, shouldn't fail the sync
+    }
+  }
+
+  private static async fixPickingStockMoves(
+    serverAddress: string,
+    sessionId: string,
+    pickingId: number,
+    orderDetails: any,
+  ): Promise<void> {
+    try {
+      console.log(`📦 Fixing stock moves for picking ${pickingId}...`);
+
+      // Get the stock moves for this picking
+      const movesResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'read',
+              args: [[pickingId], ['move_ids', 'state']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const movesResult = await movesResponse.json();
+      if (movesResult.error || !movesResult.result?.[0]?.move_ids) {
+        console.log(`⚠️ No stock moves found for picking ${pickingId}`);
+        return;
+      }
+
+      const moveIds = movesResult.result[0].move_ids;
+      const pickingState = movesResult.result[0].state;
+      
+      console.log(`📦 Found ${moveIds.length} stock moves for picking ${pickingId}, state: ${pickingState}`);
+
+      if (pickingState !== 'assigned') {
+        console.log(`⚠️ Picking ${pickingId} is not in 'assigned' state, skipping quantity fix`);
+        return;
+      }
+
+      // Get detailed move information
+      const moveDetailsResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.move/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.move',
+              method: 'read',
+              args: [moveIds, ['product_id', 'product_uom_qty', 'quantity_done', 'move_line_ids']],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const moveDetailsResult = await moveDetailsResponse.json();
+      if (moveDetailsResult.error) {
+        throw new Error(`Error getting move details: ${moveDetailsResult.error.message}`);
+      }
+
+      const moves = moveDetailsResult.result;
+
+      // Process each stock move and fix quantities
+      for (const move of moves) {
+        await this.fixStockMoveQuantity(serverAddress, sessionId, move, orderDetails);
+      }
+
+      // Try to validate the picking after fixing quantities
+      await this.validatePickingAfterQuantityFix(serverAddress, sessionId, pickingId);
+
+    } catch (error) {
+      console.error(`❌ Error fixing stock moves for picking ${pickingId}:`, error);
+    }
+  }
+
+  private static async fixStockMoveQuantity(
+    serverAddress: string,
+    sessionId: string,
+    move: any,
+    orderDetails: any,
+  ): Promise<void> {
+    try {
+      const productId = move.product_id[0];
+      const moveQuantity = move.product_uom_qty;
+      const quantityDone = move.quantity_done;
+      
+      console.log(`📦 Checking move for product ${productId}: planned=${moveQuantity}, done=${quantityDone}`);
+
+      // Find the corresponding order line
+      const orderLine = orderDetails.orderLines.find((line: any) => line.productId === productId);
+      if (!orderLine) {
+        console.log(`⚠️ No order line found for product ${productId}`);
+        return;
+      }
+
+      // If quantity_done is 0 but we have a valid quantity, fix it
+      if (quantityDone === 0 && moveQuantity > 0) {
+        console.log(`🔧 Fixing quantity_done for product ${productId}: ${quantityDone} -> ${moveQuantity}`);
+
+        // Update the stock move quantity_done
+        const updateResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/stock.move/write`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'stock.move',
+                method: 'write',
+                args: [[move.id], { quantity_done: moveQuantity }],
+                kwargs: {},
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const updateResult = await updateResponse.json();
+        if (updateResult.error) {
+          console.error(`❌ Error updating stock move ${move.id}:`, updateResult.error);
+        } else {
+          console.log(`✅ Updated quantity_done for stock move ${move.id}`);
+        }
+      }
+
+    } catch (error) {
+      console.error(`❌ Error fixing stock move quantity:`, error);
+    }
+  }
+
+  private static async validatePickingAfterQuantityFix(
+    serverAddress: string,
+    sessionId: string,
+    pickingId: number,
+  ): Promise<void> {
+    try {
+      console.log(`📦 Attempting to validate picking ${pickingId} after quantity fix...`);
+
+      // Try to validate the picking
+      const validateResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking/button_validate`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'stock.picking',
+              method: 'button_validate',
+              args: [[pickingId]],
+              kwargs: {},
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const validateResult = await validateResponse.json();
+      if (validateResult.error) {
+        console.log(`⚠️ Could not validate picking ${pickingId}: ${validateResult.error.message}`);
+      } else {
+        console.log(`✅ Successfully validated picking ${pickingId}`);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error validating picking ${pickingId}:`, error);
+    }
+  }
+
   private static async checkPersistentSyncLock(): Promise<boolean> {
     try {
       const lockInfo = await AsyncStorage.getItem(this.SYNC_LOCK_KEY);
