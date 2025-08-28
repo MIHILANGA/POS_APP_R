@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
+import DashboardStatsService, { DashboardStats } from '../services/DashboardStatsService';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import OfflineWrapper from '../components/OfflineWrapper';
 import {
@@ -48,7 +49,7 @@ interface POSRegister {
   session_route_id: [number, string] | false;
 }
 
-interface DashboardStats {
+interface LocalDashboardStats {
   today: {
     orderCount: number;
     totalSales: number;
@@ -81,13 +82,8 @@ const DashboardScreen = ({ navigation }: any) => {
   const [noteInput, setNoteInput] = useState('');
   const [pendingSession, setPendingSession] = useState<{ sessionId: number, register: any } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [salesStats, setSalesStats] = useState({
-    monthlyTotal: 0,
-    todaysOrders: 0,
-    todaysSales: 0,
-  });
   const [activeRegister, setActiveRegister] = useState<any>(null);
-  const [stats, setStats] = useState<DashboardStats>({
+  const [stats, setStats] = useState<LocalDashboardStats>({
     today: { orderCount: 0, totalSales: 0 },
     monthly: { orderCount: 0, totalSales: 0 },
   });
@@ -311,49 +307,6 @@ const DashboardScreen = ({ navigation }: any) => {
     } finally {
       setLoading(false);
       setRefreshing(false);
-    }
-  }, []);
-
-  const fetchSalesStats = React.useCallback(async () => {
-    try {
-      const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
-
-      const today = new Date();
-      const payload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'pos.order',
-          method: 'get_sales_statistics',
-          args: [],
-          kwargs: {
-            date: formatDate(today),
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/get_sales_statistics`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
-
-      const data = await response.json();
-      if (data.result) {
-        setSalesStats({
-          monthlyTotal: data.result.monthly_total || 0,
-          todaysOrders: data.result.todays_orders || 0,
-          todaysSales: data.result.todays_sales || 0,
-        });
-      }
-    } catch (e) {
-      console.error('Error fetching sales stats:', e);
     }
   }, []);
 
@@ -665,46 +618,63 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const loadStats = React.useCallback(async () => {
     try {
-      const orderService = OrderService.getInstance();
+      console.log('🔄 Loading dashboard statistics...');
+      
+      // Try to get stats from Odoo if online and user is logged in
+      const netInfo = await NetInfo.fetch();
+      if (netInfo.isConnected) {
+        try {
+          const dashboardStatsService = DashboardStatsService.getInstance();
+          const odooStats = await dashboardStatsService.getDashboardStats();
+          
+          // Update stats with Odoo data
+          setStats({
+            today: {
+              orderCount: odooStats.today.orderCount,
+              totalSales: odooStats.today.totalSales,
+            },
+            monthly: {
+              orderCount: odooStats.monthly.orderCount,
+              totalSales: odooStats.monthly.totalSales,
+            },
+          });
+          
+          console.log('✅ Dashboard stats loaded from Odoo successfully');
+          return;
+        } catch (odooError) {
+          console.log('⚠️ Failed to fetch from Odoo, falling back to local data:', odooError);
+          // Don't throw here, fall back to local data
+        }
+      }
 
-      console.log('Loading stats...');
+      // Fallback to local data if Odoo fails or offline
+      console.log('📱 Loading stats from local database...');
+      const orderService = OrderService.getInstance();
 
       // Check if we have the required session info before attempting to sync
       const { serverAddress, session_id } = await getSessionInfo();
       const config_id = await AsyncStorage.getItem('config_id');
 
-      // Only proceed with stats loading if we have basic session info
-      if (!serverAddress || !session_id) {
-        console.log('Missing basic session info - skipping stats load');
-        // Set default stats
-        setStats({
-          today: { orderCount: 0, totalSales: 0 },
-          monthly: { orderCount: 0, totalSales: 0 },
-        });
-        return;
-      }
-
-      // Try to sync with server first if online AND we have all required info
-      const netInfo = await NetInfo.fetch();
-      if (netInfo.isConnected && serverAddress && session_id && config_id) {
-        console.log('Online and have session info - syncing with server...');
+      // Only proceed with local sync if we have all required info
+      if (serverAddress && session_id && config_id) {
+        console.log('📊 Have session info - syncing with local database...');
         try {
           await orderService.syncWithServer();
         } catch (syncError) {
-          console.log('Sync failed (expected on first login):', syncError);
-          // Don't throw here, just continue with local data
+          console.log('⚠️ Local sync failed (expected on first login):', syncError);
+          // Don't throw here, just continue with existing local data
         }
       } else {
-        console.log('Offline or missing config_id - using local data only');
+        console.log('⚠️ Missing session info - using existing local data only');
       }
 
-      // Get statistics from local data (this should work even without config_id)
+      // Get statistics from local data
       try {
         const todayStats = await orderService.getTodayStats();
         const monthlyStats = await orderService.getMonthlyStats();
         const lastSync = await orderService.getLastSyncTimestamp();
 
-        console.log('Final stats loaded:', {
+        console.log('📊 Local stats loaded:', {
           today: todayStats,
           monthly: monthlyStats,
           lastSync,
@@ -722,7 +692,7 @@ const DashboardScreen = ({ navigation }: any) => {
           },
         });
       } catch (statsError) {
-        console.log('Error getting local stats:', statsError);
+        console.log('⚠️ Error getting local stats:', statsError);
         // Set default stats if local stats fail too
         setStats({
           today: { orderCount: 0, totalSales: 0 },
@@ -730,7 +700,7 @@ const DashboardScreen = ({ navigation }: any) => {
         });
       }
     } catch (error) {
-      console.error('Error loading stats:', error);
+      console.error('❌ Error loading stats:', error);
       // Set default stats and don't show alert on first login
       setStats({
         today: { orderCount: 0, totalSales: 0 },
@@ -741,11 +711,27 @@ const DashboardScreen = ({ navigation }: any) => {
       if (error instanceof Error &&
         !error.message.includes('Network') &&
         !error.message.includes('Missing server address, session ID, or config ID') &&
-        !error.message.includes('Missing basic session info')) {
+        !error.message.includes('Missing basic session info') &&
+        !error.message.includes('Missing server address, session ID, or user ID')) {
         Alert.alert('Error', 'Failed to load order statistics');
       }
     }
   }, []);
+
+  // Add refresh control to the ScrollView
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      // Run operations sequentially to avoid database writer conflicts
+      await fetchRegisters();
+      await loadStats();
+      await fetchAndStorePricelists(); // Run pricelist sync sequentially
+    } catch (error) {
+      console.error('Error during refresh:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchRegisters, loadStats, fetchAndStorePricelists]);
 
   // Add network status monitoring
   useEffect(() => {
@@ -768,29 +754,12 @@ const DashboardScreen = ({ navigation }: any) => {
     loadStats();
   }, [loadStats]);
 
-  // Add refresh control to the ScrollView
-  const onRefresh = React.useCallback(async () => {
-    setRefreshing(true);
-    try {
-      // Run operations sequentially to avoid database writer conflicts
-      await fetchRegisters();
-      await loadStats();
-      await fetchSalesStats();
-      await fetchAndStorePricelists(); // Run pricelist sync sequentially
-    } catch (error) {
-      console.error('Error during refresh:', error);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [fetchRegisters, loadStats, fetchSalesStats, fetchAndStorePricelists]);
-
   useEffect(() => {
     let retryTimeout: NodeJS.Timeout;
     const tryFetchRegisters = async () => {
       const { serverAddress, session_id } = await getSessionInfo();
       if (serverAddress && session_id) {
         fetchRegisters();
-        fetchSalesStats();
       } else {
         setRegisters([]);
         retryTimeout = setTimeout(tryFetchRegisters, 500); // retry after 500ms
@@ -798,7 +767,7 @@ const DashboardScreen = ({ navigation }: any) => {
     };
     tryFetchRegisters();
     return () => clearTimeout(retryTimeout);
-  }, [fetchRegisters, fetchSalesStats]);
+  }, [fetchRegisters]);
 
   useEffect(() => {
     const findActiveRegister = () => {
