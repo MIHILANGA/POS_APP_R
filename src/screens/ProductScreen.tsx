@@ -1139,7 +1139,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           setQuantityError('');
         }
       }
-    }, 300); // 300ms debounce
+    }, 150); // Reduced from 300ms to 150ms for faster response
     
     setValidationTimeout(newTimeout);
   }, [availableLots.length, selectedLot, selectedProduct?.qty_available, validationTimeout]);
@@ -1167,15 +1167,15 @@ const ProductScreen = ({ route, navigation }: any) => {
     }, 0);
   }, [quantityInput]);
 
-  // 🚀 Memoized confirm button state check
-  const isConfirmDisabled = useCallback(() => {
+  // ⚡ ULTRA-FAST confirm button state calculation
+  const isConfirmDisabled = useMemo(() => {
     const qty = parseInt(quantityInput) || 0;
     return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
   }, [quantityInput, availableLots.length, selectedLot, quantityError]);
 
-  // 🚀 Optimized quantity confirmation handler with immediate modal close
-  const handleQuantityConfirm = useCallback(async () => {
-    if (!selectedProduct || !quantityInput || isConfirmDisabled()) {
+  // ⚡ ULTRA-FAST quantity confirmation with instant modal close
+  const handleQuantityConfirm = useCallback(() => {
+    if (!selectedProduct || !quantityInput || isConfirmDisabled) {
       return;
     }
 
@@ -1184,96 +1184,77 @@ const ProductScreen = ({ route, navigation }: any) => {
     const quantityToProcess = parseInt(quantityInput);
     const lotToProcess = selectedLot;
     
-    // 🚀 IMMEDIATE modal close for instant feedback
+    // ⚡ INSTANT modal close - single state update
     setShowQuantityModal(false);
+    
+    // ⚡ IMMEDIATE cleanup and quantity update
     setShowLotDropdown(false);
     setQuantityInput('');
     setSelectedLot(null);
     setAvailableLots([]);
     setQuantityError('');
+    
+    // ⚡ INSTANT quantity update
+    setQuantities(prev => ({
+      ...prev,
+      [productToProcess.id]: (prev[productToProcess.id] || 0) + quantityToProcess
+    }));
 
-    // Process the order asynchronously after modal is closed
-    requestAnimationFrame(async () => {
-      try {
-        console.time('⚡ quantity_confirm');
-      
-      const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
-      
-      // Pre-calculate values to avoid repeated calculations
-      const newTotal = productToProcess.lst_price * quantityToProcess;
-      const productLotKey = lotToProcess ? `${productToProcess.id}_${lotToProcess.id}` : `${productToProcess.id}_no_lot`;
-      
-      // Optimized search for existing item
-      const existingItemIndex = currentItems.findIndex(item => 
-        lotToProcess 
-          ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
-          : (item.id === productToProcess.id && !item.lot_id)
-      );
+    // ⚡ Process order data immediately without any delay
+    const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
+    const newTotal = productToProcess.lst_price * quantityToProcess;
+    
+    // Find existing item
+    const existingItemIndex = currentItems.findIndex(item => 
+      lotToProcess 
+        ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
+        : (item.id === productToProcess.id && !item.lot_id)
+    );
 
-      if (existingItemIndex !== -1) {
-        // Update existing item - batch state updates
-        const updatedItems = [...currentItems];
-        updatedItems[existingItemIndex] = {
-          ...updatedItems[existingItemIndex],
+    if (existingItemIndex !== -1) {
+      // Update existing item immediately
+      const updatedItems = [...currentItems];
+      updatedItems[existingItemIndex] = {
+        ...updatedItems[existingItemIndex],
+        quantity: quantityToProcess,
+        total: newTotal,
+        has_lot: hasLotTracking,
+      } as OrderItem;
+
+      dispatch(setCurrentItems(updatedItems));
+    } else {
+      // Add new item immediately
+      const newOrderItem = {
+        ...productToProcess,
+        quantity: quantityToProcess,
+        total: newTotal,
+        lot_id: lotToProcess?.id || null,
+        lot_name: lotToProcess?.name || null,
+        lot_qty_available: lotToProcess?.quantity || null,
+        has_lot: hasLotTracking,
+        pack_lot_ids: lotToProcess ? [{
+          lot_id: lotToProcess.id,
+          lot_name: lotToProcess.name,
           quantity: quantityToProcess,
-          total: newTotal,
-          has_lot: hasLotTracking,
-        } as OrderItem;
+        }] : [],
+        order_line_key: lotToProcess ? `${productToProcess.id}_${lotToProcess.id}` : `${productToProcess.id}_no_lot`,
+      } as OrderItem;
 
-        dispatch(setCurrentItems(updatedItems));
-        console.log(`✅ Updated order line: ${productToProcess.name} - Qty: ${quantityToProcess}`);
-      } else {
-        // Add new item - optimize object creation
-        const newOrderItem = {
-          ...productToProcess,
-          quantity: quantityToProcess,
-          total: newTotal,
-          lot_id: lotToProcess?.id || null,
-          lot_name: lotToProcess?.name || null,
-          lot_qty_available: lotToProcess?.quantity || null,
-          has_lot: hasLotTracking,
-          pack_lot_ids: lotToProcess ? [{
-            lot_id: lotToProcess.id,
-            lot_name: lotToProcess.name,
-            quantity: quantityToProcess,
-          }] : [],
-          order_line_key: productLotKey,
-        } as OrderItem;
-
-        dispatch(setCurrentItems([...currentItems, newOrderItem]));
-        console.log(`✅ Added order line: ${productToProcess.name} - Qty: ${quantityToProcess}`);
-      }
-
-      // 🚀 Immediate UI update for better responsiveness
-      const immediateQuantityUpdate = currentItems
-        .filter(item => item.id === productToProcess.id)
-        .reduce((sum, item) => {
-          if (existingItemIndex !== -1 && item === currentItems[existingItemIndex]) {
-            return sum + quantityToProcess;
-          }
-          return sum + item.quantity;
-        }, existingItemIndex === -1 ? quantityToProcess : 0);
-
-      // Update quantities immediately for instant UI feedback
-      setQuantities(prev => ({ ...prev, [productToProcess.id]: immediateQuantityUpdate }));
-      
-      console.timeEnd('⚡ quantity_confirm');
-      } catch (error) {
-        console.error('❌ Error confirming quantity:', error);
-        Alert.alert('Error', 'Failed to add product to cart');
-      }
-    }); // End requestAnimationFrame
+      dispatch(setCurrentItems([...currentItems, newOrderItem]));
+    }
   }, [selectedProduct, quantityInput, selectedLot, currentItems, isConfirmDisabled, dispatch]);
 
-  // 🚀 Optimized modal close handler
+  // ⚡ ULTRA-FAST modal close handler
   const handleModalClose = useCallback(() => {
     // Clear timeout to prevent memory leaks
     if (validationTimeout) {
       clearTimeout(validationTimeout);
     }
     
-    // Batch state updates
+    // ⚡ INSTANT modal close
     setShowQuantityModal(false);
+    
+    // ⚡ IMMEDIATE state cleanup
     setShowLotDropdown(false);
     setQuantityError('');
     setQuantityInput('');
@@ -1588,16 +1569,12 @@ const ProductScreen = ({ route, navigation }: any) => {
         />
       )}
 
-      {/* Quantity Input Modal */}
+      {/* ⚡ Ultra-Fast Quantity Input Modal */}
       <Modal
         visible={showQuantityModal}
         transparent={true}
-        animationType="fade"
-        onRequestClose={() => {
-          setShowQuantityModal(false);
-          setShowLotDropdown(false);
-          setQuantityError(''); // Clear error when closing
-        }}
+        animationType="none"
+        onRequestClose={handleModalClose}
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.quantityModalContent, { width: '90%', maxWidth: 400 }]}>
@@ -1714,14 +1691,14 @@ const ProductScreen = ({ route, navigation }: any) => {
                 style={[
                   styles.modalButton,
                   styles.confirmButton,
-                  isConfirmDisabled() && styles.disabledConfirmButton,
+                  isConfirmDisabled && styles.disabledConfirmButton,
                 ]}
                 onPress={handleQuantityConfirm}
-                disabled={isConfirmDisabled()}
+                disabled={isConfirmDisabled}
               >
                 <Text style={[
                   styles.confirmButtonText,
-                  isConfirmDisabled() && styles.disabledConfirmButtonText,
+                  isConfirmDisabled && styles.disabledConfirmButtonText,
                 ]}>
                   Confirm
                 </Text>
