@@ -235,7 +235,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         const syncResult = await JournalService.syncAllPaymentData();
         console.log('✅ Journals and payment methods synced:', syncResult);
         
-        // Log the sync results for debugging
+        // Log the sync results
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
         console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
         
@@ -1989,116 +1989,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               </View>
             </TouchableOpacity>
 
-            {/* Debug Journal Field Option */}
-            <TouchableOpacity
-              style={{ 
-                padding: 20, 
-                borderBottomWidth: 1, 
-                borderBottomColor: '#eee',
-                backgroundColor: '#f8f9fa' 
-              }}
-              onPress={async () => {
-                setShowActionModal(false);
-                try {
-                  const { JournalService } = await import('../services/JournalService');
-                  const debugResult = await JournalService.debugJournalField();
-                  Alert.alert(
-                    'Journal Debug Info',
-                    `Total journals: ${debugResult.total}\nAllowed for app: ${debugResult.allowed}\n\nCheck console for detailed logs.`,
-                    [{ text: 'OK' }]
-                  );
-                } catch (error) {
-                  Alert.alert(
-                    'Debug Error',
-                    `Error checking journals: ${error instanceof Error ? error.message : String(error)}`,
-                    [{ text: 'OK' }]
-                  );
-                }
-              }}
-            >
-              <Text style={{ fontSize: 16, color: '#6c757d', textAlign: 'center' }}>🐛 Debug Journal Field</Text>
-            </TouchableOpacity>
-
-            {/* Debug Local Database Option */}
-            <TouchableOpacity
-              style={{ 
-                padding: 20, 
-                borderBottomWidth: 1, 
-                borderBottomColor: '#eee',
-                backgroundColor: '#fff3cd' 
-              }}
-              onPress={async () => {
-                setShowActionModal(false);
-                try {
-                  const { JournalService } = await import('../services/JournalService');
-                  const localResult = await JournalService.debugLocalJournals();
-                  Alert.alert(
-                    'Local Database Debug',
-                    `Local journals: ${localResult.totalLocal}\nLocal allowed: ${localResult.allowedLocal}\n\nCheck console for detailed logs.`,
-                    [{ text: 'OK' }]
-                  );
-                } catch (error) {
-                  Alert.alert(
-                    'Local Debug Error',
-                    `Error checking local database: ${error instanceof Error ? error.message : String(error)}`,
-                    [{ text: 'OK' }]
-                  );
-                }
-              }}
-            >
-              <Text style={{ fontSize: 16, color: '#856404', textAlign: 'center' }}>🏪 Debug Local Database</Text>
-            </TouchableOpacity>
-
-            {/* Compare Odoo vs Local Journals */}
-            <TouchableOpacity
-              style={{ 
-                padding: 20, 
-                borderBottomWidth: 1, 
-                borderBottomColor: '#eee',
-                backgroundColor: '#e7f3ff' 
-              }}
-              onPress={async () => {
-                setShowActionModal(false);
-                try {
-                  const { JournalService } = await import('../services/JournalService');
-                  
-                  console.log('🔍 COMPARISON: Starting Odoo vs Local comparison...');
-                  
-                  // Check Odoo first
-                  const odooResult = await JournalService.debugJournalField();
-                  console.log('🔍 COMPARISON: Odoo results:', odooResult);
-                  
-                  // Check local database
-                  const localResult = await JournalService.checkLocalJournals();
-                  console.log('🔍 COMPARISON: Local results:', localResult);
-                  
-                  // Check payment methods
-                  const odooPaymentMethods = await JournalService.debugPaymentMethods();
-                  const localPaymentMethods = await JournalService.checkLocalPaymentMethods();
-                  console.log('🔍 PAYMENT METHODS: Odoo vs Local:', { odooPaymentMethods, localPaymentMethods });
-                  
-                  Alert.alert(
-                    'Journal & Payment Method Comparison',
-                    `Journals - Odoo: ${odooResult.total} total, ${odooResult.allowed} allowed\n` +
-                    `Journals - Local: ${localResult.count} stored, ${localResult.allowedCount} allowed\n\n` +
-                    `Payment Methods - Odoo: ${odooPaymentMethods.total}\n` +
-                    `Payment Methods - Local: ${localPaymentMethods.count}\n\n` +
-                    `Expected match: ${odooResult.allowed === localResult.allowedCount ? '✅ YES' : '❌ NO'}\n\n` +
-                    `Check console for full comparison details.`,
-                    [{ text: 'OK' }]
-                  );
-                } catch (error) {
-                  Alert.alert(
-                    'Comparison Error',
-                    `Error comparing data: ${error instanceof Error ? error.message : String(error)}`,
-                    [{ text: 'OK' }]
-                  );
-                }
-              }}
-            >
-              <Text style={{ fontSize: 16, color: '#0066cc', textAlign: 'center' }}>🔍 Compare Odoo vs Local</Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={{ padding: 10 }}
               onPress={() => setShowActionModal(false)}
@@ -2945,7 +2835,7 @@ export default ({ route, navigation }: any) => (
   <LightOfflineWrapper 
     screenName="ProductScreen"
     onNetworkChange={(isOnline) => {
-      // Optional: Log network changes for debugging
+      // Log network changes
       if (__DEV__) {
         console.log('🛒 ProductScreen network:', isOnline ? 'ONLINE' : 'OFFLINE');
       }
