@@ -593,11 +593,11 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  // Handle product report download
+  // Handle stock report download
   const handleDownloadReport = async () => {
     setDownloadingReport(true);
     try {
-      console.log('📊 Starting product report generation...');
+      console.log('📊 Starting stock report generation...');
       
       const productReportService = ProductReportService.getInstance();
       const result = await productReportService.downloadProductReport();
@@ -605,21 +605,21 @@ const ProductScreen = ({ route, navigation }: any) => {
       if (result.success) {
         Alert.alert(
           'Print Dialog Opened',
-          'Product report has been generated and the print dialog is now open. You can save as PDF or print directly.',
+          'Stock report has been generated and the print dialog is now open. You can save as PDF or print directly.',
           [{ text: 'OK' }]
         );
       } else {
         Alert.alert(
           'Report Generation Error',
-          result.error || 'Failed to generate product report. Please try again.',
+          result.error || 'Failed to generate stock report. Please try again.',
           [{ text: 'OK' }]
         );
       }
     } catch (error) {
-      console.error('❌ Error generating product report:', error);
+      console.error('❌ Error generating stock report:', error);
       Alert.alert(
         'Report Generation Error',
-        'An unexpected error occurred while generating the report. Please try again.',
+        'An unexpected error occurred while generating the stock report. Please try again.',
         [{ text: 'OK' }]
       );
     } finally {
