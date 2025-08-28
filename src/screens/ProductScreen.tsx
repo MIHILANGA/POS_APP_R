@@ -14,6 +14,7 @@ import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
 import LightOfflineWrapper from '../components/LightOfflineWrapper'; // 🌐 Add offline support
+import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
 import {
   WifiOffIcon,
   MenuIcon,
@@ -64,6 +65,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
   const [closing, setClosing] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
   const [closingBalance, setClosingBalance] = useState('0.00');
   const [products, setProducts] = useState<OdooProduct[]>([]);
   const [quantities, setQuantities] = useState<{ [id: number]: number }>({});
@@ -588,6 +590,40 @@ const ProductScreen = ({ route, navigation }: any) => {
     } catch (error) {
       console.error('❌ Error clearing inventory data:', error);
       return { success: false, error };
+    }
+  };
+
+  // Handle product report download
+  const handleDownloadReport = async () => {
+    setDownloadingReport(true);
+    try {
+      console.log('📊 Starting product report generation...');
+      
+      const productReportService = ProductReportService.getInstance();
+      const result = await productReportService.downloadProductReport();
+      
+      if (result.success) {
+        Alert.alert(
+          'Print Dialog Opened',
+          'Product report has been generated and the print dialog is now open. You can save as PDF or print directly.',
+          [{ text: 'OK' }]
+        );
+      } else {
+        Alert.alert(
+          'Report Generation Error',
+          result.error || 'Failed to generate product report. Please try again.',
+          [{ text: 'OK' }]
+        );
+      }
+    } catch (error) {
+      console.error('❌ Error generating product report:', error);
+      Alert.alert(
+        'Report Generation Error',
+        'An unexpected error occurred while generating the report. Please try again.',
+        [{ text: 'OK' }]
+      );
+    } finally {
+      setDownloadingReport(false);
     }
   };
 
@@ -1902,6 +1938,18 @@ const ProductScreen = ({ route, navigation }: any) => {
               placeholder="Add a closing note..."
               multiline
             />
+            
+            {/* Download Report Button */}
+            <TouchableOpacity
+              style={[styles.reportButton, { marginBottom: 12 }]}
+              onPress={handleDownloadReport}
+              disabled={downloadingReport || closing}
+            >
+              <Text style={styles.reportButtonText}>
+                {downloadingReport ? 'Generating PDF...' : '� Download PDF Report'}
+              </Text>
+            </TouchableOpacity>
+            
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
                 style={[styles.closeButton, { flex: 1, marginRight: 8 }]}
@@ -2323,6 +2371,19 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     color: '#666',
     fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  reportButton: {
+    backgroundColor: '#4CAF50',
+    padding: 12,
+    borderRadius: 5,
+    alignItems: 'center',
+    width: '100%',
+  },
+  reportButtonText: {
+    color: 'white',
+    fontSize: 14,
     fontWeight: 'bold',
     textAlign: 'center',
   },
