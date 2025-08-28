@@ -178,6 +178,32 @@ const ProductScreen = ({ route, navigation }: any) => {
     setRefreshing(true);
     try {
       // Show loading indicator for manual sync
+      Alert.alert('Syncing', 'Checking for unsynced data...', [], { cancelable: false });
+
+      // 🆕 STEP 1: First check for unsynced orders and sync them
+      console.log('🔍 Checking for unsynced orders before fetching new data...');
+      const syncStatus = await OdooSyncService.getSyncStatus();
+      
+      if (syncStatus.unsyncedOrders > 0) {
+        console.log(`📤 Found ${syncStatus.unsyncedOrders} unsynced orders, syncing them first...`);
+        Alert.alert('Syncing', `Syncing ${syncStatus.unsyncedOrders} unsynced orders...`, [], { cancelable: false });
+        
+        const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
+        
+        if (orderSyncResult.failed > 0) {
+          Alert.alert(
+            'Order Sync Failed', 
+            `Failed to sync ${orderSyncResult.failed} orders. Some data may not be updated properly.`,
+            [{ text: 'Continue Anyway' }]
+          );
+        } else {
+          console.log(`✅ Successfully synced ${orderSyncResult.success} orders`);
+        }
+      } else {
+        console.log('✅ No unsynced orders found');
+      }
+
+      // 🆕 STEP 2: Now proceed with fetching new data from server
       Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
 
       // Use ProductService to sync with server
@@ -224,7 +250,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       setTimeout(() => {
         Alert.alert(
           'Sync Complete',
-          `Successfully synced ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
+          `Successfully synced ${syncStatus.unsyncedOrders} orders and fetched ${dbProducts.length} products, ${localCategories.length} categories, and pricelist data from server.`,
           [{ text: 'OK' }]
         );
       }, 100);
@@ -307,6 +333,30 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('🌐 Online - Syncing all data with Odoo server...');
 
         // Show sync status to user
+        setAutoSyncToast('Checking for unsynced data...');
+
+        // 🆕 STEP 1: First check for unsynced orders and sync them
+        console.log('🔍 Checking for unsynced orders before fetching new data...');
+        const syncStatus = await OdooSyncService.getSyncStatus();
+        
+        if (syncStatus.unsyncedOrders > 0) {
+          console.log(`📤 Found ${syncStatus.unsyncedOrders} unsynced orders, syncing them first...`);
+          setAutoSyncToast(`Syncing ${syncStatus.unsyncedOrders} unsynced orders...`);
+          
+          const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
+          
+          if (orderSyncResult.failed > 0) {
+            console.warn(`⚠️ Failed to sync ${orderSyncResult.failed} orders during refresh`);
+            setAutoSyncToast('Some orders failed to sync');
+            setTimeout(() => setAutoSyncToast(null), 3000);
+          } else {
+            console.log(`✅ Successfully synced ${orderSyncResult.success} orders`);
+          }
+        } else {
+          console.log('✅ No unsynced orders found');
+        }
+
+        // 🆕 STEP 2: Now proceed with fetching new data from server
         setAutoSyncToast('Syncing with Odoo server...');
 
         // 1. Sync Products and Categories
