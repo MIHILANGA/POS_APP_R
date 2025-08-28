@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -13,6 +13,7 @@ import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
+import LightOfflineWrapper from '../components/LightOfflineWrapper'; // 🌐 Add offline support
 import {
   WifiOffIcon,
   MenuIcon,
@@ -44,6 +45,21 @@ const ProductScreen = ({ route, navigation }: any) => {
   const dispatch = useDispatch();
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
   const username = useSelector((state: RootState) => state.auth.username);
+  
+  // Get screen dimensions for responsive design
+  const [screenData, setScreenData] = useState(Dimensions.get('window'));
+  const { width: screenWidth } = screenData;
+  const isSmallScreen = screenWidth < 400;
+  const isMediumScreen = screenWidth >= 400 && screenWidth < 600;
+
+  // Listen for screen dimension changes
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenData(window);
+    });
+
+    return () => subscription?.remove();
+  }, []);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
@@ -1107,27 +1123,41 @@ const ProductScreen = ({ route, navigation }: any) => {
     return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
   }, [quantityInput, availableLots.length, selectedLot, quantityError]);
 
-  // 🚀 Optimized quantity confirmation handler
+  // 🚀 Optimized quantity confirmation handler with immediate modal close
   const handleQuantityConfirm = useCallback(async () => {
     if (!selectedProduct || !quantityInput || isConfirmDisabled()) {
       return;
     }
 
-    try {
-      console.time('⚡ quantity_confirm');
+    // Capture values before clearing state
+    const productToProcess = selectedProduct;
+    const quantityToProcess = parseInt(quantityInput);
+    const lotToProcess = selectedLot;
+    
+    // 🚀 IMMEDIATE modal close for instant feedback
+    setShowQuantityModal(false);
+    setShowLotDropdown(false);
+    setQuantityInput('');
+    setSelectedLot(null);
+    setAvailableLots([]);
+    setQuantityError('');
+
+    // Process the order asynchronously after modal is closed
+    requestAnimationFrame(async () => {
+      try {
+        console.time('⚡ quantity_confirm');
       
-      const newQuantity = parseInt(quantityInput);
-      const hasLotTracking = selectedProduct.tracking === 'lot' || selectedProduct.tracking === 'serial';
+      const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
       
       // Pre-calculate values to avoid repeated calculations
-      const newTotal = selectedProduct.lst_price * newQuantity;
-      const productLotKey = selectedLot ? `${selectedProduct.id}_${selectedLot.id}` : `${selectedProduct.id}_no_lot`;
+      const newTotal = productToProcess.lst_price * quantityToProcess;
+      const productLotKey = lotToProcess ? `${productToProcess.id}_${lotToProcess.id}` : `${productToProcess.id}_no_lot`;
       
       // Optimized search for existing item
       const existingItemIndex = currentItems.findIndex(item => 
-        selectedLot 
-          ? (item.id === selectedProduct.id && item.lot_id === selectedLot.id)
-          : (item.id === selectedProduct.id && !item.lot_id)
+        lotToProcess 
+          ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
+          : (item.id === productToProcess.id && !item.lot_id)
       );
 
       if (existingItemIndex !== -1) {
@@ -1135,61 +1165,54 @@ const ProductScreen = ({ route, navigation }: any) => {
         const updatedItems = [...currentItems];
         updatedItems[existingItemIndex] = {
           ...updatedItems[existingItemIndex],
-          quantity: newQuantity,
+          quantity: quantityToProcess,
           total: newTotal,
           has_lot: hasLotTracking,
         } as OrderItem;
 
         dispatch(setCurrentItems(updatedItems));
-        console.log(`✅ Updated order line: ${selectedProduct.name} - Qty: ${newQuantity}`);
+        console.log(`✅ Updated order line: ${productToProcess.name} - Qty: ${quantityToProcess}`);
       } else {
         // Add new item - optimize object creation
         const newOrderItem = {
-          ...selectedProduct,
-          quantity: newQuantity,
+          ...productToProcess,
+          quantity: quantityToProcess,
           total: newTotal,
-          lot_id: selectedLot?.id || null,
-          lot_name: selectedLot?.name || null,
-          lot_qty_available: selectedLot?.quantity || null,
+          lot_id: lotToProcess?.id || null,
+          lot_name: lotToProcess?.name || null,
+          lot_qty_available: lotToProcess?.quantity || null,
           has_lot: hasLotTracking,
-          pack_lot_ids: selectedLot ? [{
-            lot_id: selectedLot.id,
-            lot_name: selectedLot.name,
-            quantity: newQuantity,
+          pack_lot_ids: lotToProcess ? [{
+            lot_id: lotToProcess.id,
+            lot_name: lotToProcess.name,
+            quantity: quantityToProcess,
           }] : [],
           order_line_key: productLotKey,
         } as OrderItem;
 
         dispatch(setCurrentItems([...currentItems, newOrderItem]));
-        console.log(`✅ Added order line: ${selectedProduct.name} - Qty: ${newQuantity}`);
+        console.log(`✅ Added order line: ${productToProcess.name} - Qty: ${quantityToProcess}`);
       }
 
       // 🚀 Immediate UI update for better responsiveness
       const immediateQuantityUpdate = currentItems
-        .filter(item => item.id === selectedProduct.id)
+        .filter(item => item.id === productToProcess.id)
         .reduce((sum, item) => {
           if (existingItemIndex !== -1 && item === currentItems[existingItemIndex]) {
-            return sum + newQuantity;
+            return sum + quantityToProcess;
           }
           return sum + item.quantity;
-        }, existingItemIndex === -1 ? newQuantity : 0);
+        }, existingItemIndex === -1 ? quantityToProcess : 0);
 
       // Update quantities immediately for instant UI feedback
-      setQuantities(prev => ({ ...prev, [selectedProduct.id]: immediateQuantityUpdate }));
-
-      // Reset modal state
-      setShowQuantityModal(false);
-      setShowLotDropdown(false);
-      setQuantityInput('');
-      setSelectedLot(null);
-      setAvailableLots([]);
-      setQuantityError('');
+      setQuantities(prev => ({ ...prev, [productToProcess.id]: immediateQuantityUpdate }));
       
       console.timeEnd('⚡ quantity_confirm');
-    } catch (error) {
-      console.error('❌ Error confirming quantity:', error);
-      Alert.alert('Error', 'Failed to add product to cart');
-    }
+      } catch (error) {
+        console.error('❌ Error confirming quantity:', error);
+        Alert.alert('Error', 'Failed to add product to cart');
+      }
+    }); // End requestAnimationFrame
   }, [selectedProduct, quantityInput, selectedLot, currentItems, isConfirmDisabled, dispatch]);
 
   // 🚀 Optimized modal close handler
@@ -1355,53 +1378,73 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header Section */}
+      {/* Header Section - Responsive */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
+        <View style={[styles.headerLeft, { flex: 1, minWidth: 0 }]}>
           <TouchableOpacity
-            style={styles.closeSessionButton}
+            style={[styles.closeSessionButton, isSmallScreen && styles.closeSessionButtonSmall]}
             onPress={() => setShowCloseModal(true)}
           >
-            <Text style={styles.closeSessionButtonText}>Close Session</Text>
-          </TouchableOpacity>
-          <Text style={styles.cashierName}>hi, {username}</Text>
-          {!isOnline && (
-            <View style={styles.offlineIndicator}>
-              <WifiOffIcon width={24} height={24} color="#fff" />
-              <Text style={styles.offlineText}>Offline</Text>
-            </View>
-          )}
-          {refreshing && isOnline && (
-            <View style={styles.syncingIndicator}>
-              <ActivityIndicator size="small" color="#fff" />
-              <Text style={styles.syncingText}>Syncing...</Text>
-            </View>
-          )}
-          {lastSyncTime && !refreshing && (
-            <Text style={styles.lastSyncText}>
-              Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
+            <Text style={[styles.closeSessionButtonText, isSmallScreen && styles.closeSessionButtonTextSmall]}>
+              {isSmallScreen ? 'Close' : 'Close Session'}
             </Text>
-          )}
+          </TouchableOpacity>
+          
+          <View style={styles.userInfoContainer}>
+            <Text style={[styles.cashierName, isSmallScreen && styles.cashierNameSmall]} numberOfLines={1}>
+              hi, {username}
+            </Text>
+            
+            {/* Status indicators - show conditionally based on screen size */}
+            <View style={styles.statusContainer}>
+              {!isOnline && (
+                <View style={[styles.offlineIndicator, isSmallScreen && styles.indicatorSmall]}>
+                  <WifiOffIcon width={isSmallScreen ? 16 : 24} height={isSmallScreen ? 16 : 24} color="#fff" />
+                  {!isSmallScreen && <Text style={styles.offlineText}>Offline</Text>}
+                </View>
+              )}
+              {refreshing && isOnline && (
+                <View style={[styles.syncingIndicator, isSmallScreen && styles.indicatorSmall]}>
+                  <ActivityIndicator size="small" color="#fff" />
+                  {!isSmallScreen && <Text style={styles.syncingText}>Syncing...</Text>}
+                </View>
+              )}
+            </View>
+            
+            {/* Last sync time - only show on larger screens or when not syncing */}
+            {lastSyncTime && !refreshing && !isSmallScreen && (
+              <Text style={styles.lastSyncText} numberOfLines={1}>
+                Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
+                  hour: '2-digit', 
+                  minute: '2-digit' 
+                })}
+              </Text>
+            )}
+          </View>
         </View>
+        
         <View style={styles.headerRight}>
           <TouchableOpacity
-            style={styles.orderSummaryButton}
+            style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
             onPress={() => setShowTargetsModal(true)}
           >
-            <Text style={styles.orderSummaryText}>T</Text>
+            <Text style={[styles.orderSummaryText, isSmallScreen && styles.orderSummaryTextSmall]}>T</Text>
             {orderItems.length > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{orderItems.length}</Text>
+              <View style={[styles.badge, isSmallScreen && styles.badgeSmall]}>
+                <Text style={[styles.badgeText, isSmallScreen && styles.badgeTextSmall]}>{orderItems.length}</Text>
               </View>
             )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.menuIcon} onPress={() => setShowActionModal(true)}>
-            <MenuIcon width={24} height={24} color="#875A7B" />
+          <TouchableOpacity 
+            style={[styles.menuIcon, isSmallScreen && styles.menuIconSmall]} 
+            onPress={() => setShowActionModal(true)}
+          >
+            <MenuIcon width={isSmallScreen ? 20 : 24} height={isSmallScreen ? 20 : 24} color="#875A7B" />
           </TouchableOpacity>
         </View>
       </View>
 
-      <Text style={styles.title}>Products</Text>
+      <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Products</Text>
       {/* <Text style={styles.info}>Register: {register.name}</Text>
       <Text style={styles.info}>Session ID: {sessionId}</Text> */}
 
@@ -1471,16 +1514,17 @@ const ProductScreen = ({ route, navigation }: any) => {
         <FlatList
           data={filteredProducts}
           keyExtractor={keyExtractor}
-          numColumns={2}
+          numColumns={isSmallScreen ? 1 : isMediumScreen ? 2 : 3} // Responsive columns
+          key={`${isSmallScreen}-${isMediumScreen}`} // Force re-render when screen size changes
           contentContainerStyle={{ paddingBottom: 120 }}
           // 🚀 OPTIMIZATION: Add performance optimization props
-          initialNumToRender={10} // Render only 10 items initially
+          initialNumToRender={isSmallScreen ? 8 : 10} // Fewer items for small screens
           maxToRenderPerBatch={5} // Render 5 items per batch
           windowSize={10} // Keep 10 screens worth of items in memory
           removeClippedSubviews={true} // Remove off-screen items from memory
           getItemLayout={(data, index) => ({
             length: 180, // Approximate item height
-            offset: 180 * Math.floor(index / 2), // Offset for 2 column layout
+            offset: 180 * Math.floor(index / (isSmallScreen ? 1 : isMediumScreen ? 2 : 3)), // Updated for responsive columns
             index,
           })}
           refreshControl={
@@ -1981,21 +2025,25 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
+    alignItems: 'flex-start', // Changed from 'center' to allow wrapping
+    paddingHorizontal: 12, // Reduced padding for small screens
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
+    minHeight: 60, // Set minimum height
   },
   headerLeft: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start', // Changed from 'center'
+    flex: 1,
+    minWidth: 0, // Allow flex to shrink content
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0, // Prevent shrinking of right side
   },
   closeSessionButton: {
     backgroundColor: '#dc3545',
@@ -2021,6 +2069,60 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#875A7B',
     borderRadius: 10,
+  },
+  // Responsive styles for small screens
+  userInfoContainer: {
+    flex: 1,
+    marginLeft: 12,
+    minWidth: 0, // Allow flex to shrink
+  },
+  statusContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  closeSessionButtonSmall: {
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  closeSessionButtonTextSmall: {
+    fontSize: 12,
+  },
+  cashierNameSmall: {
+    fontSize: 12,
+  },
+  indicatorSmall: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 4,
+  },
+  orderSummaryButtonSmall: {
+    width: 36,
+    height: 36,
+    marginRight: 6,
+  },
+  orderSummaryTextSmall: {
+    fontSize: 14,
+  },
+  badgeSmall: {
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    top: -6,
+    right: -6,
+  },
+  badgeTextSmall: {
+    fontSize: 10,
+  },
+  menuIconSmall: {
+    padding: 6,
+    marginLeft: 6,
+  },
+  titleSmall: {
+    fontSize: 18,
+    marginTop: 12,
+    marginBottom: 6,
+    marginHorizontal: 12,
   },
   title: {
     fontSize: 20,
@@ -2171,22 +2273,22 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: 8,
-    maxWidth: '47%',
+    margin: 6, // Reduced margin for better fit
     backgroundColor: '#fff',
     borderRadius: 10,
     alignItems: 'center',
-    padding: 10,
+    padding: 8, // Reduced padding
     elevation: 2,
+    minWidth: 160, // Minimum width for readability
   },
   productImageContainer: {
     position: 'relative',
-    width: '50%', // Changed to 50%
+    width: '60%', // Slightly larger for better visibility
     aspectRatio: 1,
     borderRadius: 8,
     overflow: 'hidden',
     marginBottom: 8,
-    alignSelf: 'center', // Add this to center the smaller image
+    alignSelf: 'center',
   },
   productImage: {
     width: '100%',
@@ -2220,10 +2322,14 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 4,
+    fontSize: 14, // Explicit font size
+    lineHeight: 18, // Better line height for readability
   },
   productPrice: {
     color: '#C77BAD',
     marginBottom: 8,
+    fontSize: 13, // Explicit font size
+    fontWeight: '600',
   },
   qtyRow: {
     flexDirection: 'row',
@@ -2669,4 +2775,17 @@ const getTrackingBackgroundColor = (tracking: string): string => {
   }
 };
 
-export default ProductScreen;
+// 🌐 Export with offline support wrapper (preserves all existing functionality)
+export default ({ route, navigation }: any) => (
+  <LightOfflineWrapper 
+    screenName="ProductScreen"
+    onNetworkChange={(isOnline) => {
+      // Optional: Log network changes for debugging
+      if (__DEV__) {
+        console.log('🛒 ProductScreen network:', isOnline ? 'ONLINE' : 'OFFLINE');
+      }
+    }}
+  >
+    <ProductScreen route={route} navigation={navigation} />
+  </LightOfflineWrapper>
+);

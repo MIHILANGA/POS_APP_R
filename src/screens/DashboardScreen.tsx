@@ -9,6 +9,7 @@ import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
+import OfflineWrapper from '../components/OfflineWrapper';
 import {
   WifiOffIcon,
   ShoppingCartIcon,
@@ -1024,7 +1025,12 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <OfflineWrapper 
+      screenName="Dashboard" 
+      requiresData={['customers', 'products', 'paymentMethods']}
+      showOfflineIndicator={false} // We handle offline indicator manually
+    >
+      <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.menuButton}>
@@ -1156,6 +1162,7 @@ const DashboardScreen = ({ navigation }: any) => {
         </TouchableOpacity>
       )}
     </SafeAreaView>
+    </OfflineWrapper>
   );
 };
 
