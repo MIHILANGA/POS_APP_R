@@ -105,7 +105,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const renderCountRef = useRef(0);
   const lastRenderTimeRef = useRef(performance.now());
   
-  // 🚀 Performance: Memoize expensive calculations
+  // 🚀 Performance: Memoize expensive calculations with reduced recalculation
   const memoizedOrderItems = useMemo(() => {
     const startTime = performance.now();
     const result = orderItems.map((item, index) => ({
@@ -116,12 +116,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }));
     const endTime = performance.now();
     
-    if (endTime - startTime > 16) {
+    if (endTime - startTime > 8) { // Reduced threshold for better monitoring
       console.warn(`⚠️ OrderLineScreen - Expensive order items calculation: ${(endTime - startTime).toFixed(2)}ms`);
     }
     
     return result;
-  }, [orderItems]);
+  }, [orderItems.length, orderItems.map(item => `${item.id}-${item.quantity}-${item.lst_price}-${item.total}-${item.lot_id}`).join('|')]); // More stable dependency
 
   // 🚀 Performance: Track component render frequency
   useEffect(() => {
@@ -166,7 +166,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
 
   // 🚀 Performance optimizations for input handling with refs
-  const inputTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pendingUpdatesRef = useRef<{[key: string]: any}>({});
   
   // 🚀 Pricing cache to avoid repeated calculations
@@ -395,71 +394,150 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   }, [selectedCustomer?.id]);
 
-  // Create a function to generate unique keys for items
-  const getItemKey = (item: OrderItem, index: number) => {
+  // Create a function to generate unique keys for items - memoized for stability
+  const getItemKey = useCallback((item: OrderItem, index: number) => {
     if (item.lot_id) {
       return `${item.id}-lot-${item.lot_id}-${index}`;
     }
     return `${item.id}-nolot-${index}`;
-  };
+  }, []);
 
-  // 🚀 Optimized debounced update function
-  const debouncedApplyValueChange = useCallback((value: string) => {
-    if (inputTimeoutRef.current) {
-      clearTimeout(inputTimeoutRef.current);
-    }
+  // 🚀 Use refs to avoid dependency issues and improve performance
+  const orderItemsRef = useRef(orderItems);
+  const selectedItemKeyRef = useRef(selectedItemKey);
+  
+  // Keep refs updated
+  useEffect(() => {
+    orderItemsRef.current = orderItems;
+  }, [orderItems]);
+  
+  useEffect(() => {
+    selectedItemKeyRef.current = selectedItemKey;
+  }, [selectedItemKey]);
 
-    const newTimeout = setTimeout(() => {
-      if (selectedItemKey && value) {
-        const numValue = parseFloat(value);
-        if (!isNaN(numValue)) {
-          switch (inputMode) {
-            case 'qty':
-              updateItemQuantity(selectedItemKey, numValue);
-              break;
-            case 'disc':
-              // Find the selected item to get its original price
-              const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
-                item.itemKey === selectedItemKey
-              );
-              if (selectedItemIndex >= 0) {
-                const selectedItem = memoizedOrderItems[selectedItemIndex];
-                const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
-                updateItemPrice(selectedItemKey, discountedPrice);
-              }
-              break;
-            case 'price':
-              updateItemPrice(selectedItemKey, numValue);
-              break;
-          }
+  // 🚀 Ultra-fast updateItemQuantity - synchronous only, no async operations
+  const updateItemQuantity = useCallback((itemKey: string, newQuantity: number) => {
+    console.log('🔢 updateItemQuantity called:', { itemKey, newQuantity, orderItemsLength: orderItemsRef.current.length });
+    
+    // Use ref to get current items without causing re-renders
+    const currentItems = orderItemsRef.current;
+    
+    // Instant synchronous UI update
+    const updatedItems = currentItems.map((prevItem, index) => {
+      const prevItemKey = getItemKey(prevItem, index);
+      if (prevItemKey === itemKey) {
+        console.log('✅ Found matching item to update:', { prevItem: prevItem.name, newQuantity });
+        return {
+          ...prevItem,
+          quantity: newQuantity,
+          total: newQuantity * prevItem.lst_price,
+        };
+      }
+      return prevItem;
+    });
+    
+    console.log('📦 Dispatching updated items:', updatedItems.map(item => ({ name: item.name, quantity: item.quantity })));
+    
+    // Single synchronous dispatch - no async operations
+    dispatch(setCurrentItems(updatedItems));
+  }, [dispatch, getItemKey]); // Removed orderItems dependency
+
+  // 🚀 Ultra-fast updateItemPrice - synchronous only
+  const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
+    console.log('💰 updateItemPrice called:', { itemKey, newPrice, orderItemsLength: orderItemsRef.current.length });
+    
+    // Use ref to get current items without causing re-renders
+    const currentItems = orderItemsRef.current;
+    
+    // Instant synchronous UI update
+    const updatedItems = currentItems.map((prevItem, index) => {
+      const prevItemKey = getItemKey(prevItem, index);
+      if (prevItemKey === itemKey) {
+        console.log('✅ Found matching item to update price:', { prevItem: prevItem.name, newPrice });
+        return {
+          ...prevItem,
+          lst_price: newPrice,
+          total: prevItem.quantity * newPrice,
+        };
+      }
+      return prevItem;
+    });
+    
+    console.log('📦 Dispatching price updated items:', updatedItems.map(item => ({ name: item.name, lst_price: item.lst_price })));
+    
+    // Single synchronous dispatch - no async operations
+    dispatch(setCurrentItems(updatedItems));
+  }, [dispatch, getItemKey]); // Removed orderItems dependency
+
+  // 🚀 Instant update function - no debounce for better responsiveness
+  const applyValueChange = useCallback((value: string) => {
+    console.log('⚡ applyValueChange called:', { selectedItemKey: selectedItemKeyRef.current, value, inputMode });
+    
+    if (selectedItemKeyRef.current && value) {
+      const numValue = parseFloat(value);
+      if (!isNaN(numValue) && numValue >= 0) { // Add validation
+        console.log('📊 Parsed value:', { numValue, inputMode });
+        
+        switch (inputMode) {
+          case 'qty':
+            console.log('🔢 Calling updateItemQuantity');
+            updateItemQuantity(selectedItemKeyRef.current, numValue);
+            break;
+          case 'disc':
+            // Find the selected item to get its original price
+            const currentItems = orderItemsRef.current;
+            const memoizedItems = currentItems.map((item, index) => ({
+              ...item,
+              itemKey: getItemKey(item, index),
+            }));
+            const selectedItemIndex = memoizedItems.findIndex((item) =>
+              item.itemKey === selectedItemKeyRef.current
+            );
+            if (selectedItemIndex >= 0) {
+              const selectedItem = memoizedItems[selectedItemIndex];
+              const discountedPrice = selectedItem.lst_price * (1 - numValue / 100);
+              console.log('💰 Calling updateItemPrice for discount:', { discountedPrice });
+              updateItemPrice(selectedItemKeyRef.current, discountedPrice);
+            }
+            break;
+          case 'price':
+            console.log('💰 Calling updateItemPrice');
+            updateItemPrice(selectedItemKeyRef.current, numValue);
+            break;
         }
       }
-    }, 300); // 300ms debounce
-
-    inputTimeoutRef.current = newTimeout;
-  }, [selectedItemKey, inputMode, memoizedOrderItems]);
+    }
+  }, [inputMode, updateItemQuantity, updateItemPrice, getItemKey]); // Removed selectedItemKey and memoizedOrderItems dependencies
 
   // 🚀 Optimized key press handler with instant UI updates
   const handleKeyPress = useCallback((key: string) => {
+    console.log('⌨️ handleKeyPress called:', { key, selectedItemKey: selectedItemKeyRef.current, inputValue, inputMode });
+    
     if (key === 'clear') {
       setInputValue('');
-      if (selectedItemKey) {
-        // Find the selected item
-        const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
-          item.itemKey === selectedItemKey
+      if (selectedItemKeyRef.current) {
+        // Find the selected item using current ref data
+        const currentItems = orderItemsRef.current;
+        const memoizedItems = currentItems.map((item, index) => ({
+          ...item,
+          itemKey: getItemKey(item, index),
+        }));
+        const selectedItemIndex = memoizedItems.findIndex((item) =>
+          item.itemKey === selectedItemKeyRef.current
         );
 
         if (selectedItemIndex >= 0) {
-          const selectedItem = memoizedOrderItems[selectedItemIndex];
+          const selectedItem = memoizedItems[selectedItemIndex];
           switch (inputMode) {
             case 'qty':
-              updateItemQuantity(selectedItemKey, 0);
+              applyValueChange('0');
               break;
             case 'disc':
-              updateItemPrice(selectedItemKey, selectedItem.lst_price); // Reset discount
+              setInputValue('0');
+              applyValueChange('0');
               break;
             case 'price':
-              updateItemPrice(selectedItemKey, 0);
+              applyValueChange('0');
               break;
           }
         }
@@ -467,112 +545,37 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     } else if (key === 'backspace') {
       const newValue = inputValue.slice(0, -1);
       setInputValue(newValue);
-      debouncedApplyValueChange(newValue);
+      if (newValue) {
+        applyValueChange(newValue);
+      }
     } else {
       const newValue = inputValue + key;
+      console.log('📝 Setting new input value:', newValue);
       setInputValue(newValue);
-      debouncedApplyValueChange(newValue);
+      applyValueChange(newValue);
     }
-  }, [inputValue, selectedItemKey, inputMode, memoizedOrderItems, debouncedApplyValueChange]);
+  }, [inputValue, inputMode, applyValueChange, getItemKey]); // Removed selectedItemKey and memoizedOrderItems dependencies
 
-  // 🚀 Optimized updateItemQuantity with reduced database calls
-  const updateItemQuantity = useCallback(async (itemKey: string, newQuantity: number) => {
-    const startTime = performance.now();
+  // 🚀 Separate customer pricing application - only when customer changes
+  const applyCustomerPricingWhenNeeded = useCallback(async () => {
+    if (!selectedCustomer?.property_product_pricelist) return;
     
-    // Find the item to check if it's a free item
-    const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
-      item.itemKey === itemKey
-    );
-
-    // if (selectedItemIndex >= 0) {
-    //   const selectedItem = memoizedOrderItems[selectedItemIndex];
-
-    //   // Prevent quantity changes for free issue items
-    //   if (selectedItem.isFreeItem) {
-    //     Alert.alert(
-    //       'Cannot Modify Free Item',
-    //       'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
-    //       [{ text: 'OK' }]
-    //     );
-    //     return;
-    //   }
-    // }
-
-    const updatedItems = await Promise.all(orderItems.map(async (prevItem, index) => {
-      const prevItemKey = getItemKey(prevItem, index);
-      if (prevItemKey === itemKey) {
-        let unitPrice = prevItem.lst_price;
-
-        // Apply customer pricing if applicable and not a free item
-        if (selectedCustomer?.property_product_pricelist && !prevItem.isFreeItem) {
-          const customerPrice = await calculateCustomerPrice(prevItem.id, newQuantity);
-          if (customerPrice !== null) {
-            console.log(`💰 Updated customer price for ${prevItem.name}: ${customerPrice} (qty: ${newQuantity})`);
-            unitPrice = customerPrice;
-          }
-        }
-
-        return {
-          ...prevItem, // This preserves all fields including lot info
-          quantity: newQuantity,
-          lst_price: unitPrice,
-          total: newQuantity * unitPrice,
-        };
-      }
-      return prevItem;
-    }));
-
-    dispatch(setCurrentItems(updatedItems));
-    
-    const endTime = performance.now();
-    if (endTime - startTime > 16) {
-      console.warn(`⚠️ updateItemQuantity took ${(endTime - startTime).toFixed(2)}ms`);
-    }
-  }, [memoizedOrderItems, orderItems, selectedCustomer, dispatch, calculateCustomerPrice]);
-
-  // 🚀 Optimized updateItemPrice with memoization
-  const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
-    const startTime = performance.now();
-    
-    // Find the item to check if it's a free item
-    const selectedItemIndex = memoizedOrderItems.findIndex((item) =>
-      item.itemKey === itemKey
-    );
-
-    // if (selectedItemIndex >= 0) {
-    //   const selectedItem = memoizedOrderItems[selectedItemIndex];
-
-    //   // Prevent price changes for free issue items
-    //   if (selectedItem.isFreeItem) {
-    //     Alert.alert(
-    //       'Cannot Modify Free Item',
-    //       'Free issue items cannot be modified. Please remove the item and re-add it from Free Issues if needed.',
-    //       [{ text: 'OK' }]
-    //     );
-    //     return;
-    //   }
-    // }
-
-    const updatedItems = orderItems.map((prevItem, index) => {
-      const prevItemKey = getItemKey(prevItem, index);
-      return prevItemKey === itemKey
-        ? {
-          ...prevItem, // This preserves all fields including lot info
-          lst_price: newPrice,
-          total: prevItem.quantity * newPrice,
-        }
-        : prevItem;
-    });
-    
+    // Only apply customer pricing in background, not blocking UI
     React.startTransition(() => {
-      dispatch(setCurrentItems(updatedItems));
+      setTimeout(() => {
+        applyCustomerPricing();
+      }, 100); // Small delay to not block UI
     });
-    
-    const endTime = performance.now();
-    if (endTime - startTime > 16) {
-      console.warn(`⚠️ updateItemPrice took ${(endTime - startTime).toFixed(2)}ms`);
+  }, [selectedCustomer?.property_product_pricelist, applyCustomerPricing]);
+
+  // Apply customer pricing only when customer changes, not on every input
+  useEffect(() => {
+    if (selectedCustomer?.property_product_pricelist && orderItems.length > 0) {
+      applyCustomerPricingWhenNeeded();
     }
-  }, [memoizedOrderItems, orderItems, dispatch]);
+  }, [selectedCustomer?.id, applyCustomerPricingWhenNeeded]); // Only when customer ID changes
+
+  // 🚀 Optimized key press handler with instant UI updates
 
   // 🚀 Memoized mode button handling
   const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
@@ -582,6 +585,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleItemPress = useCallback((item: OrderItem, index: number) => {
     const itemKey = getItemKey(item, index);
+    console.log('🎯 handleItemPress called:', { 
+      itemId: item.id, 
+      itemName: item.name, 
+      itemKey, 
+      currentQuantity: item.quantity,
+      currentPrice: item.lst_price
+    });
+    
     setSelectedItemKey(itemKey);
     setInputValue(''); // Start with empty input when selecting item
 
@@ -798,22 +809,21 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     <KeypadButton text={text} onPress={onPress} />
   ), []);
 
-  // 🚀 Memoized keypad numbers with optimized handlers
+  // 🚀 Stable keypad numbers with pre-generated handlers 
+  const keypadNumberHandlers = useMemo(() => {
+    const handlers: { [key: string]: () => void } = {};
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, '+/-', '.'].forEach(key => {
+      handlers[key.toString()] = () => handleKeyPress(key.toString());
+    });
+    return handlers;
+  }, [handleKeyPress]); // Include handleKeyPress dependency
+
   const keypadNumbers = useMemo(() => {
     return [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(num => ({
       num,
-      handler: () => handleKeyPress(num.toString())
+      handler: keypadNumberHandlers[num.toString()]
     }));
-  }, [handleKeyPress]);
-
-  // 🚀 Cleanup function for timeout
-  useEffect(() => {
-    return () => {
-      if (inputTimeoutRef.current) {
-        clearTimeout(inputTimeoutRef.current);
-      }
-    };
-  }, []);
+  }, [keypadNumberHandlers]);
 
   // Add useEffect to handle when order is cleared
   useEffect(() => {
@@ -1435,10 +1445,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                 </View>
               ))}
               <View style={styles.keypadCell}>
-                {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
+                {renderKeypadButton('+/-', keypadNumberHandlers['+/-'])}
               </View>
               <View style={styles.keypadCell}>
-                {renderKeypadButton('.', () => handleKeyPress('.'))}
+                {renderKeypadButton('.', keypadNumberHandlers['.'])}
               </View>
             </View>
 

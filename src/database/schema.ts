@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 21, // 🚀 Increment version for payment_direction field
+  version: 22, // 🚀 Increment version for day_outstanding field
   tables: [
     tableSchema({
       name: 'journals',
@@ -100,6 +100,7 @@ export default appSchema({
         {name: 'order_lines', type: 'string'}, // JSON
         {name: 'payment_lines', type: 'string'}, // JSON
         {name: 'statement_ids', type: 'string'}, // JSON
+        {name: 'day_outstanding', type: 'number', isOptional: true}, // 🚀 Add outstanding amount at order time
       ],
     }),
     tableSchema({

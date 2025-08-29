@@ -675,6 +675,9 @@ export class OdooSyncService {
       date_order: order.dateOrder.toISOString().replace('T', ' ').slice(0, 19),
       sequence_number: safeInteger(order.sequenceNumber && order.sequenceNumber < 10000 ? order.sequenceNumber : Math.floor(Math.random() * 999) + 1, 9999), // Keep it very small
       
+      // 🚀 Outstanding amount at order creation time
+      day_outstanding: order.dayOutstanding ? safeDecimal(order.dayOutstanding, 2) : 0.0,
+      
       // Optional fields (only include if they have values and are valid)
       ...(order.fiscalPositionId ? { fiscal_position_id: safeInteger(order.fiscalPositionId) } : {}),
       // Don't include pricelist_id to let Odoo use the default from the session

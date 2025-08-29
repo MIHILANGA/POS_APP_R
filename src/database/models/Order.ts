@@ -31,6 +31,7 @@ export default class Order extends Model {
   @date('date_order') dateOrder!: Date;
   @field('sequence_number') sequenceNumber!: number;
   @field('note') note!: string | null;
+  @field('day_outstanding') dayOutstanding!: number | null;
   @field('is_synced') isSynced!: boolean;
   @field('needs_sync') needsSync!: boolean;
   @date('created_at') createdAt!: Date;

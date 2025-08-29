@@ -130,27 +130,29 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       setLoading(true);
       console.log(`💳 Loading payment methods for session: ${sessionId}`);
 
-      const methods = await PaymentMethodService.getActivePaymentMethods(sessionId);
-
-      let finalMethods = methods;
+      // 🚀 Use enhanced method with automatic fallback
+      const methods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
 
       if (methods.length === 0) {
-        console.log('⚠️ No payment methods found, trying to fetch from Odoo...');
-        // Try to fetch from Odoo if none found locally
-        const fetchedMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
-        finalMethods = fetchedMethods;
-        setPaymentMethods(fetchedMethods);
-      } else {
-        setPaymentMethods(methods);
+        Alert.alert(
+          'No Payment Methods',
+          'No payment methods could be loaded. Please check your connection or contact your administrator.',
+          [
+            { text: 'Retry', onPress: () => loadPaymentMethods() },
+            { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() }
+          ]
+        );
+        return;
       }
 
-      console.log(`✅ Loaded ${finalMethods.length} payment methods`);
+      setPaymentMethods(methods);
+      console.log(`✅ Loaded ${methods.length} payment methods (${methods.filter(m => m.name.includes('Default')).length} default, ${methods.filter(m => !m.name.includes('Default')).length} from Odoo)`);
 
       // Initialize payment amounts with cash method set to total amount
       const initialAmounts: { [key: number]: string } = {};
       let cashMethodFound = false;
 
-      finalMethods.forEach(method => {
+      methods.forEach(method => {
         // Check if this is a cash payment method
         const isCashMethod = method.type.toLowerCase() === 'cash' ||
           method.name.toLowerCase().includes('cash') ||
@@ -167,8 +169,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       });
 
       // If no cash method was found, set the first method to total amount as fallback
-      if (!cashMethodFound && finalMethods.length > 0) {
-        const firstMethod = finalMethods[0];
+      if (!cashMethodFound && methods.length > 0) {
+        const firstMethod = methods[0];
         initialAmounts[firstMethod.odooId] = totalAmount.toFixed(2);
         console.log(`💰 No cash method found, set first method "${firstMethod.name}" to total amount: ${totalAmount.toFixed(2)}`);
       }
@@ -178,18 +180,88 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     } catch (error) {
       console.error('❌ Error loading payment methods:', error);
       Alert.alert(
-        'Warning',
-        'Failed to load payment methods. Using default methods.',
-        [{ text: 'OK' }]
+        'Error',
+        'Failed to load payment methods. Please check your connection and try again.',
+        [
+          { text: 'Retry', onPress: () => loadPaymentMethods() },
+          { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() }
+        ]
       );
-
-      // Fallback to default payment methods
-      setPaymentMethods([]);
-      setPaymentAmounts({});
     } finally {
       setLoading(false);
     }
-  }, [sessionId, totalAmount]);
+  }, [sessionId, totalAmount, navigation]);
+
+  // 🚀 Create default payment methods for offline scenarios
+  const createDefaultPaymentMethods = useCallback(async () => {
+    try {
+      console.log('🏪 Creating default payment methods for offline operation...');
+      
+      const defaultMethods = [
+        {
+          id: 1,
+          name: 'Cash',
+          type: 'cash',
+          use_payment_terminal: false,
+          is_cash_count: true,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 1, // Default cash journal
+        },
+        {
+          id: 2,
+          name: 'Bank Transfer',
+          type: 'bank',
+          use_payment_terminal: false,
+          is_cash_count: false,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 2, // Default bank journal
+        },
+        {
+          id: 3,
+          name: 'Credit/Later Payment',
+          type: 'pay_later',
+          use_payment_terminal: false,
+          is_cash_count: false,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 3, // Default credit journal
+        }
+      ];
+
+      // Store default methods in local database
+      await PaymentMethodService.storePaymentMethodsInDB(defaultMethods, sessionId);
+      
+      // Load the stored methods
+      const storedMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+      setPaymentMethods(storedMethods);
+
+      // Initialize payment amounts
+      const initialAmounts: { [key: number]: string } = {};
+      initialAmounts[1] = totalAmount.toFixed(2); // Set cash to total amount
+      initialAmounts[2] = '0.00';
+      initialAmounts[3] = '0.00';
+      
+      setPaymentAmounts(initialAmounts);
+      
+      console.log('✅ Default payment methods created and set');
+      
+      Alert.alert(
+        'Default Methods Created',
+        'Default payment methods have been created for offline operation. You can now process payments.',
+        [{ text: 'OK' }]
+      );
+      
+    } catch (error) {
+      console.error('❌ Error creating default payment methods:', error);
+      Alert.alert(
+        'Error',
+        'Failed to create default payment methods. Please contact your administrator.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
+    }
+  }, [sessionId, totalAmount, navigation]);
 
   // Load payment methods when component mounts
   useEffect(() => {

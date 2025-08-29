@@ -85,6 +85,14 @@ export const orderSlice = createSlice({
   initialState,
   reducers: {
     setCurrentItems: (state, action: PayloadAction<OrderItem[]>) => {
+      console.log('🚀 Redux setCurrentItems called with:', action.payload.map(item => ({ 
+        id: item.id, 
+        name: item.name, 
+        quantity: item.quantity, 
+        lst_price: item.lst_price,
+        total: item.total 
+      })));
+      
       state.currentItems = action.payload;
 
       // Non-blocking AsyncStorage save for better performance

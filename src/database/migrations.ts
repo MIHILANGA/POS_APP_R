@@ -26,5 +26,17 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 21 to 22: Add day_outstanding field to orders table
+    {
+      toVersion: 22,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'day_outstanding', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

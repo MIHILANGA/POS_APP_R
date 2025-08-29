@@ -471,13 +471,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Previous Outstanding</span>
-          <span style="font-weight: 500;">LKR ${(orderDetails.customer.total_due || 0).toFixed(2)}</span>
+          <span style="font-weight: 500;">LKR ${(dbOrderDetails.order?.dayOutstanding || orderDetails.customer.total_due || 0).toFixed(2)}</span>
         </div>
         <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-weight: bold;">Total Outstanding</span>
             <span style="font-weight: bold;">
-              LKR ${((orderDetails.customer.total_due || 0) +
+              LKR ${((dbOrderDetails.order?.dayOutstanding || orderDetails.customer.total_due || 0) +
         displayData.payments
           .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
           .reduce((sum, payment) => sum + payment.amount, 0)

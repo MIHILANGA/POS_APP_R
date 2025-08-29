@@ -16,6 +16,7 @@ export interface POSOrder {
   amount_return?: number;
   pos_reference?: string;
   lines?: any[];
+  day_outstanding?: number; // 🚀 Outstanding amount at order creation time
 }
 
 export interface POSStats {

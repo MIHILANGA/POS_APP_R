@@ -349,4 +349,99 @@ export class PaymentMethodService {
       console.error('❌ Error debugging payment methods:', error);
     }
   }
+
+  // 🚀 Ensure default payment methods exist for offline operation
+  static async ensureDefaultPaymentMethods(sessionId: number): Promise<PaymentMethod[]> {
+    try {
+      // First check if we have any payment methods
+      const existingMethods = await this.getActivePaymentMethods(sessionId);
+      
+      if (existingMethods.length > 0) {
+        console.log(`✅ Found ${existingMethods.length} existing payment methods for session ${sessionId}`);
+        return existingMethods;
+      }
+
+      console.log('🏪 No payment methods found, creating default methods for offline operation...');
+      
+      const defaultMethods = [
+        {
+          id: 999001, // Use high IDs to avoid conflicts with Odoo IDs
+          name: 'Cash (Default)',
+          type: 'cash',
+          use_payment_terminal: false,
+          is_cash_count: true,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 1,
+        },
+        {
+          id: 999002,
+          name: 'Bank Transfer (Default)',
+          type: 'bank',
+          use_payment_terminal: false,
+          is_cash_count: false,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 2,
+        },
+        {
+          id: 999003,
+          name: 'Credit/Later Payment (Default)',
+          type: 'pay_later',
+          use_payment_terminal: false,
+          is_cash_count: false,
+          split_transactions: false,
+          outstanding_account_id: null,
+          journal_id: 3,
+        }
+      ];
+
+      // Store default methods in local database
+      await this.storePaymentMethodsInDB(defaultMethods, sessionId);
+      
+      // Return the stored methods
+      const storedMethods = await this.getActivePaymentMethods(sessionId);
+      console.log(`✅ Created and stored ${storedMethods.length} default payment methods`);
+      
+      return storedMethods;
+
+    } catch (error) {
+      console.error('❌ Error ensuring default payment methods:', error);
+      throw error;
+    }
+  }
+
+  // 🚀 Enhanced method to get payment methods with automatic fallback
+  static async getPaymentMethodsWithFallback(sessionId: number): Promise<PaymentMethod[]> {
+    try {
+      // Try to get from local database first
+      let methods = await this.getActivePaymentMethods(sessionId);
+      
+      if (methods.length === 0) {
+        console.log('⚠️ No local payment methods found, trying to fetch from Odoo...');
+        
+        try {
+          // Try to fetch from Odoo
+          methods = await this.fetchAndStorePaymentMethods(sessionId);
+        } catch (odooError) {
+          console.log('⚠️ Odoo fetch failed, ensuring default methods exist...');
+          // If Odoo fails, create default methods
+          methods = await this.ensureDefaultPaymentMethods(sessionId);
+        }
+      }
+
+      return methods;
+
+    } catch (error) {
+      console.error('❌ Error in getPaymentMethodsWithFallback:', error);
+      
+      // Last resort: try to create default methods
+      try {
+        return await this.ensureDefaultPaymentMethods(sessionId);
+      } catch (defaultError) {
+        console.error('❌ Failed to create default payment methods:', defaultError);
+        return []; // Return empty array as last fallback
+      }
+    }
+  }
 }

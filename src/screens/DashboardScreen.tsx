@@ -436,10 +436,10 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      // 🆕 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
+      // 🚀 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
       console.log('💳 Fetching payment methods for session:', sessionId);
       try {
-        const paymentMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
         console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`);
 
         // 🆕 Add detailed logging
@@ -452,13 +452,13 @@ const DashboardScreen = ({ navigation }: any) => {
             usePaymentTerminal: pm.usePaymentTerminal,
             sessionId: pm.sessionId,
             isActive: pm.isActive,
+            isDefault: pm.name.includes('Default'),
           });
         });
 
-        // 🆕 Test fetching from database
-        console.log('🔍 Testing database retrieval...');
-        const dbPaymentMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
-        console.log(`📊 Found ${dbPaymentMethods.length} payment methods in database for session ${sessionId}`);
+        if (paymentMethods.filter(pm => pm.name.includes('Default')).length > 0) {
+          console.log('⚠️ Default payment methods detected - consider setting up proper Odoo payment methods for production');
+        }
 
       } catch (paymentError) {
         console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
@@ -574,9 +574,9 @@ const DashboardScreen = ({ navigation }: any) => {
       // 🆕 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
       console.log('💳 Fetching payment methods for session:', sessionId);
       try {
-        const paymentMethods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
         console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`,
-          paymentMethods.map(pm => ({ id: pm.odooId, name: pm.name, type: pm.type }))
+          paymentMethods.map(pm => ({ id: pm.odooId, name: pm.name, type: pm.type, isDefault: pm.name.includes('Default') }))
         );
       } catch (paymentError) {
         console.error('⚠️ Warning: Failed to load payment methods:', paymentError);

@@ -37,6 +37,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const dataLoadedRef = useRef(false);
   const lastFilterTimeRef = useRef(0);
+  const customerSearchIndexRef = useRef<Map<number, string>>(new Map());
 
   // ⚡ ULTRA-FAST session route loading with caching
   useEffect(() => {
@@ -61,7 +62,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [visible]);
 
-  // ⚡ DEBOUNCED search for better performance
+  // ⚡ INSTANT search for better responsiveness
   const debouncedSetSearchQuery = useCallback((query: string) => {
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
@@ -69,7 +70,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     
     searchTimeoutRef.current = setTimeout(() => {
       setSearchQuery(query);
-    }, 150); // Fast debounce for responsive search
+    }, 100); // Reduced from 150ms to 100ms for faster response
   }, []);
 
   // ⚡ MEMOIZED sync function with smart caching
@@ -163,17 +164,42 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     onSelectCustomer(customer);
   }, [onSelectCustomer]);
 
-  // ⚡ HIGHLY OPTIMIZED filtering with performance checks
+  // ⚡ ULTRA-FAST filtering with smart indexing and pre-computed search terms
   const filteredCustomers = useMemo(() => {
     const startTime = performance.now();
     
+    const allCustomers = [...customers, ...pendingCustomers];
+    
     // ⚡ Skip filtering if no search query and no route filter
     if (!searchQuery && !sessionRouteId) {
-      return [...customers, ...pendingCustomers];
+      return allCustomers;
     }
 
+    // ⚡ Pre-compute search index for new customers
+    allCustomers.forEach(customer => {
+      if (!customerSearchIndexRef.current.has(customer.id)) {
+        const searchableText = [
+          customer.name,
+          customer.route_name,
+          customer.allowed_assortment_name,
+          customer.pricelist_name,
+          customer.street,
+          customer.street2,
+          customer.city,
+          customer.phone,
+          customer.email
+        ].filter(Boolean).join(' ').toLowerCase();
+        
+        customerSearchIndexRef.current.set(customer.id, searchableText);
+      }
+    });
+
+    // ⚡ Pre-compute search terms once
     const query = searchQuery.toLowerCase();
-    const filtered = [...customers, ...pendingCustomers].filter(customer => {
+    const queryWords = query.split(' ').filter(word => word.length > 0);
+    
+    // ⚡ Fast filtering with pre-indexed search
+    const filtered = allCustomers.filter(customer => {
       // ⚡ Route filter first (fastest check)
       if (sessionRouteId) {
         const customerRouteId = Array.isArray(customer.route_id) ? customer.route_id[0] : customer.route_id;
@@ -185,23 +211,21 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       // ⚡ Skip search filter if no query
       if (!query) return true;
 
-      // ⚡ Optimized search with early returns
-      return (
-        customer.name.toLowerCase().includes(query) ||
-        (customer.route_name?.toLowerCase().includes(query)) ||
-        (customer.allowed_assortment_name?.toLowerCase().includes(query)) ||
-        (customer.pricelist_name?.toLowerCase().includes(query)) ||
-        (customer.street?.toLowerCase().includes(query)) ||
-        (customer.street2?.toLowerCase().includes(query)) ||
-        (customer.city?.toLowerCase().includes(query)) ||
-        (customer.phone?.toLowerCase().includes(query)) ||
-        (customer.email?.toLowerCase().includes(query))
-      );
+      // ⚡ Use pre-computed search index
+      const searchableText = customerSearchIndexRef.current.get(customer.id) || '';
+
+      // ⚡ Fast search: if single word, use includes; if multiple words, check all match
+      if (queryWords.length === 1) {
+        return searchableText.includes(query);
+      } else {
+        // ⚡ All words must be found for multi-word search
+        return queryWords.every(word => searchableText.includes(word));
+      }
     });
 
-    // ⚡ Performance monitoring
+    // ⚡ Performance monitoring with reduced threshold
     const endTime = performance.now();
-    if (endTime - startTime > 16) { // More than one frame
+    if (endTime - startTime > 8) { // Reduced from 10ms to 8ms threshold
       console.warn(`Customer filtering took ${endTime - startTime}ms`);
     }
 
@@ -304,6 +328,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     onClose();
   }, [onClose]);
 
+  // ⚡ Cleanup search index when customers change
+  useEffect(() => {
+    // Clear search index when customer data changes to rebuild it
+    customerSearchIndexRef.current.clear();
+  }, [customers.length, pendingCustomers.length]);
+
   // ⚡ Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -380,9 +410,9 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               keyExtractor={keyExtractor}
               contentContainerStyle={styles.listContainer}
               removeClippedSubviews={true}
-              maxToRenderPerBatch={15}
-              initialNumToRender={15}
-              windowSize={21}
+              maxToRenderPerBatch={10}
+              initialNumToRender={10}
+              windowSize={15}
               updateCellsBatchingPeriod={50}
               getItemLayout={(_, index) => ({
                 length: 85,

@@ -87,9 +87,17 @@ class PosOrder(models.Model):
         combo_child_uuids_by_parent_uuid = self._prepare_combo_line_uuids(order)
 
         if not existing_order:
+            # Calculate previous outstanding amount before creating the order
+            previous_outstanding = 0.0
+            if order.get('partner_id'):
+                partner = self.env['res.partner'].browse(order['partner_id'])
+                if partner.exists():
+                    previous_outstanding = partner.credit - partner.debit
+            
             pos_order = self.create({
                 **{key: value for key, value in order.items() if key != 'name'},
-                'pos_reference': order.get('name')
+                'pos_reference': order.get('name'),
+                'day_outstanding': previous_outstanding  # Store the previous outstanding
             })
             pos_order = pos_order.with_company(pos_order.company_id)
         else:
@@ -320,6 +328,9 @@ class PosOrder(models.Model):
     has_deleted_line = fields.Boolean(string='Has Deleted Line')
     order_edit_tracking = fields.Boolean(related="config_id.order_edit_tracking", readonly=True)
     available_payment_method_ids = fields.Many2many('pos.payment.method', related='config_id.payment_method_ids', string='Available Payment Methods', readonly=True, store=False)
+    
+    # Custom field for storing the day outstanding amount
+    day_outstanding = fields.Float(string="Day Outstanding", store=True, help="Previous outstanding amount of the customer before this order")
 
     def _search_tracking_number(self, operator, value):
         #search is made over the pos_reference field

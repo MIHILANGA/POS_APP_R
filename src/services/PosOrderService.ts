@@ -2,7 +2,9 @@ import database from '../database';
 import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
+import Customer from '../database/models/Customer';
 import { OrderReferenceService } from './OrderReferenceService';
+import CustomerService from './CustomerService';
 import {Q} from '@nozbe/watermelondb';
 
 export class PosOrderService {
@@ -64,6 +66,20 @@ export class PosOrderService {
           posReference,
         );
 
+        // 🚀 Calculate customer outstanding amount if partnerId exists
+        let dayOutstanding = 0;
+        if (orderData.partnerId) {
+          try {
+            // Get customer's current outstanding amount from local customer data
+            const customer = await database.get<Customer>('customers').find(orderData.partnerId);
+            dayOutstanding = customer?.credit || 0;
+            console.log(`💰 Customer outstanding at order time: ${dayOutstanding} for customer ${orderData.partnerId}`);
+          } catch (error) {
+            console.log(`⚠️ Could not get customer outstanding for customer ${orderData.partnerId}, using 0`);
+            dayOutstanding = 0;
+          }
+        }
+
         // Create the main order
         const newOrder = await database.get<Order>('orders').create(orderRecord => {
           orderRecord.posReference = posReference;
@@ -85,6 +101,7 @@ export class PosOrderService {
           orderRecord.note = orderData.note;
           orderRecord.isSynced = false;
           orderRecord.needsSync = true;
+          orderRecord.dayOutstanding = dayOutstanding; // 🚀 Store outstanding amount at order time
           orderRecord.createdAt = new Date();
           orderRecord.updatedAt = new Date();
         });
