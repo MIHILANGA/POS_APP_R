@@ -197,22 +197,23 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         basePrice
       );
 
-      // 🚀 Cache the result
-      setPricingCache(prev => new Map(prev.set(cacheKey, customerPrice)));
-
-      console.log('🏷️ Customer price calculation:', {
-        productId,
-        customerId: selectedCustomer.id,
-        customerName: selectedCustomer.name,
-        pricelistId: selectedCustomer.property_product_pricelist,
-        pricelistName: selectedCustomer.pricelist_name,
-        basePrice,
-        customerPrice,
-        quantity,
-        priceChanged: customerPrice !== basePrice,
-        pricelistRuleApplied: customerPrice !== basePrice,
-        cached: false,
+      // 🚀 Cache the result efficiently
+      setPricingCache(prev => {
+        const newCache = new Map(prev);
+        newCache.set(cacheKey, customerPrice);
+        return newCache;
       });
+
+      // Only log when price actually changes (reduced logging for performance)
+      if (customerPrice !== basePrice) {
+        console.log('💰 Price rule applied:', {
+          productId,
+          pricelistId: selectedCustomer.property_product_pricelist,
+          basePrice,
+          customerPrice,
+          quantity,
+        });
+      }
 
       return customerPrice;
     } catch (error) {
@@ -221,10 +222,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   }, [selectedCustomer, pricingCache]);
 
-  // Apply customer pricing to all order items (excluding free items)
-  // This function iterates through all items in the order and applies
-  // customer-specific pricing based on the selected customer's pricelist
-  // Free items are excluded as they should always remain at 0 price
+  // Ultra-optimized customer pricing application with bulk processing
   const applyCustomerPricing = useCallback(async () => {
     const startTime = performance.now();
     
@@ -232,49 +230,63 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       return;
     }
 
-    console.log('🔄 Applying customer pricing to order items...');
-
     try {
+      // Pre-filter items that need pricing (exclude free items and already processed items)
+      const itemsNeedingPricing = orderItems.filter(item => 
+        !item.isFreeItem && !(item as any).hasCustomerPricing
+      );
+
+      if (itemsNeedingPricing.length === 0) {
+        return; // Early exit if no items need pricing
+      }
+
+      // Bulk fetch all products in a single database query
+      const productIds = itemsNeedingPricing.map(item => item.id);
+      const productsCollection = database.collections.get('products');
+      
+      // Single query to get all products
+      const products = await productsCollection
+        .query(Q.where('odoo_id', Q.oneOf(productIds)))
+        .fetch();
+
+      // Create product lookup map for O(1) access
+      const productMap = new Map<number, any>();
+      for (const product of products) {
+        productMap.set((product as any)._raw.odoo_id, product);
+      }
+
+      // Process items with optimized pricing calculation
       const updatedItems = await Promise.all(
         orderItems.map(async (item) => {
           // Skip free items - they should always remain at 0 price
           if (item.isFreeItem) {
-            console.log(`⏭️ Skipping free item: ${item.name}`);
             return item;
           }
 
-          // Skip items that might already have customer pricing applied
-          // Check if the item has a flag or if we can detect customer pricing
+          // Skip items that already have customer pricing applied
           if ((item as any).hasCustomerPricing) {
-            console.log(`⏭️ Skipping already priced item: ${item.name}`);
             return item;
           }
 
-          // Get product info to calculate customer price
-          const productsCollection = database.collections.get('products');
-          const products = await productsCollection
-            .query(Q.where('odoo_id', item.id))
-            .fetch();
-
-          if (products.length === 0) {
-            console.log(`⚠️ Product not found in database for ID: ${item.id}`);
-            return item;
+          // Get product from pre-fetched map
+          const product = productMap.get(item.id);
+          if (!product) {
+            // Mark as processed even if product not found
+            return { ...item, hasCustomerPricing: true };
           }
 
-          const product = products[0] as any;
-          const basePrice = product._raw.lst_price || item.lst_price;
+          const basePrice = (product as any)._raw.lst_price || item.lst_price;
 
           // Calculate customer-specific price
           const customerPrice = await calculateCustomerPrice(item.id, basePrice, item.quantity);
 
-          // Only update if price changed
+          // Update item with new price and mark as processed
           if (customerPrice !== item.lst_price) {
-            console.log(`💰 Updating price for ${item.name}: ${item.lst_price} → ${customerPrice}`);
             return {
               ...item,
               lst_price: customerPrice,
               total: item.quantity * customerPrice,
-              hasCustomerPricing: true, // Flag to prevent re-processing
+              hasCustomerPricing: true,
             };
           }
 
@@ -295,9 +307,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.error('Error applying customer pricing:', error);
     } finally {
       const endTime = performance.now();
-      console.log(`⚡ applyCustomerPricing completed in ${(endTime - startTime).toFixed(2)}ms`);
-      if (endTime - startTime > 100) {
-        console.warn(`⚠️ applyCustomerPricing took longer than expected: ${(endTime - startTime).toFixed(2)}ms`);
+      const duration = endTime - startTime;
+      
+      if (duration > 50) { // Reduced threshold for better monitoring
+        console.warn(`⚠️ applyCustomerPricing took longer than expected: ${duration.toFixed(2)}ms`);
+      } else {
+        console.log(`⚡ applyCustomerPricing completed in ${duration.toFixed(2)}ms`);
       }
     }
   }, [selectedCustomer, orderItems, dispatch, calculateCustomerPrice]);

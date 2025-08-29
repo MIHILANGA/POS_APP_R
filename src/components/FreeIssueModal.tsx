@@ -119,37 +119,46 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     return Object.keys(selectedItems).length > 0;
   }, [selectedItems]);
 
-  // Optimized filter rule groups computation
+  // Ultra-optimized filter rule groups computation
   const availableRuleGroups = useMemo(() => {
+    if (ruleGroups.length === 0) return [];
+    
     const startTime = performance.now();
     
-    const result = ruleGroups.filter(group => {
+    // Pre-build free item product set for O(1) lookups
+    const freeItemProductMap = new Map<number, number>();
+    for (const ol of memoizedOrderLines) {
+      if (ol.isFreeItem) {
+        const productId = Number(ol.productId);
+        freeItemProductMap.set(productId, (freeItemProductMap.get(productId) || 0) + ol.quantity);
+      }
+    }
+    
+    const result: FreeIssueRuleGroup[] = [];
+    
+    for (const group of ruleGroups) {
+      // Early exit if no products
+      if (!group.products || group.products.length === 0) continue;
+      
       const groupSelections = selectedItems[group.ruleId] || {};
       const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
 
-      // Count how many free items from this specific rule group have already been added to the order
-      const freeItemsFromThisRule = memoizedOrderLines.filter(ol => {
-        if (!ol.isFreeItem) {
-          return false;
-        }
-        
-        // Simple approach: check if any free item in orderLines matches products in this rule group
-        const productIds = group.products.map(p => p.id);
-        return productIds.includes(ol.productId);
-      });
-      
-      const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
+      // Calculate used quantity from order using pre-built map
+      let totalUsedInOrder = 0;
+      for (const product of group.products) {
+        totalUsedInOrder += freeItemProductMap.get(product.id) || 0;
+      }
 
       // Calculate remaining free quantity available
       const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
-      return remainingFreeQty > 0;
-    }).map(group => ({
-      ...group,
-      products: group.products,
-    })).filter(group => group.products.length > 0);
+      
+      if (remainingFreeQty > 0) {
+        result.push(group);
+      }
+    }
 
     const endTime = performance.now();
-    if (endTime - startTime > 16) {
+    if (endTime - startTime > 8) { // Reduced threshold for tighter performance
       performanceRef.current.frameTimeWarnings++;
       console.warn(`🐌 Slow availableRuleGroups computation: ${(endTime - startTime).toFixed(2)}ms`);
     }
@@ -318,7 +327,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
   }, [visible, selectedCustomer]);
 
-  // Optimized rules fetching
+  // Ultra-optimized rules fetching with performance monitoring
   const fetchRules = useCallback(async () => {
     if (!selectedListId || !visible) {
       setRuleGroups([]);
@@ -332,81 +341,29 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       // First try to get data from local storage
       const localData = await FreeIssueService.getLocalFreeIssueData();
 
-      if (localData && localData.rules && localData.rules.length > 0) {
-        console.log('🎁 Using local data for free issue rules');
+      if (localData?.rules?.length > 0) {
+        // Pre-compute order lines lookup map for O(1) access
+        const orderLineProductMap = new Map<number, number>();
+        const freeItemProductSet = new Set<number>();
+        
+        for (const ol of memoizedOrderLines) {
+          const productId = Number(ol.productId);
+          if (ol.isFreeItem) {
+            freeItemProductSet.add(productId);
+          } else {
+            orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+          }
+        }
 
-        // Filter rules for the selected list
+        // Filter rules for the selected list (optimized with early return)
         const rulesForList = localData.rules.filter((rule: any) => {
-          const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
-            ? rule.pos_free_issue_id[0]
+          const ruleIssueId = Array.isArray(rule.pos_free_issue_id) 
+            ? rule.pos_free_issue_id[0] 
             : rule.pos_free_issue_id;
           return ruleIssueId === selectedListId;
         });
 
-        console.log(`📋 Found ${rulesForList.length} rules for selected list ${selectedListId}`);
-
-        // Filter rules by orderLines
-        const qualifyingRules = rulesForList.map((line: any) => {
-          const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-          const totalQty = memoizedOrderLines
-            .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
-            .reduce((sum, ol) => sum + ol.quantity, 0);
-          const timesSatisfied = Math.floor(totalQty / line.quantity);
-
-          console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
-
-          return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
-        })
-          .filter((rule: any) =>
-            rule.timesSatisfied > 0 &&
-            memoizedOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
-          );
-
-        // Get product details from local data
-        if (qualifyingRules.length > 0) {
-          const allFreeProductIds = qualifyingRules.flatMap((line: any) =>
-            Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []
-          );
-
-          const productDetails = localData.products.filter((p: any) =>
-            allFreeProductIds.includes(Number(p.id))
-          );
-
-          console.log(`🎯 Found ${productDetails.length} free products in local data`);
-
-          const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-            const freeProducts = productDetails.filter((p: any) =>
-              Array.isArray(line.qualify_product_ids) &&
-              line.qualify_product_ids.map(Number).includes(Number(p.id))
-            ).map((product: any) => ({
-              id: product.id,
-              name: product.name,
-              image_128: product.image_128,
-              quantity: line.totalFreeQty,
-              categ_id: product.categ_id,
-              tracking: product.tracking,
-              has_lot: product.tracking === 'lot' || product.tracking === 'serial', // 🆕 Set has_lot field
-            }));
-
-            return {
-              ruleId: line.id,
-              ruleDescription: line.name,
-              freeQty: line.totalFreeQty,
-              products: freeProducts,
-            };
-          });
-
-          console.log(`🎁 Created ${updatedRuleGroups.length} rule groups from local data`);
-          
-          React.startTransition(() => {
-            setRuleGroups(updatedRuleGroups);
-            setSelectedItems({});
-          });
-          
-          setLoading(false);
-          return;
-        } else {
-          console.log('🚫 No qualifying rules found in local data');
+        if (rulesForList.length === 0) {
           React.startTransition(() => {
             setRuleGroups([]);
             setSelectedItems({});
@@ -414,14 +371,117 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           setLoading(false);
           return;
         }
+
+        // Pre-compute product ID sets for faster lookups
+        const qualifyingRules: any[] = [];
+        
+        for (const line of rulesForList) {
+          if (!Array.isArray(line.product_ids) || line.product_ids.length === 0) continue;
+          
+          const purchasingProductIds = line.product_ids.map(Number);
+          
+          // Calculate total quantity using the pre-computed map
+          let totalQty = 0;
+          for (const productIdNum of purchasingProductIds) {
+            totalQty += orderLineProductMap.get(productIdNum) || 0;
+          }
+          
+          if (totalQty === 0) continue;
+          
+          const timesSatisfied = Math.floor(totalQty / (line.quantity || 1));
+          if (timesSatisfied <= 0) continue;
+          
+          // Check if any order line product matches (using Map for O(1) lookup)
+          let hasMatchingProduct = false;
+          for (const productIdNum of purchasingProductIds) {
+            if (orderLineProductMap.has(productIdNum)) {
+              hasMatchingProduct = true;
+              break;
+            }
+          }
+          
+          if (!hasMatchingProduct) continue;
+          
+          qualifyingRules.push({
+            ...line,
+            totalQty,
+            timesSatisfied,
+            totalFreeQty: timesSatisfied * (line.free_quantity || 0),
+          });
+        }
+
+        // Early exit if no qualifying rules
+        if (qualifyingRules.length === 0) {
+          React.startTransition(() => {
+            setRuleGroups([]);
+            setSelectedItems({});
+          });
+          setLoading(false);
+          return;
+        }
+
+        // Pre-build product lookup map for O(1) access
+        const productMap = new Map();
+        for (const product of localData.products) {
+          productMap.set(Number(product.id), product);
+        }
+
+        // Optimized rule groups creation
+        const updatedRuleGroups: FreeIssueRuleGroup[] = [];
+        
+        for (const line of qualifyingRules) {
+          if (!Array.isArray(line.qualify_product_ids)) continue;
+          
+          const freeProducts = [];
+          
+          for (const productId of line.qualify_product_ids) {
+            const product = productMap.get(Number(productId));
+            if (product) {
+              freeProducts.push({
+                id: product.id,
+                name: product.name,
+                image_128: product.image_128,
+                quantity: line.totalFreeQty,
+                categ_id: product.categ_id,
+                tracking: product.tracking,
+                has_lot: product.tracking === 'lot' || product.tracking === 'serial',
+              });
+            }
+          }
+
+          if (freeProducts.length > 0) {
+            updatedRuleGroups.push({
+              ruleId: line.id,
+              ruleDescription: line.name,
+              freeQty: line.totalFreeQty,
+              products: freeProducts,
+            });
+          }
+        }
+        
+        React.startTransition(() => {
+          setRuleGroups(updatedRuleGroups);
+          setSelectedItems({});
+        });
+        
+        setLoading(false);
+        return;
       }
 
-      // Fall back to server if no local data (existing server logic)
-      console.log('📡 No local data, fetching rules from server...');
+      // Fall back to server if no local data (optimized server logic)
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
 
-      // Continue with existing server fetch logic...
+      if (!serverAddress || !session_id) {
+        React.startTransition(() => {
+          setRuleGroups([]);
+          setSelectedItems({});
+        });
+        setLoading(false);
+        return;
+      }
+
+      // Fetch rules from server with timeout
       const rulePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -434,97 +494,175 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             domain: [['pos_free_issue_id', '=', selectedListId]],
           },
         },
-        id: new Date().getTime(),
+        id: Date.now(),
       };
 
-      const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(rulePayload),
-        credentials: 'include',
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
-      const ruleData = await ruleResponse.json();
+      try {
+        const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(rulePayload),
+          credentials: 'include',
+          signal: controller.signal,
+        });
 
-      // Filter rules by orderLines
-      const qualifyingRules = (ruleData.result || []).map((line: any) => {
-        const purchasingProductIds = Array.isArray(line.product_ids) ? line.product_ids.map(Number) : [];
-        const totalQty = memoizedOrderLines
-          .filter(ol => !ol.isFreeItem && purchasingProductIds.includes(Number(ol.productId)))
-          .reduce((sum, ol) => sum + ol.quantity, 0);
-        const timesSatisfied = Math.floor(totalQty / line.quantity);
+        clearTimeout(timeoutId);
+        const ruleData = await ruleResponse.json();
 
-        console.log(`📊 Rule "${line.name}": purchasing products [${purchasingProductIds}], total qty: ${totalQty}, times satisfied: ${timesSatisfied}, free qty available: ${timesSatisfied * line.free_quantity}`);
+        // Optimized server-side rule processing
+        const orderLineProductMap = new Map<number, number>();
+        for (const ol of memoizedOrderLines) {
+          if (!ol.isFreeItem) {
+            const productId = Number(ol.productId);
+            orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+          }
+        }
 
-        return { ...line, totalQty, timesSatisfied, totalFreeQty: timesSatisfied * line.free_quantity };
-      })
-        .filter((rule: any) =>
-          rule.timesSatisfied > 0 &&
-          memoizedOrderLines.some(ol => Array.isArray(rule.product_ids) && rule.product_ids.map(Number).includes(Number(ol.productId)))
-        );
+        // Process qualifying rules efficiently
+        const qualifyingRules: any[] = [];
+        for (const line of (ruleData.result || [])) {
+          if (!Array.isArray(line.product_ids) || line.product_ids.length === 0) continue;
 
-      // Fetch product details for all qualify_product_ids (free reward products)
-      const allFreeProductIds = qualifyingRules.flatMap((line: any) => Array.isArray(line.qualify_product_ids) ? line.qualify_product_ids.map(Number) : []);
-      
-      if (allFreeProductIds.length === 0) {
+          const purchasingProductIds = line.product_ids.map(Number);
+          let totalQty = 0;
+          let hasMatchingProduct = false;
+          
+          for (const productId of purchasingProductIds) {
+            const qty = orderLineProductMap.get(productId) || 0;
+            totalQty += qty;
+            if (qty > 0) hasMatchingProduct = true;
+          }
+
+          if (totalQty === 0 || !hasMatchingProduct) continue;
+
+          const timesSatisfied = Math.floor(totalQty / (line.quantity || 1));
+          if (timesSatisfied <= 0) continue;
+
+          qualifyingRules.push({
+            ...line,
+            totalQty,
+            timesSatisfied,
+            totalFreeQty: timesSatisfied * (line.free_quantity || 0),
+          });
+        }
+
+        if (qualifyingRules.length === 0) {
+          React.startTransition(() => {
+            setRuleGroups([]);
+            setSelectedItems({});
+          });
+          setLoading(false);
+          return;
+        }
+
+        // Fetch product details efficiently
+        const allFreeProductIds = new Set<number>();
+        for (const line of qualifyingRules) {
+          if (Array.isArray(line.qualify_product_ids)) {
+            for (const id of line.qualify_product_ids) {
+              allFreeProductIds.add(Number(id));
+            }
+          }
+        }
+
+        if (allFreeProductIds.size === 0) {
+          React.startTransition(() => {
+            setRuleGroups([]);
+            setSelectedItems({});
+          });
+          setLoading(false);
+          return;
+        }
+
+        const productPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.product',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'],
+              domain: [['id', 'in', Array.from(allFreeProductIds)]],
+            },
+          },
+          id: Date.now(),
+        };
+
+        const productController = new AbortController();
+        const productTimeoutId = setTimeout(() => productController.abort(), 8000);
+
+        const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(productPayload),
+          credentials: 'include',
+          signal: productController.signal,
+        });
+
+        clearTimeout(productTimeoutId);
+        const productData = await productResponse.json();
+
+        if (productData.result) {
+          // Create product lookup map for faster access
+          const productMap = new Map();
+          for (const product of productData.result) {
+            productMap.set(Number(product.id), product);
+          }
+
+          const updatedRuleGroups: FreeIssueRuleGroup[] = [];
+          
+          for (const line of qualifyingRules) {
+            if (!Array.isArray(line.qualify_product_ids)) continue;
+            
+            const freeProducts = [];
+            for (const productId of line.qualify_product_ids) {
+              const product = productMap.get(Number(productId));
+              if (product) {
+                freeProducts.push({
+                  id: product.id,
+                  name: product.name,
+                  image_128: product.image_128,
+                  quantity: line.totalFreeQty,
+                  categ_id: product.categ_id,
+                  tracking: product.tracking,
+                });
+              }
+            }
+
+            if (freeProducts.length > 0) {
+              updatedRuleGroups.push({
+                ruleId: line.id,
+                ruleDescription: line.name,
+                freeQty: line.totalFreeQty,
+                products: freeProducts,
+              });
+            }
+          }
+
+          React.startTransition(() => {
+            setRuleGroups(updatedRuleGroups);
+            setSelectedItems({});
+          });
+        }
+      } catch (fetchError: any) {
+        clearTimeout(timeoutId);
+        if (fetchError?.name === 'AbortError') {
+          console.warn('⏱️ FreeIssue fetch timeout - continuing with empty state');
+        } else {
+          console.warn('⚠️ FreeIssue fetch error:', fetchError);
+        }
         React.startTransition(() => {
           setRuleGroups([]);
-          setSelectedItems({});
-        });
-        setLoading(false);
-        return;
-      }
-
-      const productPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'product.product',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: ['id', 'name', 'image_128', 'categ_id', 'tracking'],
-            domain: [['id', 'in', allFreeProductIds]],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      const productResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(productPayload),
-        credentials: 'include',
-      });
-
-      const productData = await productResponse.json();
-
-      if (productData.result) {
-        const updatedRuleGroups: FreeIssueRuleGroup[] = qualifyingRules.map((line: any) => {
-          const freeProducts = productData.result.filter((p: any) => Array.isArray(line.qualify_product_ids) && line.qualify_product_ids.map(Number).includes(Number(p.id))).map((product: any) => ({
-            id: product.id,
-            name: product.name,
-            image_128: product.image_128,
-            quantity: line.totalFreeQty,
-            categ_id: product.categ_id,
-            tracking: product.tracking,
-          }));
-          return {
-            ruleId: line.id,
-            ruleDescription: line.name,
-            freeQty: line.totalFreeQty,
-            products: freeProducts,
-          };
-        });
-
-        React.startTransition(() => {
-          setRuleGroups(updatedRuleGroups);
           setSelectedItems({});
         });
       }
@@ -893,7 +1031,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         animationType="slide"
         onRequestClose={handleClose}
         supportedOrientations={['portrait', 'landscape']}
-        presentationStyle="pageSheet"
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
