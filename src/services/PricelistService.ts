@@ -37,7 +37,7 @@ class PricelistService {
     return PricelistService.instance;
   }
 
-  // Fetch and store pricelists from Odoo
+  // 🚀 OPTIMIZED: Fetch and store pricelists from Odoo with comprehensive error handling
   async fetchAndStorePricelists(): Promise<{
     pricelists: PricelistData[];
     pricelistItems: PricelistItemData[];
@@ -49,9 +49,15 @@ class PricelistService {
     }
 
     this.isSyncing = true;
-    console.log('📋 Starting pricelist sync...');
+    console.log('📋 Starting optimized pricelist sync...');
 
+    let memoryOptimizer: any = null;
+    
     try {
+      // 🚀 MEMORY MANAGEMENT: Initialize memory optimizer
+      const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
+      memoryOptimizer = MemoryOptimizer.getInstance();
+
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
 
@@ -59,149 +65,382 @@ class PricelistService {
         throw new Error('Missing server address or session ID');
       }
 
-      // Fetch pricelists
-      const pricelistPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'product.pricelist',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: ['id', 'name', 'currency_id'],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      console.log('🔄 Fetching pricelists from Odoo...');
-      const pricelistResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/product.pricelist/search_read`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `session_id=${session_id}`,
-          },
-          body: JSON.stringify(pricelistPayload),
-          credentials: 'include',
-        },
-      );
-
-      const pricelistData = await pricelistResponse.json();
-
-      if (pricelistData.error) {
-        throw new Error(
-          `Pricelist fetch error: ${
-            pricelistData.error.data?.message || 'Unknown error'
-          }`,
-        );
+      // 🚀 ERROR HANDLING: Validate server connection first
+      const healthCheck = await this.validateServerConnection(serverAddress, session_id);
+      if (!healthCheck.success) {
+        throw new Error(`Server validation failed: ${healthCheck.error}`);
       }
 
-      const pricelists: PricelistData[] = pricelistData.result || [];
+      // Fetch pricelists with timeout and retry logic
+      const pricelists = await this.fetchPricelists(serverAddress, session_id);
       console.log(`✅ Fetched ${pricelists.length} pricelists`);
 
-      // Fetch pricelist items
-      const pricelistItemPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'product.pricelist.item',
-          method: 'search_read',
-          args: [],
-          kwargs: {
-            fields: [
-              'id',
-              'pricelist_id',
-              'display_applied_on',
-              'product_tmpl_id',
-              'min_quantity',
-              'compute_price',
-              'fixed_price',
-            ],
-          },
-        },
-        id: new Date().getTime(),
-      };
-
-      console.log('🔄 Fetching pricelist items from Odoo...');
-      const pricelistItemResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/product.pricelist.item/search_read`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `session_id=${session_id}`,
-          },
-          body: JSON.stringify(pricelistItemPayload),
-          credentials: 'include',
-        },
-      );
-
-      const pricelistItemData = await pricelistItemResponse.json();
-
-      if (pricelistItemData.error) {
-        throw new Error(
-          `Pricelist item fetch error: ${
-            pricelistItemData.error.data?.message || 'Unknown error'
-          }`,
-        );
+      // 🚀 MEMORY PRESSURE: Check memory before large operations
+      const memoryStats = memoryOptimizer.getMemoryStats();
+      if (memoryStats.cacheUtilization > 80) {
+        console.log('⚠️ High memory usage detected, cleaning caches...');
+        memoryOptimizer.cleanup();
       }
 
-      const pricelistItems: PricelistItemData[] =
-        pricelistItemData.result || [];
+      // Fetch pricelist items with memory management
+      const pricelistItems = await this.fetchPricelistItems(serverAddress, session_id);
       console.log(`✅ Fetched ${pricelistItems.length} pricelist items`);
 
-      // Log detailed pricelist items data
-      console.log('📋 Detailed pricelist items from Odoo:', {
-        totalItems: pricelistItems.length,
-        itemsForPricelist27: pricelistItems.filter(item =>
-          (Array.isArray(item.pricelist_id) ? item.pricelist_id[0] : item.pricelist_id) === 27
-        ).map(item => ({
-          id: item.id,
-          pricelist_id: item.pricelist_id,
-          product_tmpl_id: item.product_tmpl_id,
-          min_quantity: item.min_quantity,
-          fixed_price: item.fixed_price,
-          compute_price: item.compute_price,
-          display_applied_on: item.display_applied_on,
-        })),
-        sampleItems: pricelistItems.slice(0, 10).map(item => ({
-          id: item.id,
-          pricelist_id: item.pricelist_id,
-          product_tmpl_id: item.product_tmpl_id,
-          min_quantity: item.min_quantity,
-          fixed_price: item.fixed_price,
-          compute_price: item.compute_price,
-          display_applied_on: item.display_applied_on,
-        })),
-      });
+      // 🚀 DATA VALIDATION: Validate data before storage
+      const validationResult = this.validatePricelistData(pricelists, pricelistItems);
+      if (!validationResult.isValid) {
+        console.warn('⚠️ Data validation warnings:', validationResult.warnings);
+        if (validationResult.criticalErrors.length > 0) {
+          throw new Error(`Critical data validation errors: ${validationResult.criticalErrors.join(', ')}`);
+        }
+      }
 
-      // Store in WatermelonDB
-      console.log('💾 Storing pricelists in local database...');
-      await replaceAllPricelists(pricelists);
-      console.log('✅ Pricelists stored successfully');
-
-      // Small delay to prevent database queue conflicts
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      console.log('💾 Storing pricelist items in local database...');
-      await replaceAllPricelistItems(pricelistItems);
-      console.log('✅ Pricelist items stored successfully');
+      // Store data with error recovery
+      await this.storeDataWithRecovery(pricelists, pricelistItems);
 
       // Update last sync timestamp
-      await AsyncStorage.setItem(
-        'pricelist_last_sync',
-        new Date().toISOString(),
-      );
+      await AsyncStorage.setItem('pricelist_last_sync', new Date().toISOString());
 
-      console.log('🎉 Pricelist sync completed successfully');
+      console.log('🎉 Optimized pricelist sync completed successfully');
       return {pricelists, pricelistItems};
+
     } catch (error) {
-      console.error('❌ Error in fetchAndStorePricelists:', error);
+      console.error('❌ Critical error in fetchAndStorePricelists:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+        timestamp: new Date().toISOString(),
+      });
+
+      // 🚀 ERROR RECOVERY: Attempt to recover from partial failures
+      try {
+        await this.handleSyncFailure(error);
+      } catch (recoveryError) {
+        console.error('❌ Error recovery failed:', recoveryError);
+      }
+
       throw error;
     } finally {
       this.isSyncing = false;
+      
+      // 🚀 CLEANUP: Always cleanup memory
+      if (memoryOptimizer) {
+        memoryOptimizer.cleanup();
+      }
+    }
+  }
+
+  // 🚀 NEW: Server connection validation
+  private async validateServerConnection(serverAddress: string, sessionId: string): Promise<{success: boolean; error?: string}> {
+    try {
+      const testPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          service: 'common',
+          method: 'version',
+          args: [],
+        },
+        id: Date.now(),
+      };
+
+      const response = await Promise.race([
+        fetch(`${serverAddress}/web/session/check`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify(testPayload),
+        }),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Connection timeout')), 10000)
+        ),
+      ]);
+
+      if (!response.ok) {
+        return { success: false, error: `HTTP ${response.status}: ${response.statusText}` };
+      }
+
+      return { success: true };
+    } catch (error) {
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Connection failed' 
+      };
+    }
+  }
+
+  // 🚀 NEW: Optimized pricelist fetching with retry logic
+  private async fetchPricelists(serverAddress: string, sessionId: string): Promise<PricelistData[]> {
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const payload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.pricelist',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: ['id', 'name', 'currency_id'],
+              limit: 100, // Reasonable limit
+            },
+          },
+          id: Date.now() + attempt,
+        };
+
+        console.log(`🔄 Fetching pricelists (attempt ${attempt}/${maxRetries})...`);
+        
+        const response = await Promise.race([
+          fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist/search_read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify(payload),
+          }),
+          new Promise<never>((_, reject) => 
+            setTimeout(() => reject(new Error('Request timeout')), 30000)
+          ),
+        ]);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+
+        if (data.error) {
+          throw new Error(`API Error: ${data.error.data?.message || 'Unknown error'}`);
+        }
+
+        return data.result || [];
+
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        console.warn(`⚠️ Pricelist fetch attempt ${attempt} failed:`, lastError.message);
+        
+        if (attempt < maxRetries) {
+          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000); // Exponential backoff
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+
+    throw lastError || new Error('Failed to fetch pricelists after all retries');
+  }
+
+  // 🚀 NEW: Optimized pricelist items fetching with memory management
+  private async fetchPricelistItems(serverAddress: string, sessionId: string): Promise<PricelistItemData[]> {
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const payload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'product.pricelist.item',
+            method: 'search_read',
+            args: [],
+            kwargs: {
+              fields: [
+                'id',
+                'pricelist_id',
+                'display_applied_on',
+                'product_tmpl_id',
+                'min_quantity',
+                'compute_price',
+                'fixed_price',
+              ],
+              limit: 2000, // Reasonable limit to prevent memory issues
+            },
+          },
+          id: Date.now() + attempt,
+        };
+
+        console.log(`🔄 Fetching pricelist items (attempt ${attempt}/${maxRetries})...`);
+        
+        const response = await Promise.race([
+          fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist.item/search_read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify(payload),
+          }),
+          new Promise<never>((_, reject) => 
+            setTimeout(() => reject(new Error('Request timeout')), 60000) // Longer timeout for large datasets
+          ),
+        ]);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+
+        if (data.error) {
+          throw new Error(`API Error: ${data.error.data?.message || 'Unknown error'}`);
+        }
+
+        const items = data.result || [];
+        console.log(`📊 Raw pricelist items stats:`, {
+          totalItems: items.length,
+          uniqueIds: new Set(items.map((item: any) => item.id)).size,
+          duplicatesDetected: items.length - new Set(items.map((item: any) => item.id)).size,
+        });
+
+        return items;
+
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        console.warn(`⚠️ Pricelist items fetch attempt ${attempt} failed:`, lastError.message);
+        
+        if (attempt < maxRetries) {
+          const delay = Math.min(2000 * Math.pow(2, attempt - 1), 10000);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+
+    throw lastError || new Error('Failed to fetch pricelist items after all retries');
+  }
+
+  // 🚀 NEW: Data validation
+  private validatePricelistData(pricelists: PricelistData[], pricelistItems: PricelistItemData[]): {
+    isValid: boolean;
+    warnings: string[];
+    criticalErrors: string[];
+  } {
+    const warnings: string[] = [];
+    const criticalErrors: string[] = [];
+
+    // Validate pricelists
+    if (pricelists.length === 0) {
+      criticalErrors.push('No pricelists found');
+    }
+
+    const invalidPricelists = pricelists.filter(p => !p.id || !p.name);
+    if (invalidPricelists.length > 0) {
+      warnings.push(`${invalidPricelists.length} pricelists have missing required fields`);
+    }
+
+    // Validate pricelist items
+    if (pricelistItems.length === 0) {
+      warnings.push('No pricelist items found');
+    }
+
+    const invalidItems = pricelistItems.filter(item => 
+      !item.id || !item.pricelist_id || !item.compute_price
+    );
+    if (invalidItems.length > 0) {
+      warnings.push(`${invalidItems.length} pricelist items have missing required fields`);
+    }
+
+    // Check for data consistency
+    const pricelistIds = new Set(pricelists.map(p => p.id));
+    const referencedPricelistIds = new Set(
+      pricelistItems.map(item => 
+        Array.isArray(item.pricelist_id) ? item.pricelist_id[0] : item.pricelist_id
+      )
+    );
+
+    const orphanedItems = [...referencedPricelistIds].filter(id => !pricelistIds.has(id));
+    if (orphanedItems.length > 0) {
+      warnings.push(`${orphanedItems.length} pricelist items reference non-existent pricelists`);
+    }
+
+    return {
+      isValid: criticalErrors.length === 0,
+      warnings,
+      criticalErrors,
+    };
+  }
+
+  // 🚀 NEW: Data storage with recovery
+  private async storeDataWithRecovery(pricelists: PricelistData[], pricelistItems: PricelistItemData[]): Promise<void> {
+    try {
+      console.log('💾 Storing pricelists...');
+      await replaceAllPricelists(pricelists);
+      console.log('✅ Pricelists stored successfully');
+
+      // Add delay to prevent database conflicts
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      console.log('💾 Storing pricelist items...');
+      await replaceAllPricelistItems(pricelistItems);
+      console.log('✅ Pricelist items stored successfully');
+
+    } catch (error) {
+      console.error('❌ Error storing data:', error);
+      
+      // 🚀 RECOVERY: Try to store what we can
+      try {
+        console.log('🔄 Attempting partial data recovery...');
+        
+        // Try storing pricelists first (usually smaller and more critical)
+        await replaceAllPricelists(pricelists);
+        console.log('✅ Pricelists recovered successfully');
+        
+        // For items, try smaller batches
+        if (pricelistItems.length > 100) {
+          console.log('⚠️ Large dataset detected, clearing items and retrying...');
+          await this.clearPricelistItems();
+          
+          // Try again with the full dataset
+          await replaceAllPricelistItems(pricelistItems);
+          console.log('✅ Pricelist items recovered with retry');
+        } else {
+          throw error; // Re-throw if dataset is small
+        }
+        
+      } catch (recoveryError) {
+        console.error('❌ Data recovery failed:', recoveryError);
+        throw error; // Throw original error
+      }
+    }
+  }
+
+  // 🚀 NEW: Clear pricelist items for recovery
+  private async clearPricelistItems(): Promise<void> {
+    try {
+      const database = (await import('../database')).default;
+      await database.write(async () => {
+        const collection = database.collections.get('pricelist_items');
+        const allItems = await collection.query().fetch();
+        const deleteOps = allItems.map((item: any) => item.prepareMarkAsDeleted());
+        await database.batch(deleteOps);
+      });
+      console.log('🧹 Cleared existing pricelist items for recovery');
+    } catch (error) {
+      console.error('❌ Error clearing pricelist items:', error);
+      throw error;
+    }
+  }
+
+  // 🚀 NEW: Handle sync failures
+  private async handleSyncFailure(error: any): Promise<void> {
+    try {
+      // Log failure details
+      await AsyncStorage.setItem('pricelist_last_sync_error', JSON.stringify({
+        error: error instanceof Error ? error.message : String(error),
+        timestamp: new Date().toISOString(),
+        stack: error instanceof Error ? error.stack : undefined,
+      }));
+
+      // Set a flag to indicate partial sync
+      await AsyncStorage.setItem('pricelist_sync_status', 'failed');
+      
+      console.log('📝 Sync failure logged for debugging');
+    } catch (logError) {
+      console.error('❌ Failed to log sync error:', logError);
     }
   }
 

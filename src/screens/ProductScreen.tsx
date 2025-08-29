@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions, StatusBar, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -48,20 +48,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
   const username = useSelector((state: RootState) => state.auth.username);
   
-  // Get screen dimensions for responsive design
+  // ALL useState hooks must come first before any useEffect
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
-  const { width: screenWidth } = screenData;
-  const isSmallScreen = screenWidth < 400;
-  const isMediumScreen = screenWidth >= 400 && screenWidth < 600;
-
-  // Listen for screen dimension changes
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener('change', ({ window }) => {
-      setScreenData(window);
-    });
-
-    return () => subscription?.remove();
-  }, []);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
@@ -90,6 +78,22 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [showLotDropdown, setShowLotDropdown] = useState(false);
   const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false); // Track if initial data is loaded
+  
+  // Calculate responsive values AFTER state declarations
+  const { width: screenWidth, height: screenHeight } = screenData;
+  const isSmallScreen = screenWidth < 400;
+  const isMediumScreen = screenWidth >= 400 && screenWidth < 600;
+  
+  // Calculate number of columns based on screen width
+  const getNumColumns = () => {
+    if (screenWidth < 360) return 2; // Very small screens
+    if (screenWidth < 500) return 2; // Small to medium screens  
+    if (screenWidth < 700) return 3; // Medium screens
+    return 4; // Large screens
+  };
+  
+  const numColumns = getNumColumns();
 
   // Update orderItems to use Redux state
   const orderItems = useMemo(() => {
@@ -99,6 +103,128 @@ const ProductScreen = ({ route, navigation }: any) => {
       total: p.lst_price * quantities[p.id],
     }));
   }, [products, quantities]);
+
+  // NOW all useEffect hooks come after useState and useMemo
+  // 🚀 ERROR BOUNDARY: Comprehensive error handling for all operations
+  const handleError = useCallback((error: any, operation: string) => {
+    console.error(`❌ Error in ${operation}:`, {
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+      timestamp: new Date().toISOString(),
+      operation,
+    });
+
+    // Show user-friendly error message
+    const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred';
+    Alert.alert(
+      'Error',
+      `${operation} failed: ${errorMessage}`,
+      [{ text: 'OK' }]
+    );
+
+    // Reset loading states
+    setLoadingProducts(false);
+    setLoadingTargets(false);
+    setRefreshing(false);
+    setIsSyncing(false);
+  }, []);
+
+  // 🚀 FULL-SCREEN MODE: Enable full-screen experience with error handling
+  useEffect(() => {
+    try {
+      // Hide status bar for full-screen experience
+      StatusBar.setHidden(true, 'fade');
+      
+      // Configure status bar when shown
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor('#000000', true);
+        StatusBar.setBarStyle('light-content', true);
+      }
+    } catch (error) {
+      console.warn('⚠️ Error setting full-screen mode:', error);
+    }
+    
+    return () => {
+      try {
+        // Restore status bar when leaving screen
+        StatusBar.setHidden(false, 'fade');
+      } catch (error) {
+        console.warn('⚠️ Error restoring status bar:', error);
+      }
+    };
+  }, []);
+
+  // 🚀 SCREEN DIMENSIONS: Listen for screen dimension changes with error handling
+  useEffect(() => {
+    let subscription: any = null;
+    
+    try {
+      subscription = Dimensions.addEventListener('change', ({ window }) => {
+        try {
+          setScreenData(window);
+        } catch (error) {
+          console.warn('⚠️ Error updating screen dimensions:', error);
+        }
+      });
+    } catch (error) {
+      console.warn('⚠️ Error setting up dimension listener:', error);
+    }
+
+    return () => {
+      try {
+        subscription?.remove();
+      } catch (error) {
+        console.warn('⚠️ Error removing dimension listener:', error);
+      }
+    };
+  }, []);
+
+  // 🚀 MEMORY OPTIMIZATION: Cleanup and error boundary for component
+  useEffect(() => {
+    let memoryOptimizer: any = null;
+    let isComponentMounted = true;
+
+    const initializeMemoryOptimization = async () => {
+      try {
+        const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
+        memoryOptimizer = MemoryOptimizer.getInstance();
+
+        // Register memory pressure callback
+        const unsubscribe = memoryOptimizer.onMemoryPressure(() => {
+          if (isComponentMounted) {
+            console.log('⚠️ Memory pressure detected in ProductScreen, cleaning up...');
+            // Clear non-essential state
+            setAvailableLots([]);
+            setAutoSyncToast(null);
+            // Force garbage collection if available
+            if (global.gc && typeof global.gc === 'function') {
+              global.gc();
+            }
+          }
+        });
+
+        return unsubscribe;
+      } catch (error) {
+        console.warn('⚠️ Memory optimizer not available:', error);
+        return () => {};
+      }
+    };
+
+    initializeMemoryOptimization().then(unsubscribe => {
+      if (!isComponentMounted) unsubscribe();
+    });
+
+    return () => {
+      isComponentMounted = false;
+      if (memoryOptimizer) {
+        try {
+          memoryOptimizer.cleanup();
+        } catch (error) {
+          console.warn('⚠️ Error during memory cleanup:', error);
+        }
+      }
+    };
+  }, []);
 
   // Save session info when component mounts
   useEffect(() => {
@@ -133,31 +259,123 @@ const ProductScreen = ({ route, navigation }: any) => {
     return orderItems.reduce((sum, item) => sum + item.total, 0);
   }, [orderItems]);
 
+  // 🚀 OPTIMIZED: Load data with comprehensive error handling and memory management
   const loadData = useCallback(async () => {
+    console.log('🔍 loadData called with state:', {
+      loadingProducts,
+      isDataLoaded,
+      currentProductCount: products.length,
+      timestamp: new Date().toISOString(),
+    });
+
+    // Check if already loading or data already loaded
+    if (loadingProducts) {
+      console.log('⚠️ Load already in progress, skipping...');
+      return;
+    }
+
+    if (isDataLoaded && products.length > 0) {
+      console.log('✅ Data already loaded, skipping reload...');
+      return;
+    }
+
     setLoadingProducts(true);
+    
     try {
       console.log('🔄 Loading data from local database...');
 
-      // Load products from local database
-      const dbProducts = await loadProductsFromDB();
-      setProducts(dbProducts);
+      // 🚀 MEMORY CHECK: Check available memory before large operations
+      let memoryOptimizer: any = null;
+      try {
+        const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
+        memoryOptimizer = MemoryOptimizer.getInstance();
+        const memoryStats = memoryOptimizer.getMemoryStats();
+        
+        if (memoryStats.cacheUtilization > 90) {
+          console.log('⚠️ High memory usage detected, cleaning caches before data load...');
+          memoryOptimizer.cleanup();
+        }
+      } catch (memoryError) {
+        console.warn('⚠️ Memory optimizer not available:', memoryError);
+      }
 
-      // Load categories from local storage
-      const localCategories = await ProductService.loadLocalCategories();
-      setCategories(localCategories);
+      // 🚀 SAFE EXTRACTION: Extract results with fallbacks and proper typing
+      let products: OdooProduct[] = [];
+      let categories: POSCategory[] = [];
+      let lastSyncTime: string | null = null;
 
-      // Get last sync time
-      const lastSync = await ProductService.getLastSyncTimestamp();
-      setLastSyncTime(lastSync);
+      try {
+        // Load products - this is the most critical data
+        const dbProducts = await loadProductsFromDB();
+        if (Array.isArray(dbProducts)) {
+          products = dbProducts;
+        }
+      } catch (productError) {
+        console.error('❌ Error loading products:', productError);
+        handleError(productError, 'Loading products');
+        products = []; // Fallback to empty array
+      }
 
-      console.log('✅ Local data loaded successfully');
+      try {
+        // Load categories - less critical, can fail gracefully
+        const localCategories = await ProductService.loadLocalCategories();
+        if (Array.isArray(localCategories)) {
+          categories = localCategories;
+        }
+      } catch (categoryError) {
+        console.error('❌ Error loading categories:', categoryError);
+        categories = []; // Fallback to empty array
+      }
+
+      try {
+        // Get last sync time - informational only
+        const lastSync = await ProductService.getLastSyncTimestamp();
+        if (typeof lastSync === 'string' || lastSync === null) {
+          lastSyncTime = lastSync;
+        }
+      } catch (syncError) {
+        console.error('❌ Error getting last sync:', syncError);
+        lastSyncTime = null; // Fallback to null
+      }
+
+      // Update state with validated data
+      setProducts(products);
+      setCategories(categories);
+      setLastSyncTime(lastSyncTime);
+      setIsDataLoaded(true); // Mark data as loaded
+
+      console.log('✅ Local data loaded successfully:', {
+        products: products.length,
+        categories: categories.length,
+        lastSync: lastSyncTime,
+      });
+
+      // 🚀 PERFORMANCE: Suggest garbage collection after large data load
+      if (products.length > 100 && global.gc) {
+        setTimeout(() => {
+          try {
+            if (global.gc) {
+              global.gc();
+              console.log('🗑️ Garbage collection completed after data load');
+            }
+          } catch (gcError) {
+            console.warn('⚠️ Garbage collection failed:', gcError);
+          }
+        }, 1000);
+      }
+
     } catch (error) {
-      console.error('❌ Error loading local data:', error);
-      Alert.alert('Error', 'Failed to load products from local database');
+      handleError(error, 'Loading local data');
+      
+      // 🚀 FALLBACK: Set minimal state to prevent crashes
+      setProducts([]);
+      setCategories([]);
+      setLastSyncTime(null);
+      
     } finally {
       setLoadingProducts(false);
     }
-  }, []);
+  }, [handleError]); // Only depend on handleError, not loadingProducts
 
   const syncWithServer = useCallback(async () => {
     // Prevent concurrent sync operations
@@ -326,10 +544,17 @@ const ProductScreen = ({ route, navigation }: any) => {
     return () => backHandler.remove();
   }, []);
 
-  // Initial load
+  // Initial load - run only once when component mounts
   useEffect(() => {
+    console.log('🚀 Component mounted, loading initial data...');
+    console.log('🔍 Current state:', {
+      loadingProducts,
+      products: products.length,
+      sessionId,
+      register: register?.id,
+    });
     loadData();
-  }, [loadData]);
+  }, []); // Empty dependency array to run only once
 
   const onRefresh = React.useCallback(async () => {
     // Prevent concurrent refresh operations
@@ -959,10 +1184,14 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
 
-        <Text style={[
-          styles.productName,
-          !isAvailable && styles.disabledText,
-        ]}>
+        <Text 
+          style={[
+            styles.productName,
+            !isAvailable && styles.disabledText,
+          ]}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+        >
           {item.name}
         </Text>
 
@@ -1172,6 +1401,8 @@ const ProductScreen = ({ route, navigation }: any) => {
     });
   }, []);
 
+  // NOTE: Commented out redundant product loading - using loadData() instead to avoid race conditions
+  /*
   useEffect(() => {
     const fetchProducts = async () => {
       setLoadingProducts(true);
@@ -1194,6 +1425,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
     fetchProducts();
   }, []);
+  */
 
   // Add state for validation
   const [quantityError, setQuantityError] = useState('');
@@ -1512,9 +1744,10 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [showCloseModal, calculateClosingBalance]);
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Header Section - Responsive */}
-      <View style={styles.header}>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        {/* Header Section - Responsive */}
+        <View style={styles.header}>
         <View style={[styles.headerLeft, { flex: 1, minWidth: 0 }]}>
           <TouchableOpacity
             style={[styles.closeSessionButton, isSmallScreen && styles.closeSessionButtonSmall]}
@@ -1649,17 +1882,21 @@ const ProductScreen = ({ route, navigation }: any) => {
         <FlatList
           data={filteredProducts}
           keyExtractor={keyExtractor}
-          numColumns={isSmallScreen ? 1 : isMediumScreen ? 2 : 3} // Responsive columns
-          key={`${isSmallScreen}-${isMediumScreen}`} // Force re-render when screen size changes
-          contentContainerStyle={{ paddingBottom: 120 }}
+          numColumns={numColumns}
+          key={`${numColumns}-${screenWidth}`} // Force re-render when columns change
+          contentContainerStyle={{ 
+            paddingBottom: 100, // Increased padding for better visibility
+            paddingHorizontal: 8,
+            paddingTop: 8
+          }}
           // 🚀 OPTIMIZATION: Add performance optimization props
-          initialNumToRender={isSmallScreen ? 8 : 10} // Fewer items for small screens
-          maxToRenderPerBatch={5} // Render 5 items per batch
+          initialNumToRender={numColumns * 4} // Show 4 rows initially
+          maxToRenderPerBatch={numColumns * 2} // Render 2 rows per batch
           windowSize={10} // Keep 10 screens worth of items in memory
           removeClippedSubviews={true} // Remove off-screen items from memory
           getItemLayout={(data, index) => ({
-            length: 180, // Approximate item height
-            offset: 180 * Math.floor(index / (isSmallScreen ? 1 : isMediumScreen ? 2 : 3)), // Updated for responsive columns
+            length: 190, // Updated to match new card height + margin
+            offset: 190 * Math.floor(index / numColumns),
             index,
           })}
           refreshControl={
@@ -2247,6 +2484,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       )}
 
+      </View>
     </SafeAreaView>
   );
 };
@@ -2269,6 +2507,10 @@ const getColorFromNumber = (colorNumber: number): string => {
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
   monthlyTargetTitle: {
     fontSize: 16,
     fontWeight: 'bold',
@@ -2281,18 +2523,22 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start', // Changed from 'center' to allow wrapping
-    paddingHorizontal: 12, // Reduced padding for small screens
-    paddingTop: 8,
-    paddingBottom: 8,
+    alignItems: 'center', // Changed back to center for better alignment
+    paddingHorizontal: 8, // Reduced padding for small screens
+    paddingVertical: 8,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
-    minHeight: 60, // Set minimum height
+    minHeight: 56, // Reduced minimum height
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   headerLeft: {
     flexDirection: 'row',
-    alignItems: 'flex-start', // Changed from 'center'
+    alignItems: 'center',
     flex: 1,
     minWidth: 0, // Allow flex to shrink content
   },
@@ -2542,17 +2788,18 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: 6, // Reduced margin for better fit
+    margin: 6,
     backgroundColor: '#fff',
     borderRadius: 10,
     alignItems: 'center',
-    padding: 8, // Reduced padding
+    padding: 10,
     elevation: 2,
-    minWidth: 160, // Minimum width for readability
+    maxWidth: 200,
+    minHeight: 180, // Increased height to show all content
   },
   productImageContainer: {
     position: 'relative',
-    width: '60%', // Slightly larger for better visibility
+    width: '60%',
     aspectRatio: 1,
     borderRadius: 8,
     overflow: 'hidden',
@@ -2584,20 +2831,21 @@ const styles = StyleSheet.create({
   },
   qtyBadgeText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 12, // Increased font size for better visibility
     fontWeight: 'bold',
   },
   productName: {
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 4,
-    fontSize: 14, // Explicit font size
-    lineHeight: 18, // Better line height for readability
+    fontSize: 14, // Increased font size for better visibility
+    lineHeight: 18,
+    color: '#333', // Ensure good contrast
   },
   productPrice: {
     color: '#C77BAD',
     marginBottom: 8,
-    fontSize: 13, // Explicit font size
+    fontSize: 14, // Increased font size
     fontWeight: '600',
   },
   qtyRow: {
@@ -2634,7 +2882,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     height: 60,
     backgroundColor: '#fff',
-    elevation: 5,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#e9ecef',
   },
   reviewButton: {
     flex: 1,
@@ -3044,17 +3298,25 @@ const getTrackingBackgroundColor = (tracking: string): string => {
   }
 };
 
-// 🌐 Export with offline support wrapper (preserves all existing functionality)
-export default ({ route, navigation }: any) => (
-  <LightOfflineWrapper 
-    screenName="ProductScreen"
-    onNetworkChange={(isOnline) => {
-      // Log network changes
-      if (__DEV__) {
-        console.log('🛒 ProductScreen network:', isOnline ? 'ONLINE' : 'OFFLINE');
-      }
-    }}
-  >
-    <ProductScreen route={route} navigation={navigation} />
-  </LightOfflineWrapper>
-);
+// 🌐 Create a stable wrapper component to prevent re-mounting
+const ProductScreenWithOfflineSupport = React.memo(({ route, navigation }: any) => {
+  console.log('🔄 ProductScreenWithOfflineSupport rendering...');
+  
+  return (
+    <LightOfflineWrapper 
+      screenName="ProductScreen"
+      onNetworkChange={(isOnline) => {
+        // Log network changes
+        if (__DEV__) {
+          console.log('🛒 ProductScreen network:', isOnline ? 'ONLINE' : 'OFFLINE');
+        }
+      }}
+    >
+      <ProductScreen route={route} navigation={navigation} />
+    </LightOfflineWrapper>
+  );
+});
+
+ProductScreenWithOfflineSupport.displayName = 'ProductScreenWithOfflineSupport';
+
+export default ProductScreenWithOfflineSupport;

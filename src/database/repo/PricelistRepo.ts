@@ -97,167 +97,167 @@ export const replaceAllPricelists = async (
   });
 };
 
-// Replace all pricelist items
+// 🚀 OPTIMIZED: Replace all pricelist items with memory efficiency and deduplication
 export const replaceAllPricelistItems = async (
   pricelistItems: any[],
 ): Promise<void> => {
-  console.log('💾 Starting to store pricelist items in WatermelonDB:', {
+  console.log('💾 Starting optimized pricelist items storage:', {
     totalItems: pricelistItems.length,
-    sampleItems: pricelistItems.slice(0, 5).map(item => ({
-      odoo_id: item.odoo_id || item.id,
-      pricelist_id: item.pricelist_id,
-      product_tmpl_id: item.product_tmpl_id,
-      product_id: item.product_id,
-      min_quantity: item.min_quantity,
-      fixed_price: item.fixed_price,
-      compute_price: item.compute_price,
-      display_applied_on: item.display_applied_on,
-    })),
   });
 
-  // First, resolve all product IDs outside of the write transaction
-  const productsCollection = database.collections.get('products');
-  const resolvedItems: any[] = [];
+  try {
+    // 🚀 DEDUPLICATION: Remove duplicate items based on odoo_id
+    const deduplicatedItems = new Map();
+    pricelistItems.forEach(item => {
+      const odooId = item.odoo_id || item.id;
+      if (!deduplicatedItems.has(odooId)) {
+        deduplicatedItems.set(odooId, item);
+      }
+    });
 
-  for (const itemData of pricelistItems) {
-    let resolvedProductId = null;
+    const uniqueItems = Array.from(deduplicatedItems.values());
+    console.log('🧹 Deduplicated items:', {
+      original: pricelistItems.length,
+      unique: uniqueItems.length,
+      duplicatesRemoved: pricelistItems.length - uniqueItems.length,
+    });
 
-    if (itemData.product_tmpl_id) {
-      const templateId = Array.isArray(itemData.product_tmpl_id)
-        ? itemData.product_tmpl_id[0]
-        : itemData.product_tmpl_id;
-
+    // 🚀 MEMORY OPTIMIZATION: Get products once and cache template mapping
+    const productsCollection = database.collections.get('products');
+    const allProducts = await productsCollection.query().fetch();
+    
+    const templateToProductMap = new Map();
+    for (const product of allProducts) {
+      const productData = product as any;
+      let productTemplateId = null;
+      
       try {
-        // Get all products and filter by template ID in memory
-        // This is more reliable than JSON string matching in SQL
-        const allProducts = await productsCollection.query().fetch();
-        
-        let matchedProduct = null;
-        
-        for (const product of allProducts) {
-          const productData = product as any;
-          let productTemplateId = null;
-          
-          try {
-            // Parse the product_tmpl_id JSON field
-            if (productData.product_tmpl_id) {
-              const parsed = JSON.parse(productData.product_tmpl_id);
-              productTemplateId = Array.isArray(parsed) ? parsed[0] : parsed;
-            }
-          } catch (parseError) {
-            // If JSON parsing fails, try direct comparison
-            productTemplateId = productData.product_tmpl_id;
-          }
-          
-          // Check if this product matches the template ID
-          if (productTemplateId === templateId) {
-            matchedProduct = productData;
-            break;
-          }
+        if (productData.product_tmpl_id) {
+          const parsed = JSON.parse(productData.product_tmpl_id);
+          productTemplateId = Array.isArray(parsed) ? parsed[0] : parsed;
         }
-
-        if (matchedProduct) {
-          resolvedProductId = matchedProduct.odoo_id;
-          
-          console.log('✅ Resolved product for template:', {
-            templateId,
-            resolvedProductId,
-            productName: matchedProduct.name,
-            productTemplateIdStored: matchedProduct.product_tmpl_id,
-          });
-        } else {
-          console.log('⚠️ No product found for template ID:', {
-            templateId,
-            totalProductsChecked: allProducts.length,
-            sampleProductTemplateIds: allProducts.slice(0, 5).map(p => ({
-              odooId: (p as any).odoo_id,
-              name: (p as any).name,
-              productTmplId: (p as any).product_tmpl_id,
-            })),
-          });
-        }
-      } catch (error) {
-        console.log(
-          'Error resolving product for template ID:',
-          templateId,
-          error,
-        );
+      } catch (parseError) {
+        productTemplateId = productData.product_tmpl_id;
+      }
+      
+      if (productTemplateId) {
+        templateToProductMap.set(productTemplateId, productData.odoo_id);
       }
     }
 
-    resolvedItems.push({
-      ...itemData,
-      resolvedProductId,
+    console.log('📋 Built template mapping:', {
+      totalProducts: allProducts.length,
+      mappedTemplates: templateToProductMap.size,
     });
-  }
 
-  // Now perform the write transaction
-  await database.write(async () => {
-    const pricelistItemsCollection =
-      database.collections.get<PricelistItem>('pricelist_items');
-
-    // Delete all existing pricelist items
-    const existingItems = await pricelistItemsCollection.query().fetch();
-    console.log('🗑️ Deleting existing pricelist items:', existingItems.length);
+    // 🚀 BATCH PROCESSING: Process items in smaller batches
+    const BATCH_SIZE = 50; // Smaller batches for memory efficiency
+    const batches = [];
     
-    const deleteOperations = existingItems.map(item => item.prepareMarkAsDeleted());
+    for (let i = 0; i < uniqueItems.length; i += BATCH_SIZE) {
+      batches.push(uniqueItems.slice(i, i + BATCH_SIZE));
+    }
 
-    console.log('💾 Creating new pricelist items:', resolvedItems.length);
+    console.log(`📦 Processing ${uniqueItems.length} items in ${batches.length} batches`);
 
-    // Create new pricelist items using pre-resolved data
-    const createOperations = resolvedItems.map(itemData => {
-      const newItemData = {
-        odooId: itemData.odoo_id || itemData.id,
-        pricelistId: itemData.pricelist_id
-          ? itemData.pricelist_id[0]
-          : itemData.pricelist_id,
-        displayAppliedOn: itemData.display_applied_on || '',
-        productTmplId: itemData.product_tmpl_id
-          ? itemData.product_tmpl_id[0]
-          : null,
-        productId: itemData.resolvedProductId,
-        minQuantity: itemData.min_quantity || 1,
-        computePrice: itemData.compute_price || 'fixed',
-        fixedPrice: itemData.fixed_price || 0,
-      };
+    // 🚀 MEMORY-EFFICIENT: Process batches with cleanup between
+    const resolvedItems: any[] = [];
+    
+    for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+      const batch = batches[batchIndex];
+      
+      // Process batch
+      const batchResolved = batch.map(itemData => {
+        let resolvedProductId = null;
 
-      // Log specific items for debugging (especially those related to product 397 or pricelist 27)
-      if (newItemData.productId === 397 || newItemData.pricelistId === 27 || itemData.product_tmpl_id === 397) {
-        console.log('🎯 Creating pricelist item for product 397 or pricelist 27:', {
-          original: {
-            odoo_id: itemData.odoo_id,
-            pricelist_id: itemData.pricelist_id,
-            product_tmpl_id: itemData.product_tmpl_id,
-            product_id: itemData.product_id,
-            min_quantity: itemData.min_quantity,
-            fixed_price: itemData.fixed_price,
-            compute_price: itemData.compute_price,
-            display_applied_on: itemData.display_applied_on,
-          },
-          stored: newItemData,
-          resolvedProductId: itemData.resolvedProductId,
-        });
+        if (itemData.product_tmpl_id) {
+          const templateId = Array.isArray(itemData.product_tmpl_id)
+            ? itemData.product_tmpl_id[0]
+            : itemData.product_tmpl_id;
+
+          resolvedProductId = templateToProductMap.get(templateId) || null;
+        }
+
+        return {
+          odooId: itemData.odoo_id || itemData.id,
+          pricelistId: Array.isArray(itemData.pricelist_id) 
+            ? itemData.pricelist_id[0] 
+            : itemData.pricelist_id,
+          displayAppliedOn: itemData.display_applied_on || '',
+          productTmplId: Array.isArray(itemData.product_tmpl_id)
+            ? itemData.product_tmpl_id[0]
+            : itemData.product_tmpl_id,
+          productId: resolvedProductId,
+          minQuantity: itemData.min_quantity || 1,
+          computePrice: itemData.compute_price || 'fixed',
+          fixedPrice: itemData.fixed_price || 0,
+        };
+      });
+
+      resolvedItems.push(...batchResolved);
+
+      // Progress logging (reduced frequency)
+      if (batchIndex % 10 === 0 || batchIndex === batches.length - 1) {
+        console.log(`📈 Processed batch ${batchIndex + 1}/${batches.length}`);
       }
 
-      return pricelistItemsCollection.prepareCreate((item: any) => {
-        item.odooId = newItemData.odooId;
-        item.pricelistId = newItemData.pricelistId;
-        item.displayAppliedOn = newItemData.displayAppliedOn;
-        item.productTmplId = newItemData.productTmplId;
-        item.productId = newItemData.productId;
-        item.minQuantity = newItemData.minQuantity;
-        item.computePrice = newItemData.computePrice;
-        item.fixedPrice = newItemData.fixedPrice;
-      });
+      // 🚀 MEMORY PRESSURE: Add small delay for large batches
+      if (batch.length >= 25 && batchIndex < batches.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
+
+    // 🚀 DATABASE WRITE: Single optimized transaction
+    await database.write(async () => {
+      const pricelistItemsCollection =
+        database.collections.get<PricelistItem>('pricelist_items');
+
+      // Delete existing items
+      const existingItems = await pricelistItemsCollection.query().fetch();
+      console.log('🗑️ Clearing existing items:', existingItems.length);
+      
+      const deleteOperations = existingItems.map(item => item.prepareMarkAsDeleted());
+
+      // Create new items
+      const createOperations = resolvedItems.map(itemData => 
+        pricelistItemsCollection.prepareCreate((item: any) => {
+          item.odooId = itemData.odooId;
+          item.pricelistId = itemData.pricelistId;
+          item.displayAppliedOn = itemData.displayAppliedOn;
+          item.productTmplId = itemData.productTmplId;
+          item.productId = itemData.productId;
+          item.minQuantity = itemData.minQuantity;
+          item.computePrice = itemData.computePrice;
+          item.fixedPrice = itemData.fixedPrice;
+        })
+      );
+
+      // 🚀 BATCH EXECUTION: Execute in smaller chunks to prevent memory issues
+      const ALL_OPERATIONS = [...deleteOperations, ...createOperations];
+      const BATCH_EXECUTION_SIZE = 100;
+      
+      for (let i = 0; i < ALL_OPERATIONS.length; i += BATCH_EXECUTION_SIZE) {
+        const chunk = ALL_OPERATIONS.slice(i, i + BATCH_EXECUTION_SIZE);
+        await database.batch(chunk);
+        
+        // Small delay between chunks for very large datasets
+        if (ALL_OPERATIONS.length > 500 && i + BATCH_EXECUTION_SIZE < ALL_OPERATIONS.length) {
+          await new Promise(resolve => setTimeout(resolve, 5));
+        }
+      }
     });
-    
-    // Execute all operations in a single batch
-    // 🚀 Fix: Combine arrays first to avoid "Maximum call stack exceeded" with large datasets
-    const allOperations = [...deleteOperations, ...createOperations];
-    await database.batch(allOperations);
-    
-    console.log('✅ Finished storing pricelist items in WatermelonDB');
-  });
+
+    console.log('✅ Optimized pricelist items storage completed:', {
+      originalItems: pricelistItems.length,
+      uniqueItems: uniqueItems.length,
+      resolvedItems: resolvedItems.length,
+      templatesMatched: resolvedItems.filter(item => item.productId).length,
+    });
+
+  } catch (error) {
+    console.error('❌ Error in replaceAllPricelistItems:', error);
+    throw error;
+  }
 };
 
 // Get pricelist stats
