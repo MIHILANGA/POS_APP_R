@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions, StatusBar, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -47,6 +48,9 @@ const ProductScreen = ({ route, navigation }: any) => {
   const dispatch = useDispatch();
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
   const username = useSelector((state: RootState) => state.auth.username);
+  
+  // Get safe area insets for proper padding
+  const insets = useSafeAreaInsets();
   
   // ALL useState hooks must come first before any useEffect
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
@@ -129,27 +133,53 @@ const ProductScreen = ({ route, navigation }: any) => {
     setIsSyncing(false);
   }, []);
 
-  // 🚀 FULL-SCREEN MODE: Enable full-screen experience with error handling
+  // 🚀 IMMERSIVE MODE: Better full-screen experience using proper APIs
   useEffect(() => {
-    try {
-      // Hide status bar for full-screen experience
-      StatusBar.setHidden(true, 'fade');
-      
-      // Configure status bar when shown
-      if (Platform.OS === 'android') {
-        StatusBar.setBackgroundColor('#000000', true);
-        StatusBar.setBarStyle('light-content', true);
+    const setupImmersiveMode = async () => {
+      try {
+        if (Platform.OS === 'android') {
+          // Import the system navigation bar library
+          const { default: SystemNavigationBar } = await import('react-native-system-navigation-bar');
+          
+          // Make status bar translucent but visible
+          StatusBar.setTranslucent(true);
+          StatusBar.setBackgroundColor('rgba(0, 0, 0, 0.3)', true);
+          StatusBar.setBarStyle('light-content', true);
+          
+          // Make navigation bar translucent for immersive experience
+          try {
+            await SystemNavigationBar.setNavigationColor('rgba(0, 0, 0, 0.3)', 'light');
+            await SystemNavigationBar.immersive();
+            console.log('✅ Immersive mode enabled');
+          } catch (navError) {
+            console.warn('⚠️ Could not set immersive navigation mode:', navError);
+          }
+        } else {
+          // On iOS, we can safely hide the status bar
+          StatusBar.setHidden(false); // Keep it visible for better UX
+          StatusBar.setBarStyle('light-content', true);
+        }
+      } catch (error) {
+        console.warn('⚠️ Error setting immersive mode:', error);
       }
-    } catch (error) {
-      console.warn('⚠️ Error setting full-screen mode:', error);
-    }
+    };
+
+    setupImmersiveMode();
     
     return () => {
       try {
-        // Restore status bar when leaving screen
-        StatusBar.setHidden(false, 'fade');
+        // Restore normal mode when leaving screen
+        if (Platform.OS === 'android') {
+          StatusBar.setTranslucent(false);
+          StatusBar.setBackgroundColor('#000000', true);
+          import('react-native-system-navigation-bar').then(({ default: SystemNavigationBar }) => {
+            SystemNavigationBar.setNavigationColor('#000000', 'dark').catch(console.warn);
+          });
+        } else {
+          StatusBar.setHidden(false);
+        }
       } catch (error) {
-        console.warn('⚠️ Error restoring status bar:', error);
+        console.warn('⚠️ Error restoring normal mode:', error);
       }
     };
   }, []);
@@ -1744,7 +1774,10 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [showCloseModal, calculateClosingBalance]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
+    }]}>
       <View style={styles.container}>
         {/* Header Section - Responsive */}
         <View style={styles.header}>
@@ -2510,6 +2543,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#f8f9fa',
+    // Dynamic padding will be applied via useSafeAreaInsets
   },
   monthlyTargetTitle: {
     fontSize: 16,
@@ -2523,18 +2557,19 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center', // Changed back to center for better alignment
-    paddingHorizontal: 8, // Reduced padding for small screens
-    paddingVertical: 8,
-    backgroundColor: '#fff',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    minHeight: 56, // Reduced minimum height
+    borderBottomColor: '#e0e0e0',
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
+    // Ensure header is always visible above other content
+    zIndex: 10,
   },
   headerLeft: {
     flexDirection: 'row',
