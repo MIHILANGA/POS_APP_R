@@ -1,5 +1,6 @@
 import React from 'react';
 import { Provider, useSelector, useDispatch } from 'react-redux';
+import { StatusBar } from 'react-native';
 import { store } from './src/store/store';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -219,6 +220,7 @@ const MainNavigator = () => {
 
 const App = () => (
   <Provider store={store}>
+    <StatusBar hidden={true} />
     <NavigationContainer>
       <MainNavigator />
     </NavigationContainer>

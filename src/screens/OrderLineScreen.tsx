@@ -7,7 +7,10 @@ import {
   SafeAreaView,
   FlatList,
   Alert,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CustomerListModal from '../components/CustomerListModal';
 import FreeIssueModal from '../components/FreeIssueModal';
@@ -1305,8 +1308,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     );
   };
 
+  // Get safe area insets for proper padding
+  const insets = useSafeAreaInsets();
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
+    }]}>
+      <StatusBar hidden={true} />
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>

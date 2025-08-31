@@ -9,7 +9,10 @@ import {
   Alert,
   ScrollView,
   ActivityIndicator,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
@@ -68,6 +71,10 @@ interface PaymentData {
 
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
   const dispatch = useDispatch(); // Add dispatch
+  
+  // Get safe area insets for proper padding - MUST be at the top with other hooks
+  const insets = useSafeAreaInsets();
+  
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
@@ -771,7 +778,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
+    }]}>
+      <StatusBar hidden={true} />
       {/* Header with Back Button */}
       <View style={styles.header}>
         <TouchableOpacity

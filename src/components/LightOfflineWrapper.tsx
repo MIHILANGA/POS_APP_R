@@ -1,5 +1,5 @@
 import React, { useEffect, useState, ReactNode } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform } from 'react-native';
 import { OfflineManager } from '../services/OfflineManager';
 
 interface LightOfflineWrapperProps {
@@ -96,18 +96,23 @@ export const LightOfflineWrapper: React.FC<LightOfflineWrapperProps> = ({
   // ALWAYS render children immediately - no blocking
   return (
     <View style={styles.wrapper}>
-      {/* Super minimal offline indicator */}
+      {/* Your existing screen renders here without any interference */}
+      {children}
+      
+      {/* Super minimal offline indicator - positioned after children so it overlays properly */}
       {showOfflineIndicator && !isOnline && isReady && (
-        <View style={styles.offlineBar}>
+        <View style={[
+          styles.offlineBar,
+          Platform.OS === 'android' && { 
+            top: StatusBar.currentHeight || 0 
+          }
+        ]}>
           <Text style={styles.offlineText}>📱 Offline</Text>
           <TouchableOpacity onPress={handleQuickSync} style={styles.syncButton}>
             <Text style={styles.syncText}>🔄</Text>
           </TouchableOpacity>
         </View>
       )}
-      
-      {/* Your existing screen renders here without any interference */}
-      {children}
     </View>
   );
 };

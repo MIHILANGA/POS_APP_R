@@ -14,11 +14,10 @@ import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
-import LightOfflineWrapper from '../components/LightOfflineWrapper'; // 🌐 Add offline support
 import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
 import SalesTargetService, { SalesAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
+import { PaymentMethodService } from '../services/PaymentMethodService'; // 💳 Add PaymentMethodService import
 import {
-  WifiOffIcon,
   MenuIcon,
   PlusIcon,
   MinusIcon,
@@ -84,6 +83,11 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false); // Track if initial data is loaded
   
+  // 💳 Customer and Payment Method preloading states
+  const [customersPreloaded, setCustomersPreloaded] = useState(false);
+  const [paymentMethodsPreloaded, setPaymentMethodsPreloaded] = useState(false);
+  const [preloadingStatus, setPreloadingStatus] = useState<string | null>(null);
+  
   // Calculate responsive values AFTER state declarations
   const { width: screenWidth, height: screenHeight } = screenData;
   const isSmallScreen = screenWidth < 400;
@@ -109,6 +113,67 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [products, quantities]);
 
   // NOW all useEffect hooks come after useState and useMemo
+  
+  // 💳 Preload customers in background for faster modal opening
+  const preloadCustomers = useCallback(async () => {
+    if (customersPreloaded) {
+      console.log('✅ Customers already preloaded');
+      return;
+    }
+
+    try {
+      console.log('🚀 Preloading customers...');
+      setPreloadingStatus('Loading customers...');
+      
+      // Initialize customers in background - this will load local data first
+      // then sync with server in background if online
+      await CustomerService.initialize();
+      
+      setCustomersPreloaded(true);
+      console.log('✅ Customers preloaded successfully');
+    } catch (error) {
+      console.error('❌ Error preloading customers:', error);
+      // Don't fail the entire app if customer preloading fails
+    } finally {
+      setPreloadingStatus(null);
+    }
+  }, [customersPreloaded]);
+
+  // 💳 Preload payment methods in background for faster validation screen
+  const preloadPaymentMethods = useCallback(async () => {
+    if (paymentMethodsPreloaded || !sessionId) {
+      console.log('✅ Payment methods already preloaded or no session');
+      return;
+    }
+
+    try {
+      console.log('🚀 Preloading payment methods...');
+      setPreloadingStatus('Loading payment methods...');
+      
+      // Use the same method as ValidationScreen to preload payment methods
+      await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
+      
+      setPaymentMethodsPreloaded(true);
+      console.log('✅ Payment methods preloaded successfully');
+    } catch (error) {
+      console.error('❌ Error preloading payment methods:', error);
+      // Don't fail the entire app if payment method preloading fails
+    } finally {
+      setPreloadingStatus(null);
+    }
+  }, [paymentMethodsPreloaded, sessionId]);
+
+  // 💳 Helper function to check if preloading is complete
+  const isPreloadingComplete = useMemo(() => {
+    return customersPreloaded && paymentMethodsPreloaded;
+  }, [customersPreloaded, paymentMethodsPreloaded]);
+
+  // 💳 Log when preloading is complete
+  useEffect(() => {
+    if (isPreloadingComplete) {
+      console.log('✅ All preloading complete! Customer modal and payment validation will be faster now.');
+    }
+  }, [isPreloadingComplete]);
   // 🚀 ERROR BOUNDARY: Comprehensive error handling for all operations
   const handleError = useCallback((error: any, operation: string) => {
     console.error(`❌ Error in ${operation}:`, {
@@ -141,10 +206,9 @@ const ProductScreen = ({ route, navigation }: any) => {
           // Import the system navigation bar library
           const { default: SystemNavigationBar } = await import('react-native-system-navigation-bar');
           
-          // Make status bar translucent but visible
+          // Hide status bar completely for immersive experience
+          StatusBar.setHidden(true);
           StatusBar.setTranslucent(true);
-          StatusBar.setBackgroundColor('rgba(0, 0, 0, 0.3)', true);
-          StatusBar.setBarStyle('light-content', true);
           
           // Make navigation bar translucent for immersive experience
           try {
@@ -155,9 +219,8 @@ const ProductScreen = ({ route, navigation }: any) => {
             console.warn('⚠️ Could not set immersive navigation mode:', navError);
           }
         } else {
-          // On iOS, we can safely hide the status bar
-          StatusBar.setHidden(false); // Keep it visible for better UX
-          StatusBar.setBarStyle('light-content', true);
+          // On iOS, hide the status bar for immersive experience
+          StatusBar.setHidden(true);
         }
       } catch (error) {
         console.warn('⚠️ Error setting immersive mode:', error);
@@ -170,13 +233,13 @@ const ProductScreen = ({ route, navigation }: any) => {
       try {
         // Restore normal mode when leaving screen
         if (Platform.OS === 'android') {
+          StatusBar.setHidden(true); // Keep status bar hidden globally
           StatusBar.setTranslucent(false);
-          StatusBar.setBackgroundColor('#000000', true);
           import('react-native-system-navigation-bar').then(({ default: SystemNavigationBar }) => {
             SystemNavigationBar.setNavigationColor('#000000', 'dark').catch(console.warn);
           });
         } else {
-          StatusBar.setHidden(false);
+          StatusBar.setHidden(true); // Keep status bar hidden globally
         }
       } catch (error) {
         console.warn('⚠️ Error restoring normal mode:', error);
@@ -394,6 +457,22 @@ const ProductScreen = ({ route, navigation }: any) => {
         }, 1000);
       }
 
+      // 💳 Start preloading customers and payment methods in background
+      // This runs after the main data load to avoid delaying the UI
+      setTimeout(() => {
+        console.log('🚀 Starting background preload of customers and payment methods...');
+        
+        // Preload customers - runs in background, won't delay the UI
+        preloadCustomers().catch(error => {
+          console.warn('⚠️ Customer preload failed (non-critical):', error);
+        });
+        
+        // Preload payment methods - runs in background, won't delay the UI
+        preloadPaymentMethods().catch(error => {
+          console.warn('⚠️ Payment method preload failed (non-critical):', error);
+        });
+      }, 500); // Small delay to let the UI settle first
+
     } catch (error) {
       handleError(error, 'Loading local data');
       
@@ -405,7 +484,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setLoadingProducts(false);
     }
-  }, [handleError]); // Only depend on handleError, not loadingProducts
+  }, [handleError, preloadCustomers, preloadPaymentMethods]); // Add preload functions to dependencies
 
   const syncWithServer = useCallback(async () => {
     // Prevent concurrent sync operations
@@ -742,8 +821,26 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setRefreshing(false);
       setIsSyncing(false);
+      
+      // 💳 Trigger preloading after refresh completes
+      setTimeout(() => {
+        console.log('🚀 Triggering preload after refresh...');
+        
+        // Reset preload flags to allow fresh preloading
+        setCustomersPreloaded(false);
+        setPaymentMethodsPreloaded(false);
+        
+        // Start preloading
+        preloadCustomers().catch(error => {
+          console.warn('⚠️ Customer preload after refresh failed:', error);
+        });
+        
+        preloadPaymentMethods().catch(error => {
+          console.warn('⚠️ Payment method preload after refresh failed:', error);
+        });
+      }, 1000); // Small delay after refresh completes
     }
-  }, [isSyncing]);
+  }, [isSyncing, preloadCustomers, preloadPaymentMethods]);
 
   // Filter products by selected category
   const filteredProducts = useMemo(() => {
@@ -1798,16 +1895,16 @@ const ProductScreen = ({ route, navigation }: any) => {
             
             {/* Status indicators - show conditionally based on screen size */}
             <View style={styles.statusContainer}>
-              {!isOnline && (
-                <View style={[styles.offlineIndicator, isSmallScreen && styles.indicatorSmall]}>
-                  <WifiOffIcon width={isSmallScreen ? 16 : 24} height={isSmallScreen ? 16 : 24} color="#fff" />
-                  {!isSmallScreen && <Text style={styles.offlineText}>Offline</Text>}
-                </View>
-              )}
               {refreshing && isOnline && (
                 <View style={[styles.syncingIndicator, isSmallScreen && styles.indicatorSmall]}>
                   <ActivityIndicator size="small" color="#fff" />
                   {!isSmallScreen && <Text style={styles.syncingText}>Syncing...</Text>}
+                </View>
+              )}
+              {preloadingStatus && isOnline && !refreshing && (
+                <View style={[styles.preloadingIndicator, isSmallScreen && styles.indicatorSmall]}>
+                  <ActivityIndicator size="small" color="#fff" />
+                  {!isSmallScreen && <Text style={styles.preloadingText}>{preloadingStatus}</Text>}
                 </View>
               )}
             </View>
@@ -2333,14 +2430,10 @@ const ProductScreen = ({ route, navigation }: any) => {
               disabled={!isOnline}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                {!isOnline && (
-                  <WifiOffIcon color="#ccc" />
-                )}
                 <Text style={{
                   fontSize: 18,
                   color: isOnline ? '#875A7B' : '#ccc',
                   textAlign: 'center',
-                  marginStart: isOnline ? 0 : 10,
                 }}>
                   Sync Data {!isOnline && '(Offline)'}
                 </Text>
@@ -3067,20 +3160,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  offlineIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#dc3545',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
-  },
-  offlineText: {
-    color: '#fff',
-    fontSize: 12,
-    marginLeft: 4,
-  },
   syncingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3091,6 +3170,20 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   syncingText: {
+    color: '#fff',
+    fontSize: 12,
+    marginLeft: 4,
+  },
+  preloadingIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6c757d',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  preloadingText: {
     color: '#fff',
     fontSize: 12,
     marginLeft: 4,
@@ -3333,25 +3426,4 @@ const getTrackingBackgroundColor = (tracking: string): string => {
   }
 };
 
-// 🌐 Create a stable wrapper component to prevent re-mounting
-const ProductScreenWithOfflineSupport = React.memo(({ route, navigation }: any) => {
-  console.log('🔄 ProductScreenWithOfflineSupport rendering...');
-  
-  return (
-    <LightOfflineWrapper 
-      screenName="ProductScreen"
-      onNetworkChange={(isOnline) => {
-        // Log network changes
-        if (__DEV__) {
-          console.log('🛒 ProductScreen network:', isOnline ? 'ONLINE' : 'OFFLINE');
-        }
-      }}
-    >
-      <ProductScreen route={route} navigation={navigation} />
-    </LightOfflineWrapper>
-  );
-});
-
-ProductScreenWithOfflineSupport.displayName = 'ProductScreenWithOfflineSupport';
-
-export default ProductScreenWithOfflineSupport;
+export default ProductScreen;

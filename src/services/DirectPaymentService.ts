@@ -5,6 +5,7 @@ import CustomerPayment from '../database/models/CustomerPayment';
 import PaymentRepository from '../database/repo/PaymentRepository';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
+import Customer from '../database/models/Customer';
 
 export interface DirectPaymentData {
   customerId: number;
@@ -26,6 +27,41 @@ export interface DirectPaymentResult {
 }
 
 export class DirectPaymentService {
+  /**
+   * Reduce customer outstanding balance
+   */
+  static async reduceCustomerOutstanding(customerId: number, amount: number): Promise<void> {
+    try {
+      console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}`);
+
+      await database.write(async () => {
+        // Find the customer by odoo_id
+        const customers = await database
+          .get<Customer>('customers')
+          .query(Q.where('odoo_id', customerId))
+          .fetch();
+
+        if (customers.length > 0) {
+          const customer = customers[0];
+          const currentOutstanding = customer.total_due || 0;
+          const newOutstanding = Math.max(0, currentOutstanding - amount); // Ensure it doesn't go negative
+
+          await customer.update(record => {
+            record.total_due = newOutstanding;
+            console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
+          });
+
+          console.log(`✅ Updated customer outstanding: ${customer.name}`);
+        } else {
+          console.warn(`⚠️ Customer with odoo_id ${customerId} not found in local database`);
+        }
+      });
+    } catch (error) {
+      console.error('❌ Error reducing customer outstanding:', error);
+      throw error;
+    }
+  }
+
   /**
    * Get all available journals for payment selection
    * Only returns journals with is_allow_for_app=True (now filtered at server level)
@@ -245,6 +281,16 @@ export class DirectPaymentService {
           );
           // Keep as unsynced, will be synced later
         }
+      }
+
+      // Reduce customer outstanding balance after successful payment creation
+      try {
+        console.log(`💰 Reducing customer ${paymentData.customerId} outstanding by ${paymentData.amount}`);
+        await this.reduceCustomerOutstanding(paymentData.customerId, paymentData.amount);
+        console.log('✅ Customer outstanding balance updated successfully');
+      } catch (outstandingError) {
+        console.warn('⚠️ Failed to update customer outstanding balance:', outstandingError);
+        // Don't fail the payment creation if outstanding update fails
       }
 
       return {

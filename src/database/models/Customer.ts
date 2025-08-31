@@ -12,6 +12,7 @@ export default class Customer extends Model {
     @field('phone') phone?: string;
     @field('email') email?: string;
     @field('credit') credit?: number;
+    @field('total_due') total_due?: number;
     @field('route_id') route_id?: number;
     @field('discount_limit') discount_limit? : number;
     @field('discount_precentage') discount_precentage? : number;

@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 22, // 🚀 Increment version for day_outstanding field
+  version: 23, // 🚀 Increment version for total_due field
   tables: [
     tableSchema({
       name: 'journals',
@@ -33,6 +33,7 @@ export default appSchema({
         {name: 'phone', type: 'string', isOptional: true},
         {name: 'email', type: 'string', isOptional: true},
         {name: 'credit', type: 'number', isOptional: true},
+        {name: 'total_due', type: 'number', isOptional: true},
         {name: 'route_id', type: 'number'},
         {name: 'discount_limit', type: 'number'},
         {name: 'discount_precentage', type: 'number'},
@@ -216,6 +217,7 @@ export default appSchema({
         {name: 'company_id', type: 'number'},
         {name: 'is_synced', type: 'boolean'},
         {name: 'needs_sync', type: 'boolean'},
+        {name: 'outstanding_reduced', type: 'boolean', isOptional: true}, // 🚀 Track if outstanding has been reduced
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],

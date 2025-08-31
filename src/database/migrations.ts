@@ -38,5 +38,17 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 22 to 23: Add total_due field to customers table
+    {
+      toVersion: 23,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            {name: 'total_due', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

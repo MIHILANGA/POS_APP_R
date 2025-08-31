@@ -7,7 +7,10 @@ import {
   SafeAreaView,
   ScrollView,
   Alert,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeftIcon,
   ShareIcon,
@@ -43,6 +46,9 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
 }) => {
   const {receiptData} = route.params;
 
+  // Get safe area insets for proper padding
+  const insets = useSafeAreaInsets();
+
   const handlePrint = () => {
     // Implement printing logic here
     Alert.alert('Print', 'Printing functionality would be implemented here');
@@ -54,7 +60,11 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
+    }]}>
+      <StatusBar hidden={true} />
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
