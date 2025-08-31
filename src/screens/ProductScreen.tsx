@@ -17,6 +17,7 @@ import PerformanceService from '../services/PerformanceService'; // 🚀 Add Per
 import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
 import SalesTargetService, { SalesAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
 import { PaymentMethodService } from '../services/PaymentMethodService'; // 💳 Add PaymentMethodService import
+import DirectPaymentService from '../services/DirectPaymentService'; // 💰 Add DirectPaymentService import
 import {
   MenuIcon,
   PlusIcon,
@@ -506,34 +507,78 @@ const ProductScreen = ({ route, navigation }: any) => {
     setIsSyncing(true);
     setRefreshing(true);
     try {
-      // Show loading indicator for manual sync
-      Alert.alert('Syncing', 'Checking for unsynced data...', [], { cancelable: false });
-
-      // 🆕 STEP 1: First check for unsynced orders and sync them
-      console.log('🔍 Checking for unsynced orders before fetching new data...');
-      const syncStatus = await OdooSyncService.getSyncStatus();
+      console.log('🚀 Starting comprehensive sync of all offline data...');
       
-      if (syncStatus.unsyncedOrders > 0) {
-        console.log(`📤 Found ${syncStatus.unsyncedOrders} unsynced orders, syncing them first...`);
-        Alert.alert('Syncing', `Syncing ${syncStatus.unsyncedOrders} unsynced orders...`, [], { cancelable: false });
-        
-        const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
-        
-        if (orderSyncResult.failed > 0) {
-          Alert.alert(
-            'Order Sync Failed', 
-            `Failed to sync ${orderSyncResult.failed} orders. Some data may not be updated properly.`,
-            [{ text: 'Continue Anyway' }]
-          );
-        } else {
-          console.log(`✅ Successfully synced ${orderSyncResult.success} orders`);
+      // Show loading indicator for manual sync
+      Alert.alert('Syncing', 'Step 1/6: Syncing offline customers...', [], { cancelable: false });
+
+      // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
+      let customersSynced = 0;
+      try {
+        console.log('� PHASE 1: Syncing unsynced customers...');
+        const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+        if (pendingCustomers) {
+          const customersToSync = JSON.parse(pendingCustomers);
+          console.log(`Found ${customersToSync.length} offline customers to sync`);
+          
+          for (const customer of customersToSync) {
+            try {
+              const syncedCustomer = await CustomerService.createCustomer(customer);
+              if (syncedCustomer) {
+                customersSynced++;
+                console.log(`✅ Synced customer: ${customer.name}`);
+              }
+            } catch (error) {
+              console.error(`❌ Error syncing customer ${customer.name}:`, error);
+            }
+          }
         }
-      } else {
-        console.log('✅ No unsynced orders found');
+        console.log(`✅ Customer sync completed: ${customersSynced} customers synced`);
+      } catch (error) {
+        console.error('❌ Error in customer sync phase:', error);
       }
 
-      // 🆕 STEP 2: Now proceed with fetching new data from server
-      Alert.alert('Syncing', 'Fetching latest data from server...', [], { cancelable: false });
+      // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
+      Alert.alert('Syncing', 'Step 2/6: Syncing offline orders...', [], { cancelable: false });
+      let ordersSynced = 0;
+      
+      try {
+        console.log('📋 PHASE 2: Syncing unsynced orders...');
+        const syncStatus = await OdooSyncService.getSyncStatus();
+        
+        if (syncStatus.unsyncedOrders > 0) {
+          console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+          const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
+          ordersSynced = orderSyncResult.success || 0;
+          console.log(`✅ Order sync completed: ${ordersSynced} orders synced`);
+        } else {
+          console.log('✅ No unsynced orders found');
+        }
+      } catch (error) {
+        console.error('❌ Error in order sync phase:', error);
+      }
+
+      // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
+      Alert.alert('Syncing', 'Step 3/6: Syncing offline payments...', [], { cancelable: false });
+      let paymentsSynced = 0;
+      
+      try {
+        console.log('💳 PHASE 3: Syncing unsynced payments...');
+        const unsyncedPaymentCount = await DirectPaymentService.getUnsyncedPaymentsCount();
+        
+        if (unsyncedPaymentCount > 0) {
+          console.log(`Found ${unsyncedPaymentCount} unsynced payments to sync`);
+          paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
+          console.log(`✅ Payment sync completed: ${paymentsSynced} payments synced`);
+        } else {
+          console.log('✅ No unsynced payments found');
+        }
+      } catch (error) {
+        console.error('❌ Error in payment sync phase:', error);
+      }
+
+      // 🆕 PHASE 4: Now proceed with updating server data
+      Alert.alert('Syncing', 'Step 4/6: Fetching products and lots...', [], { cancelable: false });
 
       // Use ProductService to sync with server
       const syncResult = await ProductService.syncWithServer();
@@ -543,7 +588,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         lots: syncResult.lots?.length || 0,
       });
 
-      // Also sync pricelist data when connection is available
+      // 🆕 PHASE 5: Sync pricelist data
+      Alert.alert('Syncing', 'Step 5/6: Syncing pricelist data...', [], { cancelable: false });
       console.log('💰 Syncing pricelist data...');
       try {
         const pricelistService = PricelistService.getInstance();
@@ -557,7 +603,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Don't fail the entire sync if pricelist sync fails
       }
 
-      // Also sync journals and payment methods data
+      // 🆕 PHASE 6: Sync journals and payment methods
+      Alert.alert('Syncing', 'Step 6/6: Syncing journals and payment methods...', [], { cancelable: false });
       console.log('🏦💳 Syncing journals and payment methods...');
       try {
         const { JournalService } = await import('../services/JournalService');
@@ -591,11 +638,18 @@ const ProductScreen = ({ route, navigation }: any) => {
         categories: localCategories.length,
       });
 
-      // Dismiss loading alert and show success message
+      // Dismiss loading alert and show comprehensive success message
       setTimeout(() => {
         Alert.alert(
           'Sync Complete',
-          `Successfully synced ${syncStatus.unsyncedOrders} orders and fetched ${dbProducts.length} products, ${localCategories.length} categories, journals, payment methods, and pricelist data from server.`,
+          `✅ Offline data sync summary:\n` +
+          `• ${customersSynced} customers synced\n` +
+          `• ${ordersSynced} orders synced\n` +
+          `• ${paymentsSynced} payments synced\n\n` +
+          `📊 Server data updated:\n` +
+          `• ${dbProducts.length} products\n` +
+          `• ${localCategories.length} categories\n` +
+          `• Journals, payment methods, and pricelist data`,
           [{ text: 'OK' }]
         );
       }, 100);
@@ -682,37 +736,79 @@ const ProductScreen = ({ route, navigation }: any) => {
       const isConnected = netInfo.isConnected ?? false;
 
       if (isConnected) {
-        console.log('🌐 Online - Syncing all data with Odoo server...');
+        console.log('🌐 Online - Starting comprehensive sync with Odoo server...');
 
         // Show sync status to user
-        setAutoSyncToast('Checking for unsynced data...');
+        setAutoSyncToast('Step 1/6: Syncing offline customers...');
 
-        // 🆕 STEP 1: First check for unsynced orders and sync them
-        console.log('🔍 Checking for unsynced orders before fetching new data...');
-        const syncStatus = await OdooSyncService.getSyncStatus();
-        
-        if (syncStatus.unsyncedOrders > 0) {
-          console.log(`📤 Found ${syncStatus.unsyncedOrders} unsynced orders, syncing them first...`);
-          setAutoSyncToast(`Syncing ${syncStatus.unsyncedOrders} unsynced orders...`);
-          
-          const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
-          
-          if (orderSyncResult.failed > 0) {
-            console.warn(`⚠️ Failed to sync ${orderSyncResult.failed} orders during refresh`);
-            setAutoSyncToast('Some orders failed to sync');
-            setTimeout(() => setAutoSyncToast(null), 3000);
-          } else {
-            console.log(`✅ Successfully synced ${orderSyncResult.success} orders`);
+        // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
+        let customersSynced = 0;
+        try {
+          console.log('👥 PHASE 1: Syncing unsynced customers...');
+          const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+          if (pendingCustomers) {
+            const customersToSync = JSON.parse(pendingCustomers);
+            console.log(`Found ${customersToSync.length} offline customers to sync`);
+            
+            for (const customer of customersToSync) {
+              try {
+                const syncedCustomer = await CustomerService.createCustomer(customer);
+                if (syncedCustomer) {
+                  customersSynced++;
+                  console.log(`✅ Synced customer: ${customer.name}`);
+                }
+              } catch (error) {
+                console.error(`❌ Error syncing customer ${customer.name}:`, error);
+              }
+            }
           }
-        } else {
-          console.log('✅ No unsynced orders found');
+          console.log(`✅ Customer sync completed: ${customersSynced} customers synced`);
+        } catch (error) {
+          console.error('❌ Error in customer sync phase:', error);
         }
 
-        // 🆕 STEP 2: Now proceed with fetching new data from server
-        setAutoSyncToast('Syncing with Odoo server...');
+        // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
+        setAutoSyncToast('Step 2/6: Syncing offline orders...');
+        let ordersSynced = 0;
+        
+        try {
+          console.log('📋 PHASE 2: Syncing unsynced orders...');
+          const syncStatus = await OdooSyncService.getSyncStatus();
+          
+          if (syncStatus.unsyncedOrders > 0) {
+            console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+            const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
+            ordersSynced = orderSyncResult.success || 0;
+            console.log(`✅ Order sync completed: ${ordersSynced} orders synced`);
+          } else {
+            console.log('✅ No unsynced orders found');
+          }
+        } catch (error) {
+          console.error('❌ Error in order sync phase:', error);
+        }
 
-        // 1. Sync Products and Categories
-        console.log('📦 Syncing products and categories...');
+        // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
+        setAutoSyncToast('Step 3/6: Syncing offline payments...');
+        let paymentsSynced = 0;
+        
+        try {
+          console.log('💳 PHASE 3: Syncing unsynced payments...');
+          const unsyncedPaymentCount = await DirectPaymentService.getUnsyncedPaymentsCount();
+          
+          if (unsyncedPaymentCount > 0) {
+            console.log(`Found ${unsyncedPaymentCount} unsynced payments to sync`);
+            paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
+            console.log(`✅ Payment sync completed: ${paymentsSynced} payments synced`);
+          } else {
+            console.log('✅ No unsynced payments found');
+          }
+        } catch (error) {
+          console.error('❌ Error in payment sync phase:', error);
+        }
+
+        // 🆕 PHASE 4: Sync products and categories
+        setAutoSyncToast('Step 4/6: Fetching products and categories...');
+        console.log('📦 PHASE 4: Syncing products and categories...');
         try {
           const productSyncResult = await ProductService.syncWithServer();
           console.log('✅ Products synced:', {
@@ -724,61 +820,47 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error syncing products:', error);
         }
 
-        // 🚀 OPTIMIZATION: Execute remaining sync operations in parallel with controlled delays
-        const syncOperations = [
-          // 2. Sync Free Issue Data
-          new Promise(resolve => setTimeout(resolve, 300)).then(async () => {
-            console.log('🎁 Syncing free issue data...');
-            await FreeIssueService.fetchAndStoreFreeIssueData();
-            console.log('✅ Free issue data synced');
-          }).catch(error => {
-            console.error('❌ Error syncing free issue data:', error);
-          }),
+        // 🆕 PHASE 5: Sync pricelists and payment methods
+        setAutoSyncToast('Step 5/6: Syncing pricelists and payment methods...');
+        try {
+          console.log('💰 PHASE 5: Syncing pricelist data...');
+          const pricelistService = PricelistService.getInstance();
+          const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+          console.log('✅ Pricelist data synced:', {
+            pricelists: pricelistSyncResult.pricelists.length,
+            pricelistItems: pricelistSyncResult.pricelistItems.length,
+          });
 
-          // 3. Fetch Customers from Odoo
-          new Promise(resolve => setTimeout(resolve, 600)).then(async () => {
-            console.log('👥 Fetching customers from Odoo...');
-            const customers = await CustomerService.fetchCustomers();
-            console.log('✅ Customers fetched from Odoo:', {
-              customers: customers.length,
-            });
-          }).catch(error => {
-            console.error('❌ Error fetching customers from Odoo:', error);
-          }),
+          console.log('🏦💳 Syncing journals and payment methods...');
+          const { JournalService } = await import('../services/JournalService');
+          const syncResult = await JournalService.syncAllPaymentData();
+          console.log('✅ Journals and payment methods synced:', syncResult);
+          console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
+          console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+        } catch (error) {
+          console.error('❌ Error in pricelist and payment methods sync phase:', error);
+        }
 
-          // 4. Sync Journals and Payment Methods Data
-          new Promise(resolve => setTimeout(resolve, 750)).then(async () => {
-            console.log('🏦💳 Syncing journals and payment methods...');
-            const { JournalService } = await import('../services/JournalService');
-            const syncResult = await JournalService.syncAllPaymentData();
-            console.log('✅ Journals and payment methods synced:', syncResult);
-            console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
-            console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
-          }).catch(error => {
-            console.error('❌ Error syncing journals and payment methods:', error);
-          }),
+        // 🆕 PHASE 6: Sync additional data (customers from Odoo, free issue data)
+        setAutoSyncToast('Step 6/6: Syncing additional data...');
+        try {
+          console.log('🎁 PHASE 6: Syncing free issue data...');
+          await FreeIssueService.fetchAndStoreFreeIssueData();
+          console.log('✅ Free issue data synced');
 
-          // 5. Sync Pricelist Data
-          new Promise(resolve => setTimeout(resolve, 900)).then(async () => {
+          console.log('👥 Fetching customers from Odoo...');
+          const customers = await CustomerService.fetchCustomers();
+          console.log('✅ Customers fetched from Odoo:', {
+            customers: customers.length,
+          });
+        } catch (error) {
+          console.error('❌ Error in additional data sync phase:', error);
+        }
             console.log('💰 Syncing pricelist data...');
-            const pricelistService = PricelistService.getInstance();
-            const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
-            console.log('✅ Pricelist data synced:', {
-              pricelists: pricelistSyncResult.pricelists.length,
-              pricelistItems: pricelistSyncResult.pricelistItems.length,
-            });
-          }).catch(error => {
-            console.error('❌ Error syncing pricelist data:', error);
-          })
-        ];
-
-        // Wait for all parallel operations to complete
-        await Promise.allSettled(syncOperations);
-
         setAutoSyncToast('All data synced successfully!');
         setTimeout(() => setAutoSyncToast(null), 2000);
       } else {
-        console.log('� Offline - Loading from local database only...');
+        console.log('📱 Offline - Loading from local database only...');
         setAutoSyncToast('Offline - Using cached data');
         setTimeout(() => setAutoSyncToast(null), 2000);
       }
@@ -2687,6 +2769,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#fff',
     fontWeight: '600',
+  },
+  syncButton: {
+    backgroundColor: '#f8f9fa',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+  },
+  syncButtonSmall: {
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  syncButtonDisabled: {
+    backgroundColor: '#e9ecef',
+    borderColor: '#dee2e6',
+  },
+  syncButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  syncButtonText: {
+    fontSize: 14,
+    color: '#007AFF',
+    fontWeight: '600',
+  },
+  syncButtonTextSmall: {
+    fontSize: 12,
   },
   cashierName: {
     fontSize: 14,
