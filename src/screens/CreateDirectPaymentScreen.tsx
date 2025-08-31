@@ -143,7 +143,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
 
         try {
             const paymentData: DirectPaymentData = {
-                customerId: typeof selectedCustomer.id === 'string' ? parseInt(selectedCustomer.id, 10) : selectedCustomer.id,
+                customerId: selectedCustomer.odoo_id || (typeof selectedCustomer.id === 'string' ? parseInt(selectedCustomer.id, 10) : selectedCustomer.id),
                 customerName: selectedCustomer.name || 'Unknown Customer',
                 amount: parseFloat(amount),
                 journalId: selectedJournal.odooId,
@@ -156,6 +156,9 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
             const result = await DirectPaymentService.createDirectPayment(paymentData);
 
             if (result.success) {
+                // ✅ Payment created successfully - customer outstanding already reduced in DirectPaymentService
+                console.log('✅ Payment created, customer outstanding reduced in real-time');
+                
                 const message = result.isOffline
                     ? 'Payment created successfully (will sync when online)'
                     : 'Payment created and synced successfully';

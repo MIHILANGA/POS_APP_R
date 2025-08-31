@@ -54,9 +54,11 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [visible]);
 
-  // ⚡ OPTIMIZED data loading - only when needed
+  // ⚡ OPTIMIZED data loading - refresh on every modal open for real-time updates
   useEffect(() => {
-    if (visible && !dataLoadedRef.current) {
+    if (visible) {
+      // Always reload data when modal becomes visible to show real-time updates
+      // This ensures customer outstanding balances are updated after payments
       loadData();
       dataLoadedRef.current = true;
     }

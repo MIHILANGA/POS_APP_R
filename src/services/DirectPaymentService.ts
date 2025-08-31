@@ -34,28 +34,62 @@ export class DirectPaymentService {
     try {
       console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}`);
 
-      await database.write(async () => {
-        // Find the customer by odoo_id
-        const customers = await database
-          .get<Customer>('customers')
-          .query(Q.where('odoo_id', customerId))
-          .fetch();
+      // First try to find customer in WatermelonDB (for locally created customers)
+      let customerFound = false;
+      try {
+        await database.write(async () => {
+          const customers = await database
+            .get<Customer>('customers')
+            .query(Q.where('odoo_id', customerId))
+            .fetch();
 
-        if (customers.length > 0) {
-          const customer = customers[0];
-          const currentOutstanding = customer.total_due || 0;
-          const newOutstanding = Math.max(0, currentOutstanding - amount); // Ensure it doesn't go negative
+          if (customers.length > 0) {
+            const customer = customers[0];
+            const currentOutstanding = customer.total_due || 0;
+            const newOutstanding = Math.max(0, currentOutstanding - amount);
 
-          await customer.update(record => {
-            record.total_due = newOutstanding;
-            console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
-          });
+            await customer.update(record => {
+              record.total_due = newOutstanding;
+              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
+            });
 
-          console.log(`✅ Updated customer outstanding: ${customer.name}`);
-        } else {
-          console.warn(`⚠️ Customer with odoo_id ${customerId} not found in local database`);
+            console.log(`✅ Updated customer outstanding in WatermelonDB: ${customer.name}`);
+            customerFound = true;
+          }
+        });
+      } catch (dbError) {
+        console.warn('Could not update in WatermelonDB:', dbError);
+      }
+
+      // If not found in WatermelonDB, try AsyncStorage (for server-synced customers)
+      if (!customerFound) {
+        try {
+          const localCustomersData = await AsyncStorage.getItem('localCustomers');
+          if (localCustomersData) {
+            const customers = JSON.parse(localCustomersData);
+            const customerIndex = customers.findIndex((c: any) => c.id === customerId);
+            
+            if (customerIndex !== -1) {
+              const customer = customers[customerIndex];
+              const currentOutstanding = customer.total_due || 0;
+              const newOutstanding = Math.max(0, currentOutstanding - amount);
+              
+              customers[customerIndex].total_due = newOutstanding;
+              await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
+              
+              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
+              console.log(`✅ Updated customer outstanding in AsyncStorage: ${customer.name}`);
+              customerFound = true;
+            }
+          }
+        } catch (storageError) {
+          console.warn('Could not update in AsyncStorage:', storageError);
         }
-      });
+      }
+
+      if (!customerFound) {
+        console.warn(`⚠️ Customer with ID ${customerId} not found in local database or AsyncStorage`);
+      }
     } catch (error) {
       console.error('❌ Error reducing customer outstanding:', error);
       throw error;
