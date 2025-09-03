@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   StatusBar,
   Platform,
+  KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
@@ -81,8 +83,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false); // 🆕 Add processing state
 
-  // Refs for TextInputs
+  // Refs for TextInputs and ScrollView
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
+  const scrollViewRef = useRef<ScrollView>(null);
 
   // Get required data from route params
   const totalAmount = route.params?.totalAmount || 0;
@@ -362,9 +365,19 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       [methodId]: '',
     }));
 
-    // Focus the input
+    // Focus the input and scroll to it
     setTimeout(() => {
       inputRefs.current[methodId]?.focus();
+      
+      // Scroll to the selected payment method
+      const methodIndex = paymentMethods.findIndex(method => method.odooId === methodId);
+      if (methodIndex !== -1 && scrollViewRef.current) {
+        const yOffset = 300 + (methodIndex * 70); // Approximate position
+        scrollViewRef.current.scrollTo({ 
+          y: yOffset, 
+          animated: true 
+        });
+      }
     }, 100);
   };
 
@@ -795,7 +808,19 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView style={styles.content}>
+      <KeyboardAvoidingView 
+        style={styles.keyboardAvoidingView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView 
+          ref={scrollViewRef}
+          style={styles.content}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={true}
+          onScrollBeginDrag={() => Keyboard.dismiss()}
+        >
         {/* Total Amount Section */}
         <View style={styles.totalSection}>
           <Text style={styles.label}>Total</Text>
@@ -917,32 +942,33 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             </View>
           </View>
         )}
-      </ScrollView>
+        </ScrollView>
 
-      {/* Validate Button */}
-      <TouchableOpacity
-        style={[
-          styles.validateButton,
-          processing && styles.validateButtonProcessing,
-          (Math.abs(remainingAmount) > 0.01 || processing) && !processing && styles.validateButtonDisabled,
-        ]}
-        onPress={handleValidate}
-        disabled={Math.abs(remainingAmount) > 0.01 || processing}
-      >
-        {processing ? (
-          <ActivityIndicator size="small" color="#fff" />
-        ) : (
-          <CheckCircleIcon width={20} height={20} color="#fff" />
-        )}
-        <Text style={styles.validateButtonText}>
-          {processing ? 
-            'Processing Payment...' :
-            Math.abs(remainingAmount) > 0.01 ?
-              `Remaining: LKR ${remainingAmount.toFixed(2)}` :
-              'Validate Payment'
-          }
-        </Text>
-      </TouchableOpacity>
+        {/* Validate Button */}
+        <TouchableOpacity
+          style={[
+            styles.validateButton,
+            processing && styles.validateButtonProcessing,
+            (Math.abs(remainingAmount) > 0.01 || processing) && !processing && styles.validateButtonDisabled,
+          ]}
+          onPress={handleValidate}
+          disabled={Math.abs(remainingAmount) > 0.01 || processing}
+        >
+          {processing ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <CheckCircleIcon width={20} height={20} color="#fff" />
+          )}
+          <Text style={styles.validateButtonText}>
+            {processing ? 
+              'Processing Payment...' :
+              Math.abs(remainingAmount) > 0.01 ?
+                `Remaining: LKR ${remainingAmount.toFixed(2)}` :
+                'Validate Payment'
+            }
+          </Text>
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -951,6 +977,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fff',
+  },
+  keyboardAvoidingView: {
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
@@ -976,7 +1005,11 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  scrollContent: {
     padding: 16,
+    paddingBottom: 120, // Extra padding for keyboard and button
+    flexGrow: 1,
   },
   loadingContainer: {
     flex: 1,
@@ -1136,7 +1169,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    margin: 16,
+    marginHorizontal: 16,
+    marginVertical: 8,
     borderRadius: 8,
   },
   validateButtonDisabled: {
