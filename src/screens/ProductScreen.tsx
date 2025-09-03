@@ -573,6 +573,17 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
       } catch (error) {
         console.error('❌ Error in order sync phase:', error);
+        
+        // 🆕 If it's a payment method error, show helpful debug info
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
+          console.log('🔍 Payment method error detected during sync, listing available payment methods...');
+          try {
+            await OdooSyncService.listAvailablePaymentMethods();
+          } catch (debugError) {
+            console.error('❌ Error listing payment methods:', debugError);
+          }
+        }
       }
 
       // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
@@ -802,6 +813,17 @@ const ProductScreen = ({ route, navigation }: any) => {
           }
         } catch (error) {
           console.error('❌ Error in order sync phase:', error);
+          
+          // 🆕 If it's a payment method error, show helpful debug info
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
+            console.log('🔍 Payment method error detected during auto-sync, listing available payment methods...');
+            try {
+              await OdooSyncService.listAvailablePaymentMethods();
+            } catch (debugError) {
+              console.error('❌ Error listing payment methods:', debugError);
+            }
+          }
         }
 
         // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
@@ -1271,6 +1293,17 @@ const ProductScreen = ({ route, navigation }: any) => {
     } catch (error) {
       console.error('❌ Error closing session:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      // 🆕 If it's a payment method error, show helpful debug info
+      if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
+        console.log('🔍 Payment method error detected during session close, listing available payment methods...');
+        try {
+          await OdooSyncService.listAvailablePaymentMethods();
+        } catch (debugError) {
+          console.error('❌ Error listing payment methods:', debugError);
+        }
+      }
+      
       Alert.alert('Error', `Failed to close session: ${errorMessage}`);
       setClosing(false);
     }
