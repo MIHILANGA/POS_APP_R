@@ -884,11 +884,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Check if there are orders to sync
       const syncStatus = await OdooSyncService.getSyncStatus();
 
-      console.log('📊 Sync status check:', {
-        totalOrders: syncStatus.totalOrders,
-        unsyncedOrders: syncStatus.unsyncedOrders,
-      });
-
       if (syncStatus.unsyncedOrders === 0) {
         console.log('✅ No orders to sync');
         setAutoSyncStatus(prev => ({
@@ -903,10 +898,42 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       const netInfo = await NetInfo.fetch();
       if (!netInfo.isConnected) {
         console.log('❌ No internet connection - skipping auto sync');
+        Alert.alert(
+          'No Internet Connection',
+          'Cannot sync orders without internet connection',
+          [{ text: 'OK' }]
+        );
         setAutoSyncStatus(prev => ({
           ...prev,
           isChecking: false,
           syncResult: { success: 0, failed: 0, errors: ['No internet connection'] },
+        }));
+        return;
+      }
+
+      // 🆕 Check if we have the necessary session info for sync
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const sessionId = await AsyncStorage.getItem('session_id');
+      const username = await AsyncStorage.getItem('username');
+
+      console.log('🔐 Session info check:', {
+        hasServerAddress: !!serverAddress,
+        hasSessionId: !!sessionId,
+        hasUsername: !!username,
+        serverAddress: serverAddress?.substring(0, 20) + '...',
+      });
+
+      if (!serverAddress || !sessionId) {
+        console.log('❌ Missing session information - cannot sync');
+        Alert.alert(
+          'Session Error',
+          'Missing server or session information. Please login again.',
+          [{ text: 'OK' }]
+        );
+        setAutoSyncStatus(prev => ({
+          ...prev,
+          isChecking: false,
+          syncResult: { success: 0, failed: 0, errors: ['Missing session information'] },
         }));
         return;
       }
@@ -928,19 +955,21 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Show sync result notification
       if (syncResult.success > 0) {
         console.log(`✅ Auto-sync successful: ${syncResult.success} orders synced`);
-
-        // Optional: Show a subtle notification
-        // You can uncomment this if you want to show an alert
-        // Alert.alert(
-        //   'Sync Complete',
-        //   `Successfully synced ${syncResult.success} orders to Odoo`,
-        //   [{ text: 'OK' }]
-        // );
       }
 
       if (syncResult.failed > 0) {
         console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
         console.log('Sync errors:', syncResult.errors);
+        
+        // 🆕 Show sync failure notification
+        Alert.alert(
+          'Sync Issues',
+          `Failed to sync ${syncResult.failed} orders.\n\nErrors:\n${syncResult.errors.slice(0, 2).join('\n')}`,
+          [
+            { text: 'Retry', onPress: () => performAutoSync() },
+            { text: 'OK' }
+          ]
+        );
       }
 
     } catch (error) {
@@ -952,57 +981,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         isSyncing: false,
         syncResult: { success: 0, failed: 1, errors: [errorMessage] },
       }));
-    }
-  };
-
-  const handleManualSync = async () => {
-    try {
-      console.log('🔄 Manual sync triggered from receipt screen...');
-
-      // Check internet connection
-      const netInfo = await NetInfo.fetch();
-      if (!netInfo.isConnected) {
-        Alert.alert('No Internet', 'Please check your internet connection and try again.');
-        return;
-      }
-
-      setAutoSyncStatus(prev => ({ ...prev, isSyncing: true }));
-
-      const result = await OdooSyncService.performManualSync();
-
-      setAutoSyncStatus(prev => ({
-        ...prev,
-        isSyncing: false,
-        syncResult: result.details,
-      }));
-
-      if (result.success) {
-        Alert.alert(
-          'Sync Successful',
-          result.message,
-          [{ text: 'OK' }]
-        );
-      } else {
-        Alert.alert(
-          'Sync Failed',
-          result.message + '\n\nErrors:\n' + result.details.errors?.slice(0, 3).join('\n'),
-          [
-            {
-              text: 'Retry',
-              onPress: () => handleManualSync(),
-            },
-            {
-              text: 'Cancel',
-              style: 'cancel',
-            },
-          ]
-        );
-      }
-
-    } catch (error) {
-      console.error('❌ Manual sync error:', error);
-      setAutoSyncStatus(prev => ({ ...prev, isSyncing: false }));
-      Alert.alert('Sync Error', 'An unexpected error occurred during sync.');
     }
   };
 
@@ -1381,203 +1359,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  const handleTestSync = async () => {
-    try {
-      console.log('🔍 Displaying unsynced data in console...');
-
-      // Check internet connection first
-      const netInfo = await NetInfo.fetch();
-      console.log('🌐 Internet connection status:', {
-        isConnected: netInfo.isConnected,
-        type: netInfo.type,
-        isInternetReachable: netInfo.isInternetReachable,
-      });
-
-      // Get sync status
-      const syncStatus = await OdooSyncService.getSyncStatus();
-      console.log('📊 Current sync status:', syncStatus);
-
-      if (syncStatus.unsyncedOrders === 0) {
-        console.log('✅ No unsynced orders found');
-        Alert.alert(
-          'No Unsynced Data',
-          `All orders are synced.\n\nTotal Orders: ${syncStatus.totalOrders}\nSynced: ${syncStatus.syncedOrders}\nPending: ${syncStatus.unsyncedOrders}`,
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-
-      console.log(`🔍 Found ${syncStatus.unsyncedOrders} unsynced orders. Loading detailed data...`);
-
-      // Get all unsynced orders with their details
-      const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
-
-      console.log('📋 UNSYNCED ORDERS DETAILED VIEW:');
-      console.log('=====================================');
-
-      for (let i = 0; i < unsyncedOrders.length; i++) {
-        const order = unsyncedOrders[i];
-        console.log(`\n📦 ORDER ${i + 1}/${unsyncedOrders.length}:`);
-        console.log('=====================================');
-
-        // Get order details with lines and payments
-        const orderWithDetails = await PosOrderService.getOrderWithDetails(order.id);
-
-        // Log main order information
-        console.log('🏷️ ORDER DETAILS:', {
-          id: order.id,
-          posReference: order.posReference,
-          dateOrder: order.dateOrder.toISOString(),
-          sessionId: order.sessionId,
-          configId: order.configId,
-          userId: order.userId,
-          cashierName: order.cashierName,
-          partnerId: order.partnerId,
-          amountTotal: order.amountTotal,
-          amountTax: order.amountTax,
-          amountPaid: order.amountPaid,
-          amountReturn: order.amountReturn,
-          state: order.state,
-          fiscalPositionId: order.fiscalPositionId,
-          pricelistId: order.pricelistId,
-          companyId: order.companyId,
-          sequenceNumber: order.sequenceNumber,
-          note: order.note,
-          needsSync: order.needsSync,
-          isSynced: order.isSynced,
-          odooId: order.odooId,
-          createdAt: order.createdAt?.toISOString(),
-          updatedAt: order.updatedAt?.toISOString(),
-        });
-
-        // Log order lines with lot information
-        console.log('\n📋 ORDER LINES:');
-        orderWithDetails.orderLines.forEach((line, lineIndex) => {
-          console.log(`  Line ${lineIndex + 1}:`, {
-            id: line.id,
-            orderId: line.orderId,
-            productId: line.productId,
-            productName: line.productName,
-            productUomId: line.productUomId,
-            qty: line.qty,
-            priceUnit: line.priceUnit,
-            priceSubtotal: line.priceSubtotal,
-            priceSubtotalIncl: line.priceSubtotalIncl,
-            discount: line.discount,
-            fullProductName: line.fullProductName,
-            taxIds: line.taxIds,
-            // 🆕 Lot information
-            lotId: line.lotId,
-            lotName: line.lotName,
-            lotQtyAvailable: line.lotQtyAvailable,
-            hasLot: line.hasLot,
-            tracking: line.tracking,
-            packLotIds: line.packLotIds,
-          });
-
-          // Parse and display pack_lot_ids if available
-          if (line.packLotIds) {
-            try {
-              const packLots = JSON.parse(line.packLotIds);
-              console.log(`    📦 Pack Lot IDs for line ${lineIndex + 1}:`, packLots);
-            } catch (error) {
-              console.log(`    ❌ Error parsing pack_lot_ids for line ${lineIndex + 1}:`, error);
-            }
-          }
-        });
-
-        // Log payment lines
-        console.log('\n💳 PAYMENT LINES:');
-        orderWithDetails.paymentLines.forEach((payment, paymentIndex) => {
-          console.log(`  Payment ${paymentIndex + 1}:`, {
-            id: payment.id,
-            orderId: payment.orderId,
-            odooId: payment.odooId,
-            paymentMethodId: payment.paymentMethodId,
-            paymentMethodName: payment.paymentMethodName,
-            paymentMethodType: payment.paymentMethodType,
-            amount: payment.amount,
-            paymentDate: payment.paymentDate,
-            cardType: payment.cardType,
-            cardholderName: payment.cardholderName,
-            transactionId: payment.transactionId,
-            paymentStatus: payment.paymentStatus,
-            journalId: payment.journalId,
-          });
-        });
-
-        // Summary for this order
-        console.log('\n📊 ORDER SUMMARY:', {
-          orderLinesCount: orderWithDetails.orderLines.length,
-          paymentLinesCount: orderWithDetails.paymentLines.length,
-          totalAmount: order.amountTotal,
-          hasLotTracking: orderWithDetails.orderLines.some(line => line.hasLot),
-          lotTrackedLines: orderWithDetails.orderLines.filter(line => line.hasLot).length,
-          paymentMethods: orderWithDetails.paymentLines.map(p => p.paymentMethodName).join(', '),
-        });
-
-        console.log('\n=====================================');
-      }
-
-      // Overall summary
-      console.log('\n🎯 UNSYNCED DATA SUMMARY:');
-      console.log('=====================================');
-
-      const totalAmount = unsyncedOrders.reduce((sum, order) => sum + order.amountTotal, 0);
-      const ordersWithCustomers = unsyncedOrders.filter(order => order.partnerId).length;
-      const ordersWithLots = [];
-
-      for (const order of unsyncedOrders) {
-        const details = await PosOrderService.getOrderWithDetails(order.id);
-        if (details.orderLines.some(line => line.hasLot)) {
-          ordersWithLots.push(order.posReference);
-        }
-      }
-
-      console.log('📈 STATISTICS:', {
-        totalUnsyncedOrders: unsyncedOrders.length,
-        totalUnsyncedAmount: totalAmount,
-        ordersWithCustomers: ordersWithCustomers,
-        ordersWithLotTracking: ordersWithLots.length,
-        ordersWithLotTrackingRefs: ordersWithLots,
-        averageOrderValue: totalAmount / unsyncedOrders.length,
-        oldestUnsyncedOrder: unsyncedOrders.reduce((oldest, order) =>
-          order.dateOrder < oldest.dateOrder ? order : oldest
-        ).posReference,
-        newestUnsyncedOrder: unsyncedOrders.reduce((newest, order) =>
-          order.dateOrder > newest.dateOrder ? order : newest
-        ).posReference,
-      });
-
-      // Show user-friendly alert
-      Alert.alert(
-        'Unsynced Data View',
-        `Found ${syncStatus.unsyncedOrders} unsynced orders.\n\nTotal Value: LKR ${totalAmount.toFixed(2)}\nWith Customers: ${ordersWithCustomers}\nWith Lot Tracking: ${ordersWithLots.length}\n\nDetailed data has been logged to console.\nCheck the developer console for complete information.`,
-        [
-          {
-            text: 'View Console',
-            onPress: () => {
-              console.log('💡 To view the detailed unsynced data:');
-              console.log('1. Open React Native debugger');
-              console.log('2. Go to Console tab');
-              console.log('3. Look for "UNSYNCED ORDERS DETAILED VIEW" section');
-              console.log('4. Expand the logged objects to see all details');
-            },
-          },
-          {
-            text: 'OK',
-            style: 'cancel',
-          },
-        ]
-      );
-
-    } catch (error) {
-      console.error('❌ Error displaying unsynced data:', error);
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      Alert.alert('Error', `Failed to load unsynced data: ${errorMessage}`);
-    }
-  };
-
   // Restrict back button
   useFocusEffect(
     React.useCallback(() => {
@@ -1867,6 +1648,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       )}
 
+      {/* 🆕 Show sync results */}
+      {autoSyncStatus.syncResult && !autoSyncStatus.isChecking && !autoSyncStatus.isSyncing && (
+        <View style={[styles.syncStatusContainer, { backgroundColor: autoSyncStatus.syncResult.failed > 0 ? '#ffebee' : '#e8f5e8' }]}>
+          <Text style={[styles.syncStatusText, { color: autoSyncStatus.syncResult.failed > 0 ? '#c62828' : '#2e7d32' }]}>
+            Sync: {autoSyncStatus.syncResult.success} success, {autoSyncStatus.syncResult.failed} failed
+          </Text>
+        </View>
+      )}
+
       {/* Actions - Remove all the loading/ready states */}
       <View style={styles.actions}>
         <TouchableOpacity
@@ -1883,23 +1673,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             {printing ? 'Printing...' : 'Print Receipt'}
           </Text>
         </TouchableOpacity>
-
-        {/* <TouchableOpacity style={styles.testSyncButton} onPress={handleTestSync}>
-          <AlertCircleIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>View Unsynced Data</Text>
-        </TouchableOpacity> */}
-
-        {/* 🆕 Temporary Manual Sync Button
-        <TouchableOpacity
-          style={[styles.testSyncButton, autoSyncStatus.isSyncing && styles.disabledButton]}
-          onPress={handleManualSync}
-          disabled={autoSyncStatus.isSyncing}
-        >
-          <SyncIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>
-            {autoSyncStatus.isSyncing ? 'Syncing...' : 'Sync to Server'}
-          </Text>
-        </TouchableOpacity> */}
 
         <View style={styles.emailContainer}>
           <TextInput
