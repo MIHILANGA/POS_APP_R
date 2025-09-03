@@ -12,8 +12,6 @@ export interface EmployeeProfile {
   company_id: [number, string];
   employee_type?: string;
   identification_id?: string;
-  address_home_id?: [number, string];
-  work_location_id?: [number, string];
   resource_id?: [number, string];
   image_1920?: string; // Base64 encoded image
   image_1024?: string;
@@ -24,23 +22,6 @@ export interface EmployeeProfile {
   marital?: string;
   gender?: string;
   country_id?: [number, string];
-  passport_id?: string;
-  bank_account_id?: [number, string];
-  emergency_contact?: string;
-  emergency_phone?: string;
-  km_home_work?: number;
-  spouse_complete_name?: string;
-  spouse_birthdate?: string;
-  children?: number;
-  place_of_birth?: string;
-  country_of_birth?: [number, string];
-  certificate?: string;
-  study_field?: string;
-  study_school?: string;
-  visa_no?: string;
-  permit_no?: string;
-  visa_expire?: string;
-  additional_note?: string;
 }
 
 export class EmployeeService {
@@ -86,14 +67,9 @@ export class EmployeeService {
             fields: [
               'id', 'name', 'user_id', 'work_email', 'work_phone', 'mobile_phone',
               'department_id', 'job_id', 'company_id', 'employee_type',
-              'identification_id', 'address_home_id', 'work_location_id',
-              'resource_id', 'image_1920', 'image_1024', 'image_512', 
-              'image_256', 'image_128', 'birthday', 'marital', 'gender',
-              'country_id', 'passport_id', 'bank_account_id', 'emergency_contact',
-              'emergency_phone', 'km_home_work', 'spouse_complete_name',
-              'spouse_birthdate', 'children', 'place_of_birth', 'country_of_birth',
-              'certificate', 'study_field', 'study_school', 'visa_no',
-              'permit_no', 'visa_expire', 'additional_note'
+              'identification_id', 'resource_id', 'image_1920', 'image_1024', 
+              'image_512', 'image_256', 'image_128', 'birthday', 'marital', 
+              'gender', 'country_id'
             ]
           }
         },
