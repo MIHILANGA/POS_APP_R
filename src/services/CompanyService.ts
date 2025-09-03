@@ -24,13 +24,6 @@ export interface CompanyDetails {
   partner_id?: [number, string];
   report_header?: string;
   report_footer?: string;
-  paperformat_id?: [number, string];
-  external_report_layout_id?: [number, string];
-  base_onboarding_company_state?: string;
-  favicon?: string;
-  font?: string;
-  primary_color?: string;
-  secondary_color?: string;
 }
 
 export class CompanyService {
@@ -47,7 +40,7 @@ export class CompanyService {
         throw new Error('Missing server address or session ID');
       }
 
-      // Fetch company details from Odoo with expanded fields
+      // Fetch company details from Odoo with core fields (compatible with multiple Odoo versions)
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -59,9 +52,7 @@ export class CompanyService {
             fields: [
               'id', 'name', 'street', 'street2', 'city', 'state_id', 'zip', 'country_id',
               'phone', 'mobile', 'email', 'website', 'vat', 'company_registry',
-              'logo', 'currency_id', 'partner_id', 'report_header', 'report_footer',
-              'paperformat_id', 'external_report_layout_id', 'base_onboarding_company_state',
-              'favicon', 'font', 'primary_color', 'secondary_color'
+              'logo', 'currency_id', 'partner_id', 'report_header', 'report_footer'
             ],
           },
         },
