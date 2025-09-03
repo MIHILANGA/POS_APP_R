@@ -10,6 +10,9 @@ import {
   ActivityIndicator,
   Image,
   BackHandler,
+  SafeAreaView,
+  Platform,
+  StatusBar,
 } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { clearOrder } from '../store/orderSlice';
@@ -27,6 +30,7 @@ import {
   WifiOffIcon,
 } from '../components/common/SvgIcons';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PosOrderService } from '../services/PosOrderService';
 import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
@@ -169,6 +173,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   const { employee, company, companyLogo, loading: profileLoading } = useUserProfile();
 
   const dispatch = useDispatch();
+
+  // Get safe area insets for proper padding
+  const insets = useSafeAreaInsets();
 
   // Helper function to get sales rep contact number
   const getSalesRepContact = (): string | null => {
@@ -1601,10 +1608,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
+      <SafeAreaView style={styles.loadingContainer}>
+        <StatusBar hidden={true} />
         <ActivityIndicator size="large" color="#875A7B" />
         <Text style={styles.loadingText}>Loading order details...</Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
@@ -1628,7 +1636,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={[styles.container, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
+    }]}>
+      <StatusBar hidden={true} />
       {/* Success Message */}
       <View style={styles.successContainer}>
         <CheckCircleIcon width={32} height={32} color="#28a745" />
@@ -1916,7 +1928,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <Text style={styles.buttonText}>New Order</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -2245,6 +2257,7 @@ const styles = StyleSheet.create({
   // Actions
   actions: {
     padding: 16,
+    paddingBottom: Platform.OS === 'android' ? 20 : 16,
     borderTopWidth: 1,
     borderTopColor: '#eee',
     backgroundColor: '#fff',
@@ -2294,6 +2307,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     borderRadius: 8,
+    marginTop: 4,
   },
   buttonText: {
     color: '#fff',
