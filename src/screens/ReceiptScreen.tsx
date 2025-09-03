@@ -975,6 +975,17 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     } catch (error) {
       console.error('❌ Error during auto-sync:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      // 🆕 If it's a payment method error, show helpful debug info
+      if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
+        console.log('🔍 Payment method error detected during auto-sync, listing available payment methods...');
+        try {
+          await OdooSyncService.listAvailablePaymentMethods();
+        } catch (debugError) {
+          console.error('❌ Error listing payment methods:', debugError);
+        }
+      }
+      
       setAutoSyncStatus(prev => ({
         ...prev,
         isChecking: false,

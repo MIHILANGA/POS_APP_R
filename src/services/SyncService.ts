@@ -116,6 +116,26 @@ export class OdooSyncService {
               toInvoice: nativeOrderData.to_invoice,
             });
 
+            // 🆕 CRITICAL: Validate all payment method IDs before sync
+            console.log('🔍 Validating payment method IDs before sync...');
+            for (const paymentData of nativeOrderData.payment_ids) {
+              const paymentMethodId = paymentData[2].payment_method_id;
+              const validPaymentMethodId = await this.validatePaymentMethodId(
+                serverAddress,
+                sessionId,
+                paymentMethodId,
+                validatedOrder.sessionId
+              );
+
+              if (!validPaymentMethodId) {
+                throw new Error(`Invalid payment method ID ${paymentMethodId} for order ${order.posReference}. This payment method does not exist in Odoo.`);
+              }
+
+              // Update with validated payment method ID (might be fallback)
+              paymentData[2].payment_method_id = validPaymentMethodId;
+              console.log(`✅ Payment method validated: ${paymentMethodId} -> ${validPaymentMethodId}`);
+            }
+
             // Use Odoo's native sync_from_ui method - this handles everything automatically
             const syncResult = await this.callOdooSyncFromUI(
               serverAddress,
@@ -437,15 +457,32 @@ export class OdooSyncService {
     order: Order,
   ): Promise<void> {
     try {
+      console.log(`💳 Creating ${paymentLines.length} payments for order ${orderId}`);
+      
       for (const payment of paymentLines) {
+        // 🆕 Validate payment method exists in Odoo before creating payment
+        const validPaymentMethodId = await this.validatePaymentMethodId(
+          serverAddress,
+          sessionId,
+          payment.paymentMethodId,
+          order.sessionId
+        );
+
+        if (!validPaymentMethodId) {
+          console.error(`❌ Invalid payment method ID: ${payment.paymentMethodId}`);
+          throw new Error(`Payment method ID ${payment.paymentMethodId} does not exist in Odoo`);
+        }
+
         const paymentData = {
           pos_order_id: orderId,
           amount: payment.amount,
-          payment_method_id: payment.paymentMethodId,
+          payment_method_id: validPaymentMethodId,
           payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
           session_id: order.sessionId,
           partner_id: this.validatePartnerId(order.partnerId),
         };
+
+        console.log(`💳 Creating payment with validated method ID ${validPaymentMethodId}:`, paymentData);
 
         const response = await fetch(
           `${serverAddress}/web/dataset/call_kw/pos.payment/create`,
@@ -639,8 +676,18 @@ export class OdooSyncService {
       return [0, 0, lineData]; // [operation, id, data] format for Odoo
     });
 
-    // Prepare payment lines in Odoo's native format
-    const paymentIds = orderDetails.paymentLines.map((payment: PaymentLine) => {
+    // Prepare payment lines in Odoo's native format with validation
+    console.log(`💳 Preparing ${orderDetails.paymentLines.length} payment lines for order ${order.posReference}:`);
+    
+    const paymentIds = orderDetails.paymentLines.map((payment: PaymentLine, index: number) => {
+      console.log(`💳 Payment ${index + 1}:`, {
+        amount: payment.amount,
+        paymentMethodId: payment.paymentMethodId,
+        paymentMethodName: payment.paymentMethodName || 'Unknown'
+      });
+
+      // ⚠️ CRITICAL: This payment method ID will be validated later by sync_from_ui
+      // If the ID doesn't exist in Odoo, it will cause a foreign key constraint error
       const paymentData = {
         amount: safeDecimal(payment.amount, 2),
         payment_method_id: safeInteger(payment.paymentMethodId),
@@ -648,6 +695,7 @@ export class OdooSyncService {
         name: `Payment - ${order.posReference}`,
       };
 
+      console.log(`💳 Payment data prepared:`, paymentData);
       return [0, 0, paymentData]; // [operation, id, data] format for Odoo
     });
 
@@ -2631,6 +2679,334 @@ export class OdooSyncService {
       }
     } catch (error) {
       console.error(`❌ Error managing sync flag for order ${orderId}:`, error);
+    }
+  }
+
+  /**
+   * Validate payment method ID exists in Odoo and return valid ID or fallback
+   */
+  private static async validatePaymentMethodId(
+    serverAddress: string,
+    sessionId: string,
+    paymentMethodId: number,
+    posSessionId: number
+  ): Promise<number | null> {
+    try {
+      console.log(`🔍 Validating payment method ID: ${paymentMethodId}`);
+
+      // First, check if the payment method exists
+      const checkResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.payment.method/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.payment.method',
+              method: 'search_read',
+              args: [[['id', '=', paymentMethodId]]],
+              kwargs: {
+                fields: ['id', 'name', 'is_cash_count'],
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const checkResult = await checkResponse.json();
+
+      if (checkResult.result && checkResult.result.length > 0) {
+        console.log(`✅ Payment method ${paymentMethodId} exists:`, checkResult.result[0]);
+        return paymentMethodId;
+      }
+
+      console.warn(`⚠️ Payment method ${paymentMethodId} not found, searching for fallback...`);
+
+      // If payment method doesn't exist, get available payment methods for the session
+      const sessionResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.session/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.session',
+              method: 'read',
+              args: [[posSessionId]],
+              kwargs: {
+                fields: ['config_id'],
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const sessionResult = await sessionResponse.json();
+
+      if (!sessionResult.result || sessionResult.result.length === 0) {
+        console.error('❌ Could not find session to get config');
+        return null;
+      }
+
+      const configId = sessionResult.result[0].config_id[0];
+
+      // Get payment methods for this config
+      const methodsResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.config/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.config',
+              method: 'read',
+              args: [[configId]],
+              kwargs: {
+                fields: ['payment_method_ids'],
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const methodsResult = await methodsResponse.json();
+
+      if (methodsResult.result && methodsResult.result.length > 0) {
+        const availableMethodIds = methodsResult.result[0].payment_method_ids;
+        
+        if (availableMethodIds.length > 0) {
+          const fallbackId = availableMethodIds[0]; // Use first available method as fallback
+          console.log(`🔄 Using fallback payment method ID: ${fallbackId}`);
+          return fallbackId;
+        }
+      }
+
+      console.error('❌ No valid payment methods found for this session');
+      return null;
+
+    } catch (error) {
+      console.error('❌ Error validating payment method:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Debug function to list available payment methods in Odoo
+   * Useful for troubleshooting payment method ID issues
+   */
+  static async listAvailablePaymentMethods(sessionId?: number): Promise<void> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const session_id = await AsyncStorage.getItem('session_id');
+      
+      if (!serverAddress || !session_id) {
+        console.error('❌ Missing server configuration for payment method listing');
+        return;
+      }
+
+      console.log('🔍 Listing available payment methods in Odoo...');
+
+      // Get all payment methods
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.payment.method/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.payment.method',
+              method: 'search_read',
+              args: [[]],
+              kwargs: {
+                fields: ['id', 'name', 'is_cash_count', 'journal_id'],
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.result) {
+        console.log('💳 Available payment methods in Odoo:');
+        result.result.forEach((method: any) => {
+          console.log(`  ID: ${method.id}, Name: ${method.name}, Cash: ${method.is_cash_count}, Journal: ${method.journal_id?.[1] || 'N/A'}`);
+        });
+
+        // If sessionId is provided, also show session-specific methods
+        if (sessionId) {
+          console.log(`\n🔍 Checking payment methods for session ${sessionId}...`);
+          
+          const sessionResponse = await fetch(
+            `${serverAddress}/web/dataset/call_kw/pos.session/read`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: `session_id=${session_id}`,
+              },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                method: 'call',
+                params: {
+                  model: 'pos.session',
+                  method: 'read',
+                  args: [[sessionId]],
+                  kwargs: {
+                    fields: ['config_id'],
+                  },
+                },
+                id: Date.now().toString(),
+              }),
+            },
+          );
+
+          const sessionResult = await sessionResponse.json();
+
+          if (sessionResult.result && sessionResult.result.length > 0) {
+            const configId = sessionResult.result[0].config_id[0];
+            
+            const configResponse = await fetch(
+              `${serverAddress}/web/dataset/call_kw/pos.config/read`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Cookie: `session_id=${session_id}`,
+                },
+                body: JSON.stringify({
+                  jsonrpc: '2.0',
+                  method: 'call',
+                  params: {
+                    model: 'pos.config',
+                    method: 'read',
+                    args: [[configId]],
+                    kwargs: {
+                      fields: ['payment_method_ids'],
+                    },
+                  },
+                  id: Date.now().toString(),
+                }),
+              },
+            );
+
+            const configResult = await configResponse.json();
+
+            if (configResult.result && configResult.result.length > 0) {
+              const sessionMethodIds = configResult.result[0].payment_method_ids;
+              console.log(`💳 Payment methods for session ${sessionId}:`, sessionMethodIds);
+              
+              const sessionMethods = result.result.filter((method: any) => 
+                sessionMethodIds.includes(method.id)
+              );
+              
+              sessionMethods.forEach((method: any) => {
+                console.log(`  ✅ ID: ${method.id}, Name: ${method.name}`);
+              });
+            }
+          }
+        }
+      } else {
+        console.error('❌ Failed to fetch payment methods:', result.error);
+      }
+
+    } catch (error) {
+      console.error('❌ Error listing payment methods:', error);
+    }
+  }
+
+  /**
+   * Clean up invalid payment method IDs in existing orders
+   * This can be called to fix existing data issues
+   */
+  static async cleanupInvalidPaymentMethodIds(): Promise<void> {
+    try {
+      console.log('🧹 Cleaning up invalid payment method IDs in local orders...');
+
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const session_id = await AsyncStorage.getItem('session_id');
+      
+      if (!serverAddress || !session_id) {
+        console.error('❌ Missing server configuration for payment method cleanup');
+        return;
+      }
+
+      // Get all unsynced orders
+      const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
+      console.log(`🔍 Checking ${unsyncedOrders.length} unsynced orders for invalid payment method IDs...`);
+
+      let fixedCount = 0;
+
+      for (const order of unsyncedOrders) {
+        try {
+          const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+          
+          for (const payment of orderDetails.paymentLines) {
+            // Validate payment method ID
+            const isValid = await this.validatePaymentMethodId(
+              serverAddress,
+              session_id,
+              payment.paymentMethodId,
+              order.sessionId
+            );
+
+            if (!isValid) {
+              console.warn(`⚠️ Invalid payment method ID ${payment.paymentMethodId} found in order ${order.posReference}`);
+              
+              // Get a valid fallback payment method
+              const fallbackId = await this.validatePaymentMethodId(
+                serverAddress,
+                session_id,
+                999999, // Use non-existent ID to force fallback
+                order.sessionId
+              );
+
+              if (fallbackId && fallbackId !== payment.paymentMethodId) {
+                // Update the payment line with valid payment method ID
+                await database.write(async () => {
+                  await payment.update((updatedPayment) => {
+                    updatedPayment.paymentMethodId = fallbackId;
+                  });
+                });
+
+                console.log(`✅ Updated payment method ID from ${payment.paymentMethodId} to ${fallbackId} in order ${order.posReference}`);
+                fixedCount++;
+              }
+            }
+          }
+        } catch (error) {
+          console.error(`❌ Error checking order ${order.posReference}:`, error);
+        }
+      }
+
+      console.log(`🧹 Payment method ID cleanup completed. Fixed ${fixedCount} payment lines.`);
+
+    } catch (error) {
+      console.error('❌ Error during payment method ID cleanup:', error);
     }
   }
 
