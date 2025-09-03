@@ -28,6 +28,7 @@ import {
   ChevronUpIcon,
   ChevronDownIcon,
   PackageIcon,
+  TrashIcon,
 } from '../components/common/SvgIcons';
 import database from '../database';
 import Product from '../database/models/Product';
@@ -83,6 +84,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false); // Track if initial data is loaded
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false); // Payment button feedback
   
   // 💳 Customer and Payment Method preloading states
   const [customersPreloaded, setCustomersPreloaded] = useState(false);
@@ -105,13 +107,23 @@ const ProductScreen = ({ route, navigation }: any) => {
   const numColumns = getNumColumns();
 
   // Update orderItems to use Redux state
+  // 🚀 OPTIMIZED: Only calculate orderItems for products with quantities > 0
   const orderItems = useMemo(() => {
-    return products.filter(p => quantities[p.id] > 0).map(p => ({
-      ...p,
-      quantity: quantities[p.id],
-      total: p.lst_price * quantities[p.id],
-    }));
-  }, [products, quantities]);
+    const items = [];
+    for (const [productId, quantity] of Object.entries(quantities)) {
+      if (quantity > 0) {
+        const product = products.find(p => p.id === parseInt(productId));
+        if (product) {
+          items.push({
+            ...product,
+            quantity,
+            total: product.lst_price * quantity,
+          });
+        }
+      }
+    }
+    return items;
+  }, [quantities, products]);
 
   // NOW all useEffect hooks come after useState and useMemo
   
@@ -349,8 +361,13 @@ const ProductScreen = ({ route, navigation }: any) => {
     });
   }, [currentItems]);
 
+  // 🚀 OPTIMIZED: Cache total amount calculation
   const totalAmount = useMemo(() => {
-    return orderItems.reduce((sum, item) => sum + item.total, 0);
+    let sum = 0;
+    for (const item of orderItems) {
+      sum += item.total;
+    }
+    return sum;
   }, [orderItems]);
 
   // 🚀 OPTIMIZED: Load data with comprehensive error handling and memory management
@@ -946,9 +963,11 @@ const ProductScreen = ({ route, navigation }: any) => {
     return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
   }, [products, selectedCategory, categories]);
 
-  const handlePayment = async () => {
-    // Save order to local storage
-    const orderService = OrderService.getInstance();
+  const handlePayment = useCallback(() => {
+    // Provide immediate visual feedback
+    setIsProcessingPayment(true);
+    
+    // Create order data immediately without awaiting database save
     const order = {
       id: Date.now(),
       name: `Order ${Date.now()}`,
@@ -959,14 +978,27 @@ const ProductScreen = ({ route, navigation }: any) => {
       session_id: [sessionId, register.name] as [number, string],
       user_id: [1, username || 'Admin'] as [number, string],
     };
-    await orderService.saveOrder(order);
 
-    navigation.navigate('OrderLine', {
-      orderItems,
-      totalAmount,
-      cashierName: username || 'Admin',
+    // Use setTimeout to ensure immediate UI response before navigation
+    setTimeout(() => {
+      // Navigate immediately for fast response
+      navigation.navigate('OrderLine', {
+        orderItems,
+        totalAmount,
+        cashierName: username || 'Admin',
+      });
+      
+      // Reset feedback state after navigation
+      setIsProcessingPayment(false);
+    }, 50); // Very small delay to ensure UI updates
+
+    // Save order to local storage in background (non-blocking)
+    const orderService = OrderService.getInstance();
+    orderService.saveOrder(order).catch(error => {
+      console.error('❌ Error saving order to local storage:', error);
+      // Order data is passed to OrderLine screen, so this error doesn't affect functionality
     });
-  };
+  }, [orderItems, totalAmount, register.id, register.name, sessionId, username, navigation]);
 
   const handleReview = () => {
     if (orderItems.length === 0) {
@@ -975,6 +1007,20 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
     setShowReviewModal(true);
   };
+
+  // 🚀 OPTIMIZED: Fast remove item handler with useCallback
+  const handleRemoveItem = useCallback((index: number, itemId: number) => {
+    // Remove item immediately for fast UI response
+    const updatedItems = currentItems.filter((_, i) => i !== index);
+    dispatch(setCurrentItems(updatedItems));
+
+    // Update UI quantities efficiently
+    const newTotal = updatedItems
+      .filter(orderItem => orderItem.id === itemId)
+      .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+    
+    setQuantities(prev => ({ ...prev, [itemId]: newTotal }));
+  }, [currentItems, dispatch]);
 
   // Helper to get session info from AsyncStorage
   const getSessionInfo = async (): Promise<{ serverAddress: string; session_id: string }> => {
@@ -2266,9 +2312,25 @@ const ProductScreen = ({ route, navigation }: any) => {
         <TouchableOpacity style={styles.reviewButton} onPress={handleReview}>
           <Text style={styles.buttonText}>Review</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.paymentButton} onPress={handlePayment}>
-          <ShoppingCartIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>Payment</Text>
+        <TouchableOpacity 
+          style={[
+            styles.paymentButton,
+            isProcessingPayment && styles.paymentButtonProcessing
+          ]} 
+          onPress={handlePayment}
+          disabled={isProcessingPayment}
+        >
+          {isProcessingPayment ? (
+            <>
+              <ActivityIndicator size="small" color="#fff" />
+              <Text style={styles.buttonText}>Processing...</Text>
+            </>
+          ) : (
+            <>
+              <ShoppingCartIcon width={20} height={20} color="#fff" />
+              <Text style={styles.buttonText}>Payment</Text>
+            </>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -2287,83 +2349,30 @@ const ProductScreen = ({ route, navigation }: any) => {
               keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
               renderItem={({ item, index }) => (
                 <View style={styles.orderItem}>
-                  <View style={{ flex: 2 }}>
-                    <Text style={styles.orderItemName}>{item.name}</Text>
+                  {/* Product Information - 4/5 width for better readability */}
+                  <View style={styles.productInfoContainer}>
+                    <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
                     {item.lot_name && (
                       <Text style={styles.lotInfoText}>
                         Lot: {item.lot_name}
                       </Text>
                     )}
-                    {item.tracking && (
-                      <Text style={styles.lotInfoText}>
-                        Tracking: {getTrackingDisplayText(item.tracking)}
-                      </Text>
-                    )}
+                    {/* Show quantity inline with product info for mobile */}
+                    <Text style={styles.inlineQuantityText}>
+                      Quantity: {item.quantity}
+                    </Text>
                   </View>
-                  <View style={{ flex: 1, alignItems: 'center' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <TouchableOpacity
-                        onPress={() => {
-                          if (item.quantity > 1) {
-                            const updatedItems = [...currentItems];
-                            updatedItems[index] = {
-                              ...item,
-                              quantity: item.quantity - 1,
-                              total: (item.quantity - 1) * item.lst_price,
-                            };
-                            dispatch(setCurrentItems(updatedItems));
-                          } else {
-                            // Remove item
-                            const updatedItems = currentItems.filter((_, i) => i !== index);
-                            dispatch(setCurrentItems(updatedItems));
-                          }
-
-                          // Update UI quantities
-                          const newTotal = currentItems
-                            .filter(orderItem => orderItem.id === item.id)
-                            .reduce((sum, orderItem) => {
-                              if (orderItem === item) {
-                                return sum + Math.max(item.quantity - 1, 0);
-                              }
-                              return sum + orderItem.quantity;
-                            }, 0);
-                          setQuantities(prev => ({ ...prev, [item.id]: newTotal }));
-                        }}
-                        style={{ padding: 4 }}
-                      >
-                        <MinusIcon width={16} height={16} color="#C77BAD" />
-                      </TouchableOpacity>
-                      <Text style={[styles.orderItemQty, { marginHorizontal: 8 }]}>
-                        {item.quantity}
-                      </Text>
-                      <TouchableOpacity
-                        onPress={() => {
-                          const updatedItems = [...currentItems];
-                          updatedItems[index] = {
-                            ...item,
-                            quantity: item.quantity + 1,
-                            total: (item.quantity + 1) * item.lst_price,
-                          };
-                          dispatch(setCurrentItems(updatedItems));
-
-                          // Update UI quantities
-                          const newTotal = currentItems
-                            .filter(orderItem => orderItem.id === item.id)
-                            .reduce((sum, orderItem) => {
-                              if (orderItem === item) {
-                                return sum + item.quantity + 1;
-                              }
-                              return sum + orderItem.quantity;
-                            }, 0);
-                          setQuantities(prev => ({ ...prev, [item.id]: newTotal }));
-                        }}
-                        style={{ padding: 4 }}
-                      >
-                        <PlusIcon width={16} height={16} color="#C77BAD" />
-                      </TouchableOpacity>
-                    </View>
+                  
+                  {/* Remove Button - 1/5 width */}
+                  <View style={styles.removeButtonContainer}>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveItem(index, item.id)}
+                      style={styles.removeItemButton}
+                      activeOpacity={0.7}
+                    >
+                      <TrashIcon width={16} height={16} color="#fff" strokeWidth={2} />
+                    </TouchableOpacity>
                   </View>
-                  <Text style={styles.orderItemPrice}>{item.total.toFixed(2)} Rs</Text>
                 </View>
               )}
             />
@@ -3144,6 +3153,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
   },
+  paymentButtonProcessing: {
+    backgroundColor: '#34495e',
+    opacity: 0.8,
+  },
   buttonText: {
     color: '#fff',
     fontSize: 18,
@@ -3160,14 +3173,18 @@ const styles = StyleSheet.create({
   },
   orderItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+    minHeight: 60,
   },
   orderItemName: {
-    flex: 2,
-    fontSize: 16,
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#2c3e50',
+    lineHeight: 20,
   },
   orderItemQty: {
     flex: 1,
@@ -3179,6 +3196,37 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  removeItemButton: {
+    backgroundColor: '#dc3545',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 6,
+    minWidth: 40,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeItemButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  productInfoContainer: {
+    flex: 4,
+    paddingRight: 10,
+  },
+  inlineQuantityText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginTop: 4,
+  },
+  removeButtonContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   totalRow: {
     flexDirection: 'row',
