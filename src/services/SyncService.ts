@@ -2980,7 +2980,7 @@ export class OdooSyncService {
    */
   static async cleanupInvalidPaymentMethodIds(): Promise<void> {
     try {
-      console.log('🧹 Cleaning up invalid payment method IDs in local orders...');
+      console.log('🧹 Smart cleanup: Validating payment method IDs in local orders...');
 
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
@@ -2992,13 +2992,32 @@ export class OdooSyncService {
 
       // Get all unsynced orders
       const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
-      console.log(`🔍 Checking ${unsyncedOrders.length} unsynced orders for invalid payment method IDs...`);
+      console.log(`🔍 Checking ${unsyncedOrders.length} unsynced orders for payment method validation...`);
 
       let fixedCount = 0;
+      let preservedCount = 0;
+      let skippedCount = 0;
 
       for (const order of unsyncedOrders) {
         try {
           const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+          
+          // 🆕 SMART LOGIC: Check order state/status
+          const isOrderCompleted = order.state === 'done' || order.state === 'invoiced' || order.state === 'paid';
+          const hasPayments = orderDetails.paymentLines && orderDetails.paymentLines.length > 0;
+          
+          if (isOrderCompleted && hasPayments) {
+            // 🛡️ PRESERVE: Don't modify completed/confirmed orders
+            console.log(`🛡️ Preserving completed order ${order.posReference} (state: ${order.state})`);
+            preservedCount++;
+            
+            // Instead, try to sync with existing payment method using alternative approach
+            console.log(`🔄 Will attempt alternative sync for completed order ${order.posReference}`);
+            continue;
+          }
+          
+          // 🔧 VALIDATE & FIX: Only process draft/pending orders
+          let orderHasInvalidPayments = false;
           
           for (const payment of orderDetails.paymentLines) {
             // Validate payment method ID
@@ -3010,38 +3029,211 @@ export class OdooSyncService {
             );
 
             if (!isValid) {
-              console.warn(`⚠️ Invalid payment method ID ${payment.paymentMethodId} found in order ${order.posReference}`);
+              orderHasInvalidPayments = true;
+              console.warn(`⚠️ Invalid payment method ID ${payment.paymentMethodId} found in ${order.state || 'draft'} order ${order.posReference}`);
               
-              // Get a valid fallback payment method
-              const fallbackId = await this.validatePaymentMethodId(
-                serverAddress,
-                session_id,
-                999999, // Use non-existent ID to force fallback
-                order.sessionId
-              );
+              // 🔧 Only fix non-completed orders
+              if (!isOrderCompleted) {
+                // Get a valid fallback payment method
+                const fallbackId = await this.validatePaymentMethodId(
+                  serverAddress,
+                  session_id,
+                  999999, // Use non-existent ID to force fallback
+                  order.sessionId
+                );
 
-              if (fallbackId && fallbackId !== payment.paymentMethodId) {
-                // Update the payment line with valid payment method ID
-                await database.write(async () => {
-                  await payment.update((updatedPayment) => {
-                    updatedPayment.paymentMethodId = fallbackId;
+                if (fallbackId && fallbackId !== payment.paymentMethodId) {
+                  // Update the payment line with valid payment method ID
+                  await database.write(async () => {
+                    await payment.update((updatedPayment) => {
+                      updatedPayment.paymentMethodId = fallbackId;
+                    });
                   });
-                });
 
-                console.log(`✅ Updated payment method ID from ${payment.paymentMethodId} to ${fallbackId} in order ${order.posReference}`);
-                fixedCount++;
+                  console.log(`✅ Fixed payment method ID from ${payment.paymentMethodId} to ${fallbackId} in ${order.state || 'draft'} order ${order.posReference}`);
+                  fixedCount++;
+                }
               }
             }
           }
+          
+          // 📝 Log orders that have invalid payments but weren't fixed
+          if (orderHasInvalidPayments && isOrderCompleted) {
+            console.log(`📝 Order ${order.posReference} has invalid payment methods but is completed - will use alternative sync strategy`);
+            skippedCount++;
+          }
+          
         } catch (error) {
           console.error(`❌ Error checking order ${order.posReference}:`, error);
         }
       }
 
-      console.log(`🧹 Payment method ID cleanup completed. Fixed ${fixedCount} payment lines.`);
+      console.log(`🧹 Smart cleanup completed:`);
+      console.log(`  ✅ Fixed ${fixedCount} payment lines in draft/pending orders`);
+      console.log(`  🛡️ Preserved ${preservedCount} completed orders`);
+      console.log(`  📝 ${skippedCount} completed orders with invalid payments will use alternative sync`);
 
     } catch (error) {
-      console.error('❌ Error during payment method ID cleanup:', error);
+      console.error('❌ Error during smart payment method cleanup:', error);
+    }
+  }
+
+  /**
+   * 🆕 Alternative sync strategy for completed orders with invalid payment methods
+   * This method tries different approaches to sync orders without modifying their payment data
+   */
+  static async syncCompletedOrdersWithInvalidPayments(): Promise<{ success: number; failed: number; skipped: number }> {
+    try {
+      console.log('🔄 Alternative sync: Handling completed orders with invalid payment methods...');
+
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const session_id = await AsyncStorage.getItem('session_id');
+      
+      if (!serverAddress || !session_id) {
+        console.error('❌ Missing server configuration for alternative sync');
+        return { success: 0, failed: 0, skipped: 0 };
+      }
+
+      // Get all unsynced orders
+      const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
+      let successCount = 0;
+      let failedCount = 0;
+      let skippedCount = 0;
+
+      for (const order of unsyncedOrders) {
+        try {
+          const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+          const isOrderCompleted = order.state === 'done' || order.state === 'invoiced' || order.state === 'paid';
+          
+          if (!isOrderCompleted) {
+            skippedCount++;
+            continue; // Skip non-completed orders (they're handled by regular sync)
+          }
+
+          // 🔍 Check if this order already exists in Odoo
+          const existingOrder = await this.checkIfOrderExistsInOdoo(
+            serverAddress,
+            session_id,
+            order.posReference
+          );
+
+          if (existingOrder.exists) {
+            // ✅ Order exists in Odoo, mark as synced
+            console.log(`✅ Found existing order ${order.posReference} in Odoo (ID: ${existingOrder.orderId})`);
+            await PosOrderService.markOrderAsSynced(order.id, existingOrder.orderId!);
+            successCount++;
+            continue;
+          }
+
+          // 🔄 Try to sync with payment method mapping
+          console.log(`🔄 Attempting alternative sync for completed order ${order.posReference}...`);
+          
+          // Create a copy of order data with mapped payment methods
+          const nativeOrderData = await this.prepareNativeOdooOrderDataWithPaymentMapping(
+            order,
+            orderDetails,
+            serverAddress,
+            session_id
+          );
+
+          if (nativeOrderData) {
+            // Attempt sync with mapped payment methods
+            const syncResult = await this.callOdooSyncFromUI(
+              serverAddress,
+              session_id,
+              [nativeOrderData]
+            );
+
+            if (syncResult && syncResult.success) {
+              const syncedOrderId = syncResult.orderId || syncResult.data?.['pos.order']?.[0]?.id;
+              if (syncedOrderId) {
+                await PosOrderService.markOrderAsSynced(order.id, syncedOrderId);
+                console.log(`✅ Alternative sync successful for order ${order.posReference}`);
+                successCount++;
+              } else {
+                console.warn(`⚠️ Alternative sync completed but no order ID returned for ${order.posReference}`);
+                failedCount++;
+              }
+            } else {
+              console.error(`❌ Alternative sync failed for order ${order.posReference}:`, syncResult?.error);
+              failedCount++;
+            }
+          } else {
+            console.error(`❌ Could not prepare alternative sync data for order ${order.posReference}`);
+            failedCount++;
+          }
+
+        } catch (error) {
+          console.error(`❌ Error in alternative sync for order ${order.posReference}:`, error);
+          failedCount++;
+        }
+      }
+
+      console.log(`🔄 Alternative sync completed: ${successCount} success, ${failedCount} failed, ${skippedCount} skipped`);
+      return { success: successCount, failed: failedCount, skipped: skippedCount };
+
+    } catch (error) {
+      console.error('❌ Error during alternative sync:', error);
+      return { success: 0, failed: 0, skipped: 0 };
+    }
+  }
+
+  /**
+   * 🆕 Prepare order data with payment method mapping for alternative sync
+   */
+  private static async prepareNativeOdooOrderDataWithPaymentMapping(
+    order: any,
+    orderDetails: any,
+    serverAddress: string,
+    sessionId: string
+  ): Promise<any | null> {
+    try {
+      // First try to get regular order data
+      const baseOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
+      
+      // Map invalid payment methods to valid ones
+      if (baseOrderData.payment_ids && baseOrderData.payment_ids.length > 0) {
+        for (const paymentData of baseOrderData.payment_ids) {
+          const originalPaymentMethodId = paymentData[2].payment_method_id;
+          
+          // Check if payment method is valid
+          const isValid = await this.validatePaymentMethodId(
+            serverAddress,
+            sessionId,
+            originalPaymentMethodId,
+            order.sessionId
+          );
+
+          if (!isValid) {
+            // Get a valid fallback payment method
+            const fallbackId = await this.validatePaymentMethodId(
+              serverAddress,
+              sessionId,
+              999999, // Force fallback
+              order.sessionId
+            );
+
+            if (fallbackId) {
+              console.log(`🔄 Mapping invalid payment method ${originalPaymentMethodId} to ${fallbackId} for sync`);
+              paymentData[2].payment_method_id = fallbackId;
+              
+              // Add a note about the original payment method
+              if (paymentData[2].name) {
+                paymentData[2].name += ` (Original method: ${originalPaymentMethodId})`;
+              }
+            } else {
+              console.error(`❌ Could not find fallback payment method for ${originalPaymentMethodId}`);
+              return null;
+            }
+          }
+        }
+      }
+
+      return baseOrderData;
+
+    } catch (error) {
+      console.error('❌ Error preparing order data with payment mapping:', error);
+      return null;
     }
   }
 

@@ -357,110 +357,189 @@ class ProductService {
     // 1. Get the current session (assuming you have the session id)
     const posSessionId = await AsyncStorage.getItem('pos_session_id');
     if (!posSessionId) {
-      throw new Error('No POS session ID set');
+      console.warn('❌ No POS session ID set, using fallback location');
+      return this.getFallbackLocationId();
     }
 
-    // 2. Fetch the session with its config_id
-    const sessionPayload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'pos.session',
-        method: 'read',
-        args: [[Number(posSessionId)]],
-        kwargs: {
-          fields: ['config_id'],
+    try {
+      // 2. Fetch the session with its config_id
+      const sessionPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.session',
+          method: 'read',
+          args: [[Number(posSessionId)]],
+          kwargs: {
+            fields: ['config_id'],
+          },
         },
-      },
-      id: new Date().getTime(),
-    };
+        id: new Date().getTime(),
+      };
 
-    const sessionRes = await fetch(
-      `${serverAddress}/web/dataset/call_kw/pos.session/read`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: `session_id=${session_id}`,
+      const sessionRes = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.session/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(sessionPayload),
+          credentials: 'include',
         },
-        body: JSON.stringify(sessionPayload),
-        credentials: 'include',
-      },
-    );
-    const sessionData = await sessionRes.json();
-    const configId = sessionData.result?.[0]?.config_id?.[0];
-    if (!configId) {
-      throw new Error('No POS config found for session');
+      );
+      const sessionData = await sessionRes.json();
+      
+      // Handle Odoo error responses
+      if (sessionData.error) {
+        console.warn('❌ Odoo session fetch error:', sessionData.error);
+        return this.getFallbackLocationId();
+      }
+      
+      const configId = sessionData.result?.[0]?.config_id?.[0];
+      if (!configId) {
+        console.warn('❌ No POS config found for session, using fallback location');
+        return this.getFallbackLocationId();
+      }
+
+      // 3. Fetch the config to get picking_type_id
+      const configPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.config',
+          method: 'read',
+          args: [[configId]],
+          kwargs: {
+            fields: ['picking_type_id'],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const configRes = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.config/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(configPayload),
+          credentials: 'include',
+        },
+      );
+      const configData = await configRes.json();
+      
+      if (configData.error) {
+        console.warn('❌ Odoo config fetch error:', configData.error);
+        return this.getFallbackLocationId();
+      }
+      
+      const pickingTypeId = configData.result?.[0]?.picking_type_id?.[0];
+      if (!pickingTypeId) {
+        console.warn('❌ No picking type found for POS config, using fallback location');
+        return this.getFallbackLocationId();
+      }
+
+      // 4. Fetch the picking type to get default_location_src_id
+      const pickingTypePayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'stock.picking.type',
+          method: 'read',
+          args: [[pickingTypeId]],
+          kwargs: {
+            fields: ['default_location_src_id'],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const pickingTypeRes = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.picking.type/read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(pickingTypePayload),
+          credentials: 'include',
+        },
+      );
+      const pickingTypeData = await pickingTypeRes.json();
+      
+      if (pickingTypeData.error) {
+        console.warn('❌ Odoo picking type fetch error:', pickingTypeData.error);
+        return this.getFallbackLocationId();
+      }
+      
+      const locationId = pickingTypeData.result?.[0]?.default_location_src_id?.[0];
+      if (!locationId) {
+        console.warn('❌ No stock location found for POS picking type, using fallback location');  
+        return this.getFallbackLocationId();
+      }
+
+      return locationId;
+    } catch (error) {
+      console.error('❌ Error fetching session location ID:', error);
+      return this.getFallbackLocationId();
     }
+  }
 
-    // 3. Fetch the config to get picking_type_id
-    const configPayload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'pos.config',
-        method: 'read',
-        args: [[configId]],
-        kwargs: {
-          fields: ['picking_type_id'],
+  // Fallback method when POS configuration is not available
+  private async getFallbackLocationId(): Promise<number> {
+    try {
+      const {serverAddress, session_id} = await this.getSessionInfo();
+      
+      // Try to get the default stock location (usually ID 8 or 'Stock' location)
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'stock.location',
+          method: 'search_read',
+          args: [],
+          kwargs: {
+            fields: ['id', 'name'],
+            domain: [['usage', '=', 'internal']],
+            limit: 1,
+          },
         },
-      },
-      id: new Date().getTime(),
-    };
+        id: new Date().getTime(),
+      };
 
-    const configRes = await fetch(
-      `${serverAddress}/web/dataset/call_kw/pos.config/read`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: `session_id=${session_id}`,
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/stock.location/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
         },
-        body: JSON.stringify(configPayload),
-        credentials: 'include',
-      },
-    );
-    const configData = await configRes.json();
-    const pickingTypeId = configData.result?.[0]?.picking_type_id?.[0];
-    if (!pickingTypeId) {
-      throw new Error('No picking type found for POS config');
+      );
+
+      const data = await response.json();
+      if (data.result && data.result.length > 0) {
+        const fallbackLocationId = data.result[0].id;
+        console.log(`✅ Using fallback location ID: ${fallbackLocationId} (${data.result[0].name})`);
+        return fallbackLocationId;
+      }
+      
+      // If no location found, return a default ID (commonly used default)
+      console.warn('⚠️ No stock location found, using default location ID: 8');
+      return 8;
+    } catch (error) {
+      console.error('❌ Error in fallback location fetch:', error);
+      // Return commonly used default stock location ID
+      return 8;
     }
-
-    // 4. Fetch the picking type to get default_location_src_id
-    const pickingTypePayload = {
-      jsonrpc: '2.0',
-      method: 'call',
-      params: {
-        model: 'stock.picking.type',
-        method: 'read',
-        args: [[pickingTypeId]],
-        kwargs: {
-          fields: ['default_location_src_id'],
-        },
-      },
-      id: new Date().getTime(),
-    };
-
-    const pickingTypeRes = await fetch(
-      `${serverAddress}/web/dataset/call_kw/stock.picking.type/read`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: `session_id=${session_id}`,
-        },
-        body: JSON.stringify(pickingTypePayload),
-        credentials: 'include',
-      },
-    );
-    const pickingTypeData = await pickingTypeRes.json();
-    const locationId =
-      pickingTypeData.result?.[0]?.default_location_src_id?.[0];
-    if (!locationId) {
-      throw new Error('No stock location found for POS picking type');
-    }
-
-    return locationId;
   }
 
   // 2. Fetch all stock quants for the location with qty > 0

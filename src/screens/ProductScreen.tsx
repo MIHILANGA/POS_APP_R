@@ -560,13 +560,34 @@ const ProductScreen = ({ route, navigation }: any) => {
       
       try {
         console.log('📋 PHASE 2: Syncing unsynced orders...');
+        
+        // 🆕 SMART APPROACH: Multi-stage order sync process
+        console.log('🧹 Smart validation: Checking payment method compatibility...');
+        setAutoSyncToast('Step 2/6: Validating payment methods...');
+        await OdooSyncService.cleanupInvalidPaymentMethodIds();
+        
+        setAutoSyncToast('Step 2/6: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
         
         if (syncStatus.unsyncedOrders > 0) {
           console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+          
+          // 🔄 Regular sync for fixed orders
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
           ordersSynced = orderSyncResult.success || 0;
-          console.log(`✅ Order sync completed: ${ordersSynced} orders synced`);
+          console.log(`✅ Regular sync completed: ${ordersSynced} orders synced`);
+          
+          // 🔄 Alternative sync for completed orders with invalid payment methods
+          if (orderSyncResult.failed > 0) {
+            console.log('🔄 Attempting alternative sync for remaining orders...');
+            setAutoSyncToast('Step 2/6: Alternative sync for completed orders...');
+            
+            const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
+            if (alternativeResult.success > 0) {
+              ordersSynced += alternativeResult.success;
+              console.log(`✅ Alternative sync completed: ${alternativeResult.success} additional orders synced`);
+            }
+          }
         } else {
           console.log('✅ No unsynced orders found');
         }
@@ -823,13 +844,34 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         try {
           console.log('📋 PHASE 2: Syncing unsynced orders...');
+          
+          // 🆕 SMART APPROACH: Multi-stage order sync process
+          console.log('🧹 Smart validation: Checking payment method compatibility...');
+          setAutoSyncToast('Step 2/6: Validating payment methods...');
+          await OdooSyncService.cleanupInvalidPaymentMethodIds();
+          
+          setAutoSyncToast('Step 2/6: Syncing offline orders...');
           const syncStatus = await OdooSyncService.getSyncStatus();
           
           if (syncStatus.unsyncedOrders > 0) {
             console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+            
+            // 🔄 Regular sync for fixed orders
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
             ordersSynced = orderSyncResult.success || 0;
-            console.log(`✅ Order sync completed: ${ordersSynced} orders synced`);
+            console.log(`✅ Regular sync completed: ${ordersSynced} orders synced`);
+            
+            // 🔄 Alternative sync for completed orders with invalid payment methods
+            if (orderSyncResult.failed > 0) {
+              console.log('🔄 Attempting alternative sync for remaining orders...');
+              setAutoSyncToast('Step 2/6: Alternative sync for completed orders...');
+              
+              const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
+              if (alternativeResult.success > 0) {
+                ordersSynced += alternativeResult.success;
+                console.log(`✅ Alternative sync completed: ${alternativeResult.success} additional orders synced`);
+              }
+            }
           } else {
             console.log('✅ No unsynced orders found');
           }
