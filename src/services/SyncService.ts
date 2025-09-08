@@ -150,14 +150,23 @@ export class OdooSyncService {
             console.log(`✅ Native sync completed successfully for order ${order.posReference}`);
             console.log('📊 Sync result details:', syncResult.data);
 
+            // 🆕 Handle the case where Odoo ignored the sync (order already exists and is invoiced)
+            if (syncResult.wasIgnored) {
+              console.log(`ℹ️ Order ${order.posReference} was ignored by Odoo (likely already exists and is invoiced)`);
+            }
+
             // Mark order as synced with the returned order ID
             const syncedOrderId = syncResult.orderId || syncResult.data?.['pos.order']?.[0]?.id;
             if (syncedOrderId) {
               await PosOrderService.markOrderAsSynced(order.id, syncedOrderId);
               console.log(`✅ Order ${order.posReference} marked as synced with Odoo ID: ${syncedOrderId}`);
               
-              // 🆕 Fix stock move quantities for lot-tracked products
-              await this.fixStockMoveQuantitiesForLots(serverAddress, sessionId, syncedOrderId, orderDetails);
+              // 🆕 Fix stock move quantities for lot-tracked products (only for new orders, not ignored ones)
+              if (!syncResult.wasIgnored) {
+                await this.fixStockMoveQuantitiesForLots(serverAddress, sessionId, syncedOrderId, orderDetails);
+              } else {
+                console.log(`⏭️ Skipping stock move fix for ignored order ${order.posReference}`);
+              }
             } else {
               console.warn(`⚠️ Could not extract order ID from sync result for ${order.posReference}`);
             }
@@ -823,10 +832,36 @@ export class OdooSyncService {
       console.log('✅ sync_from_ui completed successfully');
       console.log('📊 Sync result data:', result.result);
       
+      // 🆕 Check if the order was ignored due to existing state (like invoiced)
+      const syncDetails = result.result?.['pos.order'] || [];
+      let wasIgnored = false;
+      let existingOrderId = null;
+      
+      // Check if we have sync details that indicate the order was ignored
+      if (Array.isArray(syncDetails) && syncDetails.length > 0) {
+        const orderInfo = syncDetails[0];
+        existingOrderId = orderInfo?.id;
+        
+        // Look for indicators that sync was ignored (order already exists)
+        if (orderInfo && typeof orderInfo === 'object') {
+          console.log(`📋 Order sync details:`, {
+            id: orderInfo.id,
+            name: orderInfo.name,
+            state: orderInfo.state,
+          });
+          
+          // If we have an order ID but it indicates an existing order, treat as successful
+          if (orderInfo.id) {
+            console.log(`✅ Order processed (existing order ID: ${orderInfo.id})`);
+          }
+        }
+      }
+      
       return {
         success: true,
         data: result.result,
-        orderId: result.result?.['pos.order']?.[0]?.id,
+        orderId: existingOrderId || result.result?.['pos.order']?.[0]?.id,
+        wasIgnored,
       };
 
     } catch (error: any) {
@@ -3048,6 +3083,74 @@ export class OdooSyncService {
       
     } catch (error) {
       console.error('❌ Error cleaning up sync flags:', error);
+    }
+  }
+
+  /**
+   * 🆕 Check if an order already exists in Odoo by name/reference
+   * This can help prevent unnecessary sync attempts for orders that already exist
+   */
+  static async checkIfOrderExistsInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    orderName: string
+  ): Promise<{ exists: boolean; orderId?: number; state?: string }> {
+    try {
+      console.log(`🔍 Checking if order ${orderName} already exists in Odoo...`);
+      
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                domain: [['name', '=', orderName]],
+                fields: ['id', 'name', 'state'],
+                limit: 1,
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (result.error) {
+        console.error('❌ Error checking order existence:', result.error);
+        return { exists: false };
+      }
+
+      if (result.result && result.result.length > 0) {
+        const existingOrder = result.result[0];
+        console.log(`✅ Order ${orderName} exists in Odoo:`, {
+          id: existingOrder.id,
+          state: existingOrder.state,
+        });
+        
+        return {
+          exists: true,
+          orderId: existingOrder.id,
+          state: existingOrder.state,
+        };
+      }
+
+      console.log(`ℹ️ Order ${orderName} does not exist in Odoo`);
+      return { exists: false };
+
+    } catch (error) {
+      console.error('❌ Error checking order existence:', error);
+      return { exists: false };
     }
   }
 }

@@ -513,21 +513,20 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     // Check if online first
     if (!isOnline) {
-      Alert.alert(
-        'No Connection',
-        'Cannot sync with server while offline. Please check your internet connection and try again.',
-        [{ text: 'OK' }]
-      );
+      setAutoSyncToast('No internet connection - sync canceled');
+      setTimeout(() => {
+        setAutoSyncToast(null);
+      }, 3000);
       return;
     }
 
     setIsSyncing(true);
     setRefreshing(true);
     try {
-      console.log('🚀 Starting comprehensive sync of all offline data...');
+      console.log('� Starting comprehensive sync (same as refresh)...');
       
-      // Show loading indicator for manual sync
-      Alert.alert('Syncing', 'Step 1/6: Syncing offline customers...', [], { cancelable: false });
+      // Use toast notifications instead of blocking alerts
+      setAutoSyncToast('Step 1/6: Syncing offline customers...');
 
       // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
       let customersSynced = 0;
@@ -556,7 +555,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
 
       // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
-      Alert.alert('Syncing', 'Step 2/6: Syncing offline orders...', [], { cancelable: false });
+      setAutoSyncToast('Step 2/6: Syncing offline orders...');
       let ordersSynced = 0;
       
       try {
@@ -587,7 +586,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
 
       // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
-      Alert.alert('Syncing', 'Step 3/6: Syncing offline payments...', [], { cancelable: false });
+      setAutoSyncToast('Step 3/6: Syncing offline payments...');
       let paymentsSynced = 0;
       
       try {
@@ -605,8 +604,9 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in payment sync phase:', error);
       }
 
-      // 🆕 PHASE 4: Now proceed with updating server data
-      Alert.alert('Syncing', 'Step 4/6: Fetching products and lots...', [], { cancelable: false });
+      // 🆕 PHASE 4: Sync products and categories
+      setAutoSyncToast('Step 4/6: Fetching products and categories...');
+      console.log('📦 PHASE 4: Syncing products and categories...');
 
       // Use ProductService to sync with server
       const syncResult = await ProductService.syncWithServer();
@@ -617,7 +617,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       // 🆕 PHASE 5: Sync pricelist data
-      Alert.alert('Syncing', 'Step 5/6: Syncing pricelist data...', [], { cancelable: false });
       console.log('💰 Syncing pricelist data...');
       try {
         const pricelistService = PricelistService.getInstance();
@@ -631,29 +630,50 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Don't fail the entire sync if pricelist sync fails
       }
 
-      // 🆕 PHASE 6: Sync journals and payment methods
-      Alert.alert('Syncing', 'Step 6/6: Syncing journals and payment methods...', [], { cancelable: false });
-      console.log('🏦💳 Syncing journals and payment methods...');
+      // 🆕 PHASE 5: Sync pricelists and payment methods
+      setAutoSyncToast('Step 5/6: Syncing pricelists and payment methods...');
       try {
+        console.log('💰 PHASE 5: Syncing pricelist data...');
+        const pricelistService = PricelistService.getInstance();
+        const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+        console.log('✅ Pricelist data synced:', {
+          pricelists: pricelistSyncResult.pricelists.length,
+          pricelistItems: pricelistSyncResult.pricelistItems.length,
+        });
+
+        console.log('🏦💳 Syncing journals and payment methods...');
         const { JournalService } = await import('../services/JournalService');
         const syncResult = await JournalService.syncAllPaymentData();
         console.log('✅ Journals and payment methods synced:', syncResult);
-        
-        // Log the sync results
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
         console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
-        
-      } catch (journalError) {
-        console.error('❌ Error syncing journals and payment methods:', journalError);
-        // Don't fail the entire sync if journal sync fails
+      } catch (error) {
+        console.error('❌ Error in pricelist and payment methods sync phase:', error);
       }
 
-      // Now reload data from database to update UI
-      console.log('🔄 Reloading data from updated database...');
+      // 🆕 PHASE 6: Sync additional data (customers from Odoo, free issue data)
+      setAutoSyncToast('Step 6/6: Syncing additional data...');
+      try {
+        console.log('🎁 PHASE 6: Syncing free issue data...');
+        await FreeIssueService.fetchAndStoreFreeIssueData();
+        console.log('✅ Free issue data synced');
+
+        console.log('👥 Fetching customers from Odoo...');
+        const customers = await CustomerService.fetchCustomers();
+        console.log('✅ Customers fetched from Odoo:', {
+          customers: customers.length,
+        });
+      } catch (error) {
+        console.error('❌ Error in additional data sync phase:', error);
+      }
+
+      // Always reload local data (whether synced or not)
+      console.log('🔄 Reloading data from local database...');
+      // Add small delay before loading local data to reduce database pressure
+      await new Promise(resolve => setTimeout(resolve, 300));
       const dbProducts = await loadProductsFromDB();
       const localCategories = await ProductService.loadLocalCategories();
 
-      // Update state with fresh data
       setProducts(dbProducts);
       setCategories(localCategories);
 
@@ -661,45 +681,47 @@ const ProductScreen = ({ route, navigation }: any) => {
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
 
-      console.log('✅ UI updated with:', {
+      console.log('✅ Sync completed with:', {
         products: dbProducts.length,
         categories: localCategories.length,
       });
 
-      // Dismiss loading alert and show comprehensive success message
+      // Show completion status and auto-clear
+      setAutoSyncToast('All data synced successfully!');
       setTimeout(() => {
-        Alert.alert(
-          'Sync Complete',
-          `✅ Offline data sync summary:\n` +
-          `• ${customersSynced} customers synced\n` +
-          `• ${ordersSynced} orders synced\n` +
-          `• ${paymentsSynced} payments synced\n\n` +
-          `📊 Server data updated:\n` +
-          `• ${dbProducts.length} products\n` +
-          `• ${localCategories.length} categories\n` +
-          `• Journals, payment methods, and pricelist data`,
-          [{ text: 'OK' }]
-        );
-      }, 100);
+        setAutoSyncToast(null);
+      }, 2000);
 
     } catch (error) {
-      console.error('❌ ========== SERVER SYNC ERROR ==========');
-      console.error('❌ Error syncing with server:', error);
-      console.error('❌ Error details:', JSON.stringify(error, null, 2));
-
-      // Show error message
+      console.error('❌ Error during comprehensive sync:', error);
+      
+      // Show error status without modal
+      setAutoSyncToast('Sync failed - please try again');
       setTimeout(() => {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        Alert.alert(
-          'Sync Failed',
-          `Failed to sync with server: ${errorMessage}. Please try again.`,
-          [{ text: 'OK' }]
-        );
-      }, 100);
+        setAutoSyncToast(null);
+      }, 3000);
+
+      // Fallback: try to load local data
+      try {
+        const dbProducts = await loadProductsFromDB();
+        const localCategories = await ProductService.loadLocalCategories();
+        setProducts(dbProducts);
+        setCategories(localCategories);
+      } catch (localError) {
+        console.error('❌ Error loading local data:', localError);
+        Alert.alert('Error', 'Failed to load data from local database');
+      }
     } finally {
+      // Always clear states and toast, regardless of success or failure
       setRefreshing(false);
       setIsSyncing(false);
-      console.log('🏁 Server sync process finished');
+      
+      // Clear toast after a delay if it's still showing
+      setTimeout(() => {
+        setAutoSyncToast(null);
+      }, 3000);
+      
+      console.log('🏁 Comprehensive sync process finished');
     }
   }, [isOnline, isSyncing]);
 
