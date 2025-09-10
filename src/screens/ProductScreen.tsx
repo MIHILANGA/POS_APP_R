@@ -1495,6 +1495,11 @@ const ProductScreen = ({ route, navigation }: any) => {
   const ProductCard = React.memo(({ item, quantity }: { item: OdooProduct; quantity: number }) => {
     const isAvailable = (item.qty_available || 0) > 0;
     const isSelected = quantity > 0;
+    
+    // Debug: Log quantity display for products with tracking
+    if (item.tracking && item.tracking !== 'none' && item.qty_available !== (item as any).original_qty_available) {
+      console.log(`📦 Product "${item.name}": Lot Total=${item.qty_available}, Original=${(item as any).original_qty_available || 0}`);
+    }
 
     return (
       <TouchableOpacity
@@ -1533,6 +1538,12 @@ const ProductScreen = ({ route, navigation }: any) => {
             <Text style={styles.qtyBadgeText}>
               {item.qty_available || 0}
             </Text>
+            {/* Debug indicator for lot-tracked products */}
+            {item.tracking && item.tracking !== 'none' && (
+              <View style={styles.lotIndicator}>
+                <Text style={styles.lotIndicatorText}>L</Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -1694,10 +1705,15 @@ const ProductScreen = ({ route, navigation }: any) => {
 
           if (productId && lotQuantity > 0) {
             productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+            console.log(`🏷️ Lot for Product ${productId}: +${lotQuantity} (Total: ${productQuantityMap[productId]})`);
           }
         }
 
         console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
+        
+        // Debug: Show detailed quantity mapping for first few products
+        const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
+        console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
 
         // 🚀 OPTIMIZATION: Use more efficient mapping with early filtering
         const convertedProducts = dbProducts
@@ -3179,6 +3195,22 @@ const styles = StyleSheet.create({
   qtyBadgeText: {
     color: '#fff',
     fontSize: 12, // Increased font size for better visibility
+    fontWeight: 'bold',
+  },
+  lotIndicator: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#007bff',
+    borderRadius: 6,
+    width: 12,
+    height: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  lotIndicatorText: {
+    color: '#fff',
+    fontSize: 8,
     fontWeight: 'bold',
   },
   productName: {

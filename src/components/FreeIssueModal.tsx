@@ -928,15 +928,25 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   // Ultra-fast apply function - optimized for instant response
   const handleApply = useCallback(() => {
     const startTime = performance.now();
+    
+    console.log('🎯 APPLY BUTTON PRESSED! Debugging info:', {
+      selectedItemsListLength: selectedItemsList.length,
+      isApplying: isApplying,
+      selectedItems: selectedItems,
+      lotSelections: lotSelections,
+      ruleGroupsLength: ruleGroups.length,
+    });
 
     // Instant validation check
     if (selectedItemsList.length === 0) {
+      console.log('❌ Apply failed: No items selected');
       Alert.alert('Error', 'Please select at least one free item');
       return;
     }
 
     // Show instant applying state
     setIsApplying(true);
+    console.log('✅ Setting isApplying to true');
 
     console.log('🎁 Applying free items with replacement logic:', selectedItemsList.map(item => ({
       id: item.id,
@@ -948,21 +958,32 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       ruleId: item.ruleId,
     })));
 
-    // Direct call to parent - no setTimeout needed since parent is now optimized
-    onApplyFreeItems(selectedItemsList, true);
-    
-    // Clean up and close immediately
-    AsyncStorage.removeItem('freeItemSelection');
-    
-    // Close modal instantly
-    React.startTransition(() => {
-      setIsApplying(false);
-      onClose();
-    });
+    try {
+      // Direct call to parent - no setTimeout needed since parent is now optimized
+      console.log('📞 Calling onApplyFreeItems with', selectedItemsList.length, 'items');
+      onApplyFreeItems(selectedItemsList, true);
+      console.log('✅ onApplyFreeItems call completed');
+      
+      // Clean up and close immediately
+      AsyncStorage.removeItem('freeItemSelection');
+      console.log('🧹 Cleared AsyncStorage');
+      
+      // Close modal instantly
+      React.startTransition(() => {
+        setIsApplying(false);
+        console.log('🔄 Setting isApplying to false');
+        onClose();
+        console.log('🚪 Calling onClose');
+      });
 
-    const endTime = performance.now();
-    console.log(`⚡ Apply free items completed in ${(endTime - startTime).toFixed(2)}ms`);
-  }, [selectedItemsList, onApplyFreeItems, onClose]);
+      const endTime = performance.now();
+      console.log(`⚡ Apply free items completed in ${(endTime - startTime).toFixed(2)}ms`);
+    } catch (error) {
+      console.error('💥 ERROR in handleApply:', error);
+      setIsApplying(false);
+      Alert.alert('Error', 'Failed to apply free items. Please try again.');
+    }
+  }, [selectedItemsList, onApplyFreeItems, onClose, isApplying, selectedItems, lotSelections, ruleGroups]);
 
   const handleClose = useCallback(() => {
     if (hasSelectedItems) {
@@ -1202,7 +1223,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                       styles.applyButton,
                       applyButtonState.isDisabled && styles.disabledButton,
                     ]}
-                    onPress={handleApply}
+                    onPress={() => {
+                      console.log('🎯 APPLY BUTTON TOUCHED! Button state:', {
+                        isDisabled: applyButtonState.isDisabled,
+                        buttonText: applyButtonState.buttonText,
+                        selectedItemsCount: selectedItemsList.length,
+                      });
+                      handleApply();
+                    }}
                     disabled={applyButtonState.isDisabled}
                     activeOpacity={0.7}
                   >

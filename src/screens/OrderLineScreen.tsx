@@ -616,7 +616,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleFreeItemsApply = useCallback((freeItems: FreeIssueItem[], replaceExisting = false) => {
     const startTime = performance.now();
+    console.log('🎁🎁🎁 PARENT RECEIVED handleFreeItemsApply call!');
     console.log('🎁 Starting handleFreeItemsApply with', freeItems.length, 'items, replaceExisting:', replaceExisting);
+    console.log('🎁 Free items details:', freeItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity,
+      ruleId: item.ruleId,
+    })));
 
     // Use React.startTransition for non-urgent updates
     React.startTransition(() => {
@@ -654,7 +661,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         });
 
         // Single dispatch with all changes
-        dispatch(setCurrentItems([...filteredItems, ...newOrderItems]));
+        const finalItems = [...filteredItems, ...newOrderItems];
+        console.log('🎁 DISPATCHING setCurrentItems with', finalItems.length, 'total items');
+        console.log('🎁 New order items being added:', newOrderItems.map(item => ({
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          isFreeItem: item.isFreeItem,
+          ruleId: item.ruleId,
+        })));
+        dispatch(setCurrentItems(finalItems));
       } else {
         // Optimized original logic
         const itemsMap = new Map(updatedItems.map((item, index) => [`${item.id}_${item.ruleId}_${item.lot_id}`, { item, index }]));
@@ -698,6 +714,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           }
         });
 
+        console.log('🎁 DISPATCHING setCurrentItems with', updatedItems.length, 'total items (append mode)');
         dispatch(setCurrentItems(updatedItems));
       }
 
