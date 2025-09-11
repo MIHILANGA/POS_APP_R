@@ -1597,7 +1597,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             styles.qtyText,
             !isAvailable && styles.disabledText,
           ]}>
-            {quantity}
+            {quantity % 1 === 0 ? quantity.toString() : quantity.toFixed(2)}
           </Text>
 
           <TouchableOpacity
@@ -1800,7 +1800,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // Add validation function
   const validateQuantity = (inputQty: string, selectedLotData: any) => {
-    const qty = parseInt(inputQty) || 0;
+    const qty = parseFloat(inputQty) || 0;
 
     if (qty <= 0) {
       setQuantityError('Quantity must be greater than 0');
@@ -1820,8 +1820,18 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
   
   const handleQuantityInputChange = useCallback((value: string) => {
+    // Sanitize input to allow only valid decimal numbers
+    const sanitizedValue = value.replace(/[^0-9.]/g, ''); // Remove all non-numeric and non-decimal characters
+    
+    // Prevent multiple decimal points
+    const parts = sanitizedValue.split('.');
+    let finalValue = parts[0];
+    if (parts.length > 1) {
+      finalValue += '.' + parts.slice(1).join(''); // Keep only the first decimal point
+    }
+    
     // Immediately update input for responsive UI
-    setQuantityInput(value);
+    setQuantityInput(finalValue);
     
     // Clear previous validation timeout
     if (validationTimeout) {
@@ -1831,13 +1841,13 @@ const ProductScreen = ({ route, navigation }: any) => {
     // Debounce validation to avoid excessive processing
     const newTimeout = setTimeout(() => {
       if (availableLots.length > 0 && selectedLot) {
-        validateQuantity(value, selectedLot);
+        validateQuantity(finalValue, selectedLot);
       } else if (availableLots.length === 0) {
         // For products without lots, validate against total available quantity
-        const qty = parseInt(value) || 0;
+        const qty = parseFloat(finalValue) || 0;
         if (qty > (selectedProduct?.qty_available || 0)) {
           setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
-        } else if (qty <= 0 && value.length > 0) {
+        } else if (qty <= 0 && finalValue.length > 0) {
           setQuantityError('Quantity must be greater than 0');
         } else {
           setQuantityError('');
@@ -1873,7 +1883,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // ⚡ ULTRA-FAST confirm button state calculation
   const isConfirmDisabled = useMemo(() => {
-    const qty = parseInt(quantityInput) || 0;
+    const qty = parseFloat(quantityInput) || 0;
     return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
   }, [quantityInput, availableLots.length, selectedLot, quantityError]);
 
@@ -1885,7 +1895,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     // Capture values before clearing state
     const productToProcess = selectedProduct;
-    const quantityToProcess = parseInt(quantityInput);
+    const quantityToProcess = parseFloat(quantityInput);
     const lotToProcess = selectedLot;
     
     // ⚡ INSTANT modal close - single state update
@@ -2379,10 +2389,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                   styles.quantityInput,
                   quantityError ? styles.quantityInputError : null,
                 ]}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 value={quantityInput}
                 onChangeText={handleQuantityInputChange}
-                placeholder="Enter quantity"
+                placeholder="Enter quantity (e.g., 1.5)"
                 autoFocus={availableLots.length === 0}
               />
 

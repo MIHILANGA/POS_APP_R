@@ -1237,7 +1237,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           styles.itemQuantity,
           isFreeItem && styles.freeItemText,
         ]}>
-          {item.quantity} x {item.lst_price || 0}
+          {item.quantity % 1 === 0 ? item.quantity.toString() : item.quantity.toFixed(2)} x {item.lst_price || 0}
         </Text>
         <Text style={[
           styles.itemTotal,
@@ -1313,7 +1313,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           styles.itemQuantity,
           isFreeItem && styles.freeItemText,
         ]}>
-          {item.quantity} x {item.lst_price || item.price || 0}
+          {item.quantity % 1 === 0 ? item.quantity.toString() : item.quantity.toFixed(2)} x {item.lst_price || item.price || 0}
         </Text>
         <Text style={[
           styles.itemTotal,
