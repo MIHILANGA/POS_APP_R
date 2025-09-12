@@ -475,12 +475,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Instant update function - no debounce for better responsiveness
   const applyValueChange = useCallback((value: string) => {
     console.log('⚡ applyValueChange called:', { selectedItemKey: selectedItemKeyRef.current, value, inputMode });
-    
+
     if (selectedItemKeyRef.current && value) {
-      const numValue = parseFloat(value);
+      let numValue = parseFloat(value);
       if (!isNaN(numValue) && numValue >= 0) { // Add validation
         console.log('📊 Parsed value:', { numValue, inputMode });
-        
+        // Find the selected item to check if it's a refund
+        const currentItems = orderItemsRef.current;
+        const memoizedItems = currentItems.map((item, index) => ({
+          ...item,
+          itemKey: getItemKey(item, index),
+        }));
+        const selectedItemIndex = memoizedItems.findIndex((item) =>
+          item.itemKey === selectedItemKeyRef.current
+        );
+        const selectedItem = selectedItemIndex >= 0 ? memoizedItems[selectedItemIndex] : null;
+        // If refund, always set negative quantity
+        if (inputMode === 'qty' && selectedItem && (selectedItem.quantity < 0 || (selectedItem.name && selectedItem.name.startsWith('[REFUND]')))) {
+          numValue = -Math.abs(numValue);
+        }
         switch (inputMode) {
           case 'qty':
             console.log('🔢 Calling updateItemQuantity');
@@ -577,8 +590,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       applyCustomerPricingWhenNeeded();
     }
   }, [selectedCustomer?.id, applyCustomerPricingWhenNeeded]); // Only when customer ID changes
-
-  // 🚀 Optimized key press handler with instant UI updates
 
   // 🚀 Memoized mode button handling
   const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
