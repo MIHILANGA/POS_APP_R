@@ -339,7 +339,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     if (cleanValue.includes('-')) {
       const minusCount = cleanValue.split('-').length - 1;
       if (minusCount > 1 || (cleanValue.indexOf('-') > 0)) {
-        // Remove extra minus signs or minus signs not at the beginning
         cleanValue = cleanValue.charAt(0) === '-' ?
           '-' + cleanValue.slice(1).replace(/-/g, '') :
           cleanValue.replace(/-/g, '');
@@ -350,10 +349,40 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
     if (decimalPoints > 1) { return; }
 
-    setPaymentAmounts(prev => ({
-      ...prev,
-      [methodId]: cleanValue,
-    }));
+    // Find the cash method
+    const cashMethod = paymentMethods.find(m => m.type.toLowerCase() === 'cash' || m.name.toLowerCase().includes('cash') || m.isCashCount);
+    const cashMethodId = cashMethod?.odooId;
+
+    setPaymentAmounts(prev => {
+      // If editing the cash method, just update its value
+      if (methodId === cashMethodId) {
+        return {
+          ...prev,
+          [methodId]: cleanValue,
+        };
+      }
+      // Editing a non-cash method: update its value and recalculate cash
+      const newAmounts = {
+        ...prev,
+        [methodId]: cleanValue,
+      };
+      // Calculate sum of all non-cash methods
+      let nonCashTotal = 0;
+      Object.entries(newAmounts).forEach(([id, val]) => {
+        const idNum = parseInt(id, 10);
+        if (idNum !== cashMethodId) {
+          nonCashTotal += parseFloat(val.replace(/[^0-9.-]/g, '') || '0');
+        }
+      });
+      // Update cash method value
+      if (cashMethodId) {
+        let cashValue = (totalAmount - nonCashTotal).toFixed(2);
+        // Prevent negative cash value
+        if (parseFloat(cashValue) < 0) cashValue = '0.00';
+        newAmounts[cashMethodId] = cashValue;
+      }
+      return newAmounts;
+    });
   };
 
   const handleMethodSelect = (methodId: number) => {
