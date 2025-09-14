@@ -1457,7 +1457,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               onPress={handleItemRefundOnly}
             >
               <Text style={styles.dropdownItemText}>
-                🔄 Item Refund Only
+                Item Refund
               </Text>
             </TouchableOpacity>
 
@@ -1466,7 +1466,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               onPress={handleCashRefund}
             >
               <Text style={styles.dropdownItemText}>
-                💰 Cash Refund
+                Cash Refund
               </Text>
             </TouchableOpacity>
           </View>
