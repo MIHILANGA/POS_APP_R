@@ -2567,7 +2567,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               disabled={downloadingReport || closing}
             >
               <Text style={styles.reportButtonText}>
-                {downloadingReport ? 'Generating PDF...' : '� Download PDF Report'}
+                {downloadingReport ? 'Generating PDF...' : 'Download Stock Report'}
               </Text>
             </TouchableOpacity>
             
