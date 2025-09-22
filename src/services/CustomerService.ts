@@ -153,6 +153,8 @@ class CustomerService {
       const isConnected = (await NetInfo.fetch()).isConnected;
 
       if (!isConnected) {
+        console.log('📴 CustomerService - No internet connection, creating customer offline');
+        
         // Store customer locally with a temporary ID and mark as offline created
         const currentTime = new Date().toISOString();
         const pendingCustomer: PendingCustomer = {
@@ -171,16 +173,26 @@ class CustomerService {
         pendingCustomers.push(pendingCustomer);
         await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
 
-        return {
+        const offlineCustomer = {
           ...customerData,
           id: parseInt(pendingCustomer.tempId.replace('temp_', ''), 10),
           is_offline_created: true,
-          sync_status: 'pending',
+          sync_status: 'pending' as const,
           created_offline_at: currentTime,
         };
+
+        console.log('✅ CustomerService - Customer created offline successfully:', {
+          id: offlineCustomer.id,
+          name: offlineCustomer.name,
+          tempId: pendingCustomer.tempId,
+        });
+
+        return offlineCustomer;
       }
 
       // If online, create customer on server
+      console.log('🌐 CustomerService - Internet connected, creating customer on server');
+      
       const { serverAddress, session_id } = await this.getSessionInfo();
 
       const payload = {
@@ -195,6 +207,8 @@ class CustomerService {
         id: new Date().getTime(),
       };
 
+      console.log('📡 CustomerService - Sending customer creation request to server...');
+
       const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
         method: 'POST',
         headers: {
@@ -206,11 +220,21 @@ class CustomerService {
       });
 
       const data = await response.json();
+      
+      console.log('📡 CustomerService - Server response received:', {
+        hasError: !!data.error,
+        hasResult: !!data.result,
+        customerId: data.result,
+      });
+      
       if (data.error) {
-        throw new Error(data.error.data.message || 'Failed to create customer');
+        console.error('❌ CustomerService - Server error creating customer:', data.error);
+        throw new Error(data.error.data?.message || 'Failed to create customer on server');
       }
 
       if (data.result) {
+        console.log('✅ CustomerService - Customer created on server with ID:', data.result);
+        
         // Fetch the created customer details
         const customerPayload = {
           jsonrpc: '2.0',
@@ -226,6 +250,8 @@ class CustomerService {
           id: new Date().getTime(),
         };
 
+        console.log('📡 CustomerService - Fetching customer details from server...');
+
         const customerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
           method: 'POST',
           headers: {
@@ -237,26 +263,49 @@ class CustomerService {
         });
 
         const customerResult = await customerResponse.json();
+        
+        console.log('📡 CustomerService - Customer details response:', {
+          hasError: !!customerResult.error,
+          hasResult: !!customerResult.result,
+          resultLength: customerResult.result?.length,
+        });
+        
+        if (customerResult.error) {
+          console.error('❌ CustomerService - Error fetching customer details:', customerResult.error);
+          throw new Error(customerResult.error.data?.message || 'Failed to fetch customer details from server');
+        }
         if (customerResult.result && customerResult.result[0]) {
           const customer = customerResult.result[0];
-          return {
+          const createdCustomer = {
             ...customer,
             route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
             allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
             // Mark as synced for online created customers
             is_offline_created: false,
-            sync_status: 'synced',
+            sync_status: 'synced' as const,
           };
+          
+          console.log('✅ CustomerService - Customer created successfully on server:', {
+            id: createdCustomer.id,
+            name: createdCustomer.name,
+          });
+          
+          return createdCustomer;
+        } else {
+          console.error('❌ CustomerService - Invalid customer data received from server');
+          throw new Error('Invalid customer data received from server');
         }
+      } else {
+        console.error('❌ CustomerService - No customer ID returned from server');
+        throw new Error('No customer ID returned from server');
       }
     } catch (error) {
-      console.error('Error creating customer:', error);
+      console.error('❌ CustomerService - Error creating customer:', error);
       throw error;
     } finally {
       this.isCreatingCustomer = false;
       console.log('🔓 CustomerService - Customer creation lock released');
     }
-    return null;
   }
 
   private async syncCustomerToServer(pendingCustomer: PendingCustomer): Promise<Customer | null> {

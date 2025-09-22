@@ -58,12 +58,34 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   }, [visible]);
 
   const handleSubmit = async () => {
-    if (!name.trim()) {
-      Alert.alert('Error', 'Customer name is required');
+    // Validate all required fields
+    const requiredFields = [
+      { value: name.trim(), name: 'Customer name' },
+      { value: street.trim(), name: 'Street' },
+      { value: street2.trim(), name: 'Street 2' },
+      { value: city.trim(), name: 'City' },
+      { value: phone.trim(), name: 'Phone' },
+    ];
+
+    const missingFields = requiredFields.filter(field => !field.value).map(field => field.name);
+
+    if (missingFields.length > 0) {
+      Alert.alert(
+        'Required Fields Missing',
+        `Please fill in the following required fields:\n\n• ${missingFields.join('\n• ')}`
+      );
+      return;
+    }
+
+    // Prevent double submission
+    if (loading) {
+      console.log('🚫 CreateCustomerModal - Already submitting, ignoring duplicate request');
       return;
     }
 
     setLoading(true);
+    console.log('🏗️ CreateCustomerModal - Starting customer creation process...');
+    
     try {
       const newCustomer: Omit<Customer, 'id'> = {
         name: name.trim(),
@@ -78,14 +100,47 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         // based on network connectivity
       };
 
-      console.log('🏗️ CreateCustomerModal - Creating customer with route_id:', sessionRouteId || 'no route assigned');
-      onCustomerCreated(newCustomer);
+      console.log('🏗️ CreateCustomerModal - Creating customer with data:', {
+        name: newCustomer.name,
+        route_id: sessionRouteId || 'no route assigned',
+        hasPhone: !!newCustomer.phone,
+        hasEmail: !!newCustomer.email,
+        hasStreet: !!newCustomer.street,
+      });
+
+      // Call the parent callback and wait for it to complete
+      await onCustomerCreated(newCustomer);
+      
+      console.log('✅ CreateCustomerModal - Customer creation completed successfully');
+      
+      // Only close modal if creation was successful
       handleClose(); // Reset form and close modal
+      
     } catch (error) {
-      console.error('Error creating customer:', error);
-      Alert.alert('Error', 'Failed to create customer');
+      console.error('❌ CreateCustomerModal - Error creating customer:', error);
+      
+      // Show specific error message based on error type
+      let errorMessage = 'Failed to create customer';
+      if (error instanceof Error) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert(
+        'Customer Creation Failed', 
+        errorMessage + '\n\nPlease check your internet connection and try again.',
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              // Don't close modal on error so user can retry
+              console.log('🔄 CreateCustomerModal - User can retry customer creation');
+            }
+          }
+        ]
+      );
     } finally {
       setLoading(false);
+      console.log('🔓 CreateCustomerModal - Loading state cleared');
     }
   };
 
@@ -155,7 +210,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Icon name="location-on" size={16} color="#666" />
-                <Text style={styles.label}>Street</Text>
+                <Text style={styles.label}>Street *</Text>
               </View>
               <TextInput
                 style={styles.input}
@@ -168,7 +223,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Icon name="location-on" size={16} color="#666" />
-                <Text style={styles.label}>Street 2</Text>
+                <Text style={styles.label}>Street 2 *</Text>
               </View>
               <TextInput
                 style={styles.input}
@@ -181,7 +236,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Icon name="location-city" size={16} color="#666" />
-                <Text style={styles.label}>City</Text>
+                <Text style={styles.label}>City *</Text>
               </View>
               <TextInput
                 style={styles.input}
@@ -194,7 +249,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Icon name="phone" size={16} color="#666" />
-                <Text style={styles.label}>Phone</Text>
+                <Text style={styles.label}>Phone *</Text>
               </View>
               <TextInput
                 style={styles.input}

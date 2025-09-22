@@ -147,18 +147,42 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
   // ⚡ OPTIMIZED customer creation with instant UI update
   const handleCustomerCreated = useCallback(async (newCustomer: Omit<Customer, 'id'>) => {
+    console.log('🏗️ CustomerListModal - Starting customer creation process...');
+    
     try {
       const createdCustomer = await CustomerService.createCustomer(newCustomer);
+      
       if (createdCustomer) {
-        // ⚡ Instant UI update
+        console.log('✅ CustomerListModal - Customer created successfully:', {
+          id: createdCustomer.id,
+          name: createdCustomer.name,
+          is_offline_created: createdCustomer.is_offline_created,
+          sync_status: createdCustomer.sync_status,
+        });
+        
+        // ⚡ Instant UI update - add to beginning of list
         setCustomers(prev => [createdCustomer, ...prev]);
+        
+        // ⚡ Auto-select the newly created customer
         onSelectCustomer(createdCustomer);
+        
+        // Close the create modal
+        setShowCreateModal(false);
+        
+        console.log('✅ CustomerListModal - Customer selected and modal closed');
+      } else {
+        console.error('❌ CustomerListModal - Customer creation returned null');
+        throw new Error('Customer creation failed - no customer returned');
       }
     } catch (error) {
-      console.error('Error creating customer:', error);
-      Alert.alert('Error', 'Failed to create customer');
+      console.error('❌ CustomerListModal - Error in customer creation:', error);
+      
+      // Don't close the create modal on error, let user retry
+      // setShowCreateModal(false); // Commented out to keep modal open
+      
+      // Re-throw error so CreateCustomerModal can handle it
+      throw error;
     }
-    setShowCreateModal(false);
   }, [onSelectCustomer]);
 
   // ⚡ ULTRA-FAST customer selection
