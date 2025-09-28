@@ -15,7 +15,7 @@ import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
 import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
-import SalesTargetService, { SalesAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
+import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
 import { PaymentMethodService } from '../services/PaymentMethodService'; // 💳 Add PaymentMethodService import
 import DirectPaymentService from '../services/DirectPaymentService'; // 💰 Add DirectPaymentService import
 import {
@@ -76,8 +76,10 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [showActionModal, setShowActionModal] = useState(false);
   const [showTargetsModal, setShowTargetsModal] = useState(false);
   const [salesAchievement, setSalesAchievement] = useState<SalesAchievement | null>(null);
+  const [comprehensiveAchievement, setComprehensiveAchievement] = useState<ComprehensiveAchievement | null>(null);
   const [loadingTargets, setLoadingTargets] = useState(false);
   const [targetsError, setTargetsError] = useState<string | null>(null);
+  const [selectedTargetTab, setSelectedTargetTab] = useState<'sales' | 'bills' | 'sku'>('sales');
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [selectedLot, setSelectedLot] = useState<any | null>(null);
   const [showLotDropdown, setShowLotDropdown] = useState(false);
@@ -1634,57 +1636,82 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   useEffect(() => {
     if (showTargetsModal) {
-      const fetchSalesTargetData = async () => {
+      const fetchComprehensiveTargetData = async () => {
         setLoadingTargets(true);
         setTargetsError(null);
         
         try {
           const salesTargetService = SalesTargetService.getInstance();
           
-          // Try to get cached data first for instant loading
-          const cachedAchievement = await salesTargetService.getCachedSalesAchievement();
-          if (cachedAchievement) {
-            setSalesAchievement(cachedAchievement);
+          // Try to get cached comprehensive data first for instant loading
+          const cachedComprehensiveAchievement = await salesTargetService.getCachedComprehensiveAchievement();
+          if (cachedComprehensiveAchievement) {
+            setComprehensiveAchievement(cachedComprehensiveAchievement);
+            // Also set individual sales achievement for backward compatibility
+            setSalesAchievement({
+              daily_achievement: cachedComprehensiveAchievement.sales_daily_achievement,
+              monthly_achievement: cachedComprehensiveAchievement.sales_monthly_achievement,
+              daily_target: cachedComprehensiveAchievement.sales_daily_target,
+              monthly_target: cachedComprehensiveAchievement.sales_monthly_target,
+              achievement_percentage_daily: cachedComprehensiveAchievement.sales_achievement_percentage_daily,
+              achievement_percentage_monthly: cachedComprehensiveAchievement.sales_achievement_percentage_monthly,
+            });
           }
           
           // Always try to sync fresh data for debugging
-          console.log('🔄 Force syncing sales target data for debugging...');
+          console.log('🔄 Force syncing all target data for debugging...');
           await salesTargetService.syncTargetData();
           
-          // Fetch fresh achievement data
-          const achievementData = await salesTargetService.fetchSalesAchievement();
-          setSalesAchievement(achievementData);
+          // Fetch fresh comprehensive achievement data
+          const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
+          setComprehensiveAchievement(comprehensiveData);
           
-          // Cache the fresh data
-          await salesTargetService.cacheSalesAchievement(achievementData);
+          // Set individual sales achievement for backward compatibility
+          setSalesAchievement({
+            daily_achievement: comprehensiveData.sales_daily_achievement,
+            monthly_achievement: comprehensiveData.sales_monthly_achievement,
+            daily_target: comprehensiveData.sales_daily_target,
+            monthly_target: comprehensiveData.sales_monthly_target,
+            achievement_percentage_daily: comprehensiveData.sales_achievement_percentage_daily,
+            achievement_percentage_monthly: comprehensiveData.sales_achievement_percentage_monthly,
+          });
+          
+          // Cache the fresh comprehensive data
+          await salesTargetService.cacheComprehensiveAchievement(comprehensiveData);
           
         } catch (error) {
-          console.error('❌ Error fetching sales target data:', error);
+          console.error('❌ Error fetching comprehensive target data:', error);
           
           const errorMessage = error instanceof Error ? error.message : String(error);
           
           if (errorMessage.includes('404')) {
-            setTargetsError('Sales target addon not found. Please install the pos_sales_value_target addon.');
+            setTargetsError('Target addons not found. Please install the required target addons.');
           } else {
-            setTargetsError('Failed to load sales targets. Using cached data if available.');
+            setTargetsError('Failed to load targets. Using cached data if available.');
             
             // Try to use cached data as fallback
             const salesTargetService = SalesTargetService.getInstance();
-            const cachedAchievement = await salesTargetService.getCachedSalesAchievement();
-            if (cachedAchievement) {
-              setSalesAchievement(cachedAchievement);
+            const cachedComprehensiveAchievement = await salesTargetService.getCachedComprehensiveAchievement();
+            if (cachedComprehensiveAchievement) {
+              setComprehensiveAchievement(cachedComprehensiveAchievement);
+              setSalesAchievement({
+                daily_achievement: cachedComprehensiveAchievement.sales_daily_achievement,
+                monthly_achievement: cachedComprehensiveAchievement.sales_monthly_achievement,
+                daily_target: cachedComprehensiveAchievement.sales_daily_target,
+                monthly_target: cachedComprehensiveAchievement.sales_monthly_target,
+                achievement_percentage_daily: cachedComprehensiveAchievement.sales_achievement_percentage_daily,
+                achievement_percentage_monthly: cachedComprehensiveAchievement.sales_achievement_percentage_monthly,
+              });
             }
           }
         } finally {
           setLoadingTargets(false);
         }
       };
-      
-      fetchSalesTargetData();
-    }
-  }, [showTargetsModal]);
 
-  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
+      fetchComprehensiveTargetData();
+    }
+  }, [showTargetsModal]);  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
   const loadProductsFromDB = useCallback(async () => {
     // 🚀 OPTIMIZATION: Use memoized database operation with better error handling
     return await database.read(async () => {
@@ -2664,7 +2691,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Sales Targets Modal */}
+      {/* Comprehensive Targets Modal */}
       <Modal
         visible={showTargetsModal}
         transparent={true}
@@ -2685,124 +2712,363 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <Text style={{ color: '#dc3545', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
                   {targetsError}
                 </Text>
-                {targetsError.includes('addon not found') && (
+                {targetsError && (
                   <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                     <Text style={{ color: '#0066cc', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                      📋 To set up real sales targets:
+                      📋 Comprehensive Targets Setup Required
                     </Text>
                     <Text style={{ color: '#0066cc', fontSize: 11, textAlign: 'center', lineHeight: 16 }}>
-                      1. Install the 'pos_sales_value_target' addon in Odoo{'\n'}
-                      2. Go to Sales → Configuration → Sales Targets{'\n'}
-                      3. Create daily and monthly targets for sales reps{'\n'}
-                      4. Restart this app to sync targets
+                      Install 'pos_sales_value_target' addon in Odoo:{'\n'}
+                      • Go to Apps → Search → Install{'\n'}
+                      • Create targets: Sales → Configuration → Sales Targets{'\n'}
+                      • Set up: Sales Value (💰), Bill Count (📋), SKU Value (📦){'\n'}
+                      • Assign targets to users and confirm them{'\n'}
+                      • Restart this app to sync targets
                     </Text>
+                    <TouchableOpacity 
+                      style={{ 
+                        backgroundColor: '#0066cc', 
+                        padding: 8, 
+                        borderRadius: 4, 
+                        marginTop: 8,
+                        alignSelf: 'center'
+                      }}
+                      onPress={() => {
+                        // You could add a method to fetch installation status
+                        console.log('📋 Checking addon installation status...');
+                        const fetchComprehensiveTargetData = async () => {
+                          const salesTargetService = SalesTargetService.getInstance();
+                          try {
+                            await salesTargetService.syncTargetData();
+                            const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
+                            setComprehensiveAchievement(comprehensiveData);
+                            setTargetsError(null);
+                          } catch (error) {
+                            console.log('Still having issues:', error);
+                          }
+                        };
+                        fetchComprehensiveTargetData();
+                      }}
+                    >
+                      <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
+                        🔄 Retry Sync
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 )}
-                {salesAchievement && (
+                {comprehensiveAchievement && (
                   <Text style={{ color: '#666', fontSize: 12 }}>
                     {targetsError.includes('addon not found') ? 'Showing demo data' : 'Showing cached data'}
                   </Text>
                 )}
               </View>
             ) : null}
-            
-            {salesAchievement ? (
+
+            {/* Target Type Tabs */}
+            {comprehensiveAchievement && (
               <>
-                {/* Check if targets are set */}
-                {salesAchievement.daily_target === 0 && salesAchievement.monthly_target === 0 ? (
-                  <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                    <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
-                      No Targets Set
+                <View style={styles.targetTabs}>
+                  <TouchableOpacity 
+                    style={[styles.targetTab, selectedTargetTab === 'sales' && styles.activeTargetTab]}
+                    onPress={() => setSelectedTargetTab('sales')}
+                  >
+                    <Text style={[styles.targetTabText, selectedTargetTab === 'sales' && styles.activeTargetTabText]}>
+                      Sales Value
                     </Text>
-                    <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
-                      No sales targets have been assigned to your user account.
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.targetTab, selectedTargetTab === 'bills' && styles.activeTargetTab]}
+                    onPress={() => setSelectedTargetTab('bills')}
+                  >
+                    <Text style={[styles.targetTabText, selectedTargetTab === 'bills' && styles.activeTargetTabText]}>
+                      Bill Count
                     </Text>
-                    <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
-                      <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                        📋 Your Current Sales:
-                      </Text>
-                      <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                        Today: LKR {salesAchievement.daily_achievement.toFixed(2)}{'\n'}
-                        This Month: LKR {salesAchievement.monthly_achievement.toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-                ) : (
-                  <>
-                    {/* Daily Target */}
-                    {salesAchievement.daily_target > 0 && (
-                      <View style={{ marginBottom: 24 }}>
-                        <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                          <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
-                            <View 
-                              style={{ 
-                                width: `${Math.min(salesAchievement.achievement_percentage_daily, 100)}%`, 
-                                height: 10, 
-                                backgroundColor: salesAchievement.achievement_percentage_daily >= 100 ? '#28a745' : '#4a90e2', 
-                                borderRadius: 5 
-                              }} 
-                            />
-                          </View>
-                          <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                            {salesAchievement.achievement_percentage_daily.toFixed(1)}%
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.targetTab, selectedTargetTab === 'sku' && styles.activeTargetTab]}
+                    onPress={() => setSelectedTargetTab('sku')}
+                  >
+                    <Text style={[styles.targetTabText, selectedTargetTab === 'sku' && styles.activeTargetTabText]}>
+                      SKU Value
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Sales Value Target Content */}
+                {selectedTargetTab === 'sales' && (
+                  <ScrollView style={styles.targetContent}>
+                    {comprehensiveAchievement.sales_daily_target === 0 && comprehensiveAchievement.sales_monthly_target === 0 ? (
+                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                          No Sales Value Targets Set
+                        </Text>
+                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                          No sales value targets have been assigned to your user account.
+                        </Text>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                            � Your Current Sales Value:
+                          </Text>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                            Today: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)}{'\n'}
+                            This Month: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)}
                           </Text>
                         </View>
-                        <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                          Achieved: LKR {salesAchievement.daily_achievement.toFixed(2)} / LKR {salesAchievement.daily_target.toFixed(2)}
-                        </Text>
-                        <Text style={{ fontSize: 12, color: salesAchievement.achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
-                          {salesAchievement.achievement_percentage_daily >= 100 
-                            ? '🎉 Daily target achieved!' 
-                            : `LKR ${(salesAchievement.daily_target - salesAchievement.daily_achievement).toFixed(2)} remaining`}
-                        </Text>
                       </View>
-                    )}
-
-                    {/* Monthly Target */}
-                    {salesAchievement.monthly_target > 0 && (
-                      <View style={{ marginBottom: 24 }}>
-                        <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                          <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
-                            <View 
-                              style={{ 
-                                width: `${Math.min(salesAchievement.achievement_percentage_monthly, 100)}%`, 
-                                height: 10, 
-                                backgroundColor: salesAchievement.achievement_percentage_monthly >= 100 ? '#28a745' : '#C77BAD', 
-                                borderRadius: 5 
-                              }} 
-                            />
+                    ) : (
+                      <>
+                        {/* Daily Sales Target */}
+                        {comprehensiveAchievement.sales_daily_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_daily, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#4a90e2', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.sales_achievement_percentage_daily.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_daily_target.toFixed(2)}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.sales_achievement_percentage_daily >= 100 
+                                ? '🎉 Daily target achieved!' 
+                                : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
+                            </Text>
                           </View>
-                          <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                            {salesAchievement.achievement_percentage_monthly.toFixed(1)}%
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                          Achieved: LKR {salesAchievement.monthly_achievement.toFixed(2)} / LKR {salesAchievement.monthly_target.toFixed(2)}
-                        </Text>
-                        <Text style={{ fontSize: 12, color: salesAchievement.achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
-                          {salesAchievement.achievement_percentage_monthly >= 100 
-                            ? '🎉 Monthly target achieved!' 
-                            : `LKR ${(salesAchievement.monthly_target - salesAchievement.monthly_achievement).toFixed(2)} remaining`}
-                        </Text>
-                      </View>
-                    )}
+                        )}
 
-                    {/* Last Updated */}
-                    <View style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, marginBottom: 16 }}>
-                      <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
-                        Last updated: {new Date().toLocaleString()}
-                      </Text>
-                    </View>
-                  </>
+                        {/* Monthly Sales Target */}
+                        {comprehensiveAchievement.sales_monthly_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_monthly, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#C77BAD', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.sales_achievement_percentage_monthly.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_monthly_target.toFixed(2)}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 
+                                ? '🎉 Monthly target achieved!' 
+                                : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </ScrollView>
                 )}
+
+                {/* Bill Count Target Content */}
+                {selectedTargetTab === 'bills' && (
+                  <ScrollView style={styles.targetContent}>
+                    {comprehensiveAchievement.bill_daily_target === 0 && comprehensiveAchievement.bill_monthly_target === 0 ? (
+                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                          No Bill Count Targets Set
+                        </Text>
+                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                          No bill count targets have been assigned to your user account.
+                        </Text>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                            📋 Your Current Bills:
+                          </Text>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                            Today: {comprehensiveAchievement.bill_daily_achievement} bills{'\n'}
+                            This Month: {comprehensiveAchievement.bill_monthly_achievement} bills
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        {/* Daily Bill Target */}
+                        {comprehensiveAchievement.bill_daily_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Bill Count Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_daily, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#ff6b35', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.bill_achievement_percentage_daily.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: {comprehensiveAchievement.bill_daily_achievement} / {comprehensiveAchievement.bill_daily_target} bills
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.bill_achievement_percentage_daily >= 100 
+                                ? '🎉 Daily target achieved!' 
+                                : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
+                            </Text>
+                          </View>
+                        )}
+
+                        {/* Monthly Bill Target */}
+                        {comprehensiveAchievement.bill_monthly_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={styles.monthlyTargetTitle}>Monthly Bill Count Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_monthly, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#ff6b35', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.bill_achievement_percentage_monthly.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: {comprehensiveAchievement.bill_monthly_achievement} / {comprehensiveAchievement.bill_monthly_target} bills
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 
+                                ? '🎉 Monthly target achieved!' 
+                                : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </ScrollView>
+                )}
+
+                {/* SKU Value Target Content */}
+                {selectedTargetTab === 'sku' && (
+                  <ScrollView style={styles.targetContent}>
+                    {comprehensiveAchievement.sku_daily_target === 0 && comprehensiveAchievement.sku_monthly_target === 0 ? (
+                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                          No SKU Value Targets Set
+                        </Text>
+                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                          No SKU value targets have been assigned to your user account.
+                        </Text>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                            📦 Your Current SKU Value:
+                          </Text>
+                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                            Today: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)}{'\n'}
+                            This Month: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        {/* Daily SKU Target */}
+                        {comprehensiveAchievement.sku_daily_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Value Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_daily, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#8b5cf6', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.sku_achievement_percentage_daily.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_daily_target.toFixed(2)}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
+                                ? '🎉 Daily target achieved!' 
+                                : `LKR ${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(2)} remaining`}
+                            </Text>
+                          </View>
+                        )}
+
+                        {/* Monthly SKU Target */}
+                        {comprehensiveAchievement.sku_monthly_target > 0 && (
+                          <View style={{ marginBottom: 24 }}>
+                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Value Target</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                                <View 
+                                  style={{ 
+                                    width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_monthly, 100)}%`, 
+                                    height: 10, 
+                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#8b5cf6', 
+                                    borderRadius: 5 
+                                  }} 
+                                />
+                              </View>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                {comprehensiveAchievement.sku_achievement_percentage_monthly.toFixed(1)}%
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                              Achieved: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_monthly_target.toFixed(2)}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                              {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
+                                ? '🎉 Monthly target achieved!' 
+                                : `LKR ${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(2)} remaining`}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </ScrollView>
+                )}
+
+                {/* Last Updated */}
+                <View style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                  <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
+                    Last updated: {new Date().toLocaleString()}
+                  </Text>
+                </View>
               </>
-            ) : !loadingTargets && !targetsError && (
+            )}
+            
+            {!comprehensiveAchievement && !loadingTargets && !targetsError && (
               <View style={{ alignItems: 'center', paddingVertical: 20 }}>
                 <Text style={{ color: '#6c757d', fontSize: 14 }}>No target data available</Text>
                 <Text style={{ color: '#6c757d', fontSize: 12, marginTop: 4 }}>
-                  Contact your manager to set up sales targets
+                  Contact your manager to set up comprehensive targets
                 </Text>
               </View>
             )}
@@ -2856,6 +3122,36 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 8,
+  },
+  targetTabs: {
+    flexDirection: 'row',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  targetTab: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+  },
+  activeTargetTab: {
+    backgroundColor: '#C77BAD',
+  },
+  targetTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+    textAlign: 'center',
+  },
+  activeTargetTabText: {
+    color: '#fff',
+  },
+  targetContent: {
+    maxHeight: 300,
+    marginBottom: 16,
   },
   container: {
     flex: 1,
