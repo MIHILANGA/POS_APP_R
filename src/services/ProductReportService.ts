@@ -306,11 +306,76 @@ class ProductReportService {
   }
 
   /**
-   * Fetch product-wise report data from Odoo server
+   * Get mobile app's products with their actual quantities from WatermelonDB
+   * Uses the same logic as ProductScreen to calculate correct quantities
+   */
+  private async getMobileAppProducts(): Promise<any[]> {
+    try {
+      console.log('📱 Loading products from mobile app WatermelonDB...');
+      
+      // Import database and models
+      const database = require('../database').default;
+      const Product = require('../database/models/Product').default;
+      
+      // Use the same logic as ProductScreen - get products and lots
+      const [dbProducts, allLots] = await Promise.all([
+        database.collections.get('products').query().fetch(),
+        database.collections.get('product_lots').query().fetch()
+      ]);
+
+      console.log('📦 Loaded from WatermelonDB:', {
+        products: dbProducts.length,
+        lots: allLots.length
+      });
+
+      // Create quantity map from lots (same logic as ProductScreen)
+      const productQuantityMap: { [productId: number]: number } = {};
+
+      for (const lot of allLots) {
+        const productId = (lot as any)._raw.product_id;
+        const lotQuantity = (lot as any)._raw.quantity || 0;
+
+        if (productId && lotQuantity > 0) {
+          productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+        }
+      }
+
+      console.log('� Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
+
+      // Convert to the same format as ProductScreen
+      const convertedProducts = dbProducts.map((p: any) => {
+        const productId = p._raw.odoo_id || p._raw.id;
+        const totalQuantityFromLots = productQuantityMap[productId] || 0;
+
+        return {
+          id: productId,
+          name: p._raw.name || '',
+          display_name: p._raw.display_name || '',
+          lst_price: p._raw.lst_price || 0,
+          standard_price: p._raw.standard_price || 0,
+          categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+          qty_available: totalQuantityFromLots, // ✅ Same logic as ProductScreen
+          original_qty_available: p._raw.qty_available || 0,
+          barcode: p._raw.barcode || '',
+          default_code: p._raw.default_code || '',
+        };
+      });
+
+      console.log('✅ Mobile app products loaded with correct quantities:', convertedProducts.length);
+      return convertedProducts;
+      
+    } catch (error) {
+      console.error('❌ Error getting mobile app products from WatermelonDB:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Fetch product-wise report data using mobile app quantities and server order data
    */
   async fetchProductReportData(): Promise<ProductReportData[]> {
     try {
-      console.log('📊 Fetching product report data from Odoo server...');
+      console.log('📊 Fetching product report data using mobile app quantities...');
 
       // Get session information for API calls
       const { serverAddress, session_id, config_id } = await this.getSessionInfo();
@@ -325,47 +390,16 @@ class ProductReportService {
 
       console.log('🔍 Fetching data for session:', currentSession.sessionId);
 
-      // 1. Fetch all POS products from Odoo
-      console.log('📦 Fetching POS products from Odoo...');
-      const productsPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'product.product',
-          method: 'search_read',
-          args: [
-            [['available_in_pos', '=', true]],
-            ['id', 'name', 'default_code', 'barcode', 'lst_price', 'standard_price', 'categ_id', 'qty_available']
-          ],
-          kwargs: { limit: 2000 },
-        },
-        id: new Date().getTime(),
-      };
-
-      const productsResponse = await fetch(`${serverAddress}/web/dataset/call_kw/product.product/search_read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
-        body: JSON.stringify(productsPayload),
-        credentials: 'include',
-      });
-
-      const productsData = await productsResponse.json();
-      if (productsData.error) {
-        throw new Error(`Product fetch error: ${productsData.error.data?.message || 'Unknown error'}`);
+      // 1. Get products from mobile app WatermelonDB (with correct quantities)
+      console.log('📱 Getting products from mobile app WatermelonDB...');
+      const mobileProducts = await this.getMobileAppProducts();
+      
+      if (mobileProducts.length === 0) {
+        throw new Error('No products found in mobile app database. Please sync products first.');
       }
 
-      const products = productsData.result || [];
-      console.log('✅ Fetched products from Odoo:', products.length);
-
-      // 1.5. Get POS session location-specific stock quantities
-      console.log('🏪 Fetching location-specific stock quantities...');
-      const locationId = await this.fetchSessionLocationId();
-      const productIds = products.map((p: any) => p.id);
-      const locationQuantities = await this.fetchProductQuantitiesByLocation(locationId, productIds);
-      console.log('✅ Fetched location quantities for', Object.keys(locationQuantities).length, 'products');
+      console.log('✅ Using products for report:', mobileProducts.length);
+      console.log('📱 Mobile app WatermelonDB quantities will be used for "On Hand" values');
 
       // 2. Get sales data from current session
       console.log('📈 Fetching sales data from current session...');
@@ -402,7 +436,9 @@ class ProductReportService {
         const orderLines = orderLinesData.result;
         console.log('✅ Fetched order lines from current session:', orderLines.length);
 
-        // Process order lines to calculate sales data
+        // Process order lines using user's classification logic
+        let salesCount = 0, returnsCount = 0, freeItemsCount = 0;
+        
         orderLines.forEach((line: any) => {
           const productId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
           const qty = line.qty || 0;
@@ -413,17 +449,28 @@ class ProductReportService {
               productSales[productId] = { sold: 0, returned: 0, freeIssue: 0 };
             }
 
+            // User's classification logic:
             if (price === 0) {
-              // Free issue (price = 0)
+              // Free item: unit price = 0
               productSales[productId].freeIssue += Math.abs(qty);
-            } else if (qty > 0) {
-              // Positive quantity = sale
-              productSales[productId].sold += qty;
-            } else {
-              // Negative quantity = return
+              freeItemsCount++;
+            } else if (qty < 0) {
+              // Return: negative quantity
               productSales[productId].returned += Math.abs(qty);
+              returnsCount++;
+            } else {
+              // Sale: positive quantity with price
+              productSales[productId].sold += qty;
+              salesCount++;
             }
           }
+        });
+
+        console.log('📊 Order lines classified:', {
+          sales: salesCount,
+          returns: returnsCount,
+          freeItems: freeItemsCount,
+          total: orderLines.length
         });
 
         console.log('📊 Sales data processed for products:', Object.keys(productSales).length);
@@ -431,18 +478,19 @@ class ProductReportService {
         console.warn('⚠️ Could not fetch sales data:', orderLinesData.error);
       }
 
-      // 3. Combine product data with sales data and location-specific quantities
-      const reportData: ProductReportData[] = products.map((product: any) => {
+      // 3. Combine mobile app product data with sales data from current session
+      const reportData: ProductReportData[] = mobileProducts.map((product: any) => {
         const productId = product.id;
         const sales = productSales[productId] || { sold: 0, returned: 0, freeIssue: 0 };
-        const locationQty = locationQuantities[productId] || 0; // Use location-specific quantity
+        // Use the exact same quantity logic as ProductScreen
+        const mobileAppQty = product.qty_available || 0; // This now contains the lot-based quantities
         
         return {
           id: productId,
           name: product.name || 'Unknown Product',
           default_code: product.default_code || '',
           barcode: product.barcode || '',
-          qty_available: locationQty, // Use POS location-specific quantity instead of global qty_available
+          qty_available: mobileAppQty, // ✅ Using exact same quantity as ProductScreen
           sold_quantity: sales.sold,
           returned_quantity: sales.returned,
           free_issue_quantity: sales.freeIssue,
@@ -452,9 +500,11 @@ class ProductReportService {
         };
       });
 
-      console.log('✅ Stock report data processed - POS products:', reportData.length);
-      console.log('✅ Products with stock in POS location:', reportData.filter(p => p.qty_available > 0).length);
-      console.log('🏪 Using POS session location ID:', locationId, 'for stock quantities');
+      console.log('✅ Stock report data processed - Mobile app WatermelonDB products:', reportData.length);
+      console.log('✅ Products with stock from mobile app:', reportData.filter(p => p.qty_available > 0).length);
+      console.log('📱 FIXED: Using mobile app WatermelonDB quantities (lot-based) for "On Hand" values');
+      console.log('🔄 FIXED: Order classification - Free items (price=0), Returns (qty<0), Sales (qty>0 with price)');
+      console.log('🎯 Same quantity logic as ProductScreen - lot quantities + original qty_available');
       
       return reportData;
     } catch (error) {
