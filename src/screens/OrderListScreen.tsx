@@ -29,6 +29,29 @@ import {
 
 type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
 
+// Utility function to convert UTC datetime to Sri Lankan timezone (UTC+5:30)
+const convertToSriLankanTime = (utcDateString: string): Date => {
+    const utcDate = new Date(utcDateString);
+    // Sri Lanka is UTC+5:30 (5 hours and 30 minutes ahead of UTC)
+    const sriLankanOffset = 5.5 * 60 * 60 * 1000; // 5.5 hours in milliseconds
+    return new Date(utcDate.getTime() + sriLankanOffset);
+};
+
+// Helper function to format Sri Lankan date and time
+const formatSriLankanDateTime = (utcDateString: string): string => {
+    const sriLankanDate = convertToSriLankanTime(utcDateString);
+    const dateStr = sriLankanDate.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+    const timeStr = sriLankanDate.toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+    });
+    return `${dateStr} ${timeStr}`;
+};
 
 const FilterButton = ({
     type,
@@ -136,28 +159,30 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const filteredOrders = useMemo(() => {
         let filtered = [...orders];
 
-        // Apply date filter
+        // Apply date filter using Sri Lankan timezone
         const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        // Convert current time to Sri Lankan timezone for comparison
+        const sriLankanNow = new Date(now.getTime() + (5.5 * 60 * 60 * 1000));
+        const today = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), sriLankanNow.getDate());
         const weekStart = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const monthStart = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), 1);
 
         switch (filterType) {
             case 'today':
                 filtered = filtered.filter(order => {
-                    const orderDate = new Date(order.date_order);
+                    const orderDate = convertToSriLankanTime(order.date_order);
                     return orderDate >= today;
                 });
                 break;
             case 'week':
                 filtered = filtered.filter(order => {
-                    const orderDate = new Date(order.date_order);
+                    const orderDate = convertToSriLankanTime(order.date_order);
                     return orderDate >= weekStart;
                 });
                 break;
             case 'month':
                 filtered = filtered.filter(order => {
-                    const orderDate = new Date(order.date_order);
+                    const orderDate = convertToSriLankanTime(order.date_order);
                     return orderDate >= monthStart;
                 });
                 break;
@@ -191,9 +216,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     return true;
                 }
 
-                // Search by date (formatted)
-                const dateStr = new Date(order.date_order).toLocaleDateString();
-                if (dateStr.includes(query)) {
+                // Search by date (formatted in Sri Lankan time)
+                const dateStr = formatSriLankanDateTime(order.date_order);
+                if (dateStr.toLowerCase().includes(query)) {
                     return true;
                 }
 
@@ -234,7 +259,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.orderInfo}>
                     <Text style={styles.orderReference}>{item.pos_reference || item.name}</Text>
                     <Text style={styles.orderDate}>
-                        {new Date(item.date_order).toLocaleDateString()} {new Date(item.date_order).toLocaleTimeString()}
+                        {formatSriLankanDateTime(item.date_order)}
                     </Text>
                 </View>
                 <View style={styles.orderAmount}>
