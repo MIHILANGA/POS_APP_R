@@ -118,11 +118,11 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
           {item.name}
         </Text>
         <Text style={styles.productPrice}>
-          ${item.lst_price.toFixed(2)}
+          Rs.{item.lst_price.toFixed(2)}
         </Text>
         {item.tracking && item.tracking !== 'none' && (
           <Text style={styles.trackingInfo}>
-            📦 Lot Tracking: {item.tracking}
+            Tracking: {item.tracking}
           </Text>
         )}
         <Text style={styles.qtyAvailable}>
