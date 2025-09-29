@@ -9,7 +9,10 @@ import {
     ActivityIndicator,
     Image,
     SafeAreaView,
+    StatusBar,
+    Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
@@ -38,6 +41,10 @@ interface PaySlipData {
 
 const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     const { paymentId } = route.params as { paymentId: string };
+    
+    // Get safe area insets
+    const insets = useSafeAreaInsets();
+    
     const [loading, setLoading] = useState(true);
     const [printing, setPrinting] = useState(false);
     const [paymentData, setPaymentData] = useState<PaySlipData | null>(null);
@@ -338,6 +345,11 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     if (loading) {
         return (
             <SafeAreaView style={styles.container}>
+                <StatusBar 
+                    barStyle="light-content" 
+                    backgroundColor="#875A7B" 
+                    translucent={false}
+                />
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color="#875A7B" />
                     <Text style={styles.loadingText}>Loading pay slip...</Text>
@@ -349,6 +361,11 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!paymentData) {
         return (
             <SafeAreaView style={styles.container}>
+                <StatusBar 
+                    barStyle="light-content" 
+                    backgroundColor="#875A7B" 
+                    translucent={false}
+                />
                 <View style={styles.errorContainer}>
                     <Text style={styles.errorText}>Payment data not found</Text>
                     <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
@@ -361,8 +378,15 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
+            <StatusBar 
+                barStyle="light-content" 
+                backgroundColor="#875A7B" 
+                translucent={false}
+            />
             {/* Header */}
-            <View style={styles.header}>
+            <View style={[styles.header, {
+                paddingTop: Math.max(insets.top, 15),
+            }]}>
                 <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()}>
                     <ArrowLeftIcon width={24} height={24} color="#fff" />
                 </TouchableOpacity>
@@ -372,7 +396,12 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.scrollView}>
+            <ScrollView 
+                style={styles.scrollView}
+                contentContainerStyle={{
+                    paddingBottom: Math.max(insets.bottom, 20),
+                }}
+            >
                 {/* Receipt Preview */}
                 <View style={styles.receiptWrapper}>
                     <View ref={receiptRef} style={styles.receipt}>
@@ -481,7 +510,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             </ScrollView>
 
             {/* Print Button */}
-            <View style={styles.actionButtons}>
+            <View style={[styles.actionButtons, {
+                paddingBottom: Math.max(insets.bottom, 20),
+            }]}>
                 <TouchableOpacity
                     style={[styles.printButton, printing && styles.disabledButton]}
                     onPress={handlePrint}
@@ -512,12 +543,13 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         backgroundColor: '#875A7B',
         paddingHorizontal: 15,
-        paddingVertical: 12,
+        paddingBottom: 12,
         elevation: 4,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
         shadowRadius: 3.84,
+        minHeight: 60,
     },
     headerButton: {
         padding: 8,
