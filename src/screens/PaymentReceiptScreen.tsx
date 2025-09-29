@@ -60,12 +60,15 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={[styles.container, {
-      paddingTop: Platform.OS === 'android' ? insets.top : 0,
-      paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
-    }]}>
-      <StatusBar hidden={true} />
-      <View style={styles.header}>
+    <SafeAreaView style={styles.container}>
+      <StatusBar 
+        barStyle="light-content" 
+        backgroundColor="#875A7B" 
+        translucent={false}
+      />
+      <View style={[styles.header, {
+        paddingTop: Math.max(insets.top, 20),
+      }]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
@@ -166,6 +169,7 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
             <Text style={styles.actionButtonText}>Share Receipt</Text>
           </TouchableOpacity>
         </View>
+        <View style={{paddingBottom: Math.max(insets.bottom, 20)}} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -189,10 +193,11 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: '#875A7B',
-    padding: 15,
-    paddingTop: 40,
+    paddingHorizontal: 15,
+    paddingVertical: 15,
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 60,
   },
   backButton: {
     marginRight: 15,

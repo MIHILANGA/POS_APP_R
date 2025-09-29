@@ -10,8 +10,11 @@ import {
     SafeAreaView,
     RefreshControl,
     Alert,
+    StatusBar,
+    Platform,
 } from 'react-native';
 import { StackScreenProps } from '@react-navigation/stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../../App';
 import OrderService from '../services/OrderService';
 import { POSOrder } from '../@types/pos';
@@ -61,6 +64,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
+    
+    // Get safe area insets
+    const insets = useSafeAreaInsets();
 
     // Get current config ID
     const getCurrentConfigId = async (): Promise<number | null> => {
@@ -273,8 +279,15 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
+            <StatusBar 
+                barStyle="dark-content" 
+                backgroundColor="#fff" 
+                translucent={false}
+            />
             {/* Header */}
-            <View style={styles.header}>
+            <View style={[styles.header, {
+                paddingTop: Math.max(insets.top, 15),
+            }]}>
                 <TouchableOpacity
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
@@ -376,7 +389,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     data={filteredOrders}
                     keyExtractor={item => item.id.toString()}
                     renderItem={renderOrderItem}
-                    contentContainerStyle={styles.listContainer}
+                    contentContainerStyle={[styles.listContainer, {
+                        paddingBottom: Math.max(insets.bottom, 20),
+                    }]}
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -417,11 +432,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingBottom: 12,
         backgroundColor: '#fff',
         borderBottomWidth: 1,
         borderBottomColor: '#e9ecef',
         elevation: 2,
+        minHeight: 60,
     },
     backButton: {
         padding: 8,

@@ -10,7 +10,10 @@ import {
     Image,
     SafeAreaView,
     TextInput,
+    StatusBar,
+    Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
@@ -49,6 +52,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [orderLines, setOrderLines] = useState<any[]>([]);
     const [paymentLines, setPaymentLines] = useState<any[]>([]);
     const receiptRef = useRef<View>(null);
+    
+    // Get safe area insets
+    const insets = useSafeAreaInsets();
 
     // Load complete order data including lines
     useEffect(() => {
@@ -887,6 +893,11 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     if (loading) {
         return (
             <SafeAreaView style={styles.container}>
+                <StatusBar 
+                    barStyle="dark-content" 
+                    backgroundColor="#fff" 
+                    translucent={false}
+                />
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color="#875A7B" />
                     <Text style={styles.loadingText}>Loading receipt...</Text>
@@ -897,8 +908,15 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
+            <StatusBar 
+                barStyle="dark-content" 
+                backgroundColor="#fff" 
+                translucent={false}
+            />
             {/* Header */}
-            <View style={styles.header}>
+            <View style={[styles.header, {
+                paddingTop: Math.max(insets.top, 15),
+            }]}>
                 <TouchableOpacity
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
@@ -1111,7 +1129,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             </ScrollView>
 
             {/* Action Buttons */}
-            <View style={styles.actionBar}>
+            <View style={[styles.actionBar, {
+                paddingBottom: Math.max(insets.bottom, 20),
+            }]}>
                 <TouchableOpacity
                     style={[styles.printButton, printing && styles.disabledButton]}
                     onPress={handlePrint}
@@ -1147,11 +1167,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingBottom: 12,
         backgroundColor: '#fff',
         borderBottomWidth: 1,
         borderBottomColor: '#e9ecef',
         elevation: 2,
+        minHeight: 60,
     },
     backButton: {
         padding: 8,
