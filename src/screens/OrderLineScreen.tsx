@@ -1160,36 +1160,189 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const addRefundItemToOrder = (product: any, lotNumber: string, quantity: number) => {
-    const refundItem: OrderItem = {
-      id: product.odoo_id,
-      name: `[REFUND] ${product.name}`,
-      quantity: -quantity, // Negative quantity for refund
-      lst_price: refundType === 'cash' ? product.lst_price : 0, // Price only for cash refunds
-      total: refundType === 'cash' ? -(quantity * product.lst_price) : 0, // Negative total for cash refunds
-      image_128: product.image_128,
-      lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
-      lot_name: lotNumber || null,
-      lot_qty_available: null,
-      pack_lot_ids: lotNumber ? [{
-        lot_id: Date.now(),
-        lot_name: lotNumber,
-        quantity: quantity,
-      }] : undefined,
-    };
+  const addRefundItemToOrder = async (product: any, lotNumber: string, quantity: number) => {
+    try {
+      console.log('🔄 Processing refund for:', {
+        productId: product.odoo_id,
+        productName: product.name,
+        refundType,
+        quantity,
+        lotNumber
+      });
 
-    const updatedItems = [...orderItems, refundItem];
-    dispatch(setCurrentItems(updatedItems));
+      // Create the refund item
+      const refundItem: OrderItem = {
+        id: product.odoo_id,
+        name: `[REFUND] ${product.name}`,
+        quantity: -quantity, // Negative quantity for refund
+        lst_price: refundType === 'cash' ? product.lst_price : 0, // Price only for cash refunds
+        total: refundType === 'cash' ? -(quantity * product.lst_price) : 0, // Negative total for cash refunds
+        image_128: product.image_128,
+        lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
+        lot_name: lotNumber || null,
+        lot_qty_available: null,
+        pack_lot_ids: lotNumber ? [{
+          lot_id: Date.now(),
+          lot_name: lotNumber,
+          quantity: quantity,
+        }] : undefined,
+      };
 
-    // Reset states
-    setSelectedRefundProduct(null);
-    setShowRefundModal(false);
-    setShowLotModal(false);
+      let updatedItems = [...orderItems, refundItem];
+      let alertMessage = `${refundType === 'cash' ? 'Cash refund' : 'Item refund'} for ${product.name} has been added to the order.`;
 
-    Alert.alert(
-      'Refund Item Added',
-      `${refundType === 'cash' ? 'Cash refund' : 'Item refund'} for ${product.name} has been added to the order.`,
-    );
+      // 🆕 For ITEM REFUNDS ONLY: Add free line if stock is available
+      if (refundType === 'item') {
+        console.log('🎁 Item refund detected - checking stock for free line...');
+        
+        try {
+          // Check product availability from WatermelonDB (same logic as stock report)
+          const productsCollection = database.collections.get('products');
+          const lotsCollection = database.collections.get('product_lots');
+
+          const [dbProducts, allLots] = await Promise.all([
+            productsCollection.query().fetch(),
+            lotsCollection.query().fetch(),
+          ]);
+
+          // Find the product in WatermelonDB
+          const dbProduct = dbProducts.find((p: any) => 
+            (p._raw.odoo_id || p._raw.id) === product.odoo_id
+          );
+
+          if (!dbProduct) {
+            console.warn('⚠️ Product not found in mobile app database:', product.odoo_id);
+            alertMessage += '\n\nNote: Product not found in mobile database - only refund line added.';
+          } else {
+            // Calculate available quantity (same logic as ProductScreen)
+            const productId = (dbProduct as any)._raw.odoo_id || (dbProduct as any)._raw.id;
+            
+            // Get lot quantities for this product
+            const productLots = allLots.filter((lot: any) => lot._raw.product_id === productId);
+            const totalQuantityFromLots = productLots.reduce((sum: number, lot: any) => 
+              sum + (lot._raw.quantity || 0), 0
+            );
+            
+            // Use lot quantities if available, otherwise use product's qty_available
+            const availableQty = totalQuantityFromLots > 0 ? totalQuantityFromLots : ((dbProduct as any)._raw.qty_available || 0);
+            
+            console.log('📊 Stock check for free line:', {
+              productId,
+              productName: product.name,
+              requestedQty: quantity,
+              availableQty,
+              lotQuantities: totalQuantityFromLots,
+              baseQuantity: (dbProduct as any)._raw.qty_available || 0
+            });
+
+            if (availableQty >= quantity) {
+              // ✅ Stock available - add free line with available lot numbers
+              
+              // Prepare lot information for free line (use available lots, not user-entered lot)
+              let freeLotId = null;
+              let freeLotName = null;
+              let freePackLotIds = undefined;
+              
+              // If product has lot tracking and available lots exist
+              if (product.tracking && product.tracking !== 'none' && productLots.length > 0) {
+                // Sort lots by quantity (descending) to use lots with most stock first
+                const sortedLots = [...productLots].sort((a, b) => 
+                  ((b as any)._raw.quantity || 0) - ((a as any)._raw.quantity || 0)
+                );
+                
+                let remainingQty = quantity;
+                const selectedLots: any[] = [];
+                
+                // Distribute quantity across available lots
+                for (const lot of sortedLots) {
+                  if (remainingQty <= 0) break;
+                  
+                  const lotQty = (lot as any)._raw.quantity || 0;
+                  if (lotQty > 0) {
+                    const qtyToTake = Math.min(remainingQty, lotQty);
+                    selectedLots.push({
+                      lot_id: (lot as any)._raw.odoo_id || (lot as any)._raw.id,
+                      lot_name: (lot as any)._raw.name || 'Unknown Lot',
+                      quantity: qtyToTake,
+                    });
+                    remainingQty -= qtyToTake;
+                  }
+                }
+                
+                if (selectedLots.length > 0) {
+                  // Use first available lot as primary lot info
+                  freeLotId = selectedLots[0].lot_id;
+                  freeLotName = selectedLots[0].lot_name;
+                  freePackLotIds = selectedLots;
+                  
+                  console.log('📦 Using available lots for free line:', selectedLots.map(lot => 
+                    `${lot.lot_name}: ${lot.quantity}`
+                  ).join(', '));
+                }
+              }
+
+              const freeItem: OrderItem = {
+                id: product.odoo_id,
+                name: `[FREE-REFUND] ${product.name}`, // Mark as free from refund
+                quantity: quantity, // Positive quantity for free item
+                lst_price: 0, // Free items have 0 price
+                total: 0, // Free items have 0 total
+                image_128: product.image_128,
+                isFreeItem: true, // Mark this as a free item
+                ruleDescription: 'Item Refund Exchange', // Add description for tracking
+                lot_id: freeLotId, // Use available lot ID
+                lot_name: freeLotName, // Use available lot name
+                lot_qty_available: null,
+                pack_lot_ids: freePackLotIds, // Use available lot distribution
+              };
+
+              updatedItems.push(freeItem);
+              console.log('✅ Added free line for item refund:', {
+                productName: product.name,
+                quantity,
+                availableStock: availableQty,
+                refundLotNumber: lotNumber, // User-entered lot for refund
+                freeLotNumbers: freePackLotIds?.map(lot => lot.lot_name).join(', ') || 'No lots'
+              });
+
+              const lotInfo = freeLotName ? ` (Lot: ${freeLotName}${freePackLotIds && freePackLotIds.length > 1 ? ` +${freePackLotIds.length - 1} more` : ''})` : '';
+              alertMessage += `\n\n🎁 FREE LINE ADDED: +${quantity} ${product.name}${lotInfo} (Stock: ${availableQty} available)`;
+            } else {
+              // ❌ Insufficient stock - only refund line
+              console.warn('⚠️ Insufficient stock for free line:', {
+                productName: product.name,
+                requestedQty: quantity,
+                availableQty
+              });
+
+              alertMessage += `\n\n⚠️ INSUFFICIENT STOCK: Cannot add free line for ${product.name}. Available: ${availableQty}, Needed: ${quantity}. Only refund line added.`;
+            }
+          }
+        } catch (stockCheckError) {
+          console.error('❌ Error checking stock for free line:', stockCheckError);
+          alertMessage += '\n\nNote: Could not check stock availability - only refund line added.';
+        }
+      }
+
+      // Update the order with all items (refund + free if applicable)
+      dispatch(setCurrentItems(updatedItems));
+
+      // Reset states
+      setSelectedRefundProduct(null);
+      setShowRefundModal(false);
+      setShowLotModal(false);
+
+      // Show comprehensive alert
+      Alert.alert(
+        'Refund Processed',
+        alertMessage,
+        [{ text: 'OK', style: 'default' }]
+      );
+
+    } catch (error) {
+      console.error('❌ Error processing refund:', error);
+      Alert.alert('Error', 'Failed to process refund. Please try again.');
+    }
   };
 
   const handleMoreButtonPress = () => {
