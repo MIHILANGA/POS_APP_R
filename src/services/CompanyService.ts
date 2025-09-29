@@ -285,7 +285,7 @@ export class CompanyService {
         website: company.website,
         vat: company.vat,
         logo: company.logo,
-        currencySymbol: company.currencySymbol || 'Rs',
+        currencySymbol: company.currencySymbol || 'LKR',
       };
     } catch (error) {
       console.error('❌ Error getting company for receipt:', error);

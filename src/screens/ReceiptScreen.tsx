@@ -299,7 +299,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             website: company.website || null,
             vat: company.vat || null,
             logo: companyLogo,
-            currencySymbol: company.currency_symbol || 'Rs',
+            currencySymbol: company.currency_symbol || 'LKR',
           });
           return;
         }

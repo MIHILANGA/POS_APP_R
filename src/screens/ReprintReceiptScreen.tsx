@@ -544,7 +544,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     website: null,
                     vat: null,
                     logo: null,
-                    currencySymbol: 'Rs',
+                    currencySymbol: 'LKR',
                 });
 
                 // Fallback order lines

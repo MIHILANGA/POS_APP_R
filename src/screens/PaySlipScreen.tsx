@@ -467,7 +467,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                         <View style={styles.amountSection}>
                             <Text style={styles.amountLabel}>Total Amount</Text>
                             <Text style={styles.amountValue}>
-                                {companyData?.currencySymbol || 'Rs'} {paymentData.amount.toFixed(2)}
+                                {companyData?.currencySymbol || 'LKR'} {paymentData.amount.toFixed(2)}
                             </Text>
                         </View>
 
