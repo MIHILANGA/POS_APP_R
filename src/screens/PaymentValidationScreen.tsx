@@ -11,7 +11,10 @@ import {
   Modal,
   FlatList,
   ActivityIndicator,
+  StatusBar,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ArrowLeftIcon,
@@ -43,6 +46,9 @@ interface PaymentValidationScreenProps {
 export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = ({
   navigation,
 }) => {
+  // Get safe area insets
+  const insets = useSafeAreaInsets();
+  
   // Form state
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
@@ -295,6 +301,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
+        <StatusBar 
+          barStyle="light-content" 
+          backgroundColor="#875A7B" 
+          translucent={false}
+        />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#875A7B" />
           <Text style={styles.loadingText}>Loading...</Text>
@@ -305,9 +316,21 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView style={styles.scrollView}>
+      <StatusBar 
+        barStyle="light-content" 
+        backgroundColor="#875A7B" 
+        translucent={false}
+      />
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom, 20),
+        }}
+      >
         {/* Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, {
+          paddingTop: Math.max(insets.top, 15),
+        }]}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => navigation.goBack()}
@@ -518,10 +541,11 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: '#875A7B',
-    padding: 15,
-    paddingTop: 40,
+    paddingHorizontal: 15,
+    paddingBottom: 15,
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 60,
   },
   backButton: {
     marginRight: 15,

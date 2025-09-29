@@ -450,6 +450,11 @@ export class DirectPaymentService {
             '⚠️ Failed to sync payment to Odoo, will retry later:',
             syncError,
           );
+          console.warn('Sync error details:', {
+            error: syncError instanceof Error ? syncError.message : syncError,
+            paymentReference: reference,
+            stack: syncError instanceof Error ? syncError.stack : undefined,
+          });
           // Keep as unsynced, will be synced later
         }
       }
@@ -496,6 +501,13 @@ export class DirectPaymentService {
         throw new Error('Server address or session ID not found');
       }
 
+      console.log('🔄 Starting payment sync to Odoo:', {
+        reference: payment.reference,
+        customerId: paymentData.customerId,
+        amount: paymentData.amount,
+        journalId: paymentData.journalId,
+      });
+
       // Prepare payment data for Odoo account.payment model
       const odooPaymentData = {
         name: payment.reference, // Payslip reference in the name field
@@ -530,26 +542,66 @@ export class DirectPaymentService {
         }),
       });
 
-      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      let data;
+      try {
+        data = await response.json();
+      } catch (parseError) {
+        console.error('❌ Failed to parse response as JSON:', parseError);
+        throw new Error('Invalid JSON response from server');
+      }
 
       if (data.error) {
         console.error('💥 Odoo API Error Details:', {
           error: data.error,
           paymentData: odooPaymentData,
+          response: data,
         });
-        throw new Error(
-          data.error.message || data.error.data?.message || 'Odoo API error',
-        );
+        
+        // Extract more detailed error information
+        let errorMessage = 'Odoo API error';
+        if (data.error.message) {
+          errorMessage = data.error.message;
+        } else if (data.error.data?.message) {
+          errorMessage = data.error.data.message;
+        } else if (data.error.data?.arguments?.[0]) {
+          errorMessage = data.error.data.arguments[0];
+        }
+        
+        throw new Error(errorMessage);
+      }
+
+      if (!data.result && data.result !== 0) {
+        console.error('💥 Unexpected Odoo response format:', data);
+        throw new Error('Invalid response from Odoo - no result field');
       }
 
       const paymentId = data.result;
+      console.log('✅ Payment created in Odoo with ID:', paymentId);
 
       // Post the payment (confirm it)
-      await this.postPaymentInOdoo(paymentId);
+      try {
+        await this.postPaymentInOdoo(paymentId);
+        console.log('✅ Payment posted successfully in Odoo:', paymentId);
+      } catch (postError) {
+        console.warn('⚠️ Payment created but failed to post in Odoo:', {
+          paymentId,
+          error: postError instanceof Error ? postError.message : postError,
+        });
+        // Don't throw error here - payment was created successfully
+        // The posting failure can be handled separately if needed
+      }
 
       return paymentId;
     } catch (error) {
-      console.error('❌ Error syncing payment to Odoo:', error);
+      console.error('❌ Error syncing payment to Odoo:', {
+        reference: payment.reference,
+        error: error instanceof Error ? error.message : error,
+        stack: error instanceof Error ? error.stack?.substring(0, 300) : undefined,
+      });
       throw error;
     }
   }
@@ -585,10 +637,36 @@ export class DirectPaymentService {
         }),
       });
 
-      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      let data;
+      try {
+        data = await response.json();
+      } catch (parseError) {
+        console.error('❌ Failed to parse post response as JSON:', parseError);
+        throw new Error('Invalid JSON response from server during post');
+      }
 
       if (data.error) {
-        throw new Error(data.error.message || 'Failed to post payment');
+        console.error('💥 Error posting payment in Odoo:', {
+          error: data.error,
+          paymentId,
+          response: data,
+        });
+        
+        // Extract detailed error information
+        let errorMessage = 'Failed to post payment';
+        if (data.error.message) {
+          errorMessage = data.error.message;
+        } else if (data.error.data?.message) {
+          errorMessage = data.error.data.message;
+        } else if (data.error.data?.arguments?.[0]) {
+          errorMessage = data.error.data.arguments[0];
+        }
+        
+        throw new Error(errorMessage);
       }
 
       console.log('✅ Payment posted in Odoo:', paymentId);
@@ -701,6 +779,19 @@ export class DirectPaymentService {
             `❌ Failed to sync payment ${payment.reference}:`,
             error,
           );
+          
+          // Log detailed error information
+          if (error instanceof Error) {
+            console.error('Error details:', {
+              name: error.name,
+              message: error.message,
+              stack: error.stack?.substring(0, 500), // Limit stack trace length
+            });
+          } else {
+            console.error('Non-Error object thrown:', error);
+          }
+          
+          // Continue with next payment rather than failing the entire sync
         }
       }
 
