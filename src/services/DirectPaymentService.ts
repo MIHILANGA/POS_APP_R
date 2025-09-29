@@ -97,15 +97,167 @@ export class DirectPaymentService {
   }
 
   /**
+   * Get current user ID from AsyncStorage
+   */
+  private static async getCurrentUserId(): Promise<number | null> {
+    try {
+      const userIdStr = await AsyncStorage.getItem('user_id');
+      if (userIdStr) {
+        return parseInt(userIdStr, 10);
+      }
+      return null;
+    } catch (error) {
+      console.error('Error getting current user ID:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get session info for API calls
+   */
+  private static async getSessionInfo(): Promise<{ serverAddress: string; session_id: string; user_id: number }> {
+    const serverAddress = await AsyncStorage.getItem('server_address');
+    const session_id = await AsyncStorage.getItem('session_id');
+    const user_id = await this.getCurrentUserId();
+
+    console.log('🔍 Session info check:', {
+      hasServerAddress: !!serverAddress,
+      hasSessionId: !!session_id,
+      hasUserId: !!user_id,
+      serverAddress: serverAddress ? `${serverAddress.substring(0, 20)}...` : 'null',
+      userId: user_id,
+    });
+
+    if (!serverAddress || !session_id || !user_id) {
+      const missing = [];
+      if (!serverAddress) missing.push('server_address');
+      if (!session_id) missing.push('session_id');
+      if (!user_id) missing.push('user_id');
+      
+      throw new Error(`Missing required session data: ${missing.join(', ')}`);
+    }
+
+    return { serverAddress, session_id, user_id };
+  }
+
+  /**
    * Get all available journals for payment selection
-   * Only returns journals with is_allow_for_app=True (now filtered at server level)
+   * Filters by is_allow_for_app=True and current user in allowed_users list
    */
   static async getAvailableJournals(): Promise<Journal[]> {
     try {
-      // Get all active journals (now already filtered by is_allow_for_app=true from server)
+      console.log('🏦 Fetching user-specific journals...');
+      
+      // Check if we have session data for server call
+      let canUseServerCall = false;
+      let sessionInfo = null;
+      
+      try {
+        sessionInfo = await this.getSessionInfo();
+        canUseServerCall = true;
+        console.log('✅ Session data available, will fetch from server');
+      } catch (sessionError: any) {
+        console.warn('⚠️ Session data missing, will use local journals only:', sessionError.message);
+        canUseServerCall = false;
+      }
+
+      // If we can't make server call, use local journals immediately
+      if (!canUseServerCall) {
+        console.log('🔄 Using local journals due to missing session data');
+        return this.getLocalJournals();
+      }
+
+      // Make server call with session data
+      const { serverAddress, session_id, user_id } = sessionInfo!;
+
+      // Fetch journals with user filtering from Odoo
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'account.journal',
+          method: 'search_read',
+          args: [
+            [
+              ['is_allow_for_app', '=', true],
+              ['allowed_users', 'in', [user_id]], // Filter by current user in allowed_users
+              ['type', 'in', ['cash', 'bank']], // Only cash and bank journals
+            ],
+            ['id', 'name', 'code', 'type', 'is_allow_for_app', 'allowed_users']
+          ],
+          kwargs: { limit: 100 },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/account.journal/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      
+      if (data.error) {
+        console.error('❌ Error fetching user journals:', data.error);
+        // Fallback to local journals if server call fails
+        return this.getLocalJournals();
+      }
+
+      const serverJournals = data.result || [];
+      console.log(`✅ Fetched ${serverJournals.length} user-allowed journals from server`);
+      console.log('� User-allowed journals:', serverJournals.map((j: any) => ({
+        id: j.id,
+        name: j.name,
+        code: j.code,
+        type: j.type,
+        allowedUsers: j.allowed_users?.length || 0,
+      })));
+
+      // Convert server journals to local Journal objects (simplified)
+      const convertedJournals: Journal[] = serverJournals.map((j: any) => ({
+        id: `journal_${j.id}`,
+        odooId: j.id,
+        name: j.name,
+        code: j.code || '',
+        type: j.type,
+        isAllowForApp: true, // Already filtered by this
+        isActive: true,
+        isPosJournal: j.type === 'cash' || j.type === 'bank',
+      } as Journal));
+
+      if (convertedJournals.length === 0) {
+        console.warn('⚠️ No user-allowed journals found! Check:');
+        console.warn(`   1. User ID ${user_id} is in allowed_users list of journals`);
+        console.warn('   2. Journals have is_allow_for_app=True');
+        console.warn('   3. Journals are of type cash or bank');
+        
+        // If no server journals, try local as final fallback
+        console.log('🔄 No server journals found, trying local fallback...');
+        return this.getLocalJournals();
+      }
+
+      return convertedJournals;
+    } catch (error) {
+      console.error('❌ Error fetching user-allowed journals:', error);
+      console.log('🔄 Falling back to local journals...');
+      return this.getLocalJournals();
+    }
+  }
+
+  /**
+   * Fallback method to get local journals (existing logic)
+   */
+  private static async getLocalJournals(): Promise<Journal[]> {
+    try {
+      // Get all active journals from local database
       const journals = await PaymentRepository.getActiveJournals();
 
-      // Filter for payment-relevant journal types (cash, bank) - optional additional filtering
+      // Filter for payment-relevant journal types
       const paymentJournals = journals.filter(
         journal =>
           journal.type === 'cash' ||
@@ -113,25 +265,10 @@ export class DirectPaymentService {
           journal.isPosJournal,
       );
 
-      console.log('💳 Available app-allowed payment journals:', paymentJournals.length);
-      console.log('📋 Journal details:', paymentJournals.map(j => ({
-        id: j.odooId,
-        name: j.name,
-        type: j.type,
-        isAllowForApp: j.isAllowForApp,
-        isActive: j.isActive,
-      })));
-      
-      if (paymentJournals.length === 0) {
-        console.warn('⚠️ No app-allowed journals found! Check:');
-        console.warn('   1. Journals in Odoo have is_allow_for_app=True');
-        console.warn('   2. Journal sync completed successfully');
-        console.warn('   3. Journals are of type cash or bank');
-      }
-      
+      console.log('💳 Local fallback journals:', paymentJournals.length);
       return paymentJournals;
     } catch (error) {
-      console.error('Error fetching available journals:', error);
+      console.error('Error fetching local journals:', error);
       return [];
     }
   }
