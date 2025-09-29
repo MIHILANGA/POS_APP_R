@@ -232,7 +232,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     </Text>
                 </View>
                 <View style={styles.orderAmount}>
-                    <Text style={styles.amountText}>Rs {item.amount_total.toFixed(2)}</Text>
+                    <Text style={styles.amountText}>LKR {item.amount_total.toFixed(2)}</Text>
                     <View style={[
                         styles.statusBadge,
                         { backgroundColor: getStatusColor(item.state) },
@@ -347,7 +347,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         {searchQuery ? ` for "${searchQuery}"` : ''}
                     </Text>
                     <Text style={styles.totalAmountText}>
-                        Rs {totalAmount.toFixed(2)}
+                        LKR {totalAmount.toFixed(2)}
                     </Text>
                 </View>
             </View>

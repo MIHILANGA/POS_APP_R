@@ -142,7 +142,7 @@ export const getCompanyCurrency = (company: CompanyDetails | null): {
   symbol: string;
 } => {
   return {
-    name: company?.currency_name || 'Unknown',
-    symbol: company?.currency_symbol || '$',
+    name: company?.currency_name || 'Sri Lankan Rupee',
+    symbol: company?.currency_symbol || 'LKR',
   };
 };

@@ -331,7 +331,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         {(item.total_due || 0) > 0 && (
           <View style={styles.outstandingContainer}>
             <Text style={styles.outstandingLabel}>Outstanding:</Text>
-            <Text style={styles.outstandingAmount}>Rs. {item.total_due?.toFixed(2)}</Text>
+            <Text style={styles.outstandingAmount}>LKR {item.total_due?.toFixed(2)}</Text>
           </View>
         )}
       </TouchableOpacity>
