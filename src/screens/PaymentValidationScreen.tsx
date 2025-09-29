@@ -85,7 +85,21 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const loadInitialData = async () => {
     setIsLoading(true);
     try {
-      // Load customers and journals from local database
+      // Debug: Check session data availability
+      const serverAddress = await AsyncStorage.getItem('server_address');
+      const sessionId = await AsyncStorage.getItem('session_id');
+      const userId = await AsyncStorage.getItem('user_id');
+      
+      console.log('🔍 PaymentValidationScreen - Session data check:', {
+        hasServerAddress: !!serverAddress,
+        hasSessionId: !!sessionId,
+        hasUserId: !!userId,
+        serverAddress: serverAddress ? `${serverAddress.substring(0, 30)}...` : 'null',
+        sessionId: sessionId ? `${sessionId.substring(0, 10)}...` : 'null',
+        userId: userId,
+      });
+
+      // Load customers and user-specific journals
       const [customersData, journalsData] = await Promise.all([
         CustomerService.fetchCustomers(),
         DirectPaymentService.getAvailableJournals(),
@@ -98,9 +112,27 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         customers: customersData.length,
         journals: journalsData.length,
       });
+
+      // Show warning if no journals are available for the user
+      if (journalsData.length === 0) {
+        setTimeout(() => {
+          Alert.alert(
+            'No Journals Available',
+            'No journals are available. This could be due to:\n\n' +
+            '• Missing login session (please login again)\n' +
+            '• No journals configured for your user account\n' +
+            '• Network connectivity issues\n\n' +
+            'Please try logging in again or contact your administrator to:\n' +
+            '1. Set journals as "Allow for POS App"\n' +
+            '2. Add your user to the "Allowed Users" list\n' +
+            '3. Ensure journals are of type Cash or Bank',
+            [{ text: 'OK' }]
+          );
+        }, 500);
+      }
     } catch (error) {
       console.error('Error loading initial data:', error);
-      Alert.alert('Error', 'Failed to load data');
+      Alert.alert('Error', 'Failed to load data. Please check your internet connection and try again.');
     } finally {
       setIsLoading(false);
     }
@@ -331,17 +363,28 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
           {/* Journal Selection */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Journal *</Text>
+            <Text style={styles.label}>Journal * {journals.length > 0 && <Text style={styles.countText}>({journals.length} available)</Text>}</Text>
             <TouchableOpacity
-              style={styles.selector}
-              onPress={() => setShowJournalModal(true)}
+              style={[styles.selector, journals.length === 0 && styles.disabledSelector]}
+              onPress={() => journals.length > 0 && setShowJournalModal(true)}
+              disabled={journals.length === 0}
             >
-              <BankIcon width={20} height={20} color="#666" />
-              <Text style={[styles.selectorText, !selectedJournal && styles.placeholder]}>
-                {selectedJournal ? selectedJournal.name : 'Select journal'}
+              <BankIcon width={20} height={20} color={journals.length > 0 ? '#666' : '#ccc'} />
+              <Text style={[
+                styles.selectorText, 
+                !selectedJournal && styles.placeholder,
+                journals.length === 0 && styles.disabledText
+              ]}>
+                {selectedJournal ? selectedJournal.name : 
+                 journals.length === 0 ? 'No journals available for your account' : 'Select journal'}
               </Text>
-              <ChevronDownIcon width={16} height={16} color="#666" />
+              <ChevronDownIcon width={16} height={16} color={journals.length > 0 ? '#666' : '#ccc'} />
             </TouchableOpacity>
+            {journals.length === 0 && (
+              <Text style={styles.helpText}>
+                Contact admin to configure journal permissions for your account
+              </Text>
+            )}
           </View>
 
           {/* Payment Method Selection */}
@@ -759,6 +802,17 @@ const styles = StyleSheet.create({
   modalItemSubtext: {
     fontSize: 14,
     color: '#666',
+    marginTop: 4,
+  },
+  countText: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: 'normal',
+  },
+  helpText: {
+    fontSize: 12,
+    color: '#999',
+    fontStyle: 'italic',
     marginTop: 4,
   },
 });
