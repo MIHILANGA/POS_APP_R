@@ -2891,7 +2891,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
+                                ? 'Daily target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
                             </Text>
                           </View>
@@ -2921,7 +2921,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
+                                ? 'Monthly target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
                             </Text>
                           </View>
@@ -2944,7 +2944,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         </Text>
                         <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            📋 Your Current Bills:
+                            Your Current Bills:
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
                             Today: {comprehensiveAchievement.bill_daily_achievement} bills{'\n'}
@@ -2978,7 +2978,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
+                                ? 'Daily target achieved!' 
                                 : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
                             </Text>
                           </View>
@@ -3008,7 +3008,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
+                                ? 'Monthly target achieved!' 
                                 : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
                             </Text>
                           </View>
@@ -3031,11 +3031,14 @@ const ProductScreen = ({ route, navigation }: any) => {
                         </Text>
                         <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            📦 Your Current SKU Value:
+                            Your Current SKU Coverage:
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)}{'\n'}
-                            This Month: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)}
+                            Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)}%{'\n'}
+                            This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)}%
+                          </Text>
+                          <Text style={{ color: '#856404', fontSize: 10, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }}>
+                            (Unique products sold by you / Total unique products sold)
                           </Text>
                         </View>
                       </View>
@@ -3044,7 +3047,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Daily SKU Target */}
                         {comprehensiveAchievement.sku_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Value Target</Text>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Coverage Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3061,12 +3064,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_daily_target.toFixed(2)}
+                              SKU Coverage: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(2)} remaining`}
+                                ? 'Daily target achieved!' 
+                                : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)}% more coverage needed`}
                             </Text>
                           </View>
                         )}
@@ -3074,7 +3077,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Monthly SKU Target */}
                         {comprehensiveAchievement.sku_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Value Target</Text>
+                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Coverage Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3091,12 +3094,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_monthly_target.toFixed(2)}
+                              SKU Coverage: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(2)} remaining`}
+                                ? 'Monthly target achieved!' 
+                                : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)}% more coverage needed`}
                             </Text>
                           </View>
                         )}
