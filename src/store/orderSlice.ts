@@ -41,16 +41,29 @@ export interface OrderItem {
   ruleDescription?: string;
 }
 
+interface CustomerDiscount {
+  customerId: number;
+  discountPercentage: number;
+  discountAmount: number;
+  appliedRuleId: number | null;
+}
+
 interface OrderState {
   currentItems: OrderItem[];
   sessionId: string | null;
   register: any | null;
+  customerDiscount: CustomerDiscount | null;
+  totalBeforeDiscount: number;
+  totalAfterDiscount: number;
 }
 
 const initialState: OrderState = {
   currentItems: [],
   sessionId: null,
   register: null,
+  customerDiscount: null,
+  totalBeforeDiscount: 0,
+  totalAfterDiscount: 0,
 };
 
 // Memoized Selectors
@@ -78,6 +91,29 @@ export const selectCurrentItemsForSync = createSelector(
       pack_lot_ids: item.pack_lot_ids || [],
       has_lot: !!(item.lot_id || item.lot_name),
     })),
+);
+
+// Discount-related selectors
+export const selectCustomerDiscount = (state: RootState) =>
+  state.order.customerDiscount;
+
+export const selectOrderTotals = createSelector(
+  [
+    selectCurrentItems,
+    (state: RootState) => state.order.customerDiscount,
+  ],
+  (items, customerDiscount) => {
+    const subtotal = items.reduce((sum, item) => sum + item.total, 0);
+    const discountAmount = customerDiscount?.discountAmount || 0;
+    const total = subtotal - discountAmount;
+    
+    return {
+      subtotal,
+      discountAmount,
+      total,
+      discountPercentage: customerDiscount?.discountPercentage || 0,
+    };
+  }
 );
 
 export const orderSlice = createSlice({
@@ -176,11 +212,39 @@ export const orderSlice = createSlice({
         JSON.stringify(action.payload),
       );
     },
+    setCustomerDiscount: (
+      state,
+      action: PayloadAction<CustomerDiscount | null>
+    ) => {
+      state.customerDiscount = action.payload;
+      
+      // Recalculate totals
+      const subtotal = state.currentItems.reduce((sum, item) => sum + item.total, 0);
+      state.totalBeforeDiscount = subtotal;
+      state.totalAfterDiscount = subtotal - (action.payload?.discountAmount || 0);
+      
+      console.log('💰 Redux - Customer discount updated:', {
+        discount: action.payload,
+        totalBeforeDiscount: state.totalBeforeDiscount,
+        totalAfterDiscount: state.totalAfterDiscount,
+      });
+    },
+    clearCustomerDiscount: state => {
+      state.customerDiscount = null;
+      const subtotal = state.currentItems.reduce((sum, item) => sum + item.total, 0);
+      state.totalBeforeDiscount = subtotal;
+      state.totalAfterDiscount = subtotal;
+      
+      console.log('🧹 Redux - Customer discount cleared');
+    },
     clearOrder: state => {
       console.log('🧹 Redux - Clearing order state');
       state.currentItems = [];
       state.sessionId = null;
       state.register = null;
+      state.customerDiscount = null;
+      state.totalBeforeDiscount = 0;
+      state.totalAfterDiscount = 0;
       // Clear from AsyncStorage
       AsyncStorage.removeItem('currentOrderItems');
       AsyncStorage.removeItem('currentSessionInfo');
@@ -188,7 +252,13 @@ export const orderSlice = createSlice({
   },
 });
 
-export const {setCurrentItems, updateItemLotInfo, setSessionInfo, clearOrder} =
-  orderSlice.actions;
+export const {
+  setCurrentItems, 
+  updateItemLotInfo, 
+  setSessionInfo, 
+  setCustomerDiscount, 
+  clearCustomerDiscount, 
+  clearOrder
+} = orderSlice.actions;
 
 export default orderSlice.reducer;

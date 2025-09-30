@@ -22,11 +22,18 @@ import {
   setCurrentItems,
   selectSessionInfo,
   selectCurrentItems,
+  selectCustomerDiscount,
+  selectOrderTotals,
+  setCustomerDiscount,
+  clearCustomerDiscount,
 } from '../store/orderSlice';
 import PricelistService from '../services/PricelistService';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 import FreeIssueService from '../services/FreeIssueService';
+import CustomerDiscountService, { CustomerDiscountRule } from '../services/CustomerDiscountService';
+import { findBestDiscountRule, hasDiscountApplied, updateOrderItemsWithDiscount, restoreOriginalPrices } from '../utils/discountUtils';
+import { debugDiscountService, testDiscountCalculation } from '../utils/discountDebug';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -103,6 +110,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // Use the correct selector to get complete order items with lot info
   const orderItems = useSelector(selectCurrentItems);
   const { register, sessionId } = useSelector(selectSessionInfo);
+  const customerDiscount = useSelector(selectCustomerDiscount);
+  const orderTotals = useSelector(selectOrderTotals);
 
   // 🚀 Performance monitoring refs
   const renderCountRef = useRef(0);
@@ -168,8 +177,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
 
-  // 🚀 Performance optimizations for input handling with refs
+  // � Discount-related state
+  const [customerDiscountRules, setCustomerDiscountRules] = useState<CustomerDiscountRule[]>([]);
+  const [discountCalculating, setDiscountCalculating] = useState(false);
+
+  // �🚀 Performance optimizations for input handling with refs
   const pendingUpdatesRef = useRef<{[key: string]: any}>({});
+  const discountCalculatingRef = useRef(false);
+  const lastDiscountCalculationRef = useRef<{customerId: number, total: number} | null>(null);
   
   // 🚀 Pricing cache to avoid repeated calculations
   const [pricingCache, setPricingCache] = useState<Map<string, number>>(new Map());
@@ -620,9 +635,197 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     });
   }, []);
 
+  // 💰 Load customer discount rules with retry logic
+  const loadCustomerDiscountRules = useCallback(async (customerId: number, retryCount = 0) => {
+    try {
+      // Prevent multiple simultaneous loads for the same customer
+      if (discountCalculating && retryCount === 0) {
+        console.log('💰 Already loading discount rules, skipping...');
+        return customerDiscountRules;
+      }
+
+      setDiscountCalculating(true);
+      console.log('💰 Loading discount rules for customer:', customerId, retryCount > 0 ? `(retry ${retryCount})` : '');
+      
+      // 📱 For offline-first app, always try cache first
+      const allCachedRules = CustomerDiscountService.getCachedDiscountRules();
+      const cachedRules = allCachedRules[customerId] || [];
+      
+      // 🔍 DEBUG: Show all customers with discount rules
+      const customersWithRules = Object.keys(allCachedRules);
+      console.log('🔍 DEBUG: All customers with cached discount rules:', customersWithRules);
+      console.log('🔍 DEBUG: Looking for customer:', customerId, 'Found rules:', cachedRules.length);
+      
+      if (cachedRules.length > 0) {
+        console.log('📋 Using cached discount rules for customer:', customerId, '-', cachedRules.length, 'rules found');
+        console.log('📋 Rule details:', cachedRules.map(rule => `${rule.required_amount} ${rule.formula} ${rule.discount_percentage}%`));
+        setCustomerDiscountRules(cachedRules);
+        return cachedRules;
+      }
+
+      // If no cached rules, check if we can fetch from server
+      const sessionAvailable = await CustomerDiscountService.isSessionAvailable();
+      if (!sessionAvailable) {
+        console.log('� Offline mode: No cached discount rules for customer:', customerId);
+        setCustomerDiscountRules([]);
+        return [];
+      }
+      
+      // Only fetch from server if online and no cache
+      console.log('🌐 No cached rules, fetching from server for customer:', customerId);
+      const rules = await CustomerDiscountService.getCustomerDiscountRules(customerId);
+      setCustomerDiscountRules(rules);
+      
+      console.log('✅ Loaded discount rules from server:', rules.length, 'rules');
+      return rules;
+    } catch (error) {
+      console.error('❌ Error loading customer discount rules:', error);
+      
+      // Retry once if it's a session error and retry count is 0
+      const errorMessage = error instanceof Error ? error.message : '';
+      if (retryCount === 0 && errorMessage.includes('session')) {
+        console.log('🔄 Retrying discount rules fetch after session error...');
+        
+        // Wait a bit and retry
+        setTimeout(() => {
+          loadCustomerDiscountRules(customerId, 1);
+        }, 1000);
+        
+        return [];
+      }
+      
+      // Fall back to cached data
+      const cachedRules = CustomerDiscountService.getCachedDiscountRules()[customerId] || [];
+      setCustomerDiscountRules(cachedRules);
+      console.log('📋 Fallback to cached discount rules:', cachedRules.length, 'rules');
+      return cachedRules;
+    } finally {
+      setDiscountCalculating(false);
+    }
+  }, []);
+
+  // 💰 Calculate and apply customer discount
+  const calculateAndApplyDiscount = useCallback(async (customerId: number, currentOrderItems: any[]) => {
+    try {
+      // Prevent duplicate calculations
+      if (discountCalculatingRef.current) {
+        console.log('💰 Discount calculation already in progress, skipping...');
+        return;
+      }
+
+      // Calculate subtotal
+      const subtotal = currentOrderItems.reduce((sum, item) => sum + (item.total || 0), 0);
+
+      // Check if we already calculated for this customer and total
+      const lastCalc = lastDiscountCalculationRef.current;
+      if (lastCalc && lastCalc.customerId === customerId && lastCalc.total === subtotal) {
+        console.log('💰 Discount already calculated for this customer and total, skipping...');
+        return;
+      }
+
+      discountCalculatingRef.current = true;
+      console.log('💰 Calculating discount for customer:', customerId, 'total:', subtotal);
+
+      if (currentOrderItems.length === 0) {
+        dispatch(clearCustomerDiscount());
+        lastDiscountCalculationRef.current = null;
+        return;
+      }
+
+
+
+      console.log('💰 Order subtotal:', subtotal);
+
+      // Get or load discount rules
+      let rules = customerDiscountRules;
+      if (rules.length === 0) {
+        rules = await loadCustomerDiscountRules(customerId);
+      }
+
+      if (rules.length === 0) {
+        console.log('💰 No discount rules found for customer');
+        dispatch(clearCustomerDiscount());
+        return;
+      }
+
+      // Find applicable discount rule
+      const applicableRule = findBestDiscountRule(rules, subtotal);
+      
+      if (!applicableRule) {
+        console.log('💰 No applicable discount rule found for amount:', subtotal);
+        dispatch(clearCustomerDiscount());
+        return;
+      }
+
+      const discountAmount = (subtotal * applicableRule.discount_percentage) / 100;
+
+      // Set discount in Redux store
+      dispatch(setCustomerDiscount({
+        customerId,
+        discountPercentage: applicableRule.discount_percentage,
+        discountAmount,
+        appliedRuleId: applicableRule.id,
+      }));
+
+      console.log('✅ Applied discount:', {
+        ruleId: applicableRule.id,
+        percentage: applicableRule.discount_percentage,
+        amount: discountAmount,
+        subtotal,
+        finalTotal: subtotal - discountAmount,
+      });
+
+      // Update last calculation ref
+      lastDiscountCalculationRef.current = { customerId, total: subtotal };
+
+    } catch (error) {
+      console.error('❌ Error calculating discount:', error);
+      dispatch(clearCustomerDiscount());
+      lastDiscountCalculationRef.current = null;
+    } finally {
+      discountCalculatingRef.current = false;
+    }
+  }, [customerDiscountRules, loadCustomerDiscountRules, dispatch]);
+
+  // 💰 Calculate discount when customer or order total changes
+  const orderTotal = useMemo(() => 
+    orderItems.reduce((sum, item) => sum + (item.total || 0), 0), 
+    [orderItems]
+  );
+
+  useEffect(() => {
+    if (selectedCustomer?.id && orderItems.length > 0) {
+      console.log('💰 Discount calculation triggered for customer:', selectedCustomer.id, 'total:', orderTotal);
+      
+      // Debounce discount calculation to avoid excessive calls
+      const timeoutId = setTimeout(() => {
+        calculateAndApplyDiscount(selectedCustomer.id, orderItems);
+      }, 500); // Increased debounce time
+
+      return () => clearTimeout(timeoutId);
+    } else {
+      // Clear discount if no customer or no items
+      console.log('💰 Clearing discount - no customer or no items');
+      dispatch(clearCustomerDiscount());
+    }
+  }, [selectedCustomer?.id, orderTotal, calculateAndApplyDiscount, dispatch]);
+
+  // 💰 Clear discount when customer is removed
+  useEffect(() => {
+    if (!selectedCustomer) {
+      dispatch(clearCustomerDiscount());
+      setCustomerDiscountRules([]);
+    }
+  }, [selectedCustomer, dispatch]);
+
   const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomer(customer);
     setShowCustomerModal(false);
+    
+    // Load discount rules for the selected customer
+    if (customer?.id) {
+      loadCustomerDiscountRules(customer.id);
+    }
   };
 
   const handleFreeItemsApply = useCallback((freeItems: FreeIssueItem[], replaceExisting = false) => {
@@ -807,6 +1010,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       sessionId,
       customer: customerData, // This should include total_due balance
       hasFreeItems, // 🆕 Pass free items status as optional info
+      // 💰 Pass discount information
+      discountInfo: customerDiscount,
+      orderTotals: {
+        subtotal: orderTotals.subtotal,
+        discountAmount: orderTotals.discountAmount,
+        discountPercentage: orderTotals.discountPercentage,
+        total: orderTotals.total,
+      },
     });
   };
 
@@ -1421,10 +1632,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Optimized keyExtractor
   const keyExtractor = useCallback((item: any, index: number) => getItemKey(item, index), []);
 
-  // 🚀 Memoized calculations for better performance
+  // 🚀 Memoized calculations for better performance with discount
   const totalAmount = useMemo(() => {
-    return orderItems.reduce((sum, item) => sum + (item.total || 0), 0);
-  }, [orderItems]);
+    // Use Redux orderTotals which includes discount calculation
+    return orderTotals.total;
+  }, [orderTotals.total]);
 
   const isPaymentEnabled = useMemo(() => {
     return selectedCustomer && orderItems.length > 0;
@@ -1532,9 +1744,26 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             index,
           })}
         />
+        {/* Subtotal */}
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total</Text>
-          <Text style={styles.totalAmount}>{totalAmount.toFixed(2)}</Text>
+          <Text style={styles.totalLabel}>Subtotal</Text>
+          <Text style={styles.totalAmount}>{orderTotals.subtotal.toFixed(2)}</Text>
+        </View>
+        
+        {/* Discount Row (only show if discount is applied) */}
+        {customerDiscount && customerDiscount.discountAmount > 0 && (
+          <View style={styles.discountRow}>
+            <Text style={styles.discountLabel}>
+              Discount ({customerDiscount.discountPercentage.toFixed(1)}%)
+            </Text>
+            <Text style={styles.discountAmount}>-{customerDiscount.discountAmount.toFixed(2)}</Text>
+          </View>
+        )}
+        
+        {/* Final Total */}
+        <View style={[styles.totalRow, styles.finalTotalRow]}>
+          <Text style={[styles.totalLabel, styles.finalTotalLabel]}>Total</Text>
+          <Text style={[styles.totalAmount, styles.finalTotalAmount]}>{totalAmount.toFixed(2)}</Text>
         </View>
       </View>
 
@@ -1868,6 +2097,38 @@ const styles = StyleSheet.create({
   totalAmount: {
     fontSize: 18,
     fontWeight: 'bold',
+    color: '#875A7B',
+  },
+  discountRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#fff3cd',
+    borderLeftWidth: 4,
+    borderLeftColor: '#ffc107',
+  },
+  discountLabel: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#856404',
+  },
+  discountAmount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#856404',
+  },
+  finalTotalRow: {
+    borderTopWidth: 3,
+    borderTopColor: '#875A7B',
+    backgroundColor: '#f8f9fa',
+  },
+  finalTotalLabel: {
+    fontSize: 20,
+    color: '#875A7B',
+  },
+  finalTotalAmount: {
+    fontSize: 20,
     color: '#875A7B',
   },
   bottomSection: {

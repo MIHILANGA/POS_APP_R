@@ -1181,7 +1181,7 @@ class SalesTargetService {
             method: 'search_read',
             args: [
               [['target_id', '=', target.id]],
-              ['rep_id', 'target_value']
+              ['user_id', 'target_value']
             ],
             kwargs: { limit: 200 },
           },
@@ -1213,14 +1213,19 @@ class SalesTargetService {
         enrichedTargets.push({
           ...target,
           rep_targets: lines.map((line: any) => ({
-            rep_id: Array.isArray(line.rep_id) ? line.rep_id[0] : line.rep_id,
-            rep_name: Array.isArray(line.rep_id) ? line.rep_id[1] : 'Unknown Rep',
+            rep_id: Array.isArray(line.user_id) ? line.user_id[0] : line.user_id,
+            rep_name: Array.isArray(line.user_id) ? line.user_id[1] : 'Unknown User',
             target_amount: line.target_value || 0,
           })),
         });
       }
 
       console.log('✅ Enriched SKU monthly targets:', enrichedTargets.length);
+      console.log('📊 SKU monthly targets details:', enrichedTargets.map(t => ({
+        id: t.id,
+        name: t.name,
+        rep_targets: t.rep_targets?.map(rt => ({ rep_id: rt.rep_id, target_amount: rt.target_amount }))
+      })));
       return enrichedTargets;
     } catch (error) {
       console.error('❌ Error fetching SKU monthly targets:', error);
@@ -1834,14 +1839,20 @@ class SalesTargetService {
    * Helper method to find user's SKU target from targets array
    */
   private findUserSKUTarget(targets: SKUTarget[], userId: number): number {
+    console.log('🔍 Finding SKU target for user:', userId);
+    console.log('📊 Available targets:', targets.length);
+    
     for (const target of targets) {
+      console.log('🎯 Checking target:', target.id, 'with rep_targets:', target.rep_targets?.length);
       const userTarget = target.rep_targets?.find(
         (rt: any) => rt.rep_id === userId
       );
       if (userTarget) {
+        console.log('✅ Found SKU target for user:', userId, 'amount:', userTarget.target_amount);
         return userTarget.target_amount || 0;
       }
     }
+    console.log('❌ No SKU target found for user:', userId);
     return 0;
   }
 

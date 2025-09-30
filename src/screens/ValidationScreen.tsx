@@ -94,6 +94,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const register = route.params?.register;
   const sessionId = route.params?.sessionId;
   const customer = route.params?.customer; // 🆕 Extract customer data
+  const discountInfo = route.params?.discountInfo; // 💰 Extract discount information
+  const orderTotals = route.params?.orderTotals; // 💰 Extract order totals with discount
 
   // Helper function to safely get customer outstanding amount
   const getCustomerOutstanding = (customerData: any): number => {
@@ -468,6 +470,18 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     try {
       console.log('💳 Starting payment validation with inventory updates...');
 
+      // 💰 Log discount information being processed
+      if (discountInfo) {
+        console.log('💰 Processing order with customer discount:', {
+          customerId: discountInfo.customerId,
+          discountPercentage: discountInfo.discountPercentage,
+          discountAmount: discountInfo.discountAmount,
+          appliedRuleId: discountInfo.appliedRuleId,
+        });
+      } else {
+        console.log('💰 No discount information provided for this order');
+      }
+
       // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
       let creditAmount = 0;
@@ -649,7 +663,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           price: item.price,
           lst_price: item.price,
           total: item.total,
-          discount: 0,
+          // 💰 CRITICAL FIX: Apply customer discount percentage to each line
+          discount: discountInfo?.discountPercentage || 0,
           taxIds: '[]',
           lot_id: item.lot_id || null,
           lot_name: item.lot_name || null,
@@ -675,6 +690,22 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           itemsCount: orderData.items.length,
           paymentsCount: orderData.paymentDetails.length,
           creditAmount: creditAmount,
+
+          // 💰 Discount information
+          discountInfo: discountInfo ? {
+            customerId: discountInfo.customerId,
+            discountPercentage: discountInfo.discountPercentage,
+            discountAmount: discountInfo.discountAmount,
+            appliedRuleId: discountInfo.appliedRuleId,
+          } : null,
+
+          // 💰 Sample line discount values
+          sampleLineDiscounts: orderData.items.slice(0, 3).map(item => ({
+            productName: item.name,
+            discount: item.discount,
+            quantity: item.quantity,
+            price: item.price,
+          })),
 
           // Inventory update summary
           inventoryUpdates: {

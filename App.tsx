@@ -42,6 +42,20 @@ export type RootStackParamList = {
     cashierName: string;
     register: any;
     sessionId: number;
+    customer?: any;
+    hasFreeItems?: boolean;
+    discountInfo?: {
+      customerId: number;
+      discountPercentage: number;
+      discountAmount: number;
+      appliedRuleId: number | null;
+    } | null;
+    orderTotals?: {
+      subtotal: number;
+      discountAmount: number;
+      discountPercentage: number;
+      total: number;
+    };
   };
   Receipt: {
     orderDetails: {
