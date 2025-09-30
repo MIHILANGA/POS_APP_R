@@ -300,36 +300,42 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const loadCompanyData = async () => {
       try {
-        // First try to get company data from the user profile hook
-        if (company && companyLogo) {
-          setCompanyData({
-            name: company.name || 'Your Company Name',
-            address: company.street ? [company.street] : ['Your Company Address'],
-            phone: company.phone || null,
-            email: company.email || null,
-            website: company.website || null,
-            vat: company.vat || null,
-            logo: companyLogo,
-            currencySymbol: company.currency_symbol || 'LKR',
-          });
-          return;
-        }
-
-        // Fallback to the existing CompanyService method
+        // Always use CompanyService for reliable logo data (same as ReprintReceiptScreen)
         const companyFromService = await CompanyService.getCompanyForReceipt();
+        
+        // If we have company logo from user profile hook, use it as backup
+        if (companyFromService && !companyFromService.logo && companyLogo) {
+          companyFromService.logo = companyLogo;
+        }
+        
         setCompanyData(companyFromService);
+        
+        console.log('🏢 Company data loaded for receipt:', {
+          name: companyFromService?.name,
+          hasLogo: !!companyFromService?.logo,
+          logoLength: companyFromService?.logo?.length,
+        });
+        
       } catch (error) {
         console.error('❌ Error loading company data:', error);
-        // Use fallback company data
-        setCompanyData({
-          name: 'Your Company Name',
-          address: ['Your Company Address'],
-          phone: null,
-          email: null,
-          website: null,
-          vat: null,
-          logo: null,
-          currencySymbol: 'Rs',
+        // Use fallback company data with user profile hook data if available
+        const fallbackCompanyData = {
+          name: company?.name || 'Your Company Name',
+          address: company?.street ? [company.street] : ['Your Company Address'],
+          phone: company?.phone || null,
+          email: company?.email || null,
+          website: company?.website || null,
+          vat: company?.vat || null,
+          logo: companyLogo || null,
+          currencySymbol: company?.currency_symbol || 'LKR',
+        };
+        
+        setCompanyData(fallbackCompanyData);
+        
+        console.log('🏢 Using fallback company data:', {
+          name: fallbackCompanyData.name,
+          hasLogo: !!fallbackCompanyData.logo,
+          logoLength: fallbackCompanyData.logo?.length,
         });
       }
     };
@@ -456,6 +462,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // 🆕 Generate HTML receipt content
   const generateReceiptHTML = () => {
+    // Debug logo data
+    console.log('🖨️ Generating receipt HTML with company data:', {
+      hasCompanyData: !!companyData,
+      companyName: companyData?.name,
+      hasLogo: !!companyData?.logo,
+      logoLength: companyData?.logo?.length,
+      logoPrefix: companyData?.logo?.substring(0, 50),
+    });
+    
     const items = displayData.items.map(item => `
       <div style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
