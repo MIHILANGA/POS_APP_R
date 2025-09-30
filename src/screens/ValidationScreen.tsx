@@ -763,6 +763,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             totalAmount: orderData.totalAmount,
             partnerId: customer?.id || null,
             note: orderData.note,
+            // 💰 Add discount information to receipt
+            discountInfo: discountInfo || null,
+            orderTotals: orderTotals || null,
             items: orderData.items.map(item => ({
               id: item.id,
               name: item.name,
@@ -881,8 +884,30 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           showsVerticalScrollIndicator={true}
           onScrollBeginDrag={() => Keyboard.dismiss()}
         >
-        {/* Total Amount Section */}
+        {/* Order Summary Section */}
         <View style={styles.totalSection}>
+          {/* Show discount information if available */}
+          {discountInfo && discountInfo.discountAmount > 0 && (
+            <>
+              <Text style={styles.label}>Subtotal (before discount)</Text>
+              <Text style={styles.subtotalAmount}>LKR {(totalAmount + discountInfo.discountAmount).toFixed(2)}</Text>
+              
+              <View style={styles.discountSummary}>
+                <View style={styles.discountRow}>
+                  <Text style={styles.discountLabel}>
+                    Customer Discount ({discountInfo.discountPercentage.toFixed(1)}%)
+                  </Text>
+                  <Text style={styles.discountAmount}>-LKR {discountInfo.discountAmount.toFixed(2)}</Text>
+                </View>
+                <View style={styles.savingsHighlight}>
+                  <Text style={styles.savingsText}>
+                    🎉 You Save: LKR {discountInfo.discountAmount.toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
+          
           <Text style={styles.label}>Total</Text>
           <Text style={styles.totalAmount}>LKR {totalAmount.toFixed(2)}</Text>
           <Text style={styles.label}>Remaining</Text>
@@ -1347,6 +1372,51 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#4A5568',
     fontWeight: '500',
+  },
+
+  // Discount-related styles
+  subtotalAmount: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#4A5568',
+    marginBottom: 12,
+  },
+  discountSummary: {
+    backgroundColor: '#fff3cd',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#ffc107',
+  },
+  discountRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  discountLabel: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#856404',
+  },
+  discountAmount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#856404',
+  },
+  savingsHighlight: {
+    backgroundColor: '#d4edda',
+    padding: 8,
+    borderRadius: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#c3e6cb',
+  },
+  savingsText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#155724',
   },
 
   // ...rest of existing styles...

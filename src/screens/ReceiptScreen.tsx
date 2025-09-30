@@ -64,6 +64,17 @@ type RouteOrderDetails = {
   totalAmount: number;
   partnerId?: string | number | null;
   note?: string | null;
+  // 💰 Add discount information
+  discountInfo?: {
+    customerId: number;
+    discountPercentage: number;
+    discountAmount: number;
+    appliedRuleId: number;
+  } | null;
+  orderTotals?: {
+    subtotal: number;
+    total: number;
+  } | null;
   items: Array<{
     id: number;
     name: string;
@@ -289,36 +300,42 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const loadCompanyData = async () => {
       try {
-        // First try to get company data from the user profile hook
-        if (company && companyLogo) {
-          setCompanyData({
-            name: company.name || 'Your Company Name',
-            address: company.street ? [company.street] : ['Your Company Address'],
-            phone: company.phone || null,
-            email: company.email || null,
-            website: company.website || null,
-            vat: company.vat || null,
-            logo: companyLogo,
-            currencySymbol: company.currency_symbol || 'LKR',
-          });
-          return;
-        }
-
-        // Fallback to the existing CompanyService method
+        // Always use CompanyService for reliable logo data (same as ReprintReceiptScreen)
         const companyFromService = await CompanyService.getCompanyForReceipt();
+        
+        // If we have company logo from user profile hook, use it as backup
+        if (companyFromService && !companyFromService.logo && companyLogo) {
+          companyFromService.logo = companyLogo;
+        }
+        
         setCompanyData(companyFromService);
+        
+        console.log('🏢 Company data loaded for receipt:', {
+          name: companyFromService?.name,
+          hasLogo: !!companyFromService?.logo,
+          logoLength: companyFromService?.logo?.length,
+        });
+        
       } catch (error) {
         console.error('❌ Error loading company data:', error);
-        // Use fallback company data
-        setCompanyData({
-          name: 'Your Company Name',
-          address: ['Your Company Address'],
-          phone: null,
-          email: null,
-          website: null,
-          vat: null,
-          logo: null,
-          currencySymbol: 'Rs',
+        // Use fallback company data with user profile hook data if available
+        const fallbackCompanyData = {
+          name: company?.name || 'Your Company Name',
+          address: company?.street ? [company.street] : ['Your Company Address'],
+          phone: company?.phone || null,
+          email: company?.email || null,
+          website: company?.website || null,
+          vat: company?.vat || null,
+          logo: companyLogo || null,
+          currencySymbol: company?.currency_symbol || 'LKR',
+        };
+        
+        setCompanyData(fallbackCompanyData);
+        
+        console.log('🏢 Using fallback company data:', {
+          name: fallbackCompanyData.name,
+          hasLogo: !!fallbackCompanyData.logo,
+          logoLength: fallbackCompanyData.logo?.length,
         });
       }
     };
@@ -445,6 +462,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // 🆕 Generate HTML receipt content
   const generateReceiptHTML = () => {
+    // Debug logo data
+    console.log('🖨️ Generating receipt HTML with company data:', {
+      hasCompanyData: !!companyData,
+      companyName: companyData?.name,
+      hasLogo: !!companyData?.logo,
+      logoLength: companyData?.logo?.length,
+      logoPrefix: companyData?.logo?.substring(0, 50),
+    });
+    
     const items = displayData.items.map(item => `
       <div style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -609,6 +635,41 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               width: 30%;
               border-top: 1px solid #ddd;
             }
+            .discount-row {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              padding: 4px 8px;
+              margin-bottom: 8px;
+            }
+            .discount-label {
+              color: #856404;
+              font-weight: 500;
+              font-size: 12px;
+            }
+            .discount-amount {
+              color: #856404;
+              font-weight: bold;
+              font-size: 12px;
+            }
+            .savings-highlight {
+              text-align: center;
+              padding: 4px 8px;
+              border-radius: 4px;
+              margin-bottom: 8px;
+            }
+            .savings-text {
+              color: #155724;
+              font-weight: bold;
+              font-size: 11px;
+            }
+            .subtotal-row {
+              display: flex;
+              justify-content: space-between;
+              margin-bottom: 4px;
+              font-size: 14px;
+              color: #666;
+            }
           </style>
         </head>
         <body>
@@ -662,8 +723,28 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           <div class="divider"></div>
 
-          <!-- Total -->
+          <!-- Total Section with Discount Details -->
           <div class="total-section">
+            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
+              <!-- Subtotal -->
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px;">
+                <span>Subtotal</span>
+                <span>LKR ${(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}</span>
+              </div>
+              
+              <!-- Discount -->
+              <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 4px 8px; border-left: 3px solid #000;">
+                <span style="color: #000; font-weight: 500;">Customer Discount (${orderDetails.discountInfo.discountPercentage.toFixed(1)}%)</span>
+                <span style="color: #000; font-weight: bold;">-LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</span>
+              </div>
+              
+              <!-- You Saved -->
+              <div style="text-align: center; padding: 4px 8px; border-radius: 4px; margin-bottom: 8px;">
+                <span style="color: #000; font-weight: bold; font-size: 12px;">You Saved: LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</span>
+              </div>
+            ` : ''}
+            
+            <!-- Final Total -->
             <div class="total-row">
               <span class="total-label">TOTAL</span>
               <span class="total-amount">LKR ${displayData.amountTotal.toFixed(2)}</span>
@@ -832,6 +913,16 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 <p><strong>Sales Officer:</strong> ${getSalesRepName()}</p>
                 ${getSalesRepContact() ? `<p><strong>Sales Rep Contact:</strong> ${getSalesRepContact()}</p>` : ''}
                 <p><strong>Customer:</strong> ${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</p>
+                
+                ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
+                <div style="padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid #000;">
+                  <p style="margin: 0 0 8px 0; color: #000; font-weight: bold;">🎉 Discount Applied!</p>
+                  <p style="margin: 0; color: #000;"><strong>Subtotal:</strong> LKR ${(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}</p>
+                  <p style="margin: 0; color: #000;"><strong>Customer Discount (${orderDetails.discountInfo.discountPercentage.toFixed(1)}%):</strong> -LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</p>
+                  <p style="margin: 8px 0 0 0; color: #000; font-weight: bold;">You Saved: LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</p>
+                </div>
+                ` : ''}
+                
                 <p><strong>Total Amount:</strong> LKR ${displayData.amountTotal.toFixed(2)}</p>
                 
                 <div style="border: 1px solid #ddd; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
@@ -1557,6 +1648,31 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {/* Total Section */}
             <View style={styles.totalSection}>
+              {/* Show discount information if available */}
+              {orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 && (
+                <>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.subtotalLabel}>Subtotal</Text>
+                    <Text style={styles.subtotalAmount}>
+                      LKR {(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={styles.discountRow}>
+                    <Text style={styles.discountLabel}>
+                      Customer Discount ({orderDetails.discountInfo.discountPercentage.toFixed(1)}%)
+                    </Text>
+                    <Text style={styles.discountAmount}>
+                      -LKR {orderDetails.discountInfo.discountAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={styles.savingsRow}>
+                    <Text style={styles.savingsText}>
+                      🎉 You Saved: LKR {orderDetails.discountInfo.discountAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                </>
+              )}
+              
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>TOTAL</Text>
                 <Text style={styles.totalAmount}>LKR {displayData.amountTotal.toFixed(2)}</Text>
@@ -2139,6 +2255,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
+    textAlign: 'center',
+  },
+
+  // Discount-related styles
+  subtotalLabel: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'right',
+  },
+  subtotalAmount: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'right',
+  },
+  discountRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 2,
+    borderLeftWidth: 3,
+    borderLeftColor: '#ffc107',
+    paddingLeft: 8,
+    backgroundColor: '#fff3cd',
+    marginVertical: 2,
+  },
+  discountLabel: {
+    fontSize: 11,
+    color: '#856404',
+    fontWeight: '500',
+    flex: 1,
+  },
+  discountAmount: {
+    fontSize: 11,
+    color: '#856404',
+    fontWeight: 'bold',
+    textAlign: 'right',
+  },
+  savingsRow: {
+    alignItems: 'center',
+    backgroundColor: '#d4edda',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    marginVertical: 2,
+  },
+  savingsText: {
+    fontSize: 10,
+    color: '#155724',
+    fontWeight: 'bold',
     textAlign: 'center',
   },
 });

@@ -9,6 +9,7 @@ import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import CustomerService from '../services/CustomerService';
 import CustomerDiscountService from '../services/CustomerDiscountService';
+import NotVisitReasonsService from '../services/NotVisitReasonsService';
 import { FreeIssueService } from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
@@ -31,6 +32,7 @@ import {
   PackageIcon,
   TrashIcon,
 } from '../components/common/SvgIcons';
+import CustomerNotVisitModal from '../components/CustomerNotVisitModal';
 import database from '../database';
 import Product from '../database/models/Product';
 import {Q} from '@nozbe/watermelondb'; // 🚀 Add Q import
@@ -76,6 +78,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [showTargetsModal, setShowTargetsModal] = useState(false);
+  const [showCustomerNotVisitModal, setShowCustomerNotVisitModal] = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
   const [salesAchievement, setSalesAchievement] = useState<SalesAchievement | null>(null);
   const [comprehensiveAchievement, setComprehensiveAchievement] = useState<ComprehensiveAchievement | null>(null);
   const [loadingTargets, setLoadingTargets] = useState(false);
@@ -192,6 +196,30 @@ const ProductScreen = ({ route, navigation }: any) => {
       setPreloadingStatus(null);
     }
   }, [paymentMethodsPreloaded, sessionId]);
+
+  // Load customers for the Not Visit modal
+  const loadCustomersForModal = useCallback(async () => {
+    try {
+      console.log('🚀 Loading customers for Not Visit modal...');
+      const { customers: customerList } = await CustomerService.loadLocalData();
+      setCustomers(customerList);
+      console.log(`✅ Loaded ${customerList.length} customers for Not Visit modal`);
+    } catch (error) {
+      console.error('❌ Error loading customers for modal:', error);
+      setCustomers([]);
+    }
+  }, []);
+
+  // Test function to check not visit reasons service
+  const testNotVisitReasonsService = useCallback(async () => {
+    try {
+      console.log('🧪 Testing NotVisitReasonsService...');
+      const reasons = await NotVisitReasonsService.getNotVisitingReasons();
+      console.log('🧪 Test result - reasons:', reasons);
+    } catch (error) {
+      console.error('🧪 Test failed:', error);
+    }
+  }, []);
 
   // 💳 Helper function to check if preloading is complete
   const isPreloadingComplete = useMemo(() => {
@@ -506,6 +534,11 @@ const ProductScreen = ({ route, navigation }: any) => {
         preloadPaymentMethods().catch(error => {
           console.warn('⚠️ Payment method preload failed (non-critical):', error);
         });
+
+        // Test not visit reasons service
+        testNotVisitReasonsService().catch(error => {
+          console.warn('⚠️ NotVisitReasonsService test failed (non-critical):', error);
+        });
       }, 500); // Small delay to let the UI settle first
 
     } catch (error) {
@@ -543,7 +576,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('� Starting comprehensive sync (same as refresh)...');
       
       // Use toast notifications instead of blocking alerts
-      setAutoSyncToast('Step 1/6: Syncing offline customers...');
+      setAutoSyncToast('Step 1/7: Syncing offline customers...');
 
       // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
       let customersSynced = 0;
@@ -572,7 +605,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
 
       // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
-      setAutoSyncToast('Step 2/6: Syncing offline orders...');
+      setAutoSyncToast('Step 2/7: Syncing offline orders...');
       let ordersSynced = 0;
       
       try {
@@ -580,10 +613,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         // 🆕 SMART APPROACH: Multi-stage order sync process
         console.log('🧹 Smart validation: Checking payment method compatibility...');
-        setAutoSyncToast('Step 2/6: Validating payment methods...');
+        setAutoSyncToast('Step 2/7: Validating payment methods...');
         await OdooSyncService.cleanupInvalidPaymentMethodIds();
         
-        setAutoSyncToast('Step 2/6: Syncing offline orders...');
+        setAutoSyncToast('Step 2/7: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
         
         if (syncStatus.unsyncedOrders > 0) {
@@ -597,7 +630,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           // 🔄 Alternative sync for completed orders with invalid payment methods
           if (orderSyncResult.failed > 0) {
             console.log('🔄 Attempting alternative sync for remaining orders...');
-            setAutoSyncToast('Step 2/6: Alternative sync for completed orders...');
+            setAutoSyncToast('Step 2/7: Alternative sync for completed orders...');
             
             const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
             if (alternativeResult.success > 0) {
@@ -624,7 +657,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
 
       // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
-      setAutoSyncToast('Step 3/6: Syncing offline payments...');
+      setAutoSyncToast('Step 3/7: Syncing offline payments...');
       let paymentsSynced = 0;
       
       try {
@@ -642,9 +675,21 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in payment sync phase:', error);
       }
 
-      // 🆕 PHASE 4: Sync products and categories
-      setAutoSyncToast('Step 4/6: Fetching products and categories...');
-      console.log('📦 PHASE 4: Syncing products and categories...');
+      // 🆕 PHASE 4: Sync customer not visit reasons
+      setAutoSyncToast('Step 4/7: Syncing customer not visit reasons...');
+      let notVisitReasonsSynced = 0;
+      
+      try {
+        console.log('📝 PHASE 4: Syncing not visit reasons...');
+        notVisitReasonsSynced = await NotVisitReasonsService.syncPendingNotVisitReasons();
+        console.log(`✅ Not visit reasons sync completed: ${notVisitReasonsSynced} reasons synced`);
+      } catch (error) {
+        console.error('❌ Error in not visit reasons sync phase:', error);
+      }
+
+      // 🆕 PHASE 5: Sync products and categories
+      setAutoSyncToast('Step 5/7: Fetching products and categories...');
+      console.log('📦 PHASE 5: Syncing products and categories...');
 
       // Use ProductService to sync with server
       const syncResult = await ProductService.syncWithServer();
@@ -668,8 +713,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         // Don't fail the entire sync if pricelist sync fails
       }
 
-      // 🆕 PHASE 5: Sync pricelists and payment methods
-      setAutoSyncToast('Step 5/6: Syncing pricelists and payment methods...');
+      // 🆕 PHASE 6: Sync pricelists and payment methods
+      setAutoSyncToast('Step 6/7: Syncing pricelists and payment methods...');
       try {
         console.log('💰 PHASE 5: Syncing pricelist data...');
         const pricelistService = PricelistService.getInstance();
@@ -689,8 +734,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in pricelist and payment methods sync phase:', error);
       }
 
-      // 🆕 PHASE 6: Sync additional data (customers from Odoo, free issue data)
-      setAutoSyncToast('Step 6/6: Syncing additional data...');
+      // 🆕 PHASE 7: Sync additional data (customers from Odoo, free issue data)
+      setAutoSyncToast('Step 7/7: Syncing additional data...');
       try {
         console.log('🎁 PHASE 6: Syncing free issue data...');
         await FreeIssueService.fetchAndStoreFreeIssueData();
@@ -862,7 +907,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('🌐 Online - Starting comprehensive sync with Odoo server...');
 
         // Show sync status to user
-        setAutoSyncToast('Step 1/6: Syncing offline customers...');
+        setAutoSyncToast('Step 1/7: Syncing offline customers...');
 
         // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
         let customersSynced = 0;
@@ -891,7 +936,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
 
         // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
-        setAutoSyncToast('Step 2/6: Syncing offline orders...');
+        setAutoSyncToast('Step 2/7: Syncing offline orders...');
         let ordersSynced = 0;
         
         try {
@@ -899,10 +944,10 @@ const ProductScreen = ({ route, navigation }: any) => {
           
           // 🆕 SMART APPROACH: Multi-stage order sync process
           console.log('🧹 Smart validation: Checking payment method compatibility...');
-          setAutoSyncToast('Step 2/6: Validating payment methods...');
+          setAutoSyncToast('Step 2/7: Validating payment methods...');
           await OdooSyncService.cleanupInvalidPaymentMethodIds();
           
-          setAutoSyncToast('Step 2/6: Syncing offline orders...');
+          setAutoSyncToast('Step 2/7: Syncing offline orders...');
           const syncStatus = await OdooSyncService.getSyncStatus();
           
           if (syncStatus.unsyncedOrders > 0) {
@@ -916,7 +961,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             // 🔄 Alternative sync for completed orders with invalid payment methods
             if (orderSyncResult.failed > 0) {
               console.log('🔄 Attempting alternative sync for remaining orders...');
-              setAutoSyncToast('Step 2/6: Alternative sync for completed orders...');
+              setAutoSyncToast('Step 2/7: Alternative sync for completed orders...');
               
               const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
               if (alternativeResult.success > 0) {
@@ -943,7 +988,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
 
         // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
-        setAutoSyncToast('Step 3/6: Syncing offline payments...');
+        setAutoSyncToast('Step 3/7: Syncing offline payments...');
         let paymentsSynced = 0;
         
         try {
@@ -961,9 +1006,21 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error in payment sync phase:', error);
         }
 
-        // 🆕 PHASE 4: Sync products and categories
-        setAutoSyncToast('Step 4/6: Fetching products and categories...');
-        console.log('📦 PHASE 4: Syncing products and categories...');
+        // 🆕 PHASE 4: Sync customer not visit reasons
+        setAutoSyncToast('Step 4/7: Syncing customer not visit reasons...');
+        let notVisitReasonsSynced = 0;
+        
+        try {
+          console.log('📝 PHASE 4: Syncing not visit reasons...');
+          notVisitReasonsSynced = await NotVisitReasonsService.syncPendingNotVisitReasons();
+          console.log(`✅ Not visit reasons sync completed: ${notVisitReasonsSynced} reasons synced`);
+        } catch (error) {
+          console.error('❌ Error in not visit reasons sync phase:', error);
+        }
+
+        // 🆕 PHASE 5: Sync products and categories
+        setAutoSyncToast('Step 5/7: Fetching products and categories...');
+        console.log('📦 PHASE 5: Syncing products and categories...');
         try {
           const productSyncResult = await ProductService.syncWithServer();
           console.log('✅ Products synced:', {
@@ -975,8 +1032,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error syncing products:', error);
         }
 
-        // 🆕 PHASE 5: Sync pricelists and payment methods
-        setAutoSyncToast('Step 5/6: Syncing pricelists and payment methods...');
+        // 🆕 PHASE 6: Sync pricelists and payment methods
+        setAutoSyncToast('Step 6/7: Syncing pricelists and payment methods...');
         try {
           console.log('💰 PHASE 5: Syncing pricelist data...');
           const pricelistService = PricelistService.getInstance();
@@ -996,8 +1053,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error in pricelist and payment methods sync phase:', error);
         }
 
-        // 🆕 PHASE 6: Sync additional data (customers from Odoo, free issue data)
-        setAutoSyncToast('Step 6/6: Syncing additional data...');
+        // 🆕 PHASE 7: Sync additional data (customers from Odoo, free issue data)
+        setAutoSyncToast('Step 7/7: Syncing additional data...');
         try {
           console.log('🎁 PHASE 6: Syncing free issue data...');
           await FreeIssueService.fetchAndStoreFreeIssueData();
@@ -2708,6 +2765,17 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={async () => {
+                setShowActionModal(false);
+                await loadCustomersForModal();
+                setShowCustomerNotVisitModal(true);
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={{
                 padding: 20,
                 borderBottomWidth: 1,
@@ -2891,7 +2959,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
+                                ? 'Daily target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
                             </Text>
                           </View>
@@ -2921,7 +2989,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
+                                ? 'Monthly target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
                             </Text>
                           </View>
@@ -2944,7 +3012,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         </Text>
                         <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            📋 Your Current Bills:
+                            Your Current Bills:
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
                             Today: {comprehensiveAchievement.bill_daily_achievement} bills{'\n'}
@@ -2978,7 +3046,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
+                                ? 'Daily target achieved!' 
                                 : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
                             </Text>
                           </View>
@@ -3008,7 +3076,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
+                                ? 'Monthly target achieved!' 
                                 : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
                             </Text>
                           </View>
@@ -3031,11 +3099,14 @@ const ProductScreen = ({ route, navigation }: any) => {
                         </Text>
                         <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            📦 Your Current SKU Value:
+                            Your Current SKU Coverage:
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)}{'\n'}
-                            This Month: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)}
+                            Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)}%{'\n'}
+                            This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)}%
+                          </Text>
+                          <Text style={{ color: '#856404', fontSize: 10, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }}>
+                            (Unique products sold by you / Total unique products sold)
                           </Text>
                         </View>
                       </View>
@@ -3044,7 +3115,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Daily SKU Target */}
                         {comprehensiveAchievement.sku_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Value Target</Text>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Coverage Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3061,12 +3132,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sku_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_daily_target.toFixed(2)}
+                              SKU Coverage: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
-                                ? '🎉 Daily target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(2)} remaining`}
+                                ? 'Daily target achieved!' 
+                                : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)}% more coverage needed`}
                             </Text>
                           </View>
                         )}
@@ -3074,7 +3145,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Monthly SKU Target */}
                         {comprehensiveAchievement.sku_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Value Target</Text>
+                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Coverage Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3091,12 +3162,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sku_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sku_monthly_target.toFixed(2)}
+                              SKU Coverage: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
-                                ? '🎉 Monthly target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(2)} remaining`}
+                                ? 'Monthly target achieved!' 
+                                : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)}% more coverage needed`}
                             </Text>
                           </View>
                         )}
@@ -3129,6 +3200,20 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
       </Modal>
+
+      {/* Customer Not Visit Modal */}
+      <CustomerNotVisitModal
+        visible={showCustomerNotVisitModal}
+        onClose={() => setShowCustomerNotVisitModal(false)}
+        customers={customers}
+      />
+
+      {/* Customer Not Visit Modal */}
+      <CustomerNotVisitModal
+        visible={showCustomerNotVisitModal}
+        onClose={() => setShowCustomerNotVisitModal(false)}
+        customers={customers}
+      />
 
       {/* Auto-sync Toast Notification */}
       {autoSyncToast && (
