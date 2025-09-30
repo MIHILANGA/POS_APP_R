@@ -71,16 +71,21 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
 
     setSubmitting(true);
     try {
-      const success = await NotVisitReasonsService.submitCustomerNotVisitReason({
+      const result = await NotVisitReasonsService.submitCustomerNotVisitReason({
         customer_id: selectedCustomerId,
         reason_id: selectedReasonId,
         additional_details: additionalDetails.trim() || undefined,
       });
 
-      if (success) {
+      if (result.success) {
+        const title = result.isOffline ? 'Saved Offline' : 'Success';
+        const message = result.isOffline 
+          ? 'No internet connection. The not visit reason has been saved locally and will be synced when connection is restored.'
+          : 'Customer not visit reason has been recorded successfully.';
+        
         Alert.alert(
-          'Success',
-          'Customer not visit reason has been recorded successfully.',
+          title,
+          message,
           [
             {
               text: 'OK',
@@ -91,11 +96,14 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
           ]
         );
       } else {
-        Alert.alert('Error', 'Failed to record not visit reason. Please try again.');
+        Alert.alert(
+          'Error', 
+          result.message || 'Failed to record not visit reason. Please try again.'
+        );
       }
     } catch (error) {
       console.error('Error submitting not visit reason:', error);
-      Alert.alert('Error', 'Failed to record not visit reason. Please try again.');
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setSubmitting(false);
     }

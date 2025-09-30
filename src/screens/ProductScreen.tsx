@@ -92,6 +92,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false); // Track if initial data is loaded
   const [isProcessingPayment, setIsProcessingPayment] = useState(false); // Payment button feedback
+  const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0); // Track pending submissions
   
   // 💳 Customer and Payment Method preloading states
   const [customersPreloaded, setCustomersPreloaded] = useState(false);
@@ -207,6 +208,16 @@ const ProductScreen = ({ route, navigation }: any) => {
     } catch (error) {
       console.error('❌ Error loading customers for modal:', error);
       setCustomers([]);
+    }
+  }, []);
+
+  // Update pending not visit submissions count
+  const updatePendingCount = useCallback(async () => {
+    try {
+      const count = await NotVisitReasonsService.getPendingCount();
+      setPendingNotVisitCount(count);
+    } catch (error) {
+      console.error('Error updating pending count:', error);
     }
   }, []);
 
@@ -381,6 +392,13 @@ const ProductScreen = ({ route, navigation }: any) => {
   useEffect(() => {
     dispatch(setSessionInfo({ sessionId, register }));
   }, [dispatch, sessionId, register]);
+
+  // Update pending count when action modal opens or after customer not visit modal closes
+  useEffect(() => {
+    if (showActionModal) {
+      updatePendingCount();
+    }
+  }, [showActionModal, updatePendingCount]);
 
   // Load quantities from currentItems when component mounts and when currentItems change
   useEffect(() => {
@@ -681,8 +699,14 @@ const ProductScreen = ({ route, navigation }: any) => {
       
       try {
         console.log('📝 PHASE 4: Syncing not visit reasons...');
-        notVisitReasonsSynced = await NotVisitReasonsService.syncPendingNotVisitReasons();
-        console.log(`✅ Not visit reasons sync completed: ${notVisitReasonsSynced} reasons synced`);
+        const syncResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
+        notVisitReasonsSynced = syncResult.syncedCount;
+        console.log(`✅ Not visit reasons sync completed: ${syncResult.syncedCount}/${syncResult.totalCount} reasons synced - ${syncResult.message}`);
+        
+        // Update pending count after sync
+        if (syncResult.syncedCount > 0) {
+          await updatePendingCount();
+        }
       } catch (error) {
         console.error('❌ Error in not visit reasons sync phase:', error);
       }
@@ -1012,8 +1036,14 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         try {
           console.log('📝 PHASE 4: Syncing not visit reasons...');
-          notVisitReasonsSynced = await NotVisitReasonsService.syncPendingNotVisitReasons();
-          console.log(`✅ Not visit reasons sync completed: ${notVisitReasonsSynced} reasons synced`);
+          const syncResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
+          notVisitReasonsSynced = syncResult.syncedCount;
+          console.log(`✅ Not visit reasons sync completed: ${syncResult.syncedCount}/${syncResult.totalCount} reasons synced - ${syncResult.message}`);
+          
+          // Update pending count after sync
+          if (syncResult.syncedCount > 0) {
+            await updatePendingCount();
+          }
         } catch (error) {
           console.error('❌ Error in not visit reasons sync phase:', error);
         }
@@ -2734,6 +2764,29 @@ const ProductScreen = ({ route, navigation }: any) => {
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
+            {/* Sync Status Header */}
+            {pendingNotVisitCount > 0 && (
+              <View style={{
+                backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
+                padding: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: '#eee',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Text style={{
+                  fontSize: 14,
+                  color: isOnline ? '#856404' : '#721C24',
+                  textAlign: 'center',
+                  fontWeight: '500',
+                }}>
+                  📋 {pendingNotVisitCount} pending not visit reason{pendingNotVisitCount !== 1 ? 's' : ''}
+                  {isOnline ? ' (will sync automatically)' : ' (waiting for connection)'}
+                </Text>
+              </View>
+            )}
+
             <TouchableOpacity
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
               onPress={() => {
@@ -3204,14 +3257,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       {/* Customer Not Visit Modal */}
       <CustomerNotVisitModal
         visible={showCustomerNotVisitModal}
-        onClose={() => setShowCustomerNotVisitModal(false)}
-        customers={customers}
-      />
-
-      {/* Customer Not Visit Modal */}
-      <CustomerNotVisitModal
-        visible={showCustomerNotVisitModal}
-        onClose={() => setShowCustomerNotVisitModal(false)}
+        onClose={() => {
+          setShowCustomerNotVisitModal(false);
+          updatePendingCount(); // Refresh pending count after closing
+        }}
         customers={customers}
       />
 

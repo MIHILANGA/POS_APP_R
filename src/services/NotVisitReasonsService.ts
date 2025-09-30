@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
 
 export interface NotVisitingReason {
   id: number;
@@ -23,6 +24,8 @@ class NotVisitReasonsService {
   private reasons: NotVisitingReason[] = [];
   private lastSync = 0;
   private readonly CACHE_DURATION = 60 * 60 * 1000; // 1 hour
+  private readonly RETRY_ATTEMPTS = 3;
+  private readonly RETRY_DELAY = 2000; // 2 seconds
 
   private constructor() {}
 
@@ -45,27 +48,34 @@ class NotVisitReasonsService {
       cacheAge: now - this.lastSync 
     });
     
-    // Try to load from cache first
+    // Always load from cache first for offline-first approach
     if (this.reasons.length === 0) {
       console.log('💾 Loading from cache...');
       await this.loadFromCache();
-      console.log('💾 After cache load:', { reasonsCount: this.reasons.length });
     }
 
-    // Check if we need to sync with server (if online and cache is old)
-    if (now - this.lastSync > this.CACHE_DURATION) {
-      console.log('🌐 Cache is old or empty, syncing from server...');
+    // Check network connectivity before trying to sync
+    const isConnected = await this.isOnline();
+    console.log('🌐 Network status:', isConnected ? 'Online' : 'Offline');
+
+    // Only attempt server sync if online and cache is old
+    if (isConnected && (now - this.lastSync > this.CACHE_DURATION)) {
+      console.log('🔄 Attempting to sync reasons from server...');
       try {
         await this.syncReasonsFromServer();
-        console.log('✅ Server sync completed:', { reasonsCount: this.reasons.length });
+        console.log('✅ Successfully synced reasons from server');
       } catch (error) {
         console.log('❌ Failed to sync reasons from server, using cached data:', error);
+        // Continue with cached data - don't fail the operation
       }
+    } else if (!isConnected) {
+      console.log('📴 Offline mode: Using cached reasons only');
     } else {
-      console.log('✅ Using cached data (cache is fresh)');
+      console.log('⏰ Cache is fresh, no sync needed');
     }
 
-    console.log('📋 Returning reasons:', this.reasons);
+    // Always return cached reasons (offline-first approach)
+    console.log('📋 Returning reasons:', this.reasons.length, 'items');
     return this.reasons;
   }
 
@@ -83,6 +93,19 @@ class NotVisitReasonsService {
       }
     } catch (error) {
       console.error('Error loading cached reasons:', error);
+    }
+  }
+
+  /**
+   * Check if device is online
+   */
+  private async isOnline(): Promise<boolean> {
+    try {
+      const netInfo = await NetInfo.fetch();
+      return netInfo.isConnected === true && netInfo.isInternetReachable === true;
+    } catch (error) {
+      console.warn('⚠️ Error checking network status:', error);
+      return false;
     }
   }
 
@@ -163,13 +186,13 @@ class NotVisitReasonsService {
   }
 
   /**
-   * Submit a customer not visit reason
+   * Submit a customer not visit reason with offline-first approach
    */
   async submitCustomerNotVisitReason(data: {
     customer_id: number;
     reason_id: number;
     additional_details?: string;
-  }): Promise<boolean> {
+  }): Promise<{ success: boolean; isOffline: boolean; message?: string }> {
     try {
       const notVisitData: CustomerNotVisitReason = {
         customer_id: data.customer_id,
@@ -177,8 +200,51 @@ class NotVisitReasonsService {
         addtional_details: data.additional_details || '' // Note: field name matches Odoo model (with typo)
       };
 
-      // Try to submit to server first
+      console.log('📝 Submitting not visit reason:', notVisitData);
+
+      // Check network connectivity first
+      const isConnected = await this.isOnline();
+      console.log('🌐 Network status for submission:', isConnected ? 'Online' : 'Offline');
+
+      if (isConnected) {
+        // Try to submit to server with retry mechanism
+        try {
+          const success = await this.submitToServerWithRetry(notVisitData);
+          if (success) {
+            console.log('✅ Successfully submitted not visit reason to server');
+            return { success: true, isOffline: false, message: 'Submitted successfully' };
+          }
+        } catch (error) {
+          console.log('❌ Failed to submit to server after retries, storing locally:', error);
+          // Fall back to offline storage
+        }
+      }
+
+      // Store locally for later sync (either offline or server failed)
+      await this.storeForLaterSync(notVisitData);
+      const message = isConnected 
+        ? 'Server error - saved locally for sync' 
+        : 'Offline - saved locally for sync';
+      
+      console.log('💾 Stored not visit reason locally:', message);
+      return { success: true, isOffline: true, message };
+
+    } catch (error) {
+      console.error('❌ Error submitting customer not visit reason:', error);
+      return { success: false, isOffline: false, message: 'Failed to save not visit reason' };
+    }
+  }
+
+  /**
+   * Submit to server with retry mechanism
+   */
+  private async submitToServerWithRetry(notVisitData: CustomerNotVisitReason): Promise<boolean> {
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= this.RETRY_ATTEMPTS; attempt++) {
       try {
+        console.log(`📡 Submission attempt ${attempt}/${this.RETRY_ATTEMPTS}`);
+        
         const { serverAddress, session_id } = await this.getSessionInfo();
 
         const payload = {
@@ -193,76 +259,210 @@ class NotVisitReasonsService {
           id: new Date().getTime(),
         };
 
-        const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
-          },
-          body: JSON.stringify(payload),
-          credentials: 'include',
-        });
+        // Create timeout controller for better error handling
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
 
-        const data = await response.json();
-        
-        if (data.error) {
-          throw new Error(data.error.data?.message || 'Failed to submit to server');
+        try {
+          const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${session_id}`,
+            },
+            body: JSON.stringify(payload),
+            credentials: 'include',
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeoutId);
+          
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const data = await response.json();
+          
+          if (data.error) {
+            throw new Error(data.error.data?.message || 'Server returned error');
+          }
+
+          if (data.result) {
+            return true; // Success
+          }
+
+          throw new Error('No result returned from server');
+
+        } catch (fetchError) {
+          clearTimeout(timeoutId);
+          throw fetchError;
         }
 
-        if (data.result) {
-          console.log('Successfully submitted not visit reason to server');
-          return true;
-        }
       } catch (error) {
-        console.log('Failed to submit to server, storing locally:', error);
-        // Store locally for later sync
-        await this.storeForLaterSync(notVisitData);
-        return true;
+        lastError = error as Error;
+        console.log(`❌ Attempt ${attempt} failed:`, error);
+        
+        // If this isn't the last attempt, wait before retrying
+        if (attempt < this.RETRY_ATTEMPTS) {
+          console.log(`⏳ Waiting ${this.RETRY_DELAY}ms before retry...`);
+          await new Promise(resolve => setTimeout(resolve, this.RETRY_DELAY));
+        }
       }
-
-      return false;
-    } catch (error) {
-      console.error('Error submitting customer not visit reason:', error);
-      return false;
     }
-  }
 
-  /**
-   * Store not visit reason locally for later sync
+    // All attempts failed
+    throw lastError || new Error('All submission attempts failed');
+  }  /**
+   * Store not visit reason locally for later sync with enhanced metadata
    */
   private async storeForLaterSync(data: CustomerNotVisitReason): Promise<void> {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
-      const pendingReasons: CustomerNotVisitReason[] = existingData ? JSON.parse(existingData) : [];
+      const pendingReasons: any[] = existingData ? JSON.parse(existingData) : [];
       
-      pendingReasons.push({
+      const pendingEntry = {
         ...data,
-        id: Date.now() // Temporary ID for local storage
-      });
+        id: Date.now(), // Temporary ID for local storage
+        created_at: new Date().toISOString(), // Track when it was created
+        sync_attempts: 0, // Track sync attempts
+        last_sync_attempt: null, // Track last sync attempt
+        status: 'pending' // Track status
+      };
+
+      pendingReasons.push(pendingEntry);
 
       await AsyncStorage.setItem('pending_not_visit_reasons', JSON.stringify(pendingReasons));
+      console.log('💾 Stored not visit reason locally with metadata:', {
+        id: pendingEntry.id,
+        customer_id: pendingEntry.customer_id,
+        reason_id: pendingEntry.reason_id,
+        created_at: pendingEntry.created_at
+      });
     } catch (error) {
-      console.error('Error storing not visit reason locally:', error);
+      console.error('❌ Error storing not visit reason locally:', error);
+      throw error;
     }
   }
 
   /**
-   * Sync pending not visit reasons to server
+   * Get count of pending not visit reasons waiting to be synced
    */
-  async syncPendingNotVisitReasons(): Promise<number> {
+  async getPendingCount(): Promise<number> {
     try {
       const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       if (!pendingData) return 0;
+      
+      const pendingReasons = JSON.parse(pendingData);
+      return Array.isArray(pendingReasons) ? pendingReasons.length : 0;
+    } catch (error) {
+      console.error('Error getting pending count:', error);
+      return 0;
+    }
+  }
 
-      const pendingReasons: CustomerNotVisitReason[] = JSON.parse(pendingData);
+  /**
+   * Get detailed status of pending submissions
+   */
+  async getPendingStatus(): Promise<{
+    count: number;
+    oldestSubmission?: string;
+    newestSubmission?: string;
+    failedCount: number;
+  }> {
+    try {
+      const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
+      if (!pendingData) {
+        return { count: 0, failedCount: 0 };
+      }
+      
+      const pendingReasons = JSON.parse(pendingData);
+      if (!Array.isArray(pendingReasons) || pendingReasons.length === 0) {
+        return { count: 0, failedCount: 0 };
+      }
+
+      const failedCount = pendingReasons.filter(r => r.status === 'failed').length;
+      const dates = pendingReasons
+        .map(r => r.created_at)
+        .filter(Boolean)
+        .sort();
+
+      return {
+        count: pendingReasons.length,
+        oldestSubmission: dates[0],
+        newestSubmission: dates[dates.length - 1],
+        failedCount,
+      };
+    } catch (error) {
+      console.error('Error getting pending status:', error);
+      return { count: 0, failedCount: 0 };
+    }
+  }
+
+  /**
+   * Clear all pending submissions (use with caution)
+   */
+  async clearPendingSubmissions(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem('pending_not_visit_reasons');
+      console.log('🗑️ Cleared all pending not visit reason submissions');
+    } catch (error) {
+      console.error('Error clearing pending submissions:', error);
+    }
+  }
+
+  /**
+   * Sync pending not visit reasons to server with enhanced error handling
+   */
+  async syncPendingNotVisitReasons(): Promise<{ 
+    syncedCount: number; 
+    failedCount: number; 
+    totalCount: number; 
+    message: string; 
+  }> {
+    console.log('🔄 Starting sync of pending not visit reasons...');
+    
+    try {
+      // Check network connectivity first
+      const isConnected = await this.isOnline();
+      if (!isConnected) {
+        console.log('📴 No internet connection, skipping sync');
+        return { 
+          syncedCount: 0, 
+          failedCount: 0, 
+          totalCount: 0, 
+          message: 'No internet connection' 
+        };
+      }
+
+      const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
+      if (!pendingData) {
+        console.log('✅ No pending not visit reasons to sync');
+        return { 
+          syncedCount: 0, 
+          failedCount: 0, 
+          totalCount: 0, 
+          message: 'No pending data' 
+        };
+      }
+
+      const pendingReasons: any[] = JSON.parse(pendingData);
+      console.log(`📋 Found ${pendingReasons.length} pending not visit reasons to sync`);
+      
       let syncedCount = 0;
-      const failedReasons: CustomerNotVisitReason[] = [];
-
+      const failedReasons: any[] = [];
       const { serverAddress, session_id } = await this.getSessionInfo();
 
       for (const reason of pendingReasons) {
         try {
-          const { id, ...reasonData } = reason; // Remove temporary ID
+          console.log(`📤 Syncing reason ${reason.id}...`);
+          
+          // Update sync attempt metadata
+          reason.sync_attempts = (reason.sync_attempts || 0) + 1;
+          reason.last_sync_attempt = new Date().toISOString();
+          reason.status = 'syncing';
+
+          // Remove metadata before sending to server
+          const { id, created_at, sync_attempts, last_sync_attempt, status, ...reasonData } = reason;
           
           const payload = {
             jsonrpc: '2.0',
@@ -276,62 +476,91 @@ class NotVisitReasonsService {
             id: new Date().getTime(),
           };
 
-          const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Cookie': `session_id=${session_id}`,
-            },
-            body: JSON.stringify(payload),
-            credentials: 'include',
-          });
+          // Use the same retry mechanism as direct submission
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout for sync
 
-          const data = await response.json();
-          
-          if (data.error) {
-            throw new Error(data.error.data?.message || 'Failed to sync reason');
+          try {
+            const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': `session_id=${session_id}`,
+              },
+              body: JSON.stringify(payload),
+              credentials: 'include',
+              signal: controller.signal,
+            });
+
+            clearTimeout(timeoutId);
+
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            
+            if (data.error) {
+              throw new Error(data.error.data?.message || 'Server returned error');
+            }
+
+            if (data.result) {
+              syncedCount++;
+              console.log(`✅ Successfully synced reason ${reason.id}`);
+            } else {
+              throw new Error('No result returned from server');
+            }
+
+          } catch (fetchError) {
+            clearTimeout(timeoutId);
+            throw fetchError;
           }
 
-          if (data.result) {
-            syncedCount++;
-          } else {
-            failedReasons.push(reason);
-          }
         } catch (error) {
-          console.error('Failed to sync not visit reason:', error);
-          failedReasons.push(reason);
+          console.error(`❌ Failed to sync reason ${reason.id}:`, error);
+          reason.status = 'failed';
+          reason.last_error = (error as Error).message;
+          
+          // Only keep failed reasons that haven't exceeded max attempts
+          if (reason.sync_attempts < 5) { // Max 5 sync attempts
+            failedReasons.push(reason);
+          } else {
+            console.log(`⚠️ Reason ${reason.id} exceeded max sync attempts, discarding`);
+          }
         }
       }
 
-      // Update storage with only failed reasons
+      // Update storage with only failed reasons that can be retried
       if (failedReasons.length > 0) {
         await AsyncStorage.setItem('pending_not_visit_reasons', JSON.stringify(failedReasons));
+        console.log(`💾 Saved ${failedReasons.length} failed reasons for retry`);
       } else {
         await AsyncStorage.removeItem('pending_not_visit_reasons');
+        console.log('🗑️ Cleared all pending not visit reasons');
       }
 
-      return syncedCount;
+      const message = `Synced ${syncedCount}/${pendingReasons.length} not visit reasons`;
+      console.log(`✅ Sync completed: ${message}`);
+
+      return { 
+        syncedCount, 
+        failedCount: failedReasons.length, 
+        totalCount: pendingReasons.length, 
+        message 
+      };
+
     } catch (error) {
-      console.error('Error syncing pending not visit reasons:', error);
-      return 0;
+      console.error('❌ Error syncing pending not visit reasons:', error);
+      return { 
+        syncedCount: 0, 
+        failedCount: 0, 
+        totalCount: 0, 
+        message: `Sync error: ${(error as Error).message}` 
+      };
     }
   }
 
-  /**
-   * Get pending not visit reasons count (for sync status)
-   */
-  async getPendingCount(): Promise<number> {
-    try {
-      const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
-      if (!pendingData) return 0;
-      
-      const pendingReasons: CustomerNotVisitReason[] = JSON.parse(pendingData);
-      return pendingReasons.length;
-    } catch (error) {
-      console.error('Error getting pending count:', error);
-      return 0;
-    }
-  }
+
 
   /**
    * Clear all cached data (for testing or reset)
