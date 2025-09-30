@@ -20,6 +20,7 @@ import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
+import CustomerDiscountService from '../services/CustomerDiscountService';
 
 const Separator = () => <View style={styles.separator} />;
 
@@ -218,6 +219,16 @@ const LoginScreen = () => {
           } catch (error) {
             console.warn('⚠️ Failed to fetch free issue data:', error);
             // Don't fail login if free issue data fetch fails
+          }
+
+          // Initialize customer discount service
+          try {
+            console.log('💰 Initializing customer discount service...');
+            await CustomerDiscountService.initialize();
+            console.log('✅ Customer discount service initialized successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to initialize customer discount service:', error);
+            // Don't fail login if discount service initialization fails
           }
 
           saveToHistory('serverHistory', serverAddress);

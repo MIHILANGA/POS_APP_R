@@ -552,6 +552,7 @@ export class OdooSyncService {
           // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
           price_subtotal: line.isFreeItem ? 0 : line.priceSubtotal,
           price_subtotal_incl: line.isFreeItem ? 0 : line.priceSubtotalIncl,
+          // 💰 CRITICAL FIX: Apply customer discount if available (deprecated method)
           discount: line.discount || 0,
           tax_ids: [[6, false, line.taxIds ? JSON.parse(line.taxIds) : []]],
           full_product_name: line.fullProductName || line.productName,
@@ -645,6 +646,29 @@ export class OdooSyncService {
       return Math.round(value * Math.pow(10, precision)) / Math.pow(10, precision);
     };
 
+    // 💰 NEW: Extract customer discount information from order if available
+    let customerDiscountPercentage = 0;
+    
+    // Try to get discount percentage from order's dayOutstanding or check if there's discount info
+    // The discount information should be stored in the order or accessible from the order totals
+    console.log(`💰 Checking for customer discount in order ${order.posReference}:`);
+    console.log(`💰 Order dayOutstanding: ${order.dayOutstanding}`);
+    
+    // Check if we can extract discount info from the order total vs line totals
+    const orderLineTotal = orderDetails.orderLines.reduce((sum, line) => {
+      return sum + (line.isFreeItem ? 0 : line.priceSubtotal);
+    }, 0);
+    
+    const orderTotal = order.amountTotal;
+    console.log(`💰 Line total: ${orderLineTotal}, Order total: ${orderTotal}`);
+    
+    // If there's a difference between line total and order total, it might be a discount
+    if (orderLineTotal > orderTotal && orderLineTotal > 0) {
+      const discountAmount = orderLineTotal - orderTotal;
+      customerDiscountPercentage = (discountAmount / orderLineTotal) * 100;
+      console.log(`💰 Detected customer discount: ${customerDiscountPercentage.toFixed(2)}% (${discountAmount} discount on ${orderLineTotal})`);
+    }
+
     // Prepare order lines in Odoo's native format
     const lines = orderDetails.orderLines.map((line: OrderLine) => {
       // Prepare lot data if the line has lot numbers
@@ -666,6 +690,20 @@ export class OdooSyncService {
         }
       }
 
+      // 💰 CRITICAL FIX: Apply customer discount percentage to regular (non-free) items
+      let lineDiscountPercentage = line.discount || 0;
+      
+      // If this is not a free item and we have a customer discount, apply it
+      if (!line.isFreeItem && customerDiscountPercentage > 0) {
+        lineDiscountPercentage = Math.max(lineDiscountPercentage, customerDiscountPercentage);
+        console.log(`💰 Applying customer discount ${customerDiscountPercentage.toFixed(2)}% to line for product ${line.productId} (was ${line.discount || 0}%)`);
+      }
+      
+      // Also check if the line already has discount from the database
+      if (!line.isFreeItem && lineDiscountPercentage > 0) {
+        console.log(`💰 Line discount applied: ${lineDiscountPercentage.toFixed(2)}% for product ${line.productId} (${line.fullProductName || line.productName})`);
+      }
+
       const lineData = {
         id: false, // New line
         product_id: safeInteger(line.productId),
@@ -675,7 +713,8 @@ export class OdooSyncService {
         // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
         price_subtotal: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotal, 2),
         price_subtotal_incl: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotalIncl, 2),
-        discount: safeDecimal(line.discount || 0, 2),
+        // 💰 CRITICAL FIX: Apply customer discount percentage to the line
+        discount: safeDecimal(lineDiscountPercentage, 2),
         full_product_name: line.fullProductName || line.productName,
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`, // Shorter UUID to avoid integer overflow
         // Include lot/serial number data if present  
@@ -753,6 +792,21 @@ export class OdooSyncService {
       // Additional safe metadata
       nb_print: 0,
     };
+
+    // 💰 Log discount summary for the order
+    const linesWithDiscount = lines.filter((line: any) => line[2].discount > 0);
+    console.log(`💰 Discount Summary for order ${order.posReference}:`, {
+      detectedCustomerDiscount: customerDiscountPercentage > 0 ? `${customerDiscountPercentage.toFixed(2)}%` : 'None',
+      linesWithDiscount: linesWithDiscount.length,
+      totalLines: lines.length,
+      discountDetails: linesWithDiscount.map((line: any) => ({
+        productId: line[2].product_id,
+        productName: line[2].full_product_name,
+        discount: `${line[2].discount}%`,
+        qty: line[2].qty,
+        priceUnit: line[2].price_unit,
+      })),
+    });
 
     console.log('📋 Native order data prepared:', {
       name: nativeOrderData.name,

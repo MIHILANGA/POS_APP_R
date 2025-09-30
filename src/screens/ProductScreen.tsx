@@ -8,6 +8,7 @@ import { RootState } from '../store/store';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import ProductService, { OdooProduct, POSCategory } from '../services/ProductService';
 import CustomerService from '../services/CustomerService';
+import CustomerDiscountService from '../services/CustomerDiscountService';
 import { FreeIssueService } from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
@@ -137,17 +138,31 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
 
     try {
-      console.log('🚀 Preloading customers...');
+      console.log('🚀 Preloading customers and discount rules...');
       setPreloadingStatus('Loading customers...');
       
       // Initialize customers in background - this will load local data first
       // then sync with server in background if online
       await CustomerService.initialize();
       
+      // 💰 Preload all customer discount rules for offline use
+      setPreloadingStatus('Loading discount rules...');
+      console.log('💰 Preloading customer discount rules for offline use...');
+      await CustomerDiscountService.preloadAllCustomerDiscountRules();
+      
+      // 📊 Log discount statistics
+      const discountStats = CustomerDiscountService.getDiscountStatistics();
+      const allCachedRules = CustomerDiscountService.getCachedDiscountRules();
+      console.log('📊 Discount cache statistics:', discountStats);
+      console.log('📋 Customers with discount rules:', Object.keys(allCachedRules).map(customerId => {
+        const rules = allCachedRules[parseInt(customerId)];
+        return `Customer ${customerId}: ${rules.length} rules - ${rules.map(rule => `${rule.required_amount} ${rule.formula} ${rule.discount_percentage}%`).join(', ')}`;
+      }));
+      
       setCustomersPreloaded(true);
-      console.log('✅ Customers preloaded successfully');
+      console.log('✅ Customers and discount rules preloaded successfully');
     } catch (error) {
-      console.error('❌ Error preloading customers:', error);
+      console.error('❌ Error preloading customers and discount rules:', error);
       // Don't fail the entire app if customer preloading fails
     } finally {
       setPreloadingStatus(null);
@@ -686,6 +701,41 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('✅ Customers fetched from Odoo:', {
           customers: customers.length,
         });
+
+        // 💰 Preload discount data for customers (non-blocking)
+        if (customers.length > 0) {
+          console.log('💰 Starting discount data preload for customers...');
+          
+          // Run discount preloading in background without blocking the main sync
+          setTimeout(async () => {
+            try {
+              // Get customer IDs for batch discount fetching
+              const customerIds = customers.map(customer => customer.id).filter(id => id);
+              
+              if (customerIds.length > 0) {
+                // Batch process customers in smaller chunks to avoid overwhelming the server
+                const chunkSize = 50; // Process 50 customers at a time
+                const chunks = [];
+                for (let i = 0; i < customerIds.length; i += chunkSize) {
+                  chunks.push(customerIds.slice(i, i + chunkSize));
+                }
+                
+                for (const chunk of chunks) {
+                  await CustomerDiscountService.fetchMultipleCustomerDiscountRules(chunk);
+                  console.log('✅ Discount data loaded for chunk:', chunk.length, 'customers');
+                  
+                  // Small delay between chunks to be server-friendly
+                  await new Promise(resolve => setTimeout(resolve, 500));
+                }
+                
+                console.log('✅ Customer discount data preloaded for', customerIds.length, 'customers');
+              }
+            } catch (error) {
+              console.warn('⚠️ Error preloading customer discount data:', error);
+              // This runs in background, so errors don't affect main flow
+            }
+          }, 2000); // Start after 2 seconds to let main sync complete
+        }
       } catch (error) {
         console.error('❌ Error in additional data sync phase:', error);
       }
