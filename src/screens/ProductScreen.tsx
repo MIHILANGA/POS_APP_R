@@ -3152,14 +3152,14 @@ const ProductScreen = ({ route, navigation }: any) => {
                         </Text>
                         <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            Your Current SKU Coverage:
+                            Your Current SKU Performance:
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)}%{'\n'}
-                            This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)}%
+                            Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} SKU{'\n'}
+                            This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} SKU
                           </Text>
                           <Text style={{ color: '#856404', fontSize: 10, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }}>
-                            (Unique products sold by you / Total unique products sold)
+                            (Average unique products per order)
                           </Text>
                         </View>
                       </View>
@@ -3168,7 +3168,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Daily SKU Target */}
                         {comprehensiveAchievement.sku_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Coverage Target</Text>
+                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3185,12 +3185,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              SKU Coverage: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
+                              Average SKU per Order: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
                                 ? 'Daily target achieved!' 
-                                : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)}% more coverage needed`}
+                                : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)} more SKU per order needed`}
                             </Text>
                           </View>
                         )}
@@ -3198,7 +3198,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                         {/* Monthly SKU Target */}
                         {comprehensiveAchievement.sku_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Coverage Target</Text>
+                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                               <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
                                 <View 
@@ -3215,12 +3215,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                               </Text>
                             </View>
                             <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
-                              SKU Coverage: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
+                              Average SKU per Order: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
                             </Text>
                             <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
                                 ? 'Monthly target achieved!' 
-                                : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)}% more coverage needed`}
+                                : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)} more SKU per order needed`}
                             </Text>
                           </View>
                         )}
