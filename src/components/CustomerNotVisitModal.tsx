@@ -13,30 +13,32 @@ import {
 import { Picker } from '@react-native-picker/picker';
 import { Customer } from '../services/CustomerService';
 import NotVisitReasonsService, { NotVisitingReason } from '../services/NotVisitReasonsService';
+import CustomerListModal from './CustomerListModal';
 
 interface CustomerNotVisitModalProps {
   visible: boolean;
   onClose: () => void;
-  customers: Customer[];
+  customers: Customer[]; // Keep for backward compatibility but won't be used directly
 }
 
 const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
   visible,
   onClose,
-  customers,
+  customers, // Keep for backward compatibility
 }) => {
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedReasonId, setSelectedReasonId] = useState<number | null>(null);
   const [additionalDetails, setAdditionalDetails] = useState('');
   const [reasons, setReasons] = useState<NotVisitingReason[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showCustomerListModal, setShowCustomerListModal] = useState(false);
 
   useEffect(() => {
     if (visible) {
       loadReasons();
       // Reset form when modal opens
-      setSelectedCustomerId(null);
+      setSelectedCustomer(null);
       setSelectedReasonId(null);
       setAdditionalDetails('');
     }
@@ -59,7 +61,7 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
 
   const handleSubmit = async () => {
     // Validation
-    if (!selectedCustomerId) {
+    if (!selectedCustomer) {
       Alert.alert('Validation Error', 'Please select a customer.');
       return;
     }
@@ -72,7 +74,7 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
     setSubmitting(true);
     try {
       const result = await NotVisitReasonsService.submitCustomerNotVisitReason({
-        customer_id: selectedCustomerId,
+        customer_id: selectedCustomer.id,
         reason_id: selectedReasonId,
         additional_details: additionalDetails.trim() || undefined,
       });
@@ -109,8 +111,13 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
     }
   };
 
-  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
   const selectedReason = reasons.find(r => r.id === selectedReasonId);
+
+  // Handle customer selection from CustomerListModal
+  const handleCustomerSelect = (customer: Customer) => {
+    setSelectedCustomer(customer);
+    setShowCustomerListModal(false);
+  };
 
   return (
     <Modal
@@ -137,28 +144,38 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
                 {/* Customer Selection */}
                 <View style={styles.fieldContainer}>
                   <Text style={styles.fieldLabel}>Customer *</Text>
-                  <View style={styles.pickerContainer}>
-                    <Picker
-                      selectedValue={selectedCustomerId}
-                      onValueChange={(value) => setSelectedCustomerId(value)}
-                      style={styles.picker}
-                    >
-                      <Picker.Item label="Select a customer..." value={null} />
-                      {customers.map((customer) => (
-                        <Picker.Item
-                          key={customer.id}
-                          label={customer.name}
-                          value={customer.id}
-                        />
-                      ))}
-                    </Picker>
-                  </View>
-                  {selectedCustomer && (
-                    <Text style={styles.selectedInfo}>
-                      Selected: {selectedCustomer.name}
-                      {selectedCustomer.city && ` - ${selectedCustomer.city}`}
-                    </Text>
-                  )}
+                  <TouchableOpacity
+                    style={[
+                      styles.customerSelectionButton,
+                      selectedCustomer && styles.customerSelectionButtonSelected
+                    ]}
+                    onPress={() => setShowCustomerListModal(true)}
+                  >
+                    <View style={styles.customerSelectionContent}>
+                      {selectedCustomer ? (
+                        <View style={styles.selectedCustomerInfo}>
+                          <Text style={styles.selectedCustomerName}>
+                            {selectedCustomer.name}
+                          </Text>
+                          {selectedCustomer.city && (
+                            <Text style={styles.selectedCustomerDetails}>
+                              {selectedCustomer.city}
+                            </Text>
+                          )}
+                          {selectedCustomer.route_name && (
+                            <Text style={styles.selectedCustomerDetails}>
+                              Route: {selectedCustomer.route_name}
+                            </Text>
+                          )}
+                        </View>
+                      ) : (
+                        <Text style={styles.customerSelectionPlaceholder}>
+                          Select a customer...
+                        </Text>
+                      )}
+                      <Text style={styles.customerSelectionArrow}>›</Text>
+                    </View>
+                  </TouchableOpacity>
                 </View>
 
                 {/* Reason Selection */}
@@ -201,10 +218,10 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
                 <TouchableOpacity
                   style={[
                     styles.submitButton,
-                    (!selectedCustomerId || !selectedReasonId || submitting) && styles.submitButtonDisabled
+                    (!selectedCustomer || !selectedReasonId || submitting) && styles.submitButtonDisabled
                   ]}
                   onPress={handleSubmit}
-                  disabled={!selectedCustomerId || !selectedReasonId || submitting}
+                  disabled={!selectedCustomer || !selectedReasonId || submitting}
                 >
                   {submitting ? (
                     <View style={styles.submitButtonContent}>
@@ -225,6 +242,13 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Customer List Modal */}
+      <CustomerListModal
+        visible={showCustomerListModal}
+        onClose={() => setShowCustomerListModal(false)}
+        onSelectCustomer={handleCustomerSelect}
+      />
     </Modal>
   );
 };
@@ -327,6 +351,47 @@ const styles = StyleSheet.create({
   closeButtonText: {
     color: '#666',
     fontSize: 16,
+  },
+  // New customer selection styles
+  customerSelectionButton: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    backgroundColor: '#f9f9f9',
+    padding: 12,
+    minHeight: 50,
+  },
+  customerSelectionButtonSelected: {
+    borderColor: '#C77BAD',
+    backgroundColor: '#fff',
+  },
+  customerSelectionContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  customerSelectionPlaceholder: {
+    fontSize: 16,
+    color: '#999',
+  },
+  customerSelectionArrow: {
+    fontSize: 20,
+    color: '#C77BAD',
+    fontWeight: 'bold',
+  },
+  selectedCustomerInfo: {
+    flex: 1,
+  },
+  selectedCustomerName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  selectedCustomerDetails: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 1,
   },
 });
 

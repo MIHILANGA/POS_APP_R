@@ -188,16 +188,6 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             />
           )}
         </View>
-
-        {/* Footer Info */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            {refundType === 'item'
-              ? '🔄 Item will be added with negative quantity (no cash refund)'
-              : '💰 Item will be added with negative quantity and amount for cash refund'
-            }
-          </Text>
-        </View>
       </View>
     </Modal>
   );

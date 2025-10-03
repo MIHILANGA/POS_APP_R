@@ -102,16 +102,10 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
                   autoCapitalize="none"
                 />
                 <Text style={styles.helperText}>
-                  📦 This product requires lot tracking
+                  This product requires lot tracking
                 </Text>
               </View>
             )}
-
-            <View style={styles.infoBox}>
-              <Text style={styles.infoText}>
-                ℹ️ This will add a negative quantity item to the order for refund processing.
-              </Text>
-            </View>
           </View>
 
           {/* Footer */}
