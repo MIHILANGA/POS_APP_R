@@ -192,6 +192,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Optimized refs for avoiding unnecessary re-renders
   const customerPricingAppliedRef = useRef(false);
   const lastCustomerIdRef = useRef<number | null>(null);
+  
+  // 🔒 Add refs to track manual edits and prevent overrides
+  const manuallyEditedItemsRef = useRef<Set<string>>(new Set());
+  const isManualEditInProgressRef = useRef(false);
 
   // 🚀 Optimized calculateCustomerPrice with caching
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
@@ -247,11 +251,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       return;
     }
 
+    // 🔒 Skip if manual edit is in progress
+    if (isManualEditInProgressRef.current) {
+      console.log('🔒 Skipping customer pricing - manual edit in progress');
+      return;
+    }
+
     try {
-      // Pre-filter items that need pricing (exclude free items and already processed items)
-      const itemsNeedingPricing = orderItems.filter(item => 
-        !item.isFreeItem && !(item as any).hasCustomerPricing
-      );
+      // Pre-filter items that need pricing (exclude free items, already processed items, and manually edited items)
+      const itemsNeedingPricing = orderItems.filter((item, index) => {
+        const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
+        return !item.isFreeItem && 
+               !(item as any).hasCustomerPricing && 
+               !manuallyEditedItemsRef.current.has(itemKey);
+      });
 
       if (itemsNeedingPricing.length === 0) {
         return; // Early exit if no items need pricing
@@ -274,7 +287,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       // Process items with optimized pricing calculation
       const updatedItems = await Promise.all(
-        orderItems.map(async (item) => {
+        orderItems.map(async (item, index) => {
           // Skip free items - they should always remain at 0 price
           if (item.isFreeItem) {
             return item;
@@ -283,6 +296,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           // Skip items that already have customer pricing applied
           if ((item as any).hasCustomerPricing) {
             return item;
+          }
+
+          // 🔒 Skip manually edited items
+          const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
+          if (manuallyEditedItemsRef.current.has(itemKey)) {
+            console.log('🔒 Skipping customer pricing for manually edited item:', item.name);
+            return { ...item, hasCustomerPricing: true }; // Mark as processed but don't change price
           }
 
           // Get product from pre-fetched map
@@ -409,6 +429,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       customerPricingAppliedRef.current = false;
       // 🚀 Clear pricing cache when customer changes
       setPricingCache(new Map());
+      // 🔒 Clear manual edits when customer changes (user expects new pricing)
+      manuallyEditedItemsRef.current.clear();
+      console.log('🔄 Customer changed - cleared manual edits to allow new pricing');
     }
   }, [selectedCustomer?.id]);
 
@@ -437,6 +460,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const updateItemQuantity = useCallback((itemKey: string, newQuantity: number) => {
     console.log('🔢 updateItemQuantity called:', { itemKey, newQuantity, orderItemsLength: orderItemsRef.current.length });
     
+    // 🔒 Mark as manual edit and prevent customer pricing interference
+    isManualEditInProgressRef.current = true;
+    manuallyEditedItemsRef.current.add(itemKey);
+    
     // Use ref to get current items without causing re-renders
     const currentItems = orderItemsRef.current;
     
@@ -449,6 +476,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           ...prevItem,
           quantity: newQuantity,
           total: newQuantity * prevItem.lst_price,
+          hasCustomerPricing: true, // 🔒 Mark to prevent customer pricing override
         };
       }
       return prevItem;
@@ -458,11 +486,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     
     // Single synchronous dispatch - no async operations
     dispatch(setCurrentItems(updatedItems));
+    
+    // 🔒 Clear manual edit flag after a brief delay
+    setTimeout(() => {
+      isManualEditInProgressRef.current = false;
+    }, 100);
   }, [dispatch, getItemKey]); // Removed orderItems dependency
 
   // 🚀 Ultra-fast updateItemPrice - synchronous only
   const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
     console.log('💰 updateItemPrice called:', { itemKey, newPrice, orderItemsLength: orderItemsRef.current.length });
+    
+    // 🔒 Mark as manual edit and prevent customer pricing interference
+    isManualEditInProgressRef.current = true;
+    manuallyEditedItemsRef.current.add(itemKey);
     
     // Use ref to get current items without causing re-renders
     const currentItems = orderItemsRef.current;
@@ -476,6 +513,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           ...prevItem,
           lst_price: newPrice,
           total: prevItem.quantity * newPrice,
+          hasCustomerPricing: true, // 🔒 Mark to prevent customer pricing override
         };
       }
       return prevItem;
@@ -485,6 +523,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     
     // Single synchronous dispatch - no async operations
     dispatch(setCurrentItems(updatedItems));
+    
+    // 🔒 Clear manual edit flag after a brief delay
+    setTimeout(() => {
+      isManualEditInProgressRef.current = false;
+    }, 100);
   }, [dispatch, getItemKey]); // Removed orderItems dependency
 
   // 🚀 Instant update function - no debounce for better responsiveness
@@ -590,6 +633,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Separate customer pricing application - only when customer changes
   const applyCustomerPricingWhenNeeded = useCallback(async () => {
     if (!selectedCustomer?.property_product_pricelist) return;
+    
+    // 🔒 Don't apply customer pricing if manual edit is in progress
+    if (isManualEditInProgressRef.current) {
+      console.log('🔒 Delaying customer pricing - manual edit in progress');
+      // Retry after manual edit is complete
+      setTimeout(() => {
+        if (!isManualEditInProgressRef.current) {
+          applyCustomerPricingWhenNeeded();
+        }
+      }, 200);
+      return;
+    }
     
     // Only apply customer pricing in background, not blocking UI
     React.startTransition(() => {
@@ -1081,7 +1136,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setSelectedRefundProduct(null);
       customerPricingAppliedRef.current = false; // Reset pricing flag
       lastCustomerIdRef.current = null; // Reset customer tracker
-      console.log('🧹 OrderLineScreen - Order cleared, reset local state');
+      // 🔒 Clear manual edits when order is cleared
+      manuallyEditedItemsRef.current.clear();
+      isManualEditInProgressRef.current = false;
+      console.log('🧹 OrderLineScreen - Order cleared, reset local state and manual edits');
     }
   }, [orderItems.length]);
 
