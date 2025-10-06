@@ -293,6 +293,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             return item;
           }
 
+          // 🔄 Skip refund items - they should maintain their specific refund pricing
+          if (item.name.startsWith('[REFUND]') || item.quantity < 0) {
+            return item;
+          }
+
           // Skip items that already have customer pricing applied
           if ((item as any).hasCustomerPricing) {
             return item;
