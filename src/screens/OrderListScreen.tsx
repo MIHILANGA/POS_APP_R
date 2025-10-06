@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     View,
     Text,
@@ -29,6 +29,23 @@ import {
 
 type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
 
+// Custom hook for debounced search
+const useDebounce = (value: string, delay: number) => {
+    const [debouncedValue, setDebouncedValue] = useState(value);
+
+    useEffect(() => {
+        const handler = setTimeout(() => {
+            setDebouncedValue(value);
+        }, delay);
+
+        return () => {
+            clearTimeout(handler);
+        };
+    }, [value, delay]);
+
+    return debouncedValue;
+};
+
 // Utility function to convert UTC datetime to Sri Lankan timezone (UTC+5:30)
 const convertToSriLankanTime = (utcDateString: string): Date => {
     const utcDate = new Date(utcDateString);
@@ -53,7 +70,7 @@ const formatSriLankanDateTime = (utcDateString: string): string => {
     return `${dateStr} ${timeStr}`;
 };
 
-const FilterButton = ({
+const FilterButton = React.memo(({
     type,
     label,
     filterType,
@@ -78,7 +95,7 @@ const FilterButton = ({
             {label}
         </Text>
     </TouchableOpacity>
-);
+));
 
 const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [orders, setOrders] = useState<POSOrder[]>([]);
@@ -87,6 +104,14 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
+    
+    // Debounce search query to improve performance
+    const debouncedSearchQuery = useDebounce(searchQuery, 300);
+    
+    // Memoized filter setter to prevent unnecessary re-renders
+    const handleFilterTypeChange = useCallback((type: 'all' | 'today' | 'week' | 'month') => {
+        setFilterType(type);
+    }, []);
     
     // Get safe area insets
     const insets = useSafeAreaInsets();
@@ -155,84 +180,94 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         }
     };
 
-    // Filter and search orders
-    const filteredOrders = useMemo(() => {
-        let filtered = [...orders];
-
-        // Apply date filter using Sri Lankan timezone
+    // Memoized date boundaries for filtering (only recalculate when filterType changes)
+    const dateBoundaries = useMemo(() => {
         const now = new Date();
         // Convert current time to Sri Lankan timezone for comparison
         const sriLankanNow = new Date(now.getTime() + (5.5 * 60 * 60 * 1000));
-        const today = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), sriLankanNow.getDate());
-        const weekStart = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+        
+        // Create proper date boundaries
+        const todayStart = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), sriLankanNow.getDate());
+        const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1); // End of today
+        
+        const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
         const monthStart = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), 1);
 
-        switch (filterType) {
-            case 'today':
-                filtered = filtered.filter(order => {
-                    const orderDate = convertToSriLankanTime(order.date_order);
-                    return orderDate >= today;
-                });
-                break;
-            case 'week':
-                filtered = filtered.filter(order => {
-                    const orderDate = convertToSriLankanTime(order.date_order);
-                    return orderDate >= weekStart;
-                });
-                break;
-            case 'month':
-                filtered = filtered.filter(order => {
-                    const orderDate = convertToSriLankanTime(order.date_order);
-                    return orderDate >= monthStart;
-                });
-                break;
-            default:
-                // 'all' - no additional filtering
-                break;
+        return {
+            todayStart,
+            todayEnd,
+            weekStart,
+            monthStart
+        };
+    }, [filterType]);
+
+    // Memoized search function for better performance
+    const searchInOrder = useCallback((order: POSOrder, query: string): boolean => {
+        // Search by order name/reference
+        if (order.name?.toLowerCase().includes(query)) {
+            return true;
+        }
+        if (order.pos_reference?.toLowerCase().includes(query)) {
+            return true;
         }
 
-        // Apply search filter
-        if (searchQuery.trim()) {
-            const query = searchQuery.toLowerCase().trim();
+        // Search by customer name
+        if (order.partner_id && Array.isArray(order.partner_id) &&
+            order.partner_id[1]?.toLowerCase().includes(query)) {
+            return true;
+        }
+
+        // Search by cashier name (use create_uid first, fallback to user_id)
+        const cashierField = order.create_uid || order.user_id;
+        if (cashierField && Array.isArray(cashierField) &&
+            cashierField[1]?.toLowerCase().includes(query)) {
+            return true;
+        }
+
+        // Search by date (formatted in Sri Lankan time)
+        const dateStr = formatSriLankanDateTime(order.date_order);
+        if (dateStr.toLowerCase().includes(query)) {
+            return true;
+        }
+
+        // Search by amount
+        if (order.amount_total.toString().includes(query)) {
+            return true;
+        }
+
+        return false;
+    }, []);
+
+    // Filter and search orders
+    const filteredOrders = useMemo(() => {
+        let filtered = orders;
+
+        // Apply date filter using Sri Lankan timezone
+        if (filterType !== 'all') {
             filtered = filtered.filter(order => {
-                // Search by order name/reference
-                if (order.name?.toLowerCase().includes(query)) {
-                    return true;
+                const orderDate = convertToSriLankanTime(order.date_order);
+                
+                switch (filterType) {
+                    case 'today':
+                        return orderDate >= dateBoundaries.todayStart && orderDate <= dateBoundaries.todayEnd;
+                    case 'week':
+                        return orderDate >= dateBoundaries.weekStart;
+                    case 'month':
+                        return orderDate >= dateBoundaries.monthStart;
+                    default:
+                        return true;
                 }
-                if (order.pos_reference?.toLowerCase().includes(query)) {
-                    return true;
-                }
-
-                // Search by customer name
-                if (order.partner_id && Array.isArray(order.partner_id) &&
-                    order.partner_id[1]?.toLowerCase().includes(query)) {
-                    return true;
-                }
-
-                // Search by cashier name (use create_uid first, fallback to user_id)
-                const cashierField = order.create_uid || order.user_id;
-                if (cashierField && Array.isArray(cashierField) &&
-                    cashierField[1]?.toLowerCase().includes(query)) {
-                    return true;
-                }
-
-                // Search by date (formatted in Sri Lankan time)
-                const dateStr = formatSriLankanDateTime(order.date_order);
-                if (dateStr.toLowerCase().includes(query)) {
-                    return true;
-                }
-
-                // Search by amount
-                if (order.amount_total.toString().includes(query)) {
-                    return true;
-                }
-
-                return false;
             });
         }
 
+        // Apply search filter with debounced query
+        if (debouncedSearchQuery.trim()) {
+            const query = debouncedSearchQuery.toLowerCase().trim();
+            filtered = filtered.filter(order => searchInOrder(order, query));
+        }
+
         return filtered;
-    }, [orders, searchQuery, filterType]);
+    }, [orders, debouncedSearchQuery, filterType, dateBoundaries, searchInOrder]);
 
     // Calculate total amount for filtered orders
     const totalAmount = useMemo(() => {
@@ -240,16 +275,17 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     }, [filteredOrders]);
 
     // Handle order press - navigate to reprint receipt screen
-    const handleOrderPress = (order: POSOrder) => {
+    const handleOrderPress = useCallback((order: POSOrder) => {
         navigation.navigate('ReprintReceipt', {
             order,
         });
-    };
+    }, [navigation]);
 
-    // Remove unused renderFilterButton function
+    // Optimized keyExtractor
+    const keyExtractor = useCallback((item: POSOrder) => `order-${item.id}`, []);
 
-    // Render order item
-    const renderOrderItem = ({ item }: { item: POSOrder }) => (
+    // Render order item with React.memo optimization
+    const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => (
         <TouchableOpacity
             style={styles.orderCard}
             onPress={() => handleOrderPress(item)}
@@ -300,7 +336,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.reprintText}>Tap to reprint receipt</Text>
             </View>
         </TouchableOpacity>
-    );
+    ), [handleOrderPress]);
 
     return (
         <SafeAreaView style={styles.container}>
@@ -355,25 +391,25 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     type="all"
                     label="All"
                     filterType={filterType}
-                    onPress={setFilterType}
+                    onPress={handleFilterTypeChange}
                 />
                 <FilterButton
                     type="today"
                     label="Today"
                     filterType={filterType}
-                    onPress={setFilterType}
+                    onPress={handleFilterTypeChange}
                 />
                 <FilterButton
                     type="week"
                     label="This Week"
                     filterType={filterType}
-                    onPress={setFilterType}
+                    onPress={handleFilterTypeChange}
                 />
                 <FilterButton
                     type="month"
                     label="This Month"
                     filterType={filterType}
-                    onPress={setFilterType}
+                    onPress={handleFilterTypeChange}
                 />
             </View>
 
@@ -382,7 +418,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.summaryRow}>
                     <Text style={styles.summaryText}>
                         {filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found
-                        {searchQuery ? ` for "${searchQuery}"` : ''}
+                        {debouncedSearchQuery ? ` for "${debouncedSearchQuery}"` : ''}
                     </Text>
                     <Text style={styles.totalAmountText}>
                         LKR {totalAmount.toFixed(2)}
@@ -400,9 +436,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.emptyContainer}>
                     <ReceiptIcon width={48} height={48} color="#ccc" />
                     <Text style={styles.emptyText}>
-                        {searchQuery ? 'No orders found matching your search' : 'No orders found'}
+                        {debouncedSearchQuery ? 'No orders found matching your search' : 'No orders found'}
                     </Text>
-                    {!searchQuery && (
+                    {!debouncedSearchQuery && (
                         <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
                             <RefreshIcon width={20} height={20} color="#875A7B" />
                             <Text style={styles.retryText}>Refresh</Text>
@@ -412,7 +448,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             ) : (
                 <FlatList
                     data={filteredOrders}
-                    keyExtractor={item => item.id.toString()}
+                    keyExtractor={keyExtractor}
                     renderItem={renderOrderItem}
                     contentContainerStyle={[styles.listContainer, {
                         paddingBottom: Math.max(insets.bottom, 20),
@@ -425,6 +461,13 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         />
                     }
                     showsVerticalScrollIndicator={false}
+                    // Performance optimizations
+                    removeClippedSubviews={true}
+                    maxToRenderPerBatch={10}
+                    updateCellsBatchingPeriod={50}
+                    initialNumToRender={15}
+                    windowSize={10}
+                    getItemLayout={undefined} // Let FlatList estimate since our items have variable height
                 />
             )}
         </SafeAreaView>

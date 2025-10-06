@@ -1973,8 +1973,9 @@ class SalesTargetService {
   }
 
   /**
-   * Calculate daily SKU value using new formula:
-   * sku_value = total number of unique items sold by the user / number of unique items sold by all shops
+   * Calculate daily SKU value using correct formula:
+   * SKU = (sum of unique products per order) / (total number of orders)
+   * Example: Order 1 has products A,B,C (3 unique) + Order 2 has products A,C (2 unique) = 5 total unique / 2 orders = 2.5 SKU
    */
   private async calculateDailySKUValue(): Promise<number> {
     try {
@@ -1983,112 +1984,112 @@ class SalesTargetService {
       const today = new Date();
       const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
-      // 1. Get unique products sold by current user today
-      const userOrderLinesPayload = {
+      // 1. Get all orders by current user today
+      const ordersPayload = {
         jsonrpc: '2.0',
         method: 'call',
         params: {
-          model: 'pos.order.line',
+          model: 'pos.order',
           method: 'search_read',
           args: [
             [
-              ['order_id.create_uid', '=', userId],
-              ['order_id.date_order', '>=', startOfDay.toISOString()],
-              ['order_id.state', 'in', ['paid', 'done', 'invoiced']],
+              ['create_uid', '=', userId],
+              ['date_order', '>=', startOfDay.toISOString()],
+              ['state', 'in', ['paid', 'done', 'invoiced']],
             ],
-            ['product_id']
+            ['id']
           ],
-          kwargs: { limit: 5000 },
+          kwargs: { limit: 1000 },
         },
         id: new Date().getTime(),
       };
 
-      const userResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
+      const ordersResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/search_read`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Cookie: `session_id=${session_id}`,
           },
-          body: JSON.stringify(userOrderLinesPayload),
+          body: JSON.stringify(ordersPayload),
           credentials: 'include',
         }
       );
 
-      const userData = await userResponse.json();
+      const ordersData = await ordersResponse.json();
       
-      if (userData.error) {
-        console.error('❌ Error fetching user daily SKU data:', userData.error);
+      if (ordersData.error) {
+        console.error('❌ Error fetching user daily orders:', ordersData.error);
         return 0;
       }
 
-      // Get unique product IDs sold by user
-      const userOrderLines = userData.result || [];
-      const uniqueUserProducts = new Set(
-        userOrderLines.map((line: any) => 
-          Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
-        ).filter((id: any) => id)
-      );
+      const orders = ordersData.result || [];
+      const totalOrders = orders.length;
 
-      console.log('📊 Unique products sold by user today:', uniqueUserProducts.size);
+      if (totalOrders === 0) {
+        console.log('📊 No orders found for today, SKU = 0');
+        return 0;
+      }
 
-      // 2. Get unique products sold by ALL users/shops today
-      const allOrderLinesPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'pos.order.line',
-          method: 'search_read',
-          args: [
-            [
-              ['order_id.date_order', '>=', startOfDay.toISOString()],
-              ['order_id.state', 'in', ['paid', 'done', 'invoiced']],
+      // 2. For each order, get the unique products and sum them up
+      let totalUniqueProducts = 0;
+
+      for (const order of orders) {
+        const orderLinesPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.order.line',
+            method: 'search_read',
+            args: [
+              [['order_id', '=', order.id]],
+              ['product_id']
             ],
-            ['product_id']
-          ],
-          kwargs: { limit: 10000 },
-        },
-        id: new Date().getTime(),
-      };
-
-      const allResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `session_id=${session_id}`,
+            kwargs: { limit: 500 },
           },
-          body: JSON.stringify(allOrderLinesPayload),
-          credentials: 'include',
-        }
-      );
+          id: new Date().getTime(),
+        };
 
-      const allData = await allResponse.json();
-      
-      if (allData.error) {
-        console.error('❌ Error fetching all shops daily SKU data:', allData.error);
-        return 0;
+        const orderLinesResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${session_id}`,
+            },
+            body: JSON.stringify(orderLinesPayload),
+            credentials: 'include',
+          }
+        );
+
+        const orderLinesData = await orderLinesResponse.json();
+        
+        if (!orderLinesData.error) {
+          const orderLines = orderLinesData.result || [];
+          
+          // Get unique product IDs for this specific order
+          const uniqueProductsInOrder = new Set(
+            orderLines.map((line: any) => 
+              Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
+            ).filter((id: any) => id)
+          );
+
+          const uniqueCount = uniqueProductsInOrder.size;
+          totalUniqueProducts += uniqueCount;
+
+          console.log(`📦 Order ${order.id}: ${uniqueCount} unique products`);
+        }
       }
 
-      // Get unique product IDs sold by all shops
-      const allOrderLines = allData.result || [];
-      const uniqueAllProducts = new Set(
-        allOrderLines.map((line: any) => 
-          Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
-        ).filter((id: any) => id)
-      );
-
-      console.log('📊 Unique products sold by all shops today:', uniqueAllProducts.size);
-
-      // 3. Calculate SKU value using the new formula
-      const skuValue = uniqueAllProducts.size > 0 
-        ? (uniqueUserProducts.size / uniqueAllProducts.size) * 100 // Convert to percentage
-        : 0;
+      // 3. Calculate SKU value: total unique products across all orders / number of orders
+      const skuValue = totalOrders > 0 ? totalUniqueProducts / totalOrders : 0;
       
-      console.log('📊 Daily SKU value (user unique/all unique * 100):', skuValue);
-      console.log('📊 Formula: ', uniqueUserProducts.size, '/', uniqueAllProducts.size, '* 100 =', skuValue);
+      console.log('📊 Daily SKU calculation:');
+      console.log(`   Total unique products across all orders: ${totalUniqueProducts}`);
+      console.log(`   Total number of orders: ${totalOrders}`);
+      console.log(`   SKU value: ${totalUniqueProducts} / ${totalOrders} = ${skuValue}`);
       
       return skuValue;
     } catch (error) {
@@ -2098,8 +2099,9 @@ class SalesTargetService {
   }
 
   /**
-   * Calculate monthly SKU value using new formula:
-   * sku_value = total number of unique items sold by the user / number of unique items sold by all shops
+   * Calculate monthly SKU value using correct formula:
+   * SKU = (sum of unique products per order) / (total number of orders)
+   * Example: Order 1 has products A,B,C (3 unique) + Order 2 has products A,C (2 unique) = 5 total unique / 2 orders = 2.5 SKU
    */
   private async calculateMonthlySKUValue(): Promise<number> {
     try {
@@ -2108,112 +2110,112 @@ class SalesTargetService {
       const today = new Date();
       const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
-      // 1. Get unique products sold by current user this month
-      const userOrderLinesPayload = {
+      // 1. Get all orders by current user this month
+      const ordersPayload = {
         jsonrpc: '2.0',
         method: 'call',
         params: {
-          model: 'pos.order.line',
+          model: 'pos.order',
           method: 'search_read',
           args: [
             [
-              ['order_id.create_uid', '=', userId],
-              ['order_id.date_order', '>=', startOfMonth.toISOString()],
-              ['order_id.state', 'in', ['paid', 'done', 'invoiced']],
+              ['create_uid', '=', userId],
+              ['date_order', '>=', startOfMonth.toISOString()],
+              ['state', 'in', ['paid', 'done', 'invoiced']],
             ],
-            ['product_id']
+            ['id']
           ],
-          kwargs: { limit: 10000 },
+          kwargs: { limit: 5000 },
         },
         id: new Date().getTime(),
       };
 
-      const userResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
+      const ordersResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/search_read`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Cookie: `session_id=${session_id}`,
           },
-          body: JSON.stringify(userOrderLinesPayload),
+          body: JSON.stringify(ordersPayload),
           credentials: 'include',
         }
       );
 
-      const userData = await userResponse.json();
+      const ordersData = await ordersResponse.json();
       
-      if (userData.error) {
-        console.error('❌ Error fetching user monthly SKU data:', userData.error);
+      if (ordersData.error) {
+        console.error('❌ Error fetching user monthly orders:', ordersData.error);
         return 0;
       }
 
-      // Get unique product IDs sold by user
-      const userOrderLines = userData.result || [];
-      const uniqueUserProducts = new Set(
-        userOrderLines.map((line: any) => 
-          Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
-        ).filter((id: any) => id)
-      );
+      const orders = ordersData.result || [];
+      const totalOrders = orders.length;
 
-      console.log('📊 Unique products sold by user this month:', uniqueUserProducts.size);
+      if (totalOrders === 0) {
+        console.log('📊 No orders found for this month, SKU = 0');
+        return 0;
+      }
 
-      // 2. Get unique products sold by ALL users/shops this month
-      const allOrderLinesPayload = {
-        jsonrpc: '2.0',
-        method: 'call',
-        params: {
-          model: 'pos.order.line',
-          method: 'search_read',
-          args: [
-            [
-              ['order_id.date_order', '>=', startOfMonth.toISOString()],
-              ['order_id.state', 'in', ['paid', 'done', 'invoiced']],
+      // 2. For each order, get the unique products and sum them up
+      let totalUniqueProducts = 0;
+
+      for (const order of orders) {
+        const orderLinesPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.order.line',
+            method: 'search_read',
+            args: [
+              [['order_id', '=', order.id]],
+              ['product_id']
             ],
-            ['product_id']
-          ],
-          kwargs: { limit: 20000 },
-        },
-        id: new Date().getTime(),
-      };
-
-      const allResponse = await fetch(
-        `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `session_id=${session_id}`,
+            kwargs: { limit: 500 },
           },
-          body: JSON.stringify(allOrderLinesPayload),
-          credentials: 'include',
-        }
-      );
+          id: new Date().getTime(),
+        };
 
-      const allData = await allResponse.json();
-      
-      if (allData.error) {
-        console.error('❌ Error fetching all shops monthly SKU data:', allData.error);
-        return 0;
+        const orderLinesResponse = await fetch(
+          `${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${session_id}`,
+            },
+            body: JSON.stringify(orderLinesPayload),
+            credentials: 'include',
+          }
+        );
+
+        const orderLinesData = await orderLinesResponse.json();
+        
+        if (!orderLinesData.error) {
+          const orderLines = orderLinesData.result || [];
+          
+          // Get unique product IDs for this specific order
+          const uniqueProductsInOrder = new Set(
+            orderLines.map((line: any) => 
+              Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
+            ).filter((id: any) => id)
+          );
+
+          const uniqueCount = uniqueProductsInOrder.size;
+          totalUniqueProducts += uniqueCount;
+
+          console.log(`📦 Order ${order.id}: ${uniqueCount} unique products`);
+        }
       }
 
-      // Get unique product IDs sold by all shops
-      const allOrderLines = allData.result || [];
-      const uniqueAllProducts = new Set(
-        allOrderLines.map((line: any) => 
-          Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
-        ).filter((id: any) => id)
-      );
-
-      console.log('📊 Unique products sold by all shops this month:', uniqueAllProducts.size);
-
-      // 3. Calculate SKU value using the new formula
-      const skuValue = uniqueAllProducts.size > 0 
-        ? (uniqueUserProducts.size / uniqueAllProducts.size) * 100 // Convert to percentage
-        : 0;
+      // 3. Calculate SKU value: total unique products across all orders / number of orders
+      const skuValue = totalOrders > 0 ? totalUniqueProducts / totalOrders : 0;
       
-      console.log('📊 Monthly SKU value (user unique/all unique * 100):', skuValue);
-      console.log('📊 Formula: ', uniqueUserProducts.size, '/', uniqueAllProducts.size, '* 100 =', skuValue);
+      console.log('📊 Monthly SKU calculation:');
+      console.log(`   Total unique products across all orders: ${totalUniqueProducts}`);
+      console.log(`   Total number of orders: ${totalOrders}`);
+      console.log(`   SKU value: ${totalUniqueProducts} / ${totalOrders} = ${skuValue}`);
       
       return skuValue;
     } catch (error) {
