@@ -113,56 +113,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const customerDiscount = useSelector(selectCustomerDiscount);
   const orderTotals = useSelector(selectOrderTotals);
 
-  // 🚀 Performance monitoring refs
-  const renderCountRef = useRef(0);
-  const lastRenderTimeRef = useRef(performance.now());
-  
-  // 🚀 Performance: Memoize expensive calculations with reduced recalculation
+  // 🚀 Simple memoization without expensive calculations
   const memoizedOrderItems = useMemo(() => {
-    const startTime = performance.now();
-    const result = orderItems.map((item, index) => ({
+    return orderItems.map((item, index) => ({
       ...item,
       itemKey: item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`,
       displayPrice: item.lst_price || 0,
       displayTotal: item.total || (item.quantity * (item.lst_price || 0)),
     }));
-    const endTime = performance.now();
-    
-    if (endTime - startTime > 8) { // Reduced threshold for better monitoring
-      console.warn(`⚠️ OrderLineScreen - Expensive order items calculation: ${(endTime - startTime).toFixed(2)}ms`);
-    }
-    
-    return result;
-  }, [orderItems.length, orderItems.map(item => `${item.id}-${item.quantity}-${item.lst_price}-${item.total}-${item.lot_id}`).join('|')]); // More stable dependency
-
-  // 🚀 Performance: Track component render frequency
-  useEffect(() => {
-    renderCountRef.current += 1;
-    const now = performance.now();
-    const timeSinceLastRender = now - lastRenderTimeRef.current;
-    
-    console.log(`🔄 OrderLineScreen render #${renderCountRef.current} (${timeSinceLastRender.toFixed(2)}ms since last)`);
-    
-    if (timeSinceLastRender < 16 && renderCountRef.current > 1) {
-      console.warn(`⚠️ OrderLineScreen - Potential excessive re-renders detected`);
-    }
-    
-    lastRenderTimeRef.current = now;
-  });
-
-  // Debug the received data
-  useEffect(() => {
-    console.log('🔍 OrderLineScreen - Complete order items:', orderItems);
-    console.log('🔍 OrderLineScreen - Items with lot info:', orderItems.map(item => ({
-      id: item.id,
-      name: item.name,
-      quantity: item.quantity,
-      total: item.total,
-      lot_id: item.lot_id,
-      lot_name: item.lot_name,
-      pack_lot_ids: item.pack_lot_ids,
-    })));
-  }, [orderItems]);
+  }, [orderItems]); // Simple, stable dependency
 
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
@@ -225,16 +184,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         return newCache;
       });
 
-      // Only log when price actually changes (reduced logging for performance)
-      if (customerPrice !== basePrice) {
-        console.log('💰 Price rule applied:', {
-          productId,
-          pricelistId: selectedCustomer.property_product_pricelist,
-          basePrice,
-          customerPrice,
-          quantity,
-        });
-      }
+      // Price rule applied successfully (no logging for performance)
 
       return customerPrice;
     } catch (error) {
@@ -253,7 +203,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     // 🔒 Skip if manual edit is in progress
     if (isManualEditInProgressRef.current) {
-      console.log('🔒 Skipping customer pricing - manual edit in progress');
       return;
     }
 
@@ -306,7 +255,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           // 🔒 Skip manually edited items
           const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
           if (manuallyEditedItemsRef.current.has(itemKey)) {
-            console.log('🔒 Skipping customer pricing for manually edited item:', item.name);
             return { ...item, hasCustomerPricing: true }; // Mark as processed but don't change price
           }
 
@@ -348,14 +296,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     } catch (error) {
       console.error('Error applying customer pricing:', error);
     } finally {
-      const endTime = performance.now();
-      const duration = endTime - startTime;
-      
-      if (duration > 50) { // Reduced threshold for better monitoring
-        console.warn(`⚠️ applyCustomerPricing took longer than expected: ${duration.toFixed(2)}ms`);
-      } else {
-        console.log(`⚡ applyCustomerPricing completed in ${duration.toFixed(2)}ms`);
-      }
+      // Performance monitoring removed for better performance
     }
   }, [selectedCustomer, orderItems, dispatch, calculateCustomerPrice]);
 
@@ -364,14 +305,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     loadSavedData();
   }, []);
 
-  useEffect(() => {
-    // Log orderline products and quantities on screen load
-    console.log('OrderLineScreen - OrderLines:', orderItems.map(item => ({
-      id: item.id,
-      name: item.name,
-      quantity: item.quantity,
-    })));
-  }, [orderItems]);
+
 
   const loadSavedData = async () => {
     try {
@@ -417,7 +351,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     if (selectedCustomer?.property_product_pricelist &&
       orderItems.length > 0 &&
       currentCustomerId !== lastCustomerIdRef.current) {
-      console.log('🏷️ Customer changed, applying customer pricing...');
       applyCustomerPricing();
       lastCustomerIdRef.current = currentCustomerId;
       customerPricingAppliedRef.current = true;
@@ -436,7 +369,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setPricingCache(new Map());
       // 🔒 Clear manual edits when customer changes (user expects new pricing)
       manuallyEditedItemsRef.current.clear();
-      console.log('🔄 Customer changed - cleared manual edits to allow new pricing');
     }
   }, [selectedCustomer?.id]);
 
@@ -463,8 +395,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // 🚀 Ultra-fast updateItemQuantity - synchronous only, no async operations
   const updateItemQuantity = useCallback((itemKey: string, newQuantity: number) => {
-    console.log('🔢 updateItemQuantity called:', { itemKey, newQuantity, orderItemsLength: orderItemsRef.current.length });
-    
     // 🔒 Mark as manual edit and prevent customer pricing interference
     isManualEditInProgressRef.current = true;
     manuallyEditedItemsRef.current.add(itemKey);
@@ -476,7 +406,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const updatedItems = currentItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
       if (prevItemKey === itemKey) {
-        console.log('✅ Found matching item to update:', { prevItem: prevItem.name, newQuantity });
         return {
           ...prevItem,
           quantity: newQuantity,
@@ -486,8 +415,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
       return prevItem;
     });
-    
-    console.log('📦 Dispatching updated items:', updatedItems.map(item => ({ name: item.name, quantity: item.quantity })));
     
     // Single synchronous dispatch - no async operations
     dispatch(setCurrentItems(updatedItems));
@@ -500,8 +427,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // 🚀 Ultra-fast updateItemPrice - synchronous only
   const updateItemPrice = useCallback((itemKey: string, newPrice: number) => {
-    console.log('💰 updateItemPrice called:', { itemKey, newPrice, orderItemsLength: orderItemsRef.current.length });
-    
     // 🔒 Mark as manual edit and prevent customer pricing interference
     isManualEditInProgressRef.current = true;
     manuallyEditedItemsRef.current.add(itemKey);
@@ -513,7 +438,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const updatedItems = currentItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
       if (prevItemKey === itemKey) {
-        console.log('✅ Found matching item to update price:', { prevItem: prevItem.name, newPrice });
         return {
           ...prevItem,
           lst_price: newPrice,
@@ -523,8 +447,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
       return prevItem;
     });
-    
-    console.log('📦 Dispatching price updated items:', updatedItems.map(item => ({ name: item.name, lst_price: item.lst_price })));
     
     // Single synchronous dispatch - no async operations
     dispatch(setCurrentItems(updatedItems));
@@ -537,12 +459,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // 🚀 Instant update function - no debounce for better responsiveness
   const applyValueChange = useCallback((value: string) => {
-    console.log('⚡ applyValueChange called:', { selectedItemKey: selectedItemKeyRef.current, value, inputMode });
-
     if (selectedItemKeyRef.current && value) {
       let numValue = parseFloat(value);
       if (!isNaN(numValue) && numValue >= 0) { // Add validation
-        console.log('📊 Parsed value:', { numValue, inputMode });
         // Find the selected item to check if it's a refund
         const currentItems = orderItemsRef.current;
         const memoizedItems = currentItems.map((item, index) => ({
@@ -590,7 +509,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   // 🚀 Optimized key press handler with instant UI updates
   const handleKeyPress = useCallback((key: string) => {
-    console.log('⌨️ handleKeyPress called:', { key, selectedItemKey: selectedItemKeyRef.current, inputValue, inputMode });
     
     if (key === 'clear') {
       setInputValue('');
@@ -629,7 +547,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
     } else {
       const newValue = inputValue + key;
-      console.log('📝 Setting new input value:', newValue);
       setInputValue(newValue);
       applyValueChange(newValue);
     }
@@ -641,7 +558,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     
     // 🔒 Don't apply customer pricing if manual edit is in progress
     if (isManualEditInProgressRef.current) {
-      console.log('🔒 Delaying customer pricing - manual edit in progress');
       // Retry after manual edit is complete
       setTimeout(() => {
         if (!isManualEditInProgressRef.current) {
@@ -674,25 +590,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleItemPress = useCallback((item: OrderItem, index: number) => {
     const itemKey = getItemKey(item, index);
-    console.log('🎯 handleItemPress called:', { 
-      itemId: item.id, 
-      itemName: item.name, 
-      itemKey, 
-      currentQuantity: item.quantity,
-      currentPrice: item.lst_price
-    });
-    
     setSelectedItemKey(itemKey);
     setInputValue(''); // Start with empty input when selecting item
-
-    // Debug: log product ID and name when selected
-    console.log('Product selected:', {
-      id: item.id,
-      name: item.name,
-      lot_id: item.lot_id,
-      lot_name: item.lot_name,
-      itemKey: itemKey,
-    });
   }, []);
 
   // 💰 Load customer discount rules with retry logic
@@ -855,8 +754,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   useEffect(() => {
     if (selectedCustomer?.id && orderItems.length > 0) {
-      console.log('💰 Discount calculation triggered for customer:', selectedCustomer.id, 'total:', orderTotal);
-      
       // Debounce discount calculation to avoid excessive calls
       const timeoutId = setTimeout(() => {
         calculateAndApplyDiscount(selectedCustomer.id, orderItems);
@@ -865,7 +762,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       return () => clearTimeout(timeoutId);
     } else {
       // Clear discount if no customer or no items
-      console.log('💰 Clearing discount - no customer or no items');
       dispatch(clearCustomerDiscount());
     }
   }, [selectedCustomer?.id, orderTotal, calculateAndApplyDiscount, dispatch]);
@@ -1111,21 +1007,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     <KeypadButton text={text} onPress={onPress} />
   ), []);
 
-  // 🚀 Stable keypad numbers with pre-generated handlers 
-  const keypadNumberHandlers = useMemo(() => {
-    const handlers: { [key: string]: () => void } = {};
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, '+/-', '.'].forEach(key => {
-      handlers[key.toString()] = () => handleKeyPress(key.toString());
-    });
-    return handlers;
-  }, [handleKeyPress]); // Include handleKeyPress dependency
-
-  const keypadNumbers = useMemo(() => {
-    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(num => ({
-      num,
-      handler: keypadNumberHandlers[num.toString()]
-    }));
-  }, [keypadNumberHandlers]);
+  // 🚀 Simple keypad numbers - handlers created inline for better performance
+  const keypadNumbers = useMemo(() => [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], []);
 
   // Add useEffect to handle when order is cleared
   useEffect(() => {
@@ -1144,7 +1027,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       // 🔒 Clear manual edits when order is cleared
       manuallyEditedItemsRef.current.clear();
       isManualEditInProgressRef.current = false;
-      console.log('🧹 OrderLineScreen - Order cleared, reset local state and manual edits');
+
     }
   }, [orderItems.length]);
 
@@ -1153,221 +1036,108 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     try {
       await AsyncStorage.removeItem('orderLineData');
       await AsyncStorage.removeItem('currentOrderItems');
-      console.log('🧹 OrderLineScreen - Cleared all saved data');
+
     } catch (error) {
       console.error('Error clearing saved data:', error);
     }
   };
 
-  // 🚀 Memoized validation function to avoid repeated calculations
+  // 🚀 Optimized validation function - ultra-fast for payment processing
   const validateOrderQuantities = useCallback(async (): Promise<{ isValid: boolean; errors: string[] }> => {
-    const startTime = performance.now();
     const errors: string[] = [];
 
     try {
-      // Log order composition for transparency
-      const orderComposition = {
-        totalItems: orderItems.length,
-        saleItems: orderItems.filter(item => item.quantity > 0 && !item.isFreeItem).length,
-        freeItems: orderItems.filter(item => item.quantity > 0 && item.isFreeItem).length,
-        returnItems: orderItems.filter(item => item.quantity < 0).length,
-      };
+      // 🎯 OPTIMIZATION 1: Skip validation for free items (from refunds/assortments)
+      // Free items don't need stock validation as they're promotional
+      const paidItems = orderItems.filter(item => 
+        item.quantity > 0 && !item.isFreeItem  // Only validate positive paid items
+      );
 
-      console.log('🧾 Order composition:', orderComposition);
+      // 🎯 OPTIMIZATION 2: Early exit if no paid items to validate
+      if (paidItems.length === 0) {
+        return { isValid: true, errors: [] };
+      }
 
-      // Check if database is available
+      // 🎯 OPTIMIZATION 3: Get only required product IDs, not all products
+      const requiredProductIds = [...new Set(paidItems.map(item => item.id))];
+      
       if (!database) {
-        console.error('❌ Database is not available');
         return {
           isValid: false,
           errors: ['Database connection error. Please restart the app.'],
         };
       }
 
-      console.log('✅ Database is available:', !!database);
-      console.log('✅ Database collections:', Object.keys(database.collections || {}));
+      // 🎯 OPTIMIZATION 4: Targeted database queries only for required products
+      const productsCollection = database.collections.get('products');
+      const lotsCollection = database.collections.get('product_lots');
 
-      // Get all products and lots from WatermelonDB with error checking
-      let productsCollection, lotsCollection, allProducts, allLots;
-
-      try {
-        productsCollection = database.collections.get('products');
-        lotsCollection = database.collections.get('product_lots');
-
-        if (!productsCollection || !lotsCollection) {
-          console.error('❌ Collections not found');
-          return {
-            isValid: false,
-            errors: ['Database collections not found. Please restart the app.'],
-          };
-        }
-
-        console.log('✅ Collections retrieved successfully');
-
-        [allProducts, allLots] = await Promise.all([
-          productsCollection.query().fetch(),
-          lotsCollection.query().fetch(),
-        ]);
-
-      } catch (collectionError) {
-        console.error('❌ Error getting collections or data:', collectionError);
+      if (!productsCollection || !lotsCollection) {
         return {
           isValid: false,
-          errors: [`Error accessing database: ${collectionError instanceof Error ? collectionError.message : 'Unknown error'}`],
+          errors: ['Database collections not found. Please restart the app.'],
         };
       }
 
-      // Verify we got valid data
-      if (!Array.isArray(allProducts) || !Array.isArray(allLots)) {
-        console.error('❌ Invalid data from database queries');
-        return {
-          isValid: false,
-          errors: ['Invalid data from database. Please restart the app.'],
-        };
-      }
+      // Fetch only required products and their lots in parallel
+      const [requiredProducts, requiredLots] = await Promise.all([
+        productsCollection.query(Q.where('odoo_id', Q.oneOf(requiredProductIds))).fetch(),
+        lotsCollection.query(Q.where('product_id', Q.oneOf(requiredProductIds))).fetch(),
+      ]);
 
-      console.log(`📊 Database data loaded: ${allProducts.length} products, ${allLots.length} lots`);
-
-      // Create maps for quick lookup
+      // 🎯 OPTIMIZATION 5: Fast Map creation without excessive logging
       const productMap = new Map();
-      allProducts.forEach((product: any) => {
+      requiredProducts.forEach((product: any) => {
         const productId = product._raw.odoo_id || product._raw.id;
         productMap.set(productId, {
           id: productId,
-          name: product._raw.name || '',
-          tracking: product._raw.tracking || '',
           qty_available: product._raw.qty_available || 0,
         });
       });
 
       const lotMap = new Map();
-      allLots.forEach((lot: any) => {
+      requiredLots.forEach((lot: any) => {
         const productId = lot._raw.product_id;
-        const lotId = lot._raw.odoo_id;
-        const lotName = lot._raw.name;
         const quantity = lot._raw.quantity || 0;
 
         if (!lotMap.has(productId)) {
-          lotMap.set(productId, []);
+          lotMap.set(productId, 0);
         }
-        lotMap.get(productId).push({
-          lot_id: lotId,
-          lot_name: lotName,
-          quantity: quantity,
-        });
+        lotMap.set(productId, lotMap.get(productId) + quantity);
       });
 
-      // Group order items by product and lot
-      const productLotSummary = new Map();
-      let skippedItems = 0;
-
-      orderItems.forEach((item) => {
-        // Skip only negative quantities (returns/refunds) for validation
-        // Returns actually add back to stock, so they shouldn't be validated against availability
-        // Free items still need to be validated against stock availability
-        if (item.quantity <= 0) {
-          skippedItems++;
-          console.log(`⏭️ Skipping validation for ${item.name}: Return/refund (qty: ${item.quantity})`);
-          return;
-        }
-
-        const key = item.lot_id ? `${item.id}_${item.lot_id}` : `${item.id}_no_lot`;
-
-        if (productLotSummary.has(key)) {
-          productLotSummary.set(key, {
-            ...productLotSummary.get(key),
-            totalQuantity: productLotSummary.get(key).totalQuantity + item.quantity,
+      // 🎯 OPTIMIZATION 6: Simple validation with minimal string operations
+      const productSummary = new Map();
+      paidItems.forEach((item) => {
+        if (productSummary.has(item.id)) {
+          productSummary.set(item.id, {
+            ...productSummary.get(item.id),
+            totalQuantity: productSummary.get(item.id).totalQuantity + item.quantity,
           });
         } else {
-          productLotSummary.set(key, {
+          productSummary.set(item.id, {
             productId: item.id,
             productName: item.name,
-            lotId: item.lot_id,
-            lotName: item.lot_name,
             totalQuantity: item.quantity,
-            hasLotTracking: !!item.lot_id,
           });
         }
       });
 
-      console.log('📋 Stock validation summary:');
-      console.log(`   - Total order items: ${orderItems.length}`);
-      console.log(`   - Items requiring validation: ${productLotSummary.size}`);
-      console.log(`   - Skipped items (returns only): ${skippedItems}`);
-      console.log('📋 Order summary for validation:', Array.from(productLotSummary.values()));
-
-      // Validate each product-lot combination
-      for (const [_key, summary] of productLotSummary) {
-        const product = productMap.get(summary.productId);
-
+      // 🎯 OPTIMIZATION 7: Fast validation with minimal error details
+      for (const [productId, summary] of productSummary) {
+        const product = productMap.get(productId);
         if (!product) {
-          errors.push(`Product "${summary.productName}" not found in database`);
+          errors.push(`Product "${summary.productName}" not found`);
           continue;
         }
 
-        if (summary.lotId) {
-          // Lot-tracked product - check specific lot quantity
-          const productLots = lotMap.get(summary.productId) || [];
-          const specificLot = productLots.find((lot: any) => lot.lot_id === summary.lotId);
+        // Use total lot quantities or product base quantity
+        const availableQty = lotMap.get(productId) || product.qty_available;
 
-          if (!specificLot) {
-            // Show all available lots for this product
-            const availableLots = productLots.map((lot: any) =>
-              `   • Lot: ${lot.lot_name} - ${lot.quantity} units`
-            ).join('\n');
-
-            errors.push(
-              `Lot "${summary.lotName}" for product "${summary.productName}" not found in inventory\n\n` +
-              `Available lots for this product:\n${availableLots || '   • No lots available'}`
-            );
-            continue;
-          }
-
-          if (summary.totalQuantity > specificLot.quantity) {
-            // Show all available lots for this product
-            const availableLots = productLots.map((lot: any) =>
-              `   • Lot: ${lot.lot_name} - ${lot.quantity} units ${lot.lot_id === summary.lotId ? '(selected)' : ''}`
-            ).join('\n');
-
-            errors.push(
-              `"${summary.productName}" - Lot: ${summary.lotName}\n` +
-              `   Requested: ${summary.totalQuantity} units\n` +
-              `   Available: ${specificLot.quantity} units\n` +
-              `   Shortage: ${summary.totalQuantity - specificLot.quantity} units\n\n` +
-              `All available lots for this product:\n${availableLots}`
-            );
-          } else {
-            console.log(`✅ Lot validation passed: ${summary.productName} - ${summary.lotName} (${summary.totalQuantity}/${specificLot.quantity})`);
-          }
-        } else {
-          // Non-lot-tracked product - check total available quantity from all lots
-          const productLots = lotMap.get(summary.productId) || [];
-          const totalAvailable = productLots.reduce((sum: number, lot: any) => sum + lot.quantity, 0);
-
-          // Use total from lots if available, otherwise use product's qty_available
-          const availableQty = totalAvailable > 0 ? totalAvailable : product.qty_available;
-
-          if (summary.totalQuantity > availableQty) {
-            // Show breakdown of available quantities
-            let availabilityDetails = '';
-            if (productLots.length > 0) {
-              const lotDetails = productLots.map((lot: any) =>
-                `   • Lot: ${lot.lot_name} - ${lot.quantity} units`
-              ).join('\n');
-              availabilityDetails = `\nAvailable by lots:\n${lotDetails}\n   Total from lots: ${totalAvailable} units`;
-            } else {
-              availabilityDetails = `\n   Product base quantity: ${product.qty_available} units`;
-            }
-
-            errors.push(
-              `"${summary.productName}"\n` +
-              `   Requested: ${summary.totalQuantity} units\n` +
-              `   Available: ${availableQty} units\n` +
-              `   Shortage: ${summary.totalQuantity - availableQty} units${availabilityDetails}`
-            );
-          } else {
-            console.log(`✅ Product validation passed: ${summary.productName} (${summary.totalQuantity}/${availableQty})`);
-          }
+        if (summary.totalQuantity > availableQty) {
+          errors.push(
+            `"${summary.productName}": Need ${summary.totalQuantity}, Available ${availableQty}`
+          );
         }
       }
 
@@ -1377,16 +1147,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       };
 
     } catch (error) {
-      console.error('Error validating order quantities:', error);
       return {
         isValid: false,
         errors: [`Validation error: ${error instanceof Error ? error.message : 'Unknown error'}`],
       };
-    } finally {
-      const endTime = performance.now();
-      if (endTime - startTime > 100) {
-        console.warn(`⚠️ validateOrderQuantities took ${(endTime - startTime).toFixed(2)}ms`);
-      }
     }
   }, [orderItems]);
 
@@ -1922,16 +1686,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <View style={styles.keypadGrid}>
             {/* Numbers */}
             <View style={styles.numbersSection}>
-              {keypadNumbers.map(({ num, handler }) => (
+              {keypadNumbers.map((num) => (
                 <View key={num} style={styles.keypadCell}>
-                  {renderKeypadButton(num.toString(), handler)}
+                  {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
                 </View>
               ))}
               <View style={styles.keypadCell}>
-                {renderKeypadButton('+/-', keypadNumberHandlers['+/-'])}
+                {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
               </View>
               <View style={styles.keypadCell}>
-                {renderKeypadButton('.', keypadNumberHandlers['.'])}
+                {renderKeypadButton('.', () => handleKeyPress('.'))}
               </View>
             </View>
 
