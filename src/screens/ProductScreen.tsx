@@ -899,9 +899,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     return () => backHandler.remove();
   }, []);
 
-  // Initial load - run only once when component mounts
+  // Initial load - run when component mounts or session changes
   useEffect(() => {
-    console.log('🚀 Component mounted, loading initial data...');
+    console.log('🚀 Component mounted or session changed, loading data...');
     console.log('🔍 Current state:', {
       loadingProducts,
       products: products.length,
@@ -909,7 +909,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       register: register?.id,
     });
     loadData();
-  }, []); // Empty dependency array to run only once
+  }, [sessionId, register?.id, loadData]); // Reload when session changes
 
   const onRefresh = React.useCallback(async () => {
     // Prevent concurrent refresh operations
