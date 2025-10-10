@@ -16,11 +16,11 @@ import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
-import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
-import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
-import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
-import { PaymentMethodService } from '../services/PaymentMethodService'; // 💳 Add PaymentMethodService import
-import DirectPaymentService from '../services/DirectPaymentService'; // 💰 Add DirectPaymentService import
+import PerformanceService from '../services/PerformanceService';
+import ProductReportService from '../services/ProductReportService';
+import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService';
+import { PaymentMethodService } from '../services/PaymentMethodService';
+import DirectPaymentService from '../services/DirectPaymentService';
 import {
   MenuIcon,
   PlusIcon,
