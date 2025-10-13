@@ -15,6 +15,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
@@ -58,6 +59,13 @@ interface ValidationScreenProps {
         total_due?: number;
         credit?: number; // 🆕 Add credit field from database
       } | null;
+      discountInfo?: {
+        customerId: number;
+        discountPercentage: number;
+        discountAmount: number;
+        appliedRuleId?: number;
+      };
+      orderTotals?: any;
     };
   };
   navigation: any;
@@ -204,81 +212,21 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [sessionId, totalAmount, navigation]);
 
-  // 🚀 Create default payment methods for offline scenarios
-  const createDefaultPaymentMethods = useCallback(async () => {
-    try {
-      console.log('🏪 Creating default payment methods for offline operation...');
-      
-      const defaultMethods = [
-        {
-          id: 1,
-          name: 'Cash',
-          type: 'cash',
-          use_payment_terminal: false,
-          is_cash_count: true,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 1, // Default cash journal
-        },
-        {
-          id: 2,
-          name: 'Bank Transfer',
-          type: 'bank',
-          use_payment_terminal: false,
-          is_cash_count: false,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 2, // Default bank journal
-        },
-        {
-          id: 3,
-          name: 'Credit/Later Payment',
-          type: 'pay_later',
-          use_payment_terminal: false,
-          is_cash_count: false,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 3, // Default credit journal
-        }
-      ];
 
-      // Store default methods in local database
-      await PaymentMethodService.storePaymentMethodsInDB(defaultMethods, sessionId);
-      
-      // Load the stored methods
-      const storedMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
-      setPaymentMethods(storedMethods);
-
-      // Initialize payment amounts
-      const initialAmounts: { [key: number]: string } = {};
-      initialAmounts[1] = totalAmount.toFixed(2); // Set cash to total amount
-      initialAmounts[2] = '0.00';
-      initialAmounts[3] = '0.00';
-      
-      setPaymentAmounts(initialAmounts);
-      
-      console.log('✅ Default payment methods created and set');
-      
-      Alert.alert(
-        'Default Methods Created',
-        'Default payment methods have been created for offline operation. You can now process payments.',
-        [{ text: 'OK' }]
-      );
-      
-    } catch (error) {
-      console.error('❌ Error creating default payment methods:', error);
-      Alert.alert(
-        'Error',
-        'Failed to create default payment methods. Please contact your administrator.',
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
-    }
-  }, [sessionId, totalAmount, navigation]);
 
   // Load payment methods when component mounts
   useEffect(() => {
     loadPaymentMethods();
   }, [loadPaymentMethods]);
+
+  // 🚀 Refresh payment methods when screen comes into focus (after sync on ProductScreen)
+  useFocusEffect(
+    useCallback(() => {
+      console.log('💳 ValidationScreen focused - refreshing payment methods...');
+      // Force refresh payment methods from database (which should have fresh data from sync)
+      loadPaymentMethods();
+    }, [loadPaymentMethods])
+  );
 
   // Validate required data when component mounts
   useEffect(() => {

@@ -760,8 +760,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         setAutoSyncToast('Step 2/7: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
         
-        if (syncStatus.unsyncedOrders > 0) {
-          console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+        if (syncStatus.orders.unsyncedOrders > 0) {
+          console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
           
           // 🔄 Regular sync for fixed orders
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -877,6 +877,11 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('✅ Journals and payment methods synced:', syncResult);
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
         console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+
+        // 💳 Also sync POS payment methods for validation screen
+        console.log('💳 Syncing POS payment methods for validation screen...');
+        await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        console.log('✅ POS payment methods synced for validation screen');
       } catch (error) {
         console.error('❌ Error in pricelist and payment methods sync phase:', error);
       }
@@ -1121,8 +1126,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           setAutoSyncToast('Step 2/7: Syncing offline orders...');
           const syncStatus = await OdooSyncService.getSyncStatus();
           
-          if (syncStatus.unsyncedOrders > 0) {
-            console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+          if (syncStatus.orders.unsyncedOrders > 0) {
+            console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
             
             // 🔄 Regular sync for fixed orders
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -1226,6 +1231,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.log('✅ Journals and payment methods synced:', syncResult);
           console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
           console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+
+          // 💳 Also sync POS payment methods for validation screen
+          console.log('💳 Syncing POS payment methods for validation screen...');
+          await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+          console.log('✅ POS payment methods synced for validation screen');
         } catch (error) {
           console.error('❌ Error in pricelist and payment methods sync phase:', error);
         }
@@ -1499,10 +1509,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
 
-      if (syncStatus.unsyncedOrders > 0) {
+      if (syncStatus.orders.unsyncedOrders > 0) {
         Alert.alert(
           'Unsynced Data Found',
-          `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
+          `Found ${syncStatus.orders.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
           [{ text: 'OK' }]
         );
 
