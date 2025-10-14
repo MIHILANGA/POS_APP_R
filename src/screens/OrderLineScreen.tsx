@@ -756,12 +756,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   useEffect(() => {
     if (selectedCustomer?.id && orderItems.length > 0) {
-      // Debounce discount calculation to avoid excessive calls
+      // 🚀 AGGRESSIVE debouncing to prevent performance issues
       const timeoutId = setTimeout(() => {
         React.startTransition(() => {
           calculateAndApplyDiscount(selectedCustomer.id, orderItems);
         });
-      }, 1200); // Further increased debounce time
+      }, 2000); // Increased to 2 seconds to prevent excessive calls
 
       return () => clearTimeout(timeoutId);
     } else {
