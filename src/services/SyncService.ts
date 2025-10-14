@@ -899,15 +899,79 @@ export class OdooSyncService {
     // ✅ ENHANCED: Prepare order lines with proper lot data formatting
     const lines = orderDetails.orderLines.map(
       (line: OrderLine, _index: number) => {
+        // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+        console.log(`🔍 DEBUGGING (deprecated method) line data for product ${line.productId}:`, {
+          qty: line.qty,
+          productName: line.productName,
+          priceUnit: line.priceUnit,
+          priceSubtotal: line.priceSubtotal,
+          priceSubtotalIncl: line.priceSubtotalIncl,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+        
+        // Enhanced refund detection with multiple criteria
+        const isRefundLine = 
+          line.qty < 0 || 
+          (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+          (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+          line.priceSubtotal < 0 ||
+          line.priceSubtotalIncl < 0;
+        
+        console.log(`🔍 REFUND DETECTION (deprecated) for product ${line.productId}:`, {
+          isRefundLine,
+          qtyCheck: line.qty < 0,
+          productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+          fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+          priceSubtotalCheck: line.priceSubtotal < 0,
+          priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+        });
+        
+        let finalQty = line.qty;
+        
+        // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+        if (isRefundLine) {
+          if (finalQty > 0) {
+            finalQty = -Math.abs(finalQty);
+            console.log(`🔄 CORRECTED (deprecated) refund line: changed qty from ${line.qty} to ${finalQty}`);
+          } else {
+            console.log(`✅ REFUND (deprecated) quantity already negative: ${finalQty} - keeping as is`);
+          }
+        }
+
+        // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+        let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+        let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+        let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+        
+        // For refund lines, ensure all pricing is consistent with negative quantity
+        if (isRefundLine && !line.isFreeItem) {
+          // CRITICAL: For refunds, Odoo expects:
+          // - Negative quantity 
+          // - Positive unit price
+          // - The subtotal will be calculated as qty * price_unit (which results in negative)
+          finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+          finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+          finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+          
+          console.log(`🔄 REFUND pricing (deprecated) calculated:`, {
+            originalQty: line.qty,
+            finalQty,
+            originalPriceUnit: line.priceUnit,
+            finalPriceUnit,
+            originalPriceSubtotal: line.priceSubtotal,
+            finalPriceSubtotal,
+            calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+          });
+        }
+
         const lineData = {
           product_id: line.productId,
           name: line.productName || 'Product',
-          qty: line.qty,
-          // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-          price_unit: line.isFreeItem ? 0 : line.priceUnit,
-          // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-          price_subtotal: line.isFreeItem ? 0 : line.priceSubtotal,
-          price_subtotal_incl: line.isFreeItem ? 0 : line.priceSubtotalIncl,
+          qty: finalQty, // Use processed quantity for refunds
+          price_unit: finalPriceUnit,
+          price_subtotal: finalPriceSubtotal,
+          price_subtotal_incl: finalPriceSubtotalIncl,
           // 💰 CRITICAL FIX: Apply customer discount if available (deprecated method)
           discount: line.discount || 0,
           tax_ids: [[6, false, line.taxIds ? JSON.parse(line.taxIds) : []]],
@@ -920,8 +984,35 @@ export class OdooSyncService {
               : [],
         };
 
+        console.log(`📋 FINAL DEPRECATED LINE DATA for product ${line.productId} (${line.productName}):`, {
+          isRefund: isRefundLine,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit: lineData.price_unit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal: lineData.price_subtotal,
+          originalPriceSubtotalIncl: line.priceSubtotalIncl,
+          finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+          productName: line.productName,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+
+        if (isRefundLine) {
+          console.log(`🚨 REFUND LINE FINAL DATA (deprecated):`, {
+            product: line.productName,
+            qty: lineData.qty,
+            price_unit: lineData.price_unit,
+            price_subtotal: lineData.price_subtotal,
+            willShowAsRefundInOdoo: lineData.qty < 0,
+          });
+        }
+
         console.log(`📋 Prepared line for product ${line.productId}:`, {
-          qty: lineData.qty,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          isRefundLine: isRefundLine,
           price_unit: lineData.price_unit,
           isFreeItem: line.isFreeItem,
           originalPrice: line.priceUnit,
@@ -1011,15 +1102,27 @@ export class OdooSyncService {
         return 0.00;
       }
       
-      // Ensure positive values and within max range
-      const safeValue = Math.min(Math.max(Math.abs(value), 0), max);
-      const result = Math.round(safeValue * Math.pow(10, precision)) / Math.pow(10, precision);
+      // CRITICAL FIX: Preserve the sign (negative values for refunds)
+      const isNegative = value < 0;
+      const absoluteValue = Math.abs(value);
       
-      if (value !== result) {
-        console.log(`🔧 Decimal value adjusted: ${value} -> ${result} (precision: ${precision}, max: ${max})`);
+      // Ensure within max range (but preserve negative sign)
+      const safeAbsValue = Math.min(absoluteValue, max);
+      const result = Math.round(safeAbsValue * Math.pow(10, precision)) / Math.pow(10, precision);
+      
+      // Restore the original sign
+      const finalResult = isNegative ? -result : result;
+      
+      if (value !== finalResult) {
+        console.log(`🔧 Decimal value adjusted: ${value} -> ${finalResult} (precision: ${precision}, max: ${max}, preservedSign: ${isNegative})`);
       }
       
-      return result;
+      return finalResult;
+    };
+
+    // Helper function specifically for quantities (preserves negative for refunds)
+    const safeQuantity = (value: number, precision: number = 3): number => {
+      return safeDecimal(value, precision, 9999); // Allow reasonable quantity range but preserve sign
     };
 
     // ✅ NEW: Pre-validate order data before sync to catch issues early
@@ -1127,15 +1230,79 @@ export class OdooSyncService {
         console.log(`💰 Line discount applied: ${lineDiscountPercentage.toFixed(2)}% for product ${line.productId} (${line.fullProductName || line.productName})`);
       }
 
+      // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+      console.log(`🔍 DEBUGGING line data for product ${line.productId}:`, {
+        qty: line.qty,
+        productName: line.productName,
+        priceUnit: line.priceUnit,
+        priceSubtotal: line.priceSubtotal,
+        priceSubtotalIncl: line.priceSubtotalIncl,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+      
+      // Enhanced refund detection with multiple criteria
+      const isRefundLine = 
+        line.qty < 0 || 
+        (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+        (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+        line.priceSubtotal < 0 ||
+        line.priceSubtotalIncl < 0;
+      
+      console.log(`🔍 REFUND DETECTION for product ${line.productId}:`, {
+        isRefundLine,
+        qtyCheck: line.qty < 0,
+        productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+        fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+        priceSubtotalCheck: line.priceSubtotal < 0,
+        priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+      });
+      
+      let finalQty = line.qty;
+      
+      // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+      if (isRefundLine) {
+        if (finalQty > 0) {
+          finalQty = -Math.abs(finalQty);
+          console.log(`🔄 CORRECTED refund line: changed qty from ${line.qty} to ${finalQty}`);
+        } else {
+          console.log(`✅ REFUND quantity already negative: ${finalQty} - keeping as is`);
+        }
+      }
+
+      // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+      let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+      let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+      let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+      
+      // For refund lines, ensure all pricing is consistent with negative quantity
+      if (isRefundLine && !line.isFreeItem) {
+        // CRITICAL: For refunds, Odoo expects:
+        // - Negative quantity 
+        // - Positive unit price
+        // - The subtotal will be calculated as qty * price_unit (which results in negative)
+        finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+        finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+        finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+        
+        console.log(`🔄 REFUND pricing calculated:`, {
+          originalQty: line.qty,
+          finalQty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal,
+          calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+        });
+      }
+
       const lineData = {
         id: false, // New line
         product_id: safeInteger(line.productId),
-        qty: safeDecimal(line.qty, 3), // 3 decimal places for quantity
-        // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-        price_unit: line.isFreeItem ? 0 : safeDecimal(line.priceUnit, 2),
-        // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-        price_subtotal: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotal, 2),
-        price_subtotal_incl: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotalIncl, 2),
+        qty: safeQuantity(finalQty, 3), // CRITICAL: Use safeQuantity to preserve negative values for refunds
+        price_unit: safeDecimal(finalPriceUnit, 2),
+        price_subtotal: safeDecimal(finalPriceSubtotal, 2),
+        price_subtotal_incl: safeDecimal(finalPriceSubtotalIncl, 2),
         // 💰 CRITICAL FIX: Apply customer discount percentage to the line
         discount: safeDecimal(lineDiscountPercentage, 2),
         full_product_name: line.fullProductName || line.productName,
@@ -1143,6 +1310,39 @@ export class OdooSyncService {
         // Include lot/serial number data if present  
         pack_lot_ids: packLotIds,
       };
+
+      // 🔄 COMPREHENSIVE logging for all line processing 
+      console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
+        isRefund: isRefundLine,
+        originalQty: line.qty,
+        finalQty: lineData.qty,
+        originalPriceUnit: line.priceUnit,
+        finalPriceUnit: lineData.price_unit,
+        originalPriceSubtotal: line.priceSubtotal,
+        finalPriceSubtotal: lineData.price_subtotal,
+        originalPriceSubtotalIncl: line.priceSubtotalIncl,
+        finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+        productName: line.productName,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+
+      // 🔄 Log refund line processing for debugging
+      if (isRefundLine) {
+        console.log(`🚨 REFUND LINE FINAL DATA:`, {
+          product: line.productName,
+          qty: lineData.qty,
+          price_unit: lineData.price_unit,
+          price_subtotal: lineData.price_subtotal,
+          willShowAsRefundInOdoo: lineData.qty < 0,
+        });
+        console.log(`🔄 REFUND LINE processed for product ${line.productId}:`, {
+          originalQty: line.qty,
+          finalQty: finalQty,
+          productName: line.productName,
+          isRefundDetected: isRefundLine,
+        });
+      }
 
       return [0, 0, lineData]; // [operation, id, data] format for Odoo
     });
