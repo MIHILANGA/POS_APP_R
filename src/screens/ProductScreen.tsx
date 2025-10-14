@@ -401,29 +401,36 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [showActionModal, updatePendingCount]);
 
-  // Load quantities from currentItems when component mounts and when currentItems change
+  // Debounced quantity sync to prevent performance issues
   useEffect(() => {
-    console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
-    // Calculate total quantity for each product from all order items
-    const calculatedQuantities: { [id: number]: number } = {};
-    
-    currentItems.forEach(item => {
-      calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
-    });
-    
-    console.log('📊 Calculated quantities:', calculatedQuantities);
-    
-    // Only update if there's a meaningful difference to avoid unnecessary re-renders
-    setQuantities(prev => {
-      const hasChanges = Object.keys(calculatedQuantities).some(id => 
-        calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
-      ) || Object.keys(prev).some(id => 
-        (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
-      );
+    // Debounce quantity calculation to prevent excessive re-renders
+    const timeoutId = setTimeout(() => {
+      console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
+      // Calculate total quantity for each product from all order items
+      const calculatedQuantities: { [id: number]: number } = {};
       
-      return hasChanges ? calculatedQuantities : prev;
-    });
-  }, [currentItems]);
+      currentItems.forEach(item => {
+        calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
+      });
+      
+      console.log('📊 Calculated quantities:', calculatedQuantities);
+      
+      // Use React.startTransition for non-urgent updates
+      React.startTransition(() => {
+        setQuantities(prev => {
+          const hasChanges = Object.keys(calculatedQuantities).some(id => 
+            calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
+          ) || Object.keys(prev).some(id => 
+            (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
+          );
+          
+          return hasChanges ? calculatedQuantities : prev;
+        });
+      });
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [currentItems.length]); // Only trigger on length changes, not content changes
 
   // 🚀 OPTIMIZED: Cache total amount calculation
   const totalAmount = useMemo(() => {

@@ -77,6 +77,10 @@ export class OdooSyncService {
       console.log('🔄 Step 2: Updating orders with real customer IDs...');
       await this.updateOrdersWithRealCustomerIds(unsyncedOrders);
 
+      // 🆕 STEP 3: Clean up and integrate synced customers to prevent data loss during refresh
+      console.log('🔄 Step 3: Integrating synced customers to prevent data loss...');
+      await this.integrateSyncedCustomers();
+
       console.log(`📦 Processing ${unsyncedOrders.length} orders in ${orderBatches.length} batches of ${batchSize}`);
 
       for (const [batchIndex, orderBatch] of orderBatches.entries()) {
@@ -512,6 +516,90 @@ export class OdooSyncService {
     }
   }
 
+  // 🆕 NEW: Integrate synced customers into local customer database to prevent data loss
+  private static async integrateSyncedCustomers(): Promise<void> {
+    try {
+      console.log('🔄 Integrating synced customers to prevent data loss during refresh...');
+      
+      // Load pending customers
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        console.log('📋 No pending customers found');
+        return;
+      }
+
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
+      
+      if (syncedCustomers.length === 0) {
+        console.log('📋 No synced customers to integrate');
+        return;
+      }
+
+      console.log(`🔄 Found ${syncedCustomers.length} synced customers to integrate into local database`);
+
+      // Load existing local customers
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const localCustomers = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+
+      // Create a set of existing customer IDs for quick lookup
+      const existingCustomerIds = new Set(localCustomers.map((c: any) => c.id));
+
+      // Add synced customers to local customers list if they don't already exist
+      let addedCount = 0;
+      for (const syncedCustomer of syncedCustomers) {
+        if (!existingCustomerIds.has(syncedCustomer.odooId)) {
+          // Convert pending customer format to local customer format
+          const localCustomer = {
+            id: syncedCustomer.odooId,
+            name: syncedCustomer.name,
+            street: syncedCustomer.street,
+            street2: syncedCustomer.street2,
+            city: syncedCustomer.city,
+            phone: syncedCustomer.phone,
+            email: syncedCustomer.email,
+            credit: 0,
+            total_due: 0,
+            customer_rank: syncedCustomer.customer_rank || 1,
+            route_id: syncedCustomer.route_id,
+            route_name: syncedCustomer.route_name,
+            allowed_assortment_id: syncedCustomer.allowed_assortment_id,
+            allowed_assortment_name: syncedCustomer.allowed_assortment_name,
+            property_product_pricelist: syncedCustomer.property_product_pricelist,
+            pricelist_name: syncedCustomer.pricelist_name,
+            is_offline_created: true,
+            sync_status: 'synced',
+            created_offline_at: syncedCustomer.createdAt,
+          };
+          
+          localCustomers.push(localCustomer);
+          addedCount++;
+          console.log(`✅ Integrated customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) into local database`);
+        } else {
+          console.log(`⚠️ Customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) already exists in local database`);
+        }
+      }
+
+      if (addedCount > 0) {
+        // Save updated local customers
+        await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
+        console.log(`✅ Integrated ${addedCount} synced customers into local customer database`);
+      }
+
+      // Clean up synced customers from pending list - they're now in local customers
+      const remainingPendingCustomers = pendingCustomers.filter((c: any) => c.status !== 'synced');
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(remainingPendingCustomers));
+      
+      const removedCount = pendingCustomers.length - remainingPendingCustomers.length;
+      console.log(`🧹 Removed ${removedCount} synced customers from pending list (now in local database)`);
+      console.log(`📋 Remaining pending customers: ${remainingPendingCustomers.length}`);
+
+    } catch (error) {
+      console.error('❌ Error integrating synced customers:', error);
+      // Don't throw - this is data enhancement, not critical for sync
+    }
+  }
+
   // 🆕 NEW: Update orders with real customer IDs after customer sync
   private static async updateOrdersWithRealCustomerIds(orders: Order[]): Promise<void> {
     try {
@@ -899,15 +987,79 @@ export class OdooSyncService {
     // ✅ ENHANCED: Prepare order lines with proper lot data formatting
     const lines = orderDetails.orderLines.map(
       (line: OrderLine, _index: number) => {
+        // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+        console.log(`🔍 DEBUGGING (deprecated method) line data for product ${line.productId}:`, {
+          qty: line.qty,
+          productName: line.productName,
+          priceUnit: line.priceUnit,
+          priceSubtotal: line.priceSubtotal,
+          priceSubtotalIncl: line.priceSubtotalIncl,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+        
+        // Enhanced refund detection with multiple criteria
+        const isRefundLine = 
+          line.qty < 0 || 
+          (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+          (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+          line.priceSubtotal < 0 ||
+          line.priceSubtotalIncl < 0;
+        
+        console.log(`🔍 REFUND DETECTION (deprecated) for product ${line.productId}:`, {
+          isRefundLine,
+          qtyCheck: line.qty < 0,
+          productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+          fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+          priceSubtotalCheck: line.priceSubtotal < 0,
+          priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+        });
+        
+        let finalQty = line.qty;
+        
+        // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+        if (isRefundLine) {
+          if (finalQty > 0) {
+            finalQty = -Math.abs(finalQty);
+            console.log(`🔄 CORRECTED (deprecated) refund line: changed qty from ${line.qty} to ${finalQty}`);
+          } else {
+            console.log(`✅ REFUND (deprecated) quantity already negative: ${finalQty} - keeping as is`);
+          }
+        }
+
+        // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+        let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+        let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+        let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+        
+        // For refund lines, ensure all pricing is consistent with negative quantity
+        if (isRefundLine && !line.isFreeItem) {
+          // CRITICAL: For refunds, Odoo expects:
+          // - Negative quantity 
+          // - Positive unit price
+          // - The subtotal will be calculated as qty * price_unit (which results in negative)
+          finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+          finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+          finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+          
+          console.log(`🔄 REFUND pricing (deprecated) calculated:`, {
+            originalQty: line.qty,
+            finalQty,
+            originalPriceUnit: line.priceUnit,
+            finalPriceUnit,
+            originalPriceSubtotal: line.priceSubtotal,
+            finalPriceSubtotal,
+            calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+          });
+        }
+
         const lineData = {
           product_id: line.productId,
           name: line.productName || 'Product',
-          qty: line.qty,
-          // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-          price_unit: line.isFreeItem ? 0 : line.priceUnit,
-          // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-          price_subtotal: line.isFreeItem ? 0 : line.priceSubtotal,
-          price_subtotal_incl: line.isFreeItem ? 0 : line.priceSubtotalIncl,
+          qty: finalQty, // Use processed quantity for refunds
+          price_unit: finalPriceUnit,
+          price_subtotal: finalPriceSubtotal,
+          price_subtotal_incl: finalPriceSubtotalIncl,
           // 💰 CRITICAL FIX: Apply customer discount if available (deprecated method)
           discount: line.discount || 0,
           tax_ids: [[6, false, line.taxIds ? JSON.parse(line.taxIds) : []]],
@@ -920,8 +1072,35 @@ export class OdooSyncService {
               : [],
         };
 
+        console.log(`📋 FINAL DEPRECATED LINE DATA for product ${line.productId} (${line.productName}):`, {
+          isRefund: isRefundLine,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit: lineData.price_unit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal: lineData.price_subtotal,
+          originalPriceSubtotalIncl: line.priceSubtotalIncl,
+          finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+          productName: line.productName,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+
+        if (isRefundLine) {
+          console.log(`🚨 REFUND LINE FINAL DATA (deprecated):`, {
+            product: line.productName,
+            qty: lineData.qty,
+            price_unit: lineData.price_unit,
+            price_subtotal: lineData.price_subtotal,
+            willShowAsRefundInOdoo: lineData.qty < 0,
+          });
+        }
+
         console.log(`📋 Prepared line for product ${line.productId}:`, {
-          qty: lineData.qty,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          isRefundLine: isRefundLine,
           price_unit: lineData.price_unit,
           isFreeItem: line.isFreeItem,
           originalPrice: line.priceUnit,
@@ -1011,15 +1190,27 @@ export class OdooSyncService {
         return 0.00;
       }
       
-      // Ensure positive values and within max range
-      const safeValue = Math.min(Math.max(Math.abs(value), 0), max);
-      const result = Math.round(safeValue * Math.pow(10, precision)) / Math.pow(10, precision);
+      // CRITICAL FIX: Preserve the sign (negative values for refunds)
+      const isNegative = value < 0;
+      const absoluteValue = Math.abs(value);
       
-      if (value !== result) {
-        console.log(`🔧 Decimal value adjusted: ${value} -> ${result} (precision: ${precision}, max: ${max})`);
+      // Ensure within max range (but preserve negative sign)
+      const safeAbsValue = Math.min(absoluteValue, max);
+      const result = Math.round(safeAbsValue * Math.pow(10, precision)) / Math.pow(10, precision);
+      
+      // Restore the original sign
+      const finalResult = isNegative ? -result : result;
+      
+      if (value !== finalResult) {
+        console.log(`🔧 Decimal value adjusted: ${value} -> ${finalResult} (precision: ${precision}, max: ${max}, preservedSign: ${isNegative})`);
       }
       
-      return result;
+      return finalResult;
+    };
+
+    // Helper function specifically for quantities (preserves negative for refunds)
+    const safeQuantity = (value: number, precision: number = 3): number => {
+      return safeDecimal(value, precision, 9999); // Allow reasonable quantity range but preserve sign
     };
 
     // ✅ NEW: Pre-validate order data before sync to catch issues early
@@ -1127,15 +1318,79 @@ export class OdooSyncService {
         console.log(`💰 Line discount applied: ${lineDiscountPercentage.toFixed(2)}% for product ${line.productId} (${line.fullProductName || line.productName})`);
       }
 
+      // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+      console.log(`🔍 DEBUGGING line data for product ${line.productId}:`, {
+        qty: line.qty,
+        productName: line.productName,
+        priceUnit: line.priceUnit,
+        priceSubtotal: line.priceSubtotal,
+        priceSubtotalIncl: line.priceSubtotalIncl,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+      
+      // Enhanced refund detection with multiple criteria
+      const isRefundLine = 
+        line.qty < 0 || 
+        (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+        (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+        line.priceSubtotal < 0 ||
+        line.priceSubtotalIncl < 0;
+      
+      console.log(`🔍 REFUND DETECTION for product ${line.productId}:`, {
+        isRefundLine,
+        qtyCheck: line.qty < 0,
+        productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+        fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+        priceSubtotalCheck: line.priceSubtotal < 0,
+        priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+      });
+      
+      let finalQty = line.qty;
+      
+      // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+      if (isRefundLine) {
+        if (finalQty > 0) {
+          finalQty = -Math.abs(finalQty);
+          console.log(`🔄 CORRECTED refund line: changed qty from ${line.qty} to ${finalQty}`);
+        } else {
+          console.log(`✅ REFUND quantity already negative: ${finalQty} - keeping as is`);
+        }
+      }
+
+      // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+      let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+      let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+      let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+      
+      // For refund lines, ensure all pricing is consistent with negative quantity
+      if (isRefundLine && !line.isFreeItem) {
+        // CRITICAL: For refunds, Odoo expects:
+        // - Negative quantity 
+        // - Positive unit price
+        // - The subtotal will be calculated as qty * price_unit (which results in negative)
+        finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+        finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+        finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+        
+        console.log(`🔄 REFUND pricing calculated:`, {
+          originalQty: line.qty,
+          finalQty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal,
+          calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+        });
+      }
+
       const lineData = {
         id: false, // New line
         product_id: safeInteger(line.productId),
-        qty: safeDecimal(line.qty, 3), // 3 decimal places for quantity
-        // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-        price_unit: line.isFreeItem ? 0 : safeDecimal(line.priceUnit, 2),
-        // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-        price_subtotal: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotal, 2),
-        price_subtotal_incl: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotalIncl, 2),
+        qty: safeQuantity(finalQty, 3), // CRITICAL: Use safeQuantity to preserve negative values for refunds
+        price_unit: safeDecimal(finalPriceUnit, 2),
+        price_subtotal: safeDecimal(finalPriceSubtotal, 2),
+        price_subtotal_incl: safeDecimal(finalPriceSubtotalIncl, 2),
         // 💰 CRITICAL FIX: Apply customer discount percentage to the line
         discount: safeDecimal(lineDiscountPercentage, 2),
         full_product_name: line.fullProductName || line.productName,
@@ -1143,6 +1398,39 @@ export class OdooSyncService {
         // Include lot/serial number data if present  
         pack_lot_ids: packLotIds,
       };
+
+      // 🔄 COMPREHENSIVE logging for all line processing 
+      console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
+        isRefund: isRefundLine,
+        originalQty: line.qty,
+        finalQty: lineData.qty,
+        originalPriceUnit: line.priceUnit,
+        finalPriceUnit: lineData.price_unit,
+        originalPriceSubtotal: line.priceSubtotal,
+        finalPriceSubtotal: lineData.price_subtotal,
+        originalPriceSubtotalIncl: line.priceSubtotalIncl,
+        finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+        productName: line.productName,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+
+      // 🔄 Log refund line processing for debugging
+      if (isRefundLine) {
+        console.log(`🚨 REFUND LINE FINAL DATA:`, {
+          product: line.productName,
+          qty: lineData.qty,
+          price_unit: lineData.price_unit,
+          price_subtotal: lineData.price_subtotal,
+          willShowAsRefundInOdoo: lineData.qty < 0,
+        });
+        console.log(`🔄 REFUND LINE processed for product ${line.productId}:`, {
+          originalQty: line.qty,
+          finalQty: finalQty,
+          productName: line.productName,
+          isRefundDetected: isRefundLine,
+        });
+      }
 
       return [0, 0, lineData]; // [operation, id, data] format for Odoo
     });
@@ -4269,6 +4557,14 @@ export class OdooSyncService {
       console.error('❌ Error searching for existing customer:', error);
       return null;
     }
+  }
+
+  /**
+   * 🆕 PUBLIC: Integrate synced customers after sync operation to prevent data loss
+   * This should be called by UI components after sync completes
+   */
+  static async integrateSyncedCustomersPublic(): Promise<void> {
+    await this.integrateSyncedCustomers();
   }
 
   /**
