@@ -15,6 +15,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
@@ -58,6 +59,13 @@ interface ValidationScreenProps {
         total_due?: number;
         credit?: number; // 🆕 Add credit field from database
       } | null;
+      discountInfo?: {
+        customerId: number;
+        discountPercentage: number;
+        discountAmount: number;
+        appliedRuleId?: number;
+      };
+      orderTotals?: any;
     };
   };
   navigation: any;
@@ -77,11 +85,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   // Get safe area insets for proper padding - MUST be at the top with other hooks
   const insets = useSafeAreaInsets();
   
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false); // 🆕 Add processing state
+  const [lastSuccessfulLoad, setLastSuccessfulLoad] = useState<number>(0); // Track successful loads
+  const [backupStatus, setBackupStatus] = useState<{ isHealthy: boolean; lastBackup?: number } | null>(null); // Backup health status
 
   // Refs for TextInputs and ScrollView
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
@@ -137,66 +147,134 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const remainingAmount = totalAmount - getTotalPaid();
 
-  const loadPaymentMethods = useCallback(async () => {
+  const loadPaymentMethods = useCallback(async (forceRefresh: boolean = false) => {
     try {
       setLoading(true);
-      console.log(`💳 Loading payment methods for session: ${sessionId}`);
+      console.log(`💳 Loading payment methods for session: ${sessionId}${forceRefresh ? ' (force refresh)' : ''}`);
 
-      // 🚀 Use enhanced method with automatic fallback
-      const methods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
+      let methods: PaymentMethod[] = [];
+      let retryCount = 0;
+      const maxRetries = 3;
 
+      // Enhanced retry logic with multiple fallback strategies
+      while (methods.length === 0 && retryCount < maxRetries) {
+        try {
+          if (retryCount === 0) {
+            // First attempt: Use enhanced method with automatic fallback
+            methods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
+          } else if (retryCount === 1) {
+            // Second attempt: Force refresh from Odoo
+            console.log('💳 Attempt 2: Force refreshing payment methods from Odoo...');
+            methods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+          } else {
+            // Third attempt: Ensure default methods exist
+            console.log('💳 Attempt 3: Creating default payment methods...');
+            methods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
+          }
+        } catch (attemptError) {
+          console.warn(`💳 Attempt ${retryCount + 1} failed:`, attemptError);
+          retryCount++;
+          
+          if (retryCount < maxRetries) {
+            // Wait before retrying
+            await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
+          }
+        }
+        
+        if (methods.length > 0) {
+          break;
+        }
+        retryCount++;
+      }
+
+      // If still no methods after all attempts, show error with enhanced options
       if (methods.length === 0) {
         Alert.alert(
-          'No Payment Methods',
-          'No payment methods could be loaded. Please check your connection or contact your administrator.',
+          'Payment Methods Issue',
+          'Unable to load payment methods after multiple attempts. This may be due to connectivity issues or data corruption.',
           [
-            { text: 'Retry', onPress: () => loadPaymentMethods() },
-            { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() }
+            { text: 'Force Refresh', onPress: () => loadPaymentMethods(true) },
+            { text: 'Create Default', onPress: async () => {
+              try {
+                const defaultMethods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
+                if (defaultMethods.length > 0) {
+                  setPaymentMethods(defaultMethods);
+                  initializePaymentAmounts(defaultMethods);
+                }
+              } catch (error) {
+                console.error('❌ Failed to create default methods:', error);
+                Alert.alert('Error', 'Failed to create default payment methods. Please restart the app.');
+              }
+            }},
+            { text: 'Go Back', style: 'cancel', onPress: () => navigation.goBack() }
           ]
         );
         return;
       }
 
       setPaymentMethods(methods);
-      console.log(`✅ Loaded ${methods.length} payment methods (${methods.filter(m => m.name.includes('Default')).length} default, ${methods.filter(m => !m.name.includes('Default')).length} from Odoo)`);
+      setLastSuccessfulLoad(Date.now()); // Track successful load
+      
+      console.log(`✅ Successfully loaded ${methods.length} payment methods:`, methods.map(m => ({
+        id: m.odooId,
+        name: m.name,
+        type: m.type,
+        isDefault: m.name.includes('Default')
+      })));
 
-      // Initialize payment amounts with cash method set to total amount
-      const initialAmounts: { [key: number]: string } = {};
-      let cashMethodFound = false;
+      // Save to persistent storage for future recovery
+      await savePaymentMethodsToStorage(methods);
 
-      methods.forEach(method => {
-        // Check if this is a cash payment method
-        const isCashMethod = method.type.toLowerCase() === 'cash' ||
-          method.name.toLowerCase().includes('cash') ||
-          method.isCashCount;
-
-        if (isCashMethod && !cashMethodFound) {
-          // Set the first cash method to the total amount
-          initialAmounts[method.odooId] = totalAmount.toFixed(2);
-          cashMethodFound = true;
-          console.log(`💰 Set cash method "${method.name}" to total amount: ${totalAmount.toFixed(2)}`);
-        } else {
-          initialAmounts[method.odooId] = '0.00';
-        }
+      // Update backup status - healthy if methods loaded and saved successfully
+      setBackupStatus({
+        isHealthy: true,
+        lastBackup: Date.now()
       });
 
-      // If no cash method was found, set the first method to total amount as fallback
-      if (!cashMethodFound && methods.length > 0) {
-        const firstMethod = methods[0];
-        initialAmounts[firstMethod.odooId] = totalAmount.toFixed(2);
-        console.log(`💰 No cash method found, set first method "${firstMethod.name}" to total amount: ${totalAmount.toFixed(2)}`);
-      }
-
-      setPaymentAmounts(initialAmounts);
+      // Initialize payment amounts
+      initializePaymentAmounts(methods);
 
     } catch (error) {
-      console.error('❌ Error loading payment methods:', error);
+      console.error('❌ Critical error loading payment methods:', error);
+      
+      // Last resort: try multiple fallback strategies
+      try {
+        // First try persistent storage
+        console.log('💾 Trying persistent storage fallback...');
+        const storedMethods = await loadPaymentMethodsFromStorage();
+        if (storedMethods.length > 0) {
+          console.log('💳 Using methods from persistent storage:', storedMethods.length);
+          const displayMethods = createDisplayMethodsFromStored(storedMethods);
+          setPaymentMethods(displayMethods);
+          setBackupStatus({ isHealthy: false }); // Using backup, needs refresh
+          initializePaymentAmounts(displayMethods);
+          return;
+        }
+
+        // Then try direct database access
+        console.log('💾 Trying database fallback...');
+        const fallbackMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+        if (fallbackMethods.length > 0) {
+          console.log('💳 Using fallback methods from database:', fallbackMethods.length);
+          setPaymentMethods(fallbackMethods);
+          setBackupStatus({ isHealthy: false }); // Using fallback, needs refresh
+          initializePaymentAmounts(fallbackMethods);
+          await savePaymentMethodsToStorage(fallbackMethods);
+          return;
+        }
+      } catch (fallbackError) {
+        console.error('❌ All fallback strategies failed:', fallbackError);
+      }
+
       Alert.alert(
-        'Error',
-        'Failed to load payment methods. Please check your connection and try again.',
+        'Critical Error',
+        'Unable to load any payment methods. The app may need to be restarted or reinitialized.',
         [
-          { text: 'Retry', onPress: () => loadPaymentMethods() },
-          { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() }
+          { text: 'Force Retry', onPress: () => loadPaymentMethods(true) },
+          { text: 'Restart Required', style: 'destructive', onPress: () => {
+            // Could navigate to login or show restart instruction
+            Alert.alert('Restart Required', 'Please close and restart the app to resolve this issue.');
+          }}
         ]
       );
     } finally {
@@ -204,81 +282,204 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [sessionId, totalAmount, navigation]);
 
-  // 🚀 Create default payment methods for offline scenarios
-  const createDefaultPaymentMethods = useCallback(async () => {
-    try {
-      console.log('🏪 Creating default payment methods for offline operation...');
-      
-      const defaultMethods = [
-        {
-          id: 1,
-          name: 'Cash',
-          type: 'cash',
-          use_payment_terminal: false,
-          is_cash_count: true,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 1, // Default cash journal
-        },
-        {
-          id: 2,
-          name: 'Bank Transfer',
-          type: 'bank',
-          use_payment_terminal: false,
-          is_cash_count: false,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 2, // Default bank journal
-        },
-        {
-          id: 3,
-          name: 'Credit/Later Payment',
-          type: 'pay_later',
-          use_payment_terminal: false,
-          is_cash_count: false,
-          split_transactions: false,
-          outstanding_account_id: null,
-          journal_id: 3, // Default credit journal
-        }
-      ];
+  // Separate function to initialize payment amounts
+  const initializePaymentAmounts = useCallback((methods: PaymentMethod[]) => {
+    const initialAmounts: { [key: number]: string } = {};
+    let cashMethodFound = false;
 
-      // Store default methods in local database
-      await PaymentMethodService.storePaymentMethodsInDB(defaultMethods, sessionId);
-      
-      // Load the stored methods
-      const storedMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
-      setPaymentMethods(storedMethods);
+    methods.forEach(method => {
+      // Check if this is a cash payment method
+      const isCashMethod = method.type.toLowerCase() === 'cash' ||
+        method.name.toLowerCase().includes('cash') ||
+        method.isCashCount;
 
-      // Initialize payment amounts
-      const initialAmounts: { [key: number]: string } = {};
-      initialAmounts[1] = totalAmount.toFixed(2); // Set cash to total amount
-      initialAmounts[2] = '0.00';
-      initialAmounts[3] = '0.00';
-      
-      setPaymentAmounts(initialAmounts);
-      
-      console.log('✅ Default payment methods created and set');
-      
-      Alert.alert(
-        'Default Methods Created',
-        'Default payment methods have been created for offline operation. You can now process payments.',
-        [{ text: 'OK' }]
-      );
-      
-    } catch (error) {
-      console.error('❌ Error creating default payment methods:', error);
-      Alert.alert(
-        'Error',
-        'Failed to create default payment methods. Please contact your administrator.',
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
+      if (isCashMethod && !cashMethodFound) {
+        // Set the first cash method to the total amount
+        initialAmounts[method.odooId] = totalAmount.toFixed(2);
+        cashMethodFound = true;
+        console.log(`💰 Set cash method "${method.name}" to total amount: ${totalAmount.toFixed(2)}`);
+      } else {
+        initialAmounts[method.odooId] = '0.00';
+      }
+    });
+
+    // If no cash method was found, set the first method to total amount as fallback
+    if (!cashMethodFound && methods.length > 0) {
+      const firstMethod = methods[0];
+      initialAmounts[firstMethod.odooId] = totalAmount.toFixed(2);
+      console.log(`💰 No cash method found, set first method "${firstMethod.name}" to total amount: ${totalAmount.toFixed(2)}`);
     }
-  }, [sessionId, totalAmount, navigation]);
+
+    setPaymentAmounts(initialAmounts);
+  }, [totalAmount]);
+
+  // 🛡️ Persistence and recovery functions
+  const savePaymentMethodsToStorage = useCallback(async (methods: PaymentMethod[]) => {
+    try {
+      const storageKey = `payment_methods_${sessionId}`;
+      
+      // Serialize only the essential data to avoid circular references
+      const serializedMethods = methods.map(method => ({
+        id: method.id,
+        odooId: method.odooId,
+        name: method.name,
+        type: method.type,
+        usePaymentTerminal: method.usePaymentTerminal,
+        isCashCount: method.isCashCount,
+        splitTransactions: method.splitTransactions,
+        outstandingAccountId: method.outstandingAccountId,
+        sessionId: method.sessionId,
+        isActive: method.isActive,
+        journalId: method.journalId,
+        paymentDirection: method.paymentDirection,
+        createdAt: method.createdAt?.getTime(),
+        updatedAt: method.updatedAt?.getTime(),
+      }));
+      
+      const dataToStore = {
+        methods: serializedMethods,
+        timestamp: Date.now(),
+        sessionId: sessionId,
+      };
+      
+      await AsyncStorage.setItem(storageKey, JSON.stringify(dataToStore));
+      console.log(`💾 Saved ${methods.length} payment methods to persistent storage`);
+    } catch (error) {
+      console.error('❌ Failed to save payment methods to storage:', error);
+    }
+  }, [sessionId]);
+
+  const loadPaymentMethodsFromStorage = useCallback(async (): Promise<any[]> => {
+    try {
+      const storageKey = `payment_methods_${sessionId}`;
+      const storedData = await AsyncStorage.getItem(storageKey);
+      
+      if (!storedData) {
+        console.log('💾 No payment methods found in storage');
+        return [];
+      }
+
+      const parsedData = JSON.parse(storedData);
+      const storedMethods = parsedData.methods || [];
+      const timestamp = parsedData.timestamp || 0;
+      
+      // Check if data is not too old (24 hours)
+      const maxAge = 24 * 60 * 60 * 1000; // 24 hours
+      const age = Date.now() - timestamp;
+      
+      if (age > maxAge) {
+        console.log('💾 Stored payment methods are too old, discarding');
+        await AsyncStorage.removeItem(storageKey);
+        return [];
+      }
+
+      console.log(`💾 Loaded ${storedMethods.length} payment methods from storage (age: ${Math.round(age / 60000)}min)`);
+      return storedMethods; // Return plain objects, not PaymentMethod instances
+    } catch (error) {
+      console.error('❌ Failed to load payment methods from storage:', error);
+      return [];
+    }
+  }, [sessionId]);
+
+  // Helper function to convert stored plain objects to PaymentMethod-compatible objects for display
+  const createDisplayMethodsFromStored = useCallback((storedMethods: any[]): any[] => {
+    return storedMethods.map(stored => ({
+      id: stored.id,
+      odooId: stored.odooId,
+      name: stored.name,
+      type: stored.type,
+      usePaymentTerminal: stored.usePaymentTerminal || false,
+      isCashCount: stored.isCashCount || false,
+      splitTransactions: stored.splitTransactions || false,
+      outstandingAccountId: stored.outstandingAccountId || null,
+      sessionId: stored.sessionId,
+      isActive: stored.isActive !== false, // Default to true if not specified
+      journalId: stored.journalId,
+      paymentDirection: stored.paymentDirection,
+      createdAt: stored.createdAt ? new Date(stored.createdAt) : new Date(),
+      updatedAt: stored.updatedAt ? new Date(stored.updatedAt) : new Date(),
+    }));
+  }, []);
+
+  // Auto-recovery mechanism - runs periodically to check payment method health
+  const performHealthCheck = useCallback(async () => {
+    try {
+      console.log('🏥 Performing payment methods health check...');
+      
+      // Check if we have methods in state
+      if (paymentMethods.length === 0) {
+        console.log('🏥 No methods in state, attempting recovery...');
+        
+        // Try to recover from storage first
+        const storedMethods = await loadPaymentMethodsFromStorage();
+        if (storedMethods.length > 0) {
+          console.log('🏥 Recovered methods from storage');
+          const displayMethods = createDisplayMethodsFromStored(storedMethods);
+          setPaymentMethods(displayMethods);
+          initializePaymentAmounts(displayMethods);
+          return;
+        }
+
+        // If storage recovery failed, try to reload from database
+        console.log('🏥 Storage recovery failed, trying database...');
+        const dbMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
+        if (dbMethods.length > 0) {
+          console.log('🏥 Recovered methods from database');
+          setPaymentMethods(dbMethods);
+          initializePaymentAmounts(dbMethods);
+          await savePaymentMethodsToStorage(dbMethods);
+          return;
+        }
+
+        // Last resort: use comprehensive auto-recovery
+        console.log('🏥 Triggering comprehensive auto-recovery...');
+        const recoveredMethods = await PaymentMethodService.performAutoRecovery(sessionId);
+        if (recoveredMethods.length > 0) {
+          setPaymentMethods(recoveredMethods);
+          initializePaymentAmounts(recoveredMethods);
+          await savePaymentMethodsToStorage(recoveredMethods);
+        }
+      }
+    } catch (error) {
+      console.error('❌ Health check failed:', error);
+    }
+  }, [paymentMethods.length, sessionId, loadPaymentMethodsFromStorage, initializePaymentAmounts, savePaymentMethodsToStorage]);
+
+
 
   // Load payment methods when component mounts
   useEffect(() => {
     loadPaymentMethods();
   }, [loadPaymentMethods]);
+
+  // 🚀 Refresh payment methods when screen comes into focus (after sync on ProductScreen)
+  useFocusEffect(
+    useCallback(() => {
+      console.log('💳 ValidationScreen focused - refreshing payment methods...');
+      // Force refresh payment methods from database (which should have fresh data from sync)
+      loadPaymentMethods();
+    }, [loadPaymentMethods])
+  );
+
+  // 🛡️ Periodic health check to ensure payment methods don't disappear
+  useEffect(() => {
+    const healthCheckInterval = setInterval(() => {
+      // Only perform health check if we've had at least one successful load
+      if (lastSuccessfulLoad > 0 && !loading && !processing) {
+        performHealthCheck();
+      }
+    }, 30000); // Check every 30 seconds
+
+    return () => clearInterval(healthCheckInterval);
+  }, [lastSuccessfulLoad, loading, processing, performHealthCheck]);
+
+  // 🛡️ Emergency recovery on payment methods becoming empty unexpectedly
+  useEffect(() => {
+    if (!loading && paymentMethods.length === 0 && lastSuccessfulLoad > 0) {
+      console.log('🚨 Payment methods disappeared unexpectedly - triggering emergency recovery');
+      performHealthCheck();
+    }
+  }, [paymentMethods.length, loading, lastSuccessfulLoad, performHealthCheck]);
 
   // Validate required data when component mounts
   useEffect(() => {
@@ -295,6 +496,42 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       );
     }
   }, [register, sessionId, navigation]);
+
+  // Backup health monitoring - check periodically if backup is needed
+  useEffect(() => {
+    if (paymentMethods.length === 0) return;
+
+    const checkBackupHealth = async () => {
+      try {
+        // Check if methods are available and persistent storage is working
+        const storedMethods = await loadPaymentMethodsFromStorage();
+        const hasRecentBackup = backupStatus?.lastBackup && 
+          (Date.now() - backupStatus.lastBackup) < 5 * 60 * 1000; // 5 minutes
+
+        if (storedMethods.length > 0 && hasRecentBackup) {
+          setBackupStatus(prev => ({ ...prev, isHealthy: true }));
+        } else {
+          // Perform auto-backup if needed
+          await savePaymentMethodsToStorage(paymentMethods);
+          setBackupStatus({
+            isHealthy: true,
+            lastBackup: Date.now()
+          });
+        }
+      } catch (error) {
+        console.warn('⚠️ Backup health check failed:', error);
+        setBackupStatus(prev => ({ ...prev, isHealthy: false }));
+      }
+    };
+
+    // Initial check
+    checkBackupHealth();
+
+    // Periodic health check every 2 minutes
+    const healthInterval = setInterval(checkBackupHealth, 2 * 60 * 1000);
+
+    return () => clearInterval(healthInterval);
+  }, [paymentMethods.length, backupStatus?.lastBackup]);
 
   const formatAmount = (value: string) => {
     // Check if the value starts with minus sign
@@ -970,9 +1207,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
         {/* Payment Methods Section */}
         <View style={styles.methodsSection}>
-          <Text style={styles.sectionTitle}>
-            Payment Methods ({paymentMethods.length} available)
-          </Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>
+              Payment Methods ({paymentMethods.length} available)
+            </Text>
+            {backupStatus && (
+              <Text style={[styles.backupStatus, backupStatus.isHealthy ? styles.statusHealthy : styles.statusWarning]}>
+                {backupStatus.isHealthy ? '✓ Synced' : '⚠ Needs Backup'}
+              </Text>
+            )}
+          </View>
 
           {paymentMethods.length === 0 ? (
             <View style={styles.noMethodsContainer}>
@@ -981,7 +1225,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               </Text>
               <TouchableOpacity
                 style={styles.retryButton}
-                onPress={loadPaymentMethods}
+                onPress={() => loadPaymentMethods(false)}
               >
                 <Text style={styles.retryButtonText}>Retry</Text>
               </TouchableOpacity>
@@ -1417,6 +1661,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#155724',
+  },
+
+  // Backup status styles
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  backupStatus: {
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  statusHealthy: {
+    color: '#155724',
+    backgroundColor: '#d4edda',
+  },
+  statusWarning: {
+    color: '#856404',
+    backgroundColor: '#fff3cd',
   },
 
   // ...rest of existing styles...
