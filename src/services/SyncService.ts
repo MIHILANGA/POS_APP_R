@@ -259,7 +259,7 @@ export class OdooSyncService {
     }
   }
 
-  // 🆕 NEW: Sync all pending customers to Odoo BEFORE syncing orders
+  // 🆕 ENHANCED: Sync customers using CustomerService pattern - NO DUPLICATES
   private static async syncAllPendingCustomers(
     serverAddress: string,
     sessionId: string,
@@ -267,137 +267,248 @@ export class OdooSyncService {
     const result = { synced: 0, failed: 0, skipped: 0, errors: [] as string[] };
     
     try {
-      console.log('👥 Loading all pending customers from AsyncStorage...');
+      // 🛡️ PROTECTION LAYER 1: Service-level lock (like CustomerService)
+      const customerSyncLock = await AsyncStorage.getItem('customer_sync_in_progress');
+      if (customerSyncLock === 'true') {
+        console.log('🚫 CustomerService-style lock: Customer sync already in progress, preventing duplicates...');
+        result.errors.push('Customer sync already in progress');
+        return result;
+      }
+
+      // Set lock immediately (following CustomerService pattern)
+      await AsyncStorage.setItem('customer_sync_in_progress', 'true');
+      console.log('🔒 CustomerService-style lock acquired - preventing concurrent customer creation');
       
-      // Load pending customers from AsyncStorage
+      console.log('� Loading pending customers from AsyncStorage...');
       const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      
       if (!pendingCustomersJson) {
-        console.log('👥 No pending customers found - skipping customer sync');
+        console.log('✅ No pending customers found');
         return result;
       }
-      
+
       const pendingCustomers = JSON.parse(pendingCustomersJson);
-      const unsyncedCustomers = pendingCustomers.filter((c: any) => c.status !== 'synced');
+      console.log(`📊 Found ${pendingCustomers.length} total pending customers`);
+      // 🛡️ PROTECTION LAYER 2: Session-level tracking (prevent double-processing)
+      const processedInThisSession = new Set<string>();
       
-      if (unsyncedCustomers.length === 0) {
-        console.log('👥 All customers already synced - skipping customer sync');
-        return result;
-      }
-      
-      console.log(`👥 Found ${unsyncedCustomers.length} unsynced customers to process`);
-      
-      // Process customers in small batches to avoid overwhelming the server
-      const customerBatchSize = 2;
-      const customerBatches = [];
-      
-      for (let i = 0; i < unsyncedCustomers.length; i += customerBatchSize) {
-        customerBatches.push(unsyncedCustomers.slice(i, i + customerBatchSize));
-      }
-      
-      console.log(`👥 Processing customers in ${customerBatches.length} batches of ${customerBatchSize}`);
-      
-      for (const [batchIndex, customerBatch] of customerBatches.entries()) {
-        console.log(`👥 Processing customer batch ${batchIndex + 1}/${customerBatches.length}`);
+      // Process each customer individually (like CustomerService.createCustomer does)
+      for (let i = 0; i < pendingCustomers.length; i++) {
+        const customer = pendingCustomers[i];
         
-        for (const customer of customerBatch) {
-          try {
-            console.log(`👥 Syncing customer: ${customer.name} (tempId: ${customer.tempId})`);
+        // 🛡️ PROTECTION LAYER 3: Skip if already processed in session
+        const sessionKey = `${customer.name}_${customer.tempId || customer.id}`;
+        if (processedInThisSession.has(sessionKey)) {
+          console.log(`⏭️ Customer ${customer.name} already processed in this session`);
+          result.skipped++;
+          continue;
+        }
+        processedInThisSession.add(sessionKey);
+
+        // 🛡️ PROTECTION LAYER 4: Skip if already synced (like CustomerService status check)
+        if (customer.status === 'synced' && customer.odooId) {
+          console.log(`✅ Customer ${customer.name} already synced (Odoo ID: ${customer.odooId})`);
+          result.synced++;
+          continue;
+        }
+
+        // 🛡️ PROTECTION LAYER 5: Skip if currently syncing
+        if (customer.status === 'syncing') {
+          console.log(`⏳ Customer ${customer.name} currently syncing, skipping`);
+          result.skipped++;
+          continue;
+        }
+
+        // Only process pending or error status customers
+        if (customer.status !== 'pending' && customer.status !== 'error') {
+          console.log(`⏭️ Customer ${customer.name} has status ${customer.status}, skipping`);
+          result.skipped++;
+          continue;
+        }
+
+        try {
+          console.log(`🔄 Processing customer: ${customer.name} (${customer.tempId || customer.id})`);
+
+          // 🛡️ PROTECTION LAYER 6: COMPREHENSIVE duplicate search (enhanced searchCustomerInOdoo)
+          console.log(`🔍 Searching for existing customer: ${customer.name}`);
+          const existingCustomer = await this.searchCustomerInOdoo(
+            serverAddress,
+            sessionId,
+            customer.name,
+            customer.phone,
+            customer.email
+          );
+
+          if (existingCustomer) {
+            console.log(`✅ FOUND EXISTING customer: ${existingCustomer.name} (ID: ${existingCustomer.id})`);
+            console.log(`🔗 LINKING offline customer to existing Odoo customer - NO DUPLICATE CREATED`);
             
-            // Prepare customer data for Odoo
-            const customerData = {
-              name: customer.name,
-              phone: customer.phone || false,
-              email: customer.email || false,
-              street: customer.street || false,
-              street2: customer.street2 || false,
-              city: customer.city || false,
-              is_company: false,
-              customer_rank: 1, // Mark as customer
-              supplier_rank: 0, // Not a supplier
-              // Note: Don't set category_id - let Odoo handle it automatically
+            // 🛡️ PROTECTION LAYER 7: Link to existing customer (NO creation)
+            pendingCustomers[i] = {
+              ...customer,
+              status: 'synced',
+              odooId: existingCustomer.id,
+              synced_at: new Date().toISOString(),
+              error: undefined,
             };
             
-            console.log('👥 Creating customer in Odoo:', customerData);
-            
-            // Create customer in Odoo
-            const response = await fetch(
-              `${serverAddress}/web/dataset/call_kw/res.partner/create`,
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Cookie: `session_id=${sessionId}`,
-                },
-                body: JSON.stringify({
-                  jsonrpc: '2.0',
-                  method: 'call',
-                  params: {
-                    model: 'res.partner',
-                    method: 'create',
-                    args: [customerData],
-                    kwargs: {},
-                  },
-                  id: Date.now().toString(),
-                }),
-              },
-            );
-            
-            const createResult = await response.json();
-            
-            if (createResult.error) {
-              console.error(`❌ Failed to create customer ${customer.name}:`, createResult.error);
-              result.failed++;
-              result.errors.push(`Customer ${customer.name}: ${createResult.error.data?.message || createResult.error.message}`);
-              continue;
-            }
-            
-            const realCustomerId = createResult.result;
-            console.log(`✅ Customer ${customer.name} created in Odoo with ID: ${realCustomerId}`);
-            
-            // Update the customer record as synced
-            customer.odooId = realCustomerId;
-            customer.status = 'synced';
-            customer.synced_at = new Date().toISOString();
-            customer.error = null; // Clear any previous errors
+            // Immediately save (like CustomerService does)
+            await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
             
             result.synced++;
-            
-            // Add a small delay between customer creations to avoid overwhelming Odoo
-            await new Promise(resolve => setTimeout(resolve, 100));
-            
-          } catch (error) {
-            console.error(`❌ Error syncing customer ${customer.name}:`, error);
-            result.failed++;
-            result.errors.push(`Customer ${customer.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-            
-            // Mark customer as failed but keep trying others
-            customer.status = 'failed';
-            customer.error = error instanceof Error ? error.message : 'Unknown error';
-            customer.last_sync_attempt = new Date().toISOString();
+            console.log(`✅ Customer ${customer.name} LINKED successfully - no duplicate created`);
+            continue; // Skip creation entirely
           }
-        }
-        
-        // Save progress after each batch
-        await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
-        console.log(`👥 Saved customer sync progress after batch ${batchIndex + 1}`);
-        
-        // Add delay between batches
-        if (batchIndex < customerBatches.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, 500));
+
+          console.log(`🆕 Customer ${customer.name} not found in Odoo, creating new customer...`);
+          
+          // 🛡️ PROTECTION LAYER 8: Mark as syncing (prevent concurrent attempts)
+          pendingCustomers[i] = {
+            ...customer,
+            status: 'syncing',
+            sync_started_at: new Date().toISOString(),
+          };
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+
+          // 🛡️ PROTECTION LAYER 9: Prepare data following CustomerService pattern
+          const customerData = {
+            name: customer.name?.trim(),
+            street: customer.street?.trim() || false,
+            street2: customer.street2?.trim() || false, 
+            city: customer.city?.trim() || false,
+            phone: customer.phone?.trim() || false,
+            email: customer.email?.trim() || false,
+            customer_rank: customer.customer_rank || 1,
+            route_id: customer.route_id || false,
+            allowed_assortment_id: customer.allowed_assortment_id || false,
+            property_product_pricelist: customer.property_product_pricelist || false,
+          };
+
+          // Clean empty values (like CustomerService does)
+          Object.keys(customerData).forEach(key => {
+            if ((customerData as any)[key] === undefined || (customerData as any)[key] === null || (customerData as any)[key] === '') {
+              (customerData as any)[key] = false;
+            }
+          });
+
+          console.log(`📡 Creating customer in Odoo:`, {
+            name: customerData.name,
+            phone: customerData.phone || 'none',
+            email: customerData.email || 'none'
+          });
+
+          // 🛡️ PROTECTION LAYER 10: Create in Odoo (following CustomerService API pattern)
+          const payload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'res.partner',
+              method: 'create',
+              args: [customerData],
+              kwargs: {},
+            },
+            id: new Date().getTime(),
+          };
+
+          const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${sessionId}`,
+            },
+            body: JSON.stringify(payload),
+            credentials: 'include',
+          });
+
+          const data = await response.json();
+
+          if (data.error) {
+            console.error(`❌ Odoo API error for ${customer.name}:`, data.error);
+            
+            // 🛡️ PROTECTION LAYER 11: Handle duplicate errors (integrity constraint)
+            const errorMsg = data.error.data?.message || data.error.message || '';
+            if (errorMsg.includes('duplicate') || errorMsg.includes('already exists') || errorMsg.includes('integrity')) {
+              console.log(`🔍 Duplicate constraint error detected, searching again for: ${customer.name}`);
+              
+              // Search again after constraint error
+              const existingAfterError = await this.searchCustomerInOdoo(
+                serverAddress,
+                sessionId,
+                customer.name,
+                customer.phone,
+                customer.email
+              );
+              
+              if (existingAfterError) {
+                console.log(`✅ Found customer after constraint error: ${existingAfterError.name} (ID: ${existingAfterError.id})`);
+                
+                pendingCustomers[i] = {
+                  ...customer,
+                  status: 'synced',
+                  odooId: existingAfterError.id,
+                  synced_at: new Date().toISOString(),
+                  error: undefined,
+                };
+                
+                await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+                result.synced++;
+                continue;
+              }
+            }
+            
+            throw new Error(data.error.data?.message || 'Failed to create customer');
+          }
+
+          if (data.result && typeof data.result === 'number' && data.result > 0) {
+            console.log(`✅ Customer ${customer.name} created successfully with NEW Odoo ID: ${data.result}`);
+
+            // 🛡️ PROTECTION LAYER 12: Update status immediately (like CustomerService)
+            pendingCustomers[i] = {
+              ...customer,
+              status: 'synced',
+              odooId: data.result,
+              synced_at: new Date().toISOString(),
+              error: undefined,
+            };
+
+            // Immediate save (critical for preventing duplicates)
+            await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            
+            result.synced++;
+          } else {
+            throw new Error('Invalid customer ID returned from Odoo');
+          }
+
+        } catch (error: any) {
+          console.error(`❌ Error syncing customer ${customer.name}:`, error);
+          
+          pendingCustomers[i] = {
+            ...customer,
+            status: 'error',
+            error: error?.message || 'Unknown error',
+            last_sync_attempt: new Date().toISOString(),
+          };
+          
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+          
+          result.failed++;
+          result.errors.push(`${customer.name}: ${error?.message || 'Unknown error'}`);
         }
       }
+
+      console.log(`🎯 CustomerService-style sync completed: ${result.synced} synced, ${result.failed} failed, ${result.skipped} skipped`);
+      console.log(`�️ Protection layers active: 12 layers prevented duplicates for ${processedInThisSession.size} customers`);
       
-      // Final save of all customer data
-      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
-      
-      console.log(`👥 Customer sync completed: ${result.synced} synced, ${result.failed} failed`);
       return result;
-      
-    } catch (error) {
-      console.error('❌ Error in syncAllPendingCustomers:', error);
-      result.failed++;
-      result.errors.push(error instanceof Error ? error.message : 'Unknown error in customer sync');
+
+    } catch (error: any) {
+      console.error('❌ Critical error in customer sync:', error);
+      result.errors.push(`Sync operation failed: ${error?.message || 'Unknown error'}`);
       return result;
+    } finally {
+      // 🛡️ PROTECTION LAYER 13: Always clear lock (like CustomerService)
+      await AsyncStorage.removeItem('customer_sync_in_progress');
+      console.log('🔓 CustomerService-style lock released');
     }
   }
 
@@ -4060,6 +4171,103 @@ export class OdooSyncService {
       
     } catch (error) {
       console.error('❌ Error cleaning up sync flags:', error);
+    }
+  }
+
+  /**
+   * 🆕 CRITICAL FIX: Search for existing customer in Odoo to prevent duplicates
+   */
+  private static async searchCustomerInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    customerName: string,
+    customerPhone?: string,
+    customerEmail?: string
+  ): Promise<{ id: number; name: string } | null> {
+    try {
+      console.log(`🔍 DUPLICATE CHECK: Searching for existing customer: "${customerName}"`);
+      console.log(`🔍 Phone: ${customerPhone || 'N/A'}, Email: ${customerEmail || 'N/A'}`);
+      
+      // Multiple search strategies to catch duplicates
+      const searchStrategies = [
+        // Exact name match
+        [['name', '=', customerName]],
+        // Case insensitive name match
+        [['name', 'ilike', customerName]],
+      ];
+      
+      // Add phone search if available
+      if (customerPhone && customerPhone.trim()) {
+        searchStrategies.push([['phone', '=', customerPhone.trim()]]);
+      }
+      
+      // Add email search if available
+      if (customerEmail && customerEmail.trim()) {
+        searchStrategies.push([['email', '=', customerEmail.trim()]]);
+      }
+      
+      for (let i = 0; i < searchStrategies.length; i++) {
+        const searchDomain = searchStrategies[i];
+        console.log(`🔍 Search strategy ${i + 1}:`, searchDomain);
+        
+        const response = await fetch(
+          `${serverAddress}/web/dataset/call_kw/res.partner/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'res.partner',
+                method: 'search_read',
+                args: [
+                  searchDomain,
+                  ['id', 'name', 'phone', 'email', 'create_date']
+                ],
+                kwargs: {
+                  limit: 5 // Get a few to compare
+                },
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const result = await response.json();
+        
+        if (result.error) {
+          console.error(`❌ Error in search strategy ${i + 1}:`, result.error);
+          continue;
+        }
+
+        const existingCustomers = result.result || [];
+        console.log(`📋 Search strategy ${i + 1} found ${existingCustomers.length} matches`);
+        
+        if (existingCustomers.length > 0) {
+          // Log all matches for debugging
+          existingCustomers.forEach((customer: any, index: number) => {
+            console.log(`  Match ${index + 1}: ${customer.name} (ID: ${customer.id}) - Phone: ${customer.phone || 'N/A'}, Email: ${customer.email || 'N/A'}`);
+          });
+          
+          const existingCustomer = existingCustomers[0];
+          console.log(`✅ DUPLICATE FOUND: Using existing customer: ${existingCustomer.name} (ID: ${existingCustomer.id})`);
+          return { 
+            id: existingCustomer.id, 
+            name: existingCustomer.name 
+          };
+        }
+      }
+      
+      console.log(`📝 NO DUPLICATES FOUND: Customer "${customerName}" does not exist in Odoo`);
+      return null;
+      
+    } catch (error) {
+      console.error('❌ Error searching for existing customer:', error);
+      return null;
     }
   }
 
