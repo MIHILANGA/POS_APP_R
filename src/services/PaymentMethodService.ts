@@ -358,6 +358,8 @@ export class PaymentMethodService {
       
       if (existingMethods.length > 0) {
         console.log(`✅ Found ${existingMethods.length} existing payment methods for session ${sessionId}`);
+        // Also save to backup storage for recovery
+        await this.backupPaymentMethods(existingMethods, sessionId);
         return existingMethods;
       }
 
@@ -442,6 +444,144 @@ export class PaymentMethodService {
         console.error('❌ Failed to create default payment methods:', defaultError);
         return []; // Return empty array as last fallback
       }
+    }
+  }
+
+  // 🛡️ Backup and recovery methods to prevent payment method loss
+  static async backupPaymentMethods(methods: PaymentMethod[], sessionId: number): Promise<void> {
+    try {
+      const backupKey = `payment_methods_backup_${sessionId}`;
+      const backupData = {
+        methods: methods.map(m => ({
+          odooId: m.odooId,
+          name: m.name,
+          type: m.type,
+          usePaymentTerminal: m.usePaymentTerminal,
+          isCashCount: m.isCashCount,
+          splitTransactions: m.splitTransactions,
+          outstandingAccountId: m.outstandingAccountId,
+          journalId: m.journalId,
+          sessionId: m.sessionId,
+        })),
+        timestamp: Date.now(),
+        sessionId: sessionId,
+      };
+      
+      await AsyncStorage.setItem(backupKey, JSON.stringify(backupData));
+      console.log(`💾 Backed up ${methods.length} payment methods for session ${sessionId}`);
+    } catch (error) {
+      console.error('❌ Failed to backup payment methods:', error);
+    }
+  }
+
+  static async restorePaymentMethodsFromBackup(sessionId: number): Promise<PaymentMethod[]> {
+    try {
+      const backupKey = `payment_methods_backup_${sessionId}`;
+      const backupData = await AsyncStorage.getItem(backupKey);
+      
+      if (!backupData) {
+        console.log('💾 No payment methods backup found');
+        return [];
+      }
+
+      const parsedBackup = JSON.parse(backupData);
+      const methods = parsedBackup.methods || [];
+      const timestamp = parsedBackup.timestamp || 0;
+      
+      // Check if backup is not too old (7 days)
+      const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
+      const age = Date.now() - timestamp;
+      
+      if (age > maxAge) {
+        console.log('💾 Payment methods backup is too old, discarding');
+        await AsyncStorage.removeItem(backupKey);
+        return [];
+      }
+
+      console.log(`💾 Restoring ${methods.length} payment methods from backup (age: ${Math.round(age / 3600000)}h)`);
+      
+      // Recreate payment methods in database
+      await this.storePaymentMethodsInDB(methods, sessionId);
+      
+      // Return the restored methods
+      const restoredMethods = await this.getActivePaymentMethods(sessionId);
+      console.log(`✅ Successfully restored ${restoredMethods.length} payment methods`);
+      
+      return restoredMethods;
+    } catch (error) {
+      console.error('❌ Failed to restore payment methods from backup:', error);
+      return [];
+    }
+  }
+
+  // 🛡️ Method to prevent accidental deletion of payment methods
+  static async protectedClearPaymentMethods(sessionId: number, force: boolean = false): Promise<void> {
+    try {
+      if (!force) {
+        // Create backup before clearing
+        const existingMethods = await this.getActivePaymentMethods(sessionId);
+        if (existingMethods.length > 0) {
+          await this.backupPaymentMethods(existingMethods, sessionId);
+          console.log('🛡️ Created backup before clearing payment methods');
+        }
+      }
+
+      // Proceed with clearing
+      await database.write(async () => {
+        const paymentMethodsCollection = database.collections.get<PaymentMethod>('payment_methods');
+        const methodsToDelete = await paymentMethodsCollection.query(
+          Q.where('session_id', sessionId)
+        ).fetch();
+
+        const deletePromises = methodsToDelete.map(method => method.markAsDeleted());
+        await Promise.all(deletePromises);
+      });
+
+      console.log(`🛡️ Cleared payment methods for session ${sessionId} with backup protection`);
+    } catch (error) {
+      console.error('❌ Error in protected clear:', error);
+      throw error;
+    }
+  }
+
+  // 🔧 Auto-recovery method that tries multiple strategies
+  static async performAutoRecovery(sessionId: number): Promise<PaymentMethod[]> {
+    try {
+      console.log('🔧 Starting auto-recovery for payment methods...');
+
+      // Strategy 1: Try to get existing methods from database
+      let methods = await this.getActivePaymentMethods(sessionId);
+      if (methods.length > 0) {
+        console.log('🔧 Recovery strategy 1: Found existing methods in database');
+        return methods;
+      }
+
+      // Strategy 2: Try to restore from backup
+      methods = await this.restorePaymentMethodsFromBackup(sessionId);
+      if (methods.length > 0) {
+        console.log('🔧 Recovery strategy 2: Restored from backup');
+        return methods;
+      }
+
+      // Strategy 3: Try to fetch from Odoo
+      try {
+        methods = await this.fetchAndStorePaymentMethods(sessionId);
+        if (methods.length > 0) {
+          console.log('🔧 Recovery strategy 3: Fetched from Odoo');
+          return methods;
+        }
+      } catch (odooError) {
+        console.warn('🔧 Odoo fetch failed during recovery:', odooError);
+      }
+
+      // Strategy 4: Create default methods as last resort
+      methods = await this.ensureDefaultPaymentMethods(sessionId);
+      console.log('🔧 Recovery strategy 4: Created default methods');
+      
+      return methods;
+    } catch (error) {
+      console.error('❌ Auto-recovery failed completely:', error);
+      return [];
     }
   }
 }

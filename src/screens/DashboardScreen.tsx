@@ -213,6 +213,30 @@ const DashboardScreen = ({ navigation }: any) => {
     return { serverAddress, session_id };
   };
 
+  // 🔧 Helper function to validate and log session data
+  const validateSessionData = async () => {
+    const [posSessionId, configId, sessionRouteId, serverAddress, sessionId] = await Promise.all([
+      AsyncStorage.getItem('pos_session_id'),
+      AsyncStorage.getItem('config_id'),
+      AsyncStorage.getItem('session_route_id'),
+      AsyncStorage.getItem('lastServerAddress'),
+      AsyncStorage.getItem('session_id'),
+    ]);
+
+    console.log('🔍 Session Data Validation:', {
+      pos_session_id: posSessionId,
+      config_id: configId,
+      session_route_id: sessionRouteId,
+      server_address: serverAddress ? 'SET' : 'NOT SET',
+      server_session_id: sessionId ? 'SET' : 'NOT SET',
+    });
+
+    return {
+      isValid: !!(posSessionId && configId && serverAddress && sessionId),
+      data: { posSessionId, configId, sessionRouteId, serverAddress, sessionId }
+    };
+  };
+
   // Fetch POS registers (pos.config)
   const fetchRegisters = React.useCallback(async () => {
     setLoading(true);
@@ -438,7 +462,11 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      // 🚀 ALWAYS LOAD FRESH DATA FROM SERVER FOR NEW SESSION
+      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
+      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      await AsyncStorage.setItem('pos_session_id', sessionId.toString());
+      
+      // �🚀 ALWAYS LOAD FRESH DATA FROM SERVER FOR NEW SESSION
       console.log('🔄 NEW SESSION - Loading fresh data from server...');
       console.log('New Session Info:', {
         sessionId: sessionId,
@@ -462,6 +490,9 @@ const DashboardScreen = ({ navigation }: any) => {
         );
       }
 
+      // 🔧 Validate session data before navigation
+      await validateSessionData();
+      
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
 
@@ -548,8 +579,12 @@ const DashboardScreen = ({ navigation }: any) => {
         return;
       }
 
-      // 🚀 LOAD ALL ESSENTIAL DATA FROM SERVER (Fresh data for new session)
-      console.log('� Loading fresh data from server for new session with cash control...');
+      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
+      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      await AsyncStorage.setItem('pos_session_id', sessionId.toString());
+      
+      // �🚀 LOAD ALL ESSENTIAL DATA FROM SERVER (Fresh data for new session)
+      console.log('🔄 Loading fresh data from server for new session with cash control...');
       try {
         await loadEssentialDataFromServer(sessionId.toString(), pendingSession.register, true);
         console.log('✅ All fresh data loaded successfully for new session with cash control');
@@ -566,6 +601,9 @@ const DashboardScreen = ({ navigation }: any) => {
         // Continue with navigation even if some data fails to load
       }
 
+      // 🔧 Validate session data before navigation
+      await validateSessionData();
+      
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
@@ -1091,6 +1129,9 @@ const DashboardScreen = ({ navigation }: any) => {
                 await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
+
+              // 🔧 Validate session data after storing
+              await validateSessionData();
 
               try {
                 await syncProductsAndCategories();

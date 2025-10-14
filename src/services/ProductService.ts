@@ -356,10 +356,25 @@ class ProductService {
 
     // 1. Get the current session (assuming you have the session id)
     const posSessionId = await AsyncStorage.getItem('pos_session_id');
+    console.log('📋 Checking POS session ID from AsyncStorage:', posSessionId);
+    
     if (!posSessionId) {
       console.warn('❌ No POS session ID set, using fallback location');
+      
+      // Log all stored session info for debugging
+      const configId = await AsyncStorage.getItem('config_id');
+      const sessionRouteId = await AsyncStorage.getItem('session_route_id');
+      console.log('🔍 Session debugging info:', {
+        pos_session_id: posSessionId,
+        config_id: configId,
+        session_route_id: sessionRouteId,
+        server_session_id: session_id
+      });
+      
       return this.getFallbackLocationId();
     }
+
+    console.log(`✅ Using POS session ID: ${posSessionId}`);
 
     try {
       // 2. Fetch the session with its config_id
