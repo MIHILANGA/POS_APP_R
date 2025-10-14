@@ -77,6 +77,10 @@ export class OdooSyncService {
       console.log('🔄 Step 2: Updating orders with real customer IDs...');
       await this.updateOrdersWithRealCustomerIds(unsyncedOrders);
 
+      // 🆕 STEP 3: Clean up and integrate synced customers to prevent data loss during refresh
+      console.log('🔄 Step 3: Integrating synced customers to prevent data loss...');
+      await this.integrateSyncedCustomers();
+
       console.log(`📦 Processing ${unsyncedOrders.length} orders in ${orderBatches.length} batches of ${batchSize}`);
 
       for (const [batchIndex, orderBatch] of orderBatches.entries()) {
@@ -509,6 +513,90 @@ export class OdooSyncService {
       // 🛡️ PROTECTION LAYER 13: Always clear lock (like CustomerService)
       await AsyncStorage.removeItem('customer_sync_in_progress');
       console.log('🔓 CustomerService-style lock released');
+    }
+  }
+
+  // 🆕 NEW: Integrate synced customers into local customer database to prevent data loss
+  private static async integrateSyncedCustomers(): Promise<void> {
+    try {
+      console.log('🔄 Integrating synced customers to prevent data loss during refresh...');
+      
+      // Load pending customers
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        console.log('📋 No pending customers found');
+        return;
+      }
+
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
+      
+      if (syncedCustomers.length === 0) {
+        console.log('📋 No synced customers to integrate');
+        return;
+      }
+
+      console.log(`🔄 Found ${syncedCustomers.length} synced customers to integrate into local database`);
+
+      // Load existing local customers
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const localCustomers = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+
+      // Create a set of existing customer IDs for quick lookup
+      const existingCustomerIds = new Set(localCustomers.map((c: any) => c.id));
+
+      // Add synced customers to local customers list if they don't already exist
+      let addedCount = 0;
+      for (const syncedCustomer of syncedCustomers) {
+        if (!existingCustomerIds.has(syncedCustomer.odooId)) {
+          // Convert pending customer format to local customer format
+          const localCustomer = {
+            id: syncedCustomer.odooId,
+            name: syncedCustomer.name,
+            street: syncedCustomer.street,
+            street2: syncedCustomer.street2,
+            city: syncedCustomer.city,
+            phone: syncedCustomer.phone,
+            email: syncedCustomer.email,
+            credit: 0,
+            total_due: 0,
+            customer_rank: syncedCustomer.customer_rank || 1,
+            route_id: syncedCustomer.route_id,
+            route_name: syncedCustomer.route_name,
+            allowed_assortment_id: syncedCustomer.allowed_assortment_id,
+            allowed_assortment_name: syncedCustomer.allowed_assortment_name,
+            property_product_pricelist: syncedCustomer.property_product_pricelist,
+            pricelist_name: syncedCustomer.pricelist_name,
+            is_offline_created: true,
+            sync_status: 'synced',
+            created_offline_at: syncedCustomer.createdAt,
+          };
+          
+          localCustomers.push(localCustomer);
+          addedCount++;
+          console.log(`✅ Integrated customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) into local database`);
+        } else {
+          console.log(`⚠️ Customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) already exists in local database`);
+        }
+      }
+
+      if (addedCount > 0) {
+        // Save updated local customers
+        await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
+        console.log(`✅ Integrated ${addedCount} synced customers into local customer database`);
+      }
+
+      // Clean up synced customers from pending list - they're now in local customers
+      const remainingPendingCustomers = pendingCustomers.filter((c: any) => c.status !== 'synced');
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(remainingPendingCustomers));
+      
+      const removedCount = pendingCustomers.length - remainingPendingCustomers.length;
+      console.log(`🧹 Removed ${removedCount} synced customers from pending list (now in local database)`);
+      console.log(`📋 Remaining pending customers: ${remainingPendingCustomers.length}`);
+
+    } catch (error) {
+      console.error('❌ Error integrating synced customers:', error);
+      // Don't throw - this is data enhancement, not critical for sync
     }
   }
 
@@ -4469,6 +4557,14 @@ export class OdooSyncService {
       console.error('❌ Error searching for existing customer:', error);
       return null;
     }
+  }
+
+  /**
+   * 🆕 PUBLIC: Integrate synced customers after sync operation to prevent data loss
+   * This should be called by UI components after sync completes
+   */
+  static async integrateSyncedCustomersPublic(): Promise<void> {
+    await this.integrateSyncedCustomers();
   }
 
   /**

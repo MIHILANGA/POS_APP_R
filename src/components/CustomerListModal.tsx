@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
+import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
 import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
 
@@ -83,6 +84,10 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
     setLoading(true);
     try {
+      // 🔄 CRITICAL FIX: Integrate synced customers before refreshing to prevent data loss
+      console.log('🔄 Integrating synced customers before refresh...');
+      await OdooSyncService.integrateSyncedCustomersPublic();
+      
       const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
       
       // ⚡ Batch state updates
@@ -96,6 +101,8 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
+      
+      console.log(`✅ Customer refresh completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
     } catch (error) {
       console.error('Error syncing customers:', error);
     } finally {

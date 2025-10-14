@@ -59,11 +59,27 @@ class CustomerService {
 
   async loadLocalData(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     try {
-      const localCustomers = await AsyncStorage.getItem('localCustomers');
-      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      
+      const localCustomers: Customer[] = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+      const pendingCustomers: PendingCustomer[] = pendingCustomersJson ? JSON.parse(pendingCustomersJson) : [];
+      
+      console.log(`📋 Loaded local data: ${localCustomers.length} local customers, ${pendingCustomers.length} pending customers`);
+      
+      // Filter out any synced customers from pending list that might not have been cleaned up
+      const activePendingCustomers = pendingCustomers.filter(pc => pc.status !== 'synced');
+      
+      if (activePendingCustomers.length !== pendingCustomers.length) {
+        const cleanedCount = pendingCustomers.length - activePendingCustomers.length;
+        console.log(`🧹 Filtered out ${cleanedCount} already-synced customers from pending list`);
+        // Save the cleaned list back to storage
+        await AsyncStorage.setItem('pendingCustomers', JSON.stringify(activePendingCustomers));
+      }
+      
       return {
-        customers: localCustomers ? JSON.parse(localCustomers) : [],
-        pendingCustomers: pendingCustomers ? JSON.parse(pendingCustomers) : [],
+        customers: localCustomers,
+        pendingCustomers: activePendingCustomers,
       };
     } catch (error) {
       console.error('Error loading local customer data:', error);
@@ -507,31 +523,72 @@ class CustomerService {
       // DISABLED: Customer sync handled by OdooSyncService
       // await this.syncPendingCustomers();
 
-      // Then fetch all customers
+      // Load existing local data first to preserve unsynced customers
+      const localData = await this.loadLocalData();
+
+      // Then fetch all customers from server
       console.log('📥 Fetching customers from server...');
-      const customers = await this.fetchCustomers();
-      if (customers.length > 0) {
-        await this.saveLocalData(customers);
-        console.log(`✅ Saved ${customers.length} customers locally`);
+      const serverCustomers = await this.fetchCustomers();
+      
+      // 🔄 CRITICAL FIX: Merge server customers with local offline-created customers
+      console.log('🔄 Merging server customers with local offline-created customers...');
+      const mergedCustomers = this.mergeCustomersPreservingOffline(localData.customers, serverCustomers);
+      
+      if (mergedCustomers.length > 0) {
+        await this.saveLocalData(mergedCustomers);
+        console.log(`✅ Saved ${mergedCustomers.length} merged customers locally (${serverCustomers.length} from server, ${localData.customers.length} local)`);
       }
 
       const pendingCustomers = await this.getPendingCustomers();
-      return { customers, pendingCustomers };
+      console.log(`📋 Returning ${mergedCustomers.length} customers and ${pendingCustomers.length} pending customers`);
+      
+      return { customers: mergedCustomers, pendingCustomers };
     } catch (error) {
       console.error('Error syncing with server:', error);
       return this.loadLocalData();
     }
   }
 
+  // 🆕 NEW: Merge server customers with local offline customers to prevent data loss
+  private mergeCustomersPreservingOffline(localCustomers: Customer[], serverCustomers: Customer[]): Customer[] {
+    console.log('🔄 Merging customers to preserve offline-created ones...');
+    
+    // Create a map of server customer IDs for quick lookup
+    const serverCustomerIds = new Set(serverCustomers.map(c => c.id));
+    
+    // Keep offline-created customers that haven't been synced yet
+    const offlineCustomersToKeep = localCustomers.filter(customer => 
+      customer.is_offline_created && 
+      customer.sync_status !== 'synced' && 
+      !serverCustomerIds.has(customer.id) // Make sure they're not already on server
+    );
+
+    console.log(`📋 Preserving ${offlineCustomersToKeep.length} offline-created customers:`, 
+      offlineCustomersToKeep.map(c => `${c.name} (ID: ${c.id})`)
+    );
+
+    // Merge: server customers + preserved offline customers
+    const mergedCustomers = [...serverCustomers, ...offlineCustomersToKeep];
+    
+    // Sort by name for consistency
+    mergedCustomers.sort((a, b) => a.name.localeCompare(b.name));
+    
+    console.log(`✅ Merged result: ${serverCustomers.length} server + ${offlineCustomersToKeep.length} offline = ${mergedCustomers.length} total customers`);
+    
+    return mergedCustomers;
+  }
+
   async initialize(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     // First load local data
     const localData = await this.loadLocalData();
 
-    // Then try to sync with server in background
+    // Then try to sync with server in background (with customer integration)
     this.syncWithServer().then(({ customers }) => {
       if (customers.length > 0) {
         this.saveLocalData(customers);
       }
+    }).catch(error => {
+      console.error('Background sync with server failed:', error);
     });
 
     return localData;
