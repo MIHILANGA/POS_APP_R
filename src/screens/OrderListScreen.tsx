@@ -19,12 +19,16 @@ import { RootStackParamList } from '../../App';
 import OrderService from '../services/OrderService';
 import { POSOrder } from '../@types/pos';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import database from '../database';
+import Order from '../database/models/Order';
+import { OdooSyncService } from '../services/SyncService';
 import {
     SearchIcon,
     ReceiptIcon,
     ArrowLeftIcon,
     RefreshIcon,
     UserIcon,
+    SyncIcon,
 } from '../components/common/SvgIcons';
 
 type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
@@ -104,6 +108,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
+    const [syncingOrderIds, setSyncingOrderIds] = useState<Set<string>>(new Set());
     
     // Debounce search query to improve performance
     const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -128,25 +133,83 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         }
     };
 
-    // Load orders from OrderService (config-specific or all)
+    // Load orders from both OrderService (synced) and WatermelonDB (unsynced)
     const loadOrders = useCallback(async () => {
         try {
             const configId = await getCurrentConfigId();
             setCurrentConfigId(configId);
 
-            let allOrders: POSOrder[];
-
+            // 1. Load synced orders from OrderService
+            let syncedOrders: POSOrder[] = [];
             if (configId) {
-                // Load config-specific orders
-                console.log(`📋 Loading orders for POS config ${configId}...`);
-                allOrders = await OrderService.getInstance().loadConfigOrders(configId);
-                console.log(`✅ Loaded ${allOrders.length} orders for config ${configId}`);
+                console.log(`📋 Loading synced orders for POS config ${configId}...`);
+                syncedOrders = await OrderService.getInstance().loadConfigOrders(configId);
+                console.log(`✅ Loaded ${syncedOrders.length} synced orders for config ${configId}`);
             } else {
-                // Fallback to all orders if no config
-                console.log('📋 No config found, loading all orders...');
-                allOrders = await OrderService.getInstance().getOrders();
-                console.log(`✅ Loaded ${allOrders.length} total orders`);
+                console.log('📋 No config found, loading all synced orders...');
+                syncedOrders = await OrderService.getInstance().getOrders();
+                console.log(`✅ Loaded ${syncedOrders.length} total synced orders`);
             }
+
+            // 2. Load unsynced orders from WatermelonDB
+            console.log('📋 Loading unsynced orders from local database...');
+            const { Q } = await import('@nozbe/watermelondb');
+            const unsyncedOrders: POSOrder[] = await database.read(async () => {
+                const unsyncedOrdersQuery = configId 
+                    ? await database.collections.get<Order>('orders')
+                        .query(
+                            Q.where('config_id', configId),
+                            Q.where('is_synced', false)
+                        )
+                        .fetch()
+                    : await database.collections.get<Order>('orders')
+                        .query(Q.where('is_synced', false))
+                        .fetch();
+
+                // Convert WatermelonDB Order objects to POSOrder format
+                return unsyncedOrdersQuery.map((order: Order) => ({
+                    id: order.odooId || parseInt(order.id, 10),
+                    name: order.posReference,
+                    pos_reference: order.posReference,
+                    partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
+                    session_id: [order.sessionId, `Session ${order.sessionId}`],
+                    config_id: [order.configId, `Config ${order.configId}`],
+                    user_id: [order.userId, order.cashierName],
+                    create_uid: [order.userId, order.cashierName],
+                    amount_total: order.amountTotal,
+                    amount_tax: order.amountTax || 0,
+                    amount_paid: order.amountPaid || 0,
+                    amount_return: order.amountReturn || 0,
+                    state: order.isSynced ? 'paid' : 'draft',
+                    date_order: order.dateOrder.toISOString(),
+                    sequence_number: order.sequenceNumber,
+                    note: order.note,
+                    lines: [], // We can load these if needed
+                    statement_ids: [],
+                    // Mark as unsynced for UI differentiation
+                    _isUnsynced: true,
+                    _needsSync: order.needsSync,
+                } as POSOrder & { _isUnsynced?: boolean; _needsSync?: boolean }));
+            });
+
+            console.log(`✅ Loaded ${unsyncedOrders.length} unsynced orders from local database`);
+
+            // 3. Combine synced and unsynced orders, avoiding duplicates
+            const allOrders = [...syncedOrders];
+            
+            // Add unsynced orders that don't already exist in synced orders
+            unsyncedOrders.forEach(unsyncedOrder => {
+                const existsInSynced = syncedOrders.some(syncedOrder => 
+                    syncedOrder.pos_reference === unsyncedOrder.pos_reference ||
+                    (unsyncedOrder.id && syncedOrder.id === unsyncedOrder.id)
+                );
+                
+                if (!existsInSynced) {
+                    allOrders.push(unsyncedOrder);
+                }
+            });
+
+            console.log(`✅ Combined total: ${allOrders.length} orders (${syncedOrders.length} synced + ${unsyncedOrders.length} unsynced)`);
 
             // Sort by date descending (newest first)
             allOrders.sort((a, b) => new Date(b.date_order).getTime() - new Date(a.date_order).getTime());
@@ -281,62 +344,150 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         });
     }, [navigation]);
 
+    // Handle sync individual order
+    const handleSyncOrder = useCallback(async (order: POSOrder) => {
+        const orderKey = order.pos_reference || order.id?.toString() || 'unknown';
+        
+        // Prevent multiple sync attempts for the same order
+        if (syncingOrderIds.has(orderKey)) {
+            return;
+        }
+
+        try {
+            setSyncingOrderIds(prev => new Set(prev).add(orderKey));
+            
+            console.log(`🔄 Starting sync for order: ${order.pos_reference}`);
+            
+            // Use the enhanced syncSingleOrder method with better error handling
+            const result = await OdooSyncService.syncSingleOrder(order.id.toString());
+            
+            if (result.success) {
+                Alert.alert(
+                    'Sync Successful',
+                    result.message,
+                    [{ text: 'OK' }]
+                );
+                
+                // Reload orders to update the UI
+                await loadOrders();
+            } else {
+                Alert.alert(
+                    'Sync Failed',
+                    result.message,
+                    [{ text: 'OK' }]
+                );
+            }
+        } catch (error) {
+            console.error('Error syncing order:', error);
+            Alert.alert(
+                'Sync Error',
+                'An unexpected error occurred during sync. Please try again.',
+                [{ text: 'OK' }]
+            );
+        } finally {
+            setSyncingOrderIds(prev => {
+                const newSet = new Set(prev);
+                newSet.delete(orderKey);
+                return newSet;
+            });
+        }
+    }, [syncingOrderIds, loadOrders]);
+
     // Optimized keyExtractor
     const keyExtractor = useCallback((item: POSOrder) => `order-${item.id}`, []);
 
     // Render order item with React.memo optimization
-    const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => (
-        <TouchableOpacity
-            style={styles.orderCard}
-            onPress={() => handleOrderPress(item)}
-            activeOpacity={0.7}
-        >
-            <View style={styles.orderHeader}>
-                <View style={styles.orderInfo}>
-                    <Text style={styles.orderReference}>{item.pos_reference || item.name}</Text>
-                    <Text style={styles.orderDate}>
-                        {formatSriLankanDateTime(item.date_order)}
-                    </Text>
-                </View>
-                <View style={styles.orderAmount}>
-                    <Text style={styles.amountText}>LKR {item.amount_total.toFixed(2)}</Text>
-                    <View style={[
-                        styles.statusBadge,
-                        { backgroundColor: getStatusColor(item.state) },
-                    ]}>
-                        <Text style={styles.statusText}>{item.state.toUpperCase()}</Text>
+    const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {
+        const isUnsynced = (item as any)._isUnsynced;
+        const needsSync = (item as any)._needsSync;
+        
+        return (
+            <TouchableOpacity
+                style={[
+                    styles.orderCard,
+                    isUnsynced && styles.unsyncedOrderCard
+                ]}
+                onPress={() => handleOrderPress(item)}
+                activeOpacity={0.7}
+            >
+                <View style={styles.orderHeader}>
+                    <View style={styles.orderInfo}>
+                        <View style={styles.orderTitleRow}>
+                            <Text style={styles.orderReference}>{item.pos_reference || item.name}</Text>
+                            {isUnsynced && (
+                                <View style={styles.unsyncedBadge}>
+                                    <Text style={styles.unsyncedText}>OFFLINE</Text>
+                                </View>
+                            )}
+                        </View>
+                        <Text style={styles.orderDate}>
+                            {formatSriLankanDateTime(item.date_order)}
+                        </Text>
+                    </View>
+                    <View style={styles.orderAmount}>
+                        <Text style={styles.amountText}>LKR {item.amount_total.toFixed(2)}</Text>
+                        <View style={[
+                            styles.statusBadge,
+                            { backgroundColor: getStatusColor(item.state) },
+                        ]}>
+                            <Text style={styles.statusText}>
+                                {isUnsynced ? 'UNSYNCED' : item.state.toUpperCase()}
+                            </Text>
+                        </View>
                     </View>
                 </View>
-            </View>
 
-            <View style={styles.orderDetails}>
-                {item.partner_id && Array.isArray(item.partner_id) && (
-                    <View style={styles.detailRow}>
-                        <UserIcon width={16} height={16} color="#666" />
-                        <Text style={styles.detailText}>Customer: {item.partner_id[1]}</Text>
-                    </View>
-                )}
+                <View style={styles.orderDetails}>
+                    {item.partner_id && Array.isArray(item.partner_id) && (
+                        <View style={styles.detailRow}>
+                            <UserIcon width={16} height={16} color="#666" />
+                            <Text style={styles.detailText}>Customer: {item.partner_id[1]}</Text>
+                        </View>
+                    )}
 
-                {(item.create_uid || item.user_id) && Array.isArray(item.create_uid || item.user_id) && (
-                    <View style={styles.detailRow}>
-                        <UserIcon width={16} height={16} color="#666" />
-                        <Text style={styles.detailText}>Cashier: {(item.create_uid || item.user_id)[1]}</Text>
-                    </View>
-                )}
+                    {(item.create_uid || item.user_id) && Array.isArray(item.create_uid || item.user_id) && (
+                        <View style={styles.detailRow}>
+                            <UserIcon width={16} height={16} color="#666" />
+                            <Text style={styles.detailText}>Cashier: {(item.create_uid || item.user_id)[1]}</Text>
+                        </View>
+                    )}
 
-                {item.lines && Array.isArray(item.lines) && item.lines.length > 0 && (
-                    <Text style={styles.itemsText}>
-                        {item.lines.length} item{item.lines.length > 1 ? 's' : ''}
-                    </Text>
-                )}
-            </View>
+                    {item.lines && Array.isArray(item.lines) && item.lines.length > 0 && (
+                        <Text style={styles.itemsText}>
+                            {item.lines.length} item{item.lines.length > 1 ? 's' : ''}
+                        </Text>
+                    )}
+                </View>
 
-            <View style={styles.orderFooter}>
-                <ReceiptIcon width={16} height={16} color="#875A7B" />
-                <Text style={styles.reprintText}>Tap to reprint receipt</Text>
-            </View>
-        </TouchableOpacity>
-    ), [handleOrderPress]);
+                <View style={styles.orderFooter}>
+                    {isUnsynced ? (
+                        <TouchableOpacity
+                            style={styles.syncButton}
+                            onPress={(e) => {
+                                e.stopPropagation();
+                                handleSyncOrder(item);
+                            }}
+                            disabled={syncingOrderIds.has(item.pos_reference || item.id?.toString() || 'unknown')}
+                        >
+                            {syncingOrderIds.has(item.pos_reference || item.id?.toString() || 'unknown') ? (
+                                <ActivityIndicator size="small" color="#fff" />
+                            ) : (
+                                <SyncIcon width={16} height={16} color="#fff" />
+                            )}
+                            <Text style={styles.syncButtonText}>
+                                {syncingOrderIds.has(item.pos_reference || item.id?.toString() || 'unknown') ? 'Syncing...' : 'Sync to Server'}
+                            </Text>
+                        </TouchableOpacity>
+                    ) : (
+                        <>
+                            <ReceiptIcon width={16} height={16} color="#875A7B" />
+                            <Text style={styles.reprintText}>Tap to reprint receipt</Text>
+                        </>
+                    )}
+                </View>
+            </TouchableOpacity>
+        );
+    }, [handleOrderPress]);
 
     return (
         <SafeAreaView style={styles.container}>
@@ -713,6 +864,45 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: '#875A7B',
         fontWeight: '500',
+    },
+    // New styles for unsynced orders
+    unsyncedOrderCard: {
+        borderLeftWidth: 4,
+        borderLeftColor: '#ff9500',
+        backgroundColor: '#fff9f0',
+    },
+    orderTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    unsyncedBadge: {
+        backgroundColor: '#ff9500',
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 10,
+        marginLeft: 8,
+    },
+    unsyncedText: {
+        fontSize: 10,
+        fontWeight: 'bold',
+        color: '#fff',
+    },
+    syncButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#007bff',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 6,
+        minWidth: 120,
+        justifyContent: 'center',
+    },
+    syncButtonText: {
+        marginLeft: 6,
+        fontSize: 14,
+        color: '#fff',
+        fontWeight: '600',
     },
 });
 

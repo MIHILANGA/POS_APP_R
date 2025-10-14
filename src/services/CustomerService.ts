@@ -195,13 +195,27 @@ class CustomerService {
       
       const { serverAddress, session_id } = await this.getSessionInfo();
 
+      // Filter customer data to only include fields that are valid for Odoo res.partner model
+      const filteredCustomerData = {
+        name: customerData.name,
+        street: customerData.street,
+        street2: customerData.street2,
+        city: customerData.city,
+        phone: customerData.phone,
+        email: customerData.email,
+        customer_rank: customerData.customer_rank,
+        route_id: customerData.route_id,
+        allowed_assortment_id: customerData.allowed_assortment_id,
+        property_product_pricelist: customerData.property_product_pricelist,
+      };
+
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
         params: {
           model: 'res.partner',
           method: 'create',
-          args: [customerData],
+          args: [filteredCustomerData],
           kwargs: {},
         },
         id: new Date().getTime(),
