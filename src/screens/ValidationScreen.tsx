@@ -156,16 +156,24 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       let retryCount = 0;
       const maxRetries = 3;
 
-      // Enhanced retry logic with multiple fallback strategies
+      // Enhanced retry logic with offline-aware fallback strategies
       while (methods.length === 0 && retryCount < maxRetries) {
         try {
           if (retryCount === 0) {
-            // First attempt: Use enhanced method with automatic fallback
+            // First attempt: Use enhanced method with automatic fallback (includes offline detection)
             methods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
           } else if (retryCount === 1) {
-            // Second attempt: Force refresh from Odoo
-            console.log('💳 Attempt 2: Force refreshing payment methods from Odoo...');
-            methods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+            // Second attempt: Check network before trying Odoo
+            const NetInfo = require('@react-native-community/netinfo');
+            const netInfo = await NetInfo.fetch();
+            
+            if (netInfo.isConnected) {
+              console.log('💳 Attempt 2: Force refreshing payment methods from Odoo...');
+              methods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+            } else {
+              console.log('💳 Attempt 2: Offline - creating default payment methods...');
+              methods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
+            }
           } else {
             // Third attempt: Ensure default methods exist
             console.log('💳 Attempt 3: Creating default payment methods...');
@@ -194,6 +202,19 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           'Unable to load payment methods after multiple attempts. This may be due to connectivity issues or data corruption.',
           [
             { text: 'Force Refresh', onPress: () => loadPaymentMethods(true) },
+            { text: 'Setup Offline', onPress: async () => {
+              try {
+                console.log('🏪 Setting up offline billing from ValidationScreen...');
+                const offlineSetup = await PaymentMethodService.ensureOfflineBillingReadiness();
+                console.log(`✅ Offline setup complete: ${offlineSetup.paymentMethods.length} methods available`);
+                
+                // Reload payment methods
+                loadPaymentMethods(false);
+              } catch (setupError) {
+                console.error('❌ Failed to setup offline billing:', setupError);
+                Alert.alert('Setup Failed', 'Could not setup offline billing. Please try restarting the app.');
+              }
+            }},
             { text: 'Create Default', onPress: async () => {
               try {
                 const defaultMethods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);

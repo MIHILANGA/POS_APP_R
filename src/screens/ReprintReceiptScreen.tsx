@@ -51,6 +51,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [fetchedOrderData, setFetchedOrderData] = useState<any>(null);
     const [orderLines, setOrderLines] = useState<any[]>([]);
     const [paymentLines, setPaymentLines] = useState<any[]>([]);
+    const [isOnline, setIsOnline] = useState(false);
     const receiptRef = useRef<View>(null);
     
     // Get safe area insets
@@ -286,6 +287,12 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             try {
                 setLoading(true);
 
+                // Check network status first
+                const networkService = NetworkService.getInstance();
+                const networkStatus = await networkService.isConnected();
+                setIsOnline(networkStatus);
+                console.log('📶 Network status:', networkStatus ? 'Online' : 'Offline');
+
                 // Load company data
                 const company = await CompanyService.getCompanyForReceipt();
                 setCompanyData(company);
@@ -304,19 +311,28 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                     // Handle order lines
                     if (serverData.lines && serverData.lines.length > 0) {
-                        lines = serverData.lines.map((line: any) => ({
-                            id: line.id,
-                            name: cleanProductName(line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
-                            quantity: line.qty || 1,
-                            price: line.price_unit || 0,
-                            total: line.price_subtotal_incl || line.price_subtotal || 0,
-                            lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null,
-                            has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
-                            discount: line.discount || 0,
-                            product_uom: Array.isArray(line.product_uom_id) ? line.product_uom_id[1] : 'Units',
-                            order_id: line.order_id,
-                            create_date: line.create_date,
-                            pack_lot_ids: line.pack_lot_ids || [],
+                        lines = await Promise.all(serverData.lines.map(async (line: any) => {
+                            // Fetch actual lot numbers using offline-friendly method
+                            let actualLotNumbers: string[] = [];
+                            if (line.pack_lot_ids && line.pack_lot_ids.length > 0) {
+                                actualLotNumbers = await getLotNumbersOfflineFriendly(line.pack_lot_ids, line.id);
+                            }
+
+                            return {
+                                id: line.id,
+                                name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                quantity: line.qty || 1,
+                                price: line.price_unit || 0,
+                                total: line.price_subtotal_incl || line.price_subtotal || 0,
+                                lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : null,
+                                has_lot: actualLotNumbers.length > 0, // Only show has_lot if we actually have lot numbers to display
+                                discount: line.discount || 0,
+                                product_uom: Array.isArray(line.product_uom_id) ? line.product_uom_id[1] : 'Units',
+                                order_id: line.order_id,
+                                create_date: line.create_date,
+                                pack_lot_ids: line.pack_lot_ids || [],
+                                actual_lot_numbers: actualLotNumbers,
+                            };
                         }));
 
                         console.log('✅ Fetched order lines from server:', lines.length, 'lines with lots:', lines.filter((l: any) => l.has_lot).length);
@@ -344,14 +360,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 orderLines: serverData.lines.map((line: any) => ({
                                     odoo_id: line.id,
                                     product_id: Array.isArray(line.product_id) ? line.product_id[0] : line.product_id,
-                                    product_name: cleanProductName(Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
+                                    product_name: Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product',
                                     product_uom_id: Array.isArray(line.product_uom_id) ? line.product_uom_id[0] : undefined,
                                     qty: line.qty || 1,
                                     price_unit: line.price_unit || 0,
                                     price_subtotal: line.price_subtotal || 0,
                                     price_subtotal_incl: line.price_subtotal_incl || line.price_subtotal || 0,
                                     discount: line.discount || 0,
-                                    full_product_name: cleanProductName(line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
+                                    full_product_name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
                                     tax_ids: JSON.stringify(line.tax_ids || []),
                                     lot_id: line.lot_id || undefined,
                                     lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : undefined,
@@ -404,17 +420,39 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         if (dbOrderData) {
                             console.log('📱 Found order data in WatermelonDB');
 
-                            lines = dbOrderData.orderLines.map((line: any) => ({
-                                id: line.odooId || line.id,
-                                name: cleanProductName(line.fullProductName || line.productName),
-                                quantity: line.qty,
-                                price: line.priceUnit,
-                                total: line.priceSubtotalIncl || line.priceSubtotal,
-                                lot_name: line.lotName,
-                                has_lot: line.hasLot,
-                                discount: line.discount,
-                                product_uom: 'Units', // Could be enhanced to get from product_uom_id
-                            }));
+                            lines = dbOrderData.orderLines.map((line: any) => {
+                                // Try to parse actual lot numbers from stored pack_lot_ids
+                                let actualLotNumbers = [];
+                                if (line.packLotIds) {
+                                    try {
+                                        const packLotIds = typeof line.packLotIds === 'string' ? JSON.parse(line.packLotIds) : line.packLotIds;
+                                        if (Array.isArray(packLotIds) && packLotIds.length > 0) {
+                                            // If lot names are stored in the array, extract them
+                                            actualLotNumbers = packLotIds.map((lot: any) => {
+                                                if (typeof lot === 'object' && lot.lot_name) {
+                                                    return lot.lot_name;
+                                                }
+                                                return lot.toString();
+                                            }).filter(lot => lot && lot !== 'undefined');
+                                        }
+                                    } catch (parseError) {
+                                        console.warn('⚠️ Failed to parse pack_lot_ids:', parseError);
+                                    }
+                                }
+
+                                return {
+                                    id: line.odooId || line.id,
+                                    name: line.fullProductName || line.productName,
+                                    quantity: line.qty,
+                                    price: line.priceUnit,
+                                    total: line.priceSubtotalIncl || line.priceSubtotal,
+                                    lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : line.lotName,
+                                    has_lot: line.hasLot || actualLotNumbers.length > 0,
+                                    discount: line.discount,
+                                    product_uom: 'Units', // Could be enhanced to get from product_uom_id
+                                    actual_lot_numbers: actualLotNumbers,
+                                };
+                            });
 
                             payments = dbOrderData.paymentLines.map((payment: any) => ({
                                 id: payment.odooId || payment.id,
@@ -441,30 +479,59 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                                 if (Array.isArray(line)) {
                                     const lineData = line[2] || {};
+                                    
+                                    // Extract lot numbers if available
+                                    let actualLotNumbers = [];
+                                    if (lineData.pack_lot_ids && Array.isArray(lineData.pack_lot_ids)) {
+                                        actualLotNumbers = lineData.pack_lot_ids.map((lot: any) => {
+                                            if (typeof lot === 'object' && lot.lot_name) {
+                                                return lot.lot_name;
+                                            } else if (typeof lot === 'string') {
+                                                return lot;
+                                            }
+                                            return null;
+                                        }).filter((lot: any) => lot);
+                                    }
+                                    
                                     return {
                                         id: lineData.id || index,
-                                        name: cleanProductName(lineData.product_id?.[1] || lineData.name || lineData.full_product_name || 'Unknown Product'),
+                                        name: lineData.full_product_name || lineData.product_id?.[1] || lineData.name || 'Unknown Product',
                                         quantity: lineData.qty || lineData.quantity || 1,
                                         price: lineData.price_unit || lineData.price || 0,
                                         total: (lineData.qty || lineData.quantity || 1) * (lineData.price_unit || lineData.price || 0),
-                                        lot_name: lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0 ? `${lineData.pack_lot_ids.length} lot(s)` : null,
+                                        lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : (lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0 ? `${lineData.pack_lot_ids.length} lot(s)` : null),
                                         has_lot: !!(lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0),
                                         discount: lineData.discount || 0,
                                         product_uom: 'Units',
                                         pack_lot_ids: lineData.pack_lot_ids || [],
+                                        actual_lot_numbers: actualLotNumbers,
                                     };
                                 } else {
+                                    // Extract lot numbers if available
+                                    let actualLotNumbers = [];
+                                    if (line.pack_lot_ids && Array.isArray(line.pack_lot_ids)) {
+                                        actualLotNumbers = line.pack_lot_ids.map((lot: any) => {
+                                            if (typeof lot === 'object' && lot.lot_name) {
+                                                return lot.lot_name;
+                                            } else if (typeof lot === 'string') {
+                                                return lot;
+                                            }
+                                            return null;
+                                        }).filter((lot: any) => lot);
+                                    }
+                                    
                                     return {
                                         id: line.id || index,
-                                        name: cleanProductName(line.name || line.product_name || line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product')),
+                                        name: line.full_product_name || line.name || line.product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
                                         quantity: line.quantity || line.qty || 1,
                                         price: line.price_unit || line.price || 0,
                                         total: (line.quantity || line.qty || 1) * (line.price_unit || line.price || 0),
-                                        lot_name: line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null,
+                                        lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : (line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null),
                                         has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
                                         discount: line.discount || 0,
                                         product_uom: 'Units',
                                         pack_lot_ids: line.pack_lot_ids || [],
+                                        actual_lot_numbers: actualLotNumbers,
                                     };
                                 }
                             });
@@ -602,7 +669,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-    // Generate HTML receipt content
+    // Generate HTML receipt content (without lot numbers for print)
     const generateReceiptHTML = () => {
         const items = orderLines.map(item => `
             <div style="margin-bottom: 12px;">
@@ -614,7 +681,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     ${item.quantity.toFixed(2)} ${item.product_uom || 'Units'} × ${formatCurrency(item.price)} / ${item.product_uom || 'Units'}
                     ${item.discount > 0 ? `<br>Discount: ${item.discount}%` : ''}
                 </div>
-                ${item.lot_name ? `<div style="font-size: 11px; color: #007bff; font-weight: 500;">Lot: ${item.lot_name}</div>` : ''}
             </div>
         `).join('');
 
@@ -865,26 +931,99 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
     };
 
-    // Helper function to clean product name by removing reference numbers
+    // Helper function to get lot numbers offline-friendly
+    const getLotNumbersOfflineFriendly = async (packLotIds: any[], orderLineId: number): Promise<string[]> => {
+        const lotNumbers: string[] = [];
+
+        if (!packLotIds || packLotIds.length === 0) {
+            return lotNumbers;
+        }
+
+        try {
+            // First check if we're online
+            const networkService = NetworkService.getInstance();
+            if (await networkService.isConnected()) {
+                try {
+                    const sessionInfo = await (networkService as any).getSessionInfo();
+                    const { serverAddress, session_id } = sessionInfo;
+
+                    const lotPayload = {
+                        jsonrpc: '2.0',
+                        method: 'call',
+                        params: {
+                            model: 'pos.pack.operation.lot',
+                            method: 'read',
+                            args: [packLotIds],
+                            kwargs: {
+                                fields: ['lot_name', 'product_id'],
+                            },
+                        },
+                        id: new Date().getTime(),
+                    };
+
+                    const lotResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.pack.operation.lot/read`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Cookie': `session_id=${session_id}`,
+                        },
+                        body: JSON.stringify(lotPayload),
+                        credentials: 'include',
+                    });
+
+                    const lotData = await lotResponse.json();
+                    if (!lotData.error && lotData.result) {
+                        const validLotNumbers = lotData.result.map((lot: any) => lot.lot_name).filter((name: string) => name && name.trim().length > 0);
+                        console.log(`📦 Online: Found ${validLotNumbers.length} lot numbers for line ${orderLineId}:`, validLotNumbers);
+                        return validLotNumbers;
+                    }
+                } catch (onlineError) {
+                    console.warn('⚠️ Online lot fetch failed:', onlineError);
+                }
+            }
+
+            // When offline, only show lot numbers if they are already embedded in the pack_lot_ids as objects with lot_name
+            console.log(`📦 Offline mode: Checking for embedded lot names in pack_lot_ids for line ${orderLineId}`);
+            
+            for (const lotId of packLotIds) {
+                if (typeof lotId === 'object' && lotId.lot_name && typeof lotId.lot_name === 'string' && lotId.lot_name.trim().length > 0) {
+                    // Only accept actual lot names that don't look like dummy data
+                    if (!lotId.lot_name.match(/^LOT-\d+$/i) && !lotId.lot_name.match(/^Unknown/i)) {
+                        lotNumbers.push(lotId.lot_name.trim());
+                    }
+                }
+                // Don't add dummy lot numbers for IDs or strings when offline
+            }
+
+            if (lotNumbers.length > 0) {
+                console.log(`📦 Offline: Found ${lotNumbers.length} embedded lot numbers for line ${orderLineId}:`, lotNumbers);
+            } else {
+                console.log(`📦 Offline: No lot numbers available for line ${orderLineId} - hiding lot display`);
+            }
+            
+        } catch (error) {
+            console.error('❌ Error getting lot numbers:', error);
+        }
+
+        return lotNumbers;
+    };
+
+    // Helper function to clean product name - minimal cleaning to preserve full names
     const cleanProductName = (productName: string): string => {
         if (!productName || typeof productName !== 'string') {
             return 'Unknown Product';
         }
 
-        // Remove patterns like [REF123], (REF123), REF123 at the beginning/end
-        // Also remove patterns like "Product Name [REF]" or "Product Name (REF)"
+        // Only remove obvious reference patterns at the very beginning if they look like codes
+        // Keep the full product name intact for better readability
         let cleaned = productName
-            .replace(/^\[[\w\d\-_]+\]\s*/i, '') // Remove [REF] at start
-            .replace(/^\([\w\d\-_]+\)\s*/i, '') // Remove (REF) at start
-            .replace(/^[\w\d\-_]+\s+/i, '') // Remove REF at start followed by space
-            .replace(/\s*\[[\w\d\-_]+\]$/i, '') // Remove [REF] at end
-            .replace(/\s*\([\w\d\-_]+\)$/i, '') // Remove (REF) at end
-            .replace(/\s*[\w\d\-_]+$/i, '') // Remove REF at end
+            .replace(/^\[[\w\d\-_]{3,}\]\s*/i, '') // Remove [REF123] only if 3+ chars at start
+            .replace(/^\([\w\d\-_]{3,}\)\s*/i, '') // Remove (REF123) only if 3+ chars at start
             .trim();
 
-        // If the cleaning removed everything, return the original
+        // If the cleaning removed everything or made it too short, return the original
         if (!cleaned || cleaned.length < 3) {
-            return productName;
+            return productName.trim();
         }
 
         return cleaned;
@@ -942,6 +1081,39 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
 
             <ScrollView style={styles.receiptContainer} showsVerticalScrollIndicator={false}>
+                {/* Order Details Summary */}
+                <View style={styles.orderSummary}>
+                    <Text style={styles.summaryTitle}>Order Details</Text>
+                    <View style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Order #:</Text>
+                        <Text style={styles.summaryValue}>{order.pos_reference || order.name}</Text>
+                    </View>
+                    <View style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Date:</Text>
+                        <Text style={styles.summaryValue}>{formatDate(order.date_order)}</Text>
+                    </View>
+                    <View style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Total Amount:</Text>
+                        <Text style={styles.summaryValue}>{formatCurrency(order.amount_total)}</Text>
+                    </View>
+                    <View style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Items:</Text>
+                        <Text style={styles.summaryValue}>{orderLines.length} item(s)</Text>
+                    </View>
+                    {isOnline && orderLines.some(item => item.has_lot) && (
+                        <View style={styles.summaryRow}>
+                            <Text style={styles.summaryLabel}>Lot Numbers:</Text>
+                            <Text style={styles.summaryValue}>
+                                {orderLines
+                                    .filter(item => item.has_lot && item.lot_name)
+                                    .map(item => item.lot_name)
+                                    .join(', ')
+                                }
+                            </Text>
+                        </View>
+                    )}
+                </View>
+
                 {/* Receipt Container */}
                 <View style={styles.receiptWrapper}>
                     <View ref={receiptRef} style={styles.receipt}>
@@ -1033,7 +1205,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     {/* Quantity and Unit Price */}
                                     <View style={styles.itemSubRow}>
                                         <Text style={styles.itemDetails}>
-                                            ${item.quantity.toFixed(2)} ${item.product_uom || 'Units'} × ${formatCurrency(item.price)} / ${item.product_uom || 'Units'}
+                                            {item.quantity.toFixed(2)} {item.product_uom || 'Units'} × {formatCurrency(item.price)} / {item.product_uom || 'Units'}
                                         </Text>
                                         {item.discount > 0 && (
                                             <Text style={styles.discountInfo}>
@@ -1042,10 +1214,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                         )}
                                     </View>
 
-                                    {/* Lot Information if available */}
-                                    {item.lot_name && (
+                                    {/* Lot Information if available - Only shown on screen when online, not in print */}
+                                    {isOnline && item.lot_name && (
                                         <View style={styles.itemSubRow}>
-                                            <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
+                                            <Text style={styles.lotInfo}>
+                                                Lot: {item.actual_lot_numbers && item.actual_lot_numbers.length > 0 
+                                                    ? item.actual_lot_numbers.join(', ') 
+                                                    : item.lot_name}
+                                            </Text>
                                         </View>
                                     )}
                                 </View>
@@ -1461,6 +1637,37 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'bold',
         marginLeft: 8,
+    },
+    orderSummary: {
+        margin: 8,
+        padding: 16,
+        backgroundColor: '#fff',
+        borderRadius: 8,
+        elevation: 2,
+    },
+    summaryTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#212529',
+        marginBottom: 12,
+    },
+    summaryRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 4,
+    },
+    summaryLabel: {
+        fontSize: 14,
+        color: '#666',
+        fontWeight: '500',
+        flex: 1,
+    },
+    summaryValue: {
+        fontSize: 14,
+        color: '#212529',
+        fontWeight: '600',
+        flex: 2,
+        textAlign: 'right',
     },
 });
 

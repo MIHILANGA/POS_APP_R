@@ -823,16 +823,29 @@ const DashboardScreen = ({ navigation }: any) => {
             const hasLocalData = await DataAvailabilityService.hasMinimumData();
             
             if (hasLocalData) {
-              console.log('� AUTO-NAVIGATION: Online + Local data available - navigating directly');
-              setLoadingMessage('Navigating to POS...');
+              console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
+              setLoadingMessage('Verifying payment methods...');
               
-              // Small delay to show the navigation message
-              setTimeout(() => {
-                navigation.navigate('Product', {
-                  sessionId: openedRegister.current_session_id[0],
-                  register: openedRegister,
-                });
-              }, 500);
+              // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
+              (async () => {
+                try {
+                  const sessionIdNum = openedRegister.current_session_id[0];
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                } catch (paymentError) {
+                  console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
+                }
+                
+                setLoadingMessage('Navigating to POS...');
+                
+                // Small delay to show the navigation message
+                setTimeout(() => {
+                  navigation.navigate('Product', {
+                    sessionId: openedRegister.current_session_id[0],
+                    register: openedRegister,
+                  });
+                }, 500);
+              })();
             } else {
               console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
             }
@@ -902,16 +915,29 @@ const DashboardScreen = ({ navigation }: any) => {
             });
             
             if (hasLocalData) {
-              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - navigating directly');
-              setLoadingMessage('Navigating to POS...');
+              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
+              setLoadingMessage('Verifying offline payment methods...');
               
-              // Small delay to show the navigation message
-              setTimeout(() => {
-                navigation.navigate('Product', {
-                  sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
-                  register: sessionToUse.register,
-                });
-              }, 500);
+              // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
+              (async () => {
+                try {
+                  const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                } catch (paymentError) {
+                  console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
+                }
+                
+                setLoadingMessage('Navigating to POS...');
+                
+                // Small delay to show the navigation message
+                setTimeout(() => {
+                  navigation.navigate('Product', {
+                    sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
+                    register: sessionToUse.register,
+                  });
+                }, 500);
+              })();
             } else {
               console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
               setLoading(false);
@@ -1009,7 +1035,18 @@ const DashboardScreen = ({ navigation }: any) => {
       const hasLocalData = await DataAvailabilityService.hasMinimumData();
       
       if (hasLocalData) {
-        console.log('✅ CONTINUE: Local data available - navigating directly');
+        console.log('✅ CONTINUE: Local data available - ensuring payment methods are loaded');
+        setLoadingMessage('Verifying payment methods...');
+        
+        // 🔧 CRITICAL FIX: Always ensure payment methods are loaded even with local data
+        try {
+          const sessionIdNum = parseInt(savedSession.sessionId, 10);
+          const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+          console.log(`✅ Verified ${paymentMethods.length} payment methods for continue selling`);
+        } catch (paymentError) {
+          console.error('❌ Failed to load payment methods for continue selling:', paymentError);
+        }
+        
         setLoadingMessage('Opening POS...');
         
         // Navigate directly to ProductScreen
@@ -1135,12 +1172,30 @@ const DashboardScreen = ({ navigation }: any) => {
 
               try {
                 await syncProductsAndCategories();
+                
+                // 🔧 CRITICAL FIX: Load payment methods for continuing session
+                console.log('💳 Loading payment methods for continuing session...');
+                const sessionIdNum = register.current_session_id[0];
+                const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                console.log(`✅ Loaded ${paymentMethods.length} payment methods for continuing session`);
+                
                 navigation.navigate('Product', {
                   register,
                   sessionId: register.current_session_id[0],
                 });
               } catch (syncError) {
                 console.error('Sync failed for continuing session:', syncError);
+                
+                // Even if sync fails, try to load payment methods
+                try {
+                  console.log('💳 Attempting to load payment methods despite sync error...');
+                  const sessionIdNum = register.current_session_id[0];
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Loaded ${paymentMethods.length} payment methods as fallback`);
+                } catch (paymentError) {
+                  console.error('❌ Failed to load payment methods:', paymentError);
+                }
+                
                 // Don't block continuing session if sync fails - user can try to sync manually
                 navigation.navigate('Product', {
                   register,
