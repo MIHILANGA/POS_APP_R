@@ -353,17 +353,30 @@ export class PaymentMethodService {
   // 🚀 Ensure default payment methods exist for offline operation
   static async ensureDefaultPaymentMethods(sessionId: number): Promise<PaymentMethod[]> {
     try {
+      // 🔧 OFFLINE FIX: Handle invalid session IDs for offline mode
+      let effectiveSessionId = sessionId;
+      if (!sessionId || sessionId === 0) {
+        // Create a default offline session ID
+        effectiveSessionId = 999999; // Use a recognizable offline session ID
+        console.log(`⚠️ Invalid session ID (${sessionId}), using offline session ID: ${effectiveSessionId}`);
+        
+        // Store this offline session ID for consistency
+        const AsyncStorage = require('@react-native-async-storage/async-storage');
+        await AsyncStorage.setItem('pos_session_id', effectiveSessionId.toString());
+        console.log('💾 Stored offline session ID in AsyncStorage');
+      }
+      
       // First check if we have any payment methods
-      const existingMethods = await this.getActivePaymentMethods(sessionId);
+      const existingMethods = await this.getActivePaymentMethods(effectiveSessionId);
       
       if (existingMethods.length > 0) {
-        console.log(`✅ Found ${existingMethods.length} existing payment methods for session ${sessionId}`);
+        console.log(`✅ Found ${existingMethods.length} existing payment methods for session ${effectiveSessionId}`);
         // Also save to backup storage for recovery
-        await this.backupPaymentMethods(existingMethods, sessionId);
+        await this.backupPaymentMethods(existingMethods, effectiveSessionId);
         return existingMethods;
       }
 
-      console.log('🏪 No payment methods found, creating default methods for offline operation...');
+      console.log(`🏪 No payment methods found, creating default methods for offline session ${effectiveSessionId}...`);
       
       const defaultMethods = [
         {
@@ -398,12 +411,12 @@ export class PaymentMethodService {
         }
       ];
 
-      // Store default methods in local database
-      await this.storePaymentMethodsInDB(defaultMethods, sessionId);
+      // Store default methods in local database using effective session ID
+      await this.storePaymentMethodsInDB(defaultMethods, effectiveSessionId);
       
-      // Return the stored methods
-      const storedMethods = await this.getActivePaymentMethods(sessionId);
-      console.log(`✅ Created and stored ${storedMethods.length} default payment methods`);
+      // Return the stored methods using effective session ID
+      const storedMethods = await this.getActivePaymentMethods(effectiveSessionId);
+      console.log(`✅ Created and stored ${storedMethods.length} default payment methods for session ${effectiveSessionId}`);
       
       return storedMethods;
 
@@ -413,23 +426,68 @@ export class PaymentMethodService {
     }
   }
 
-  // 🚀 Enhanced method to get payment methods with automatic fallback
+  // � OFFLINE UTILITY: Ensure offline billing setup is complete
+  static async ensureOfflineBillingReadiness(): Promise<{ sessionId: number; paymentMethods: PaymentMethod[] }> {
+    try {
+      console.log('🏪 Ensuring offline billing readiness...');
+      
+      // Get or create offline session ID
+      const AsyncStorage = require('@react-native-async-storage/async-storage');
+      let sessionId = await AsyncStorage.getItem('pos_session_id');
+      
+      if (!sessionId) {
+        sessionId = '999999'; // Default offline session ID
+        await AsyncStorage.setItem('pos_session_id', sessionId);
+        console.log('🆔 Created offline session ID:', sessionId);
+      }
+      
+      const sessionIdNum = parseInt(sessionId, 10);
+      
+      // Ensure payment methods exist for offline billing
+      const paymentMethods = await this.ensureDefaultPaymentMethods(sessionIdNum);
+      
+      console.log(`✅ Offline billing ready with session ${sessionIdNum} and ${paymentMethods.length} payment methods`);
+      
+      return {
+        sessionId: sessionIdNum,
+        paymentMethods: paymentMethods
+      };
+    } catch (error) {
+      console.error('❌ Failed to setup offline billing:', error);
+      throw error;
+    }
+  }
+
+  // �🚀 Enhanced method to get payment methods with automatic fallback
   static async getPaymentMethodsWithFallback(sessionId: number): Promise<PaymentMethod[]> {
     try {
       // Try to get from local database first
       let methods = await this.getActivePaymentMethods(sessionId);
       
       if (methods.length === 0) {
-        console.log('⚠️ No local payment methods found, trying to fetch from Odoo...');
+        console.log('⚠️ No local payment methods found, checking network connectivity...');
         
-        try {
-          // Try to fetch from Odoo
-          methods = await this.fetchAndStorePaymentMethods(sessionId);
-        } catch (odooError) {
-          console.log('⚠️ Odoo fetch failed, ensuring default methods exist...');
-          // If Odoo fails, create default methods
+        // 🔄 OFFLINE FIX: Check network connectivity before attempting server calls
+        const NetInfo = require('@react-native-community/netinfo');
+        const netInfo = await NetInfo.fetch();
+        
+        if (netInfo.isConnected) {
+          console.log('📶 Online: Attempting to fetch from Odoo...');
+          try {
+            // Try to fetch from Odoo
+            methods = await this.fetchAndStorePaymentMethods(sessionId);
+          } catch (odooError) {
+            console.log('⚠️ Odoo fetch failed, creating default methods...');
+            // If Odoo fails, create default methods
+            methods = await this.ensureDefaultPaymentMethods(sessionId);
+          }
+        } else {
+          console.log('📵 OFFLINE: Creating default payment methods for offline operation...');
+          // 🔧 OFFLINE FIX: Directly create default methods without trying server
           methods = await this.ensureDefaultPaymentMethods(sessionId);
         }
+      } else {
+        console.log(`✅ Found ${methods.length} local payment methods for session ${sessionId}`);
       }
 
       return methods;
@@ -439,6 +497,7 @@ export class PaymentMethodService {
       
       // Last resort: try to create default methods
       try {
+        console.log('🆘 Last resort: Creating default payment methods...');
         return await this.ensureDefaultPaymentMethods(sessionId);
       } catch (defaultError) {
         console.error('❌ Failed to create default payment methods:', defaultError);
