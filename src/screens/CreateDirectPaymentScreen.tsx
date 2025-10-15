@@ -466,6 +466,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                     </View>
                 </View>
             </Modal>
+            
         </SafeAreaView>
     );
 };

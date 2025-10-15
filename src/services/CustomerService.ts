@@ -1,5 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
+import {
+  transformCustomerDataForOdoo,
+  validateOdooCompatibility,
+  logCustomerDataDebug,
+  getOdooAPIFields,
+} from '../utils/CustomerFieldsCompatibility';
 
 export interface Customer {
   id: number;
@@ -8,16 +14,28 @@ export interface Customer {
   street2?: string;
   city?: string;
   phone?: string;
+  mobile?: string; // Second phone number
   email?: string;
   credit?: number;
   total_due?: number;
   customer_rank: number;
+  is_company?: boolean; // Individual or Company selection
   route_id?: number | [number, string];
   route_name?: string;
   allowed_assortment_id?: number | [number, string];
   allowed_assortment_name?: string;
   property_product_pricelist?: number;
   pricelist_name?: string;
+  // Custom fields from pos_app_config addon
+  customer_code?: string;
+  address_code?: string;
+  street_custom?: string;
+  village_name?: string;
+  city_custom?: string;
+  google_location?: string;
+  shop_front_photo?: string;
+  shop_front_photo_filename?: string;
+  discount_precentage?: number;
   // Fields for offline customer management
   is_offline_created?: boolean;
   sync_status?: 'synced' | 'pending' | 'syncing' | 'error';
@@ -59,25 +77,100 @@ class CustomerService {
 
   async loadLocalData(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     try {
-      const localCustomers = await AsyncStorage.getItem('localCustomers');
-      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
-      return {
-        customers: localCustomers ? JSON.parse(localCustomers) : [],
-        pendingCustomers: pendingCustomers ? JSON.parse(pendingCustomers) : [],
-      };
+      console.log('🔄 CustomerService - Loading local customer data...');
+      
+      // First try to load customer data
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      
+      // Check if data is corrupted or too large
+      if (localCustomersJson && localCustomersJson.length > 2000000) { // 2MB limit
+        console.warn('⚠️ CustomerService - Local customer data is too large, clearing it');
+        await AsyncStorage.removeItem('localCustomers');
+        return { customers: [], pendingCustomers: [] };
+      }
+      
+      let customers: Customer[] = [];
+      let pendingCustomers: PendingCustomer[] = [];
+      
+      // Parse customers data safely
+      if (localCustomersJson) {
+        try {
+          customers = JSON.parse(localCustomersJson);
+          // Remove large photo data to prevent CursorWindow errors
+          customers = customers.map(customer => ({
+            ...customer,
+            shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+          }));
+        } catch (parseError) {
+          console.error('❌ CustomerService - Error parsing local customers, clearing data:', parseError);
+          await AsyncStorage.removeItem('localCustomers');
+          customers = [];
+        }
+      }
+      
+      // Parse pending customers data safely
+      if (pendingCustomersJson) {
+        try {
+          pendingCustomers = JSON.parse(pendingCustomersJson);
+          // Remove large photo data to prevent CursorWindow errors
+          pendingCustomers = pendingCustomers.map(customer => ({
+            ...customer,
+            shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+          }));
+        } catch (parseError) {
+          console.error('❌ CustomerService - Error parsing pending customers, clearing data:', parseError);
+          await AsyncStorage.removeItem('pendingCustomers');
+          pendingCustomers = [];
+        }
+      }
+      
+      console.log(`✅ CustomerService - Loaded ${customers.length} customers and ${pendingCustomers.length} pending customers`);
+      return { customers, pendingCustomers };
+      
     } catch (error) {
-      console.error('Error loading local customer data:', error);
+      console.error('❌ CustomerService - Error loading local customer data:', error);
+      
+      // If there's a critical error, clear all customer data and start fresh
+      if (error instanceof Error && error.message.includes('Row too big')) {
+        console.warn('⚠️ CustomerService - CursorWindow error detected, clearing all local customer data');
+        await this.clearAllLocalData();
+      }
+      
       return { customers: [], pendingCustomers: [] };
     }
   }
 
   private async saveLocalData(customers: Customer[]): Promise<void> {
     try {
-      await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
+      // Remove photo data before saving to prevent size issues
+      const customersToSave = customers.map(customer => ({
+        ...customer,
+        shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+      }));
+      
+      await AsyncStorage.setItem('localCustomers', JSON.stringify(customersToSave));
       this.lastSyncTimestamp = new Date().toISOString();
       await AsyncStorage.setItem('lastCustomerSync', this.lastSyncTimestamp);
     } catch (error) {
       console.error('Error saving local customer data:', error);
+    }
+  }
+
+  /**
+   * Clear all local customer data - used for recovery from storage errors
+   */
+  private async clearAllLocalData(): Promise<void> {
+    try {
+      console.log('🧹 CustomerService - Clearing all local customer data');
+      await AsyncStorage.multiRemove([
+        'localCustomers',
+        'pendingCustomers',
+        'lastCustomerSync',
+      ]);
+      console.log('✅ CustomerService - Local customer data cleared');
+    } catch (error) {
+      console.error('❌ CustomerService - Error clearing local data:', error);
     }
   }
 
@@ -92,21 +185,7 @@ class CustomerService {
         method: 'search_read',
         args: [],
         kwargs: {
-          fields: [
-            'id',
-            'name',
-            'street',
-            'street2',
-            'city',
-            'phone',
-            'email',
-            'credit',
-            'total_due',
-            'customer_rank',
-            'route_id',
-            'allowed_assortment_id',
-            'property_product_pricelist',
-          ],
+          fields: getOdooAPIFields(),
           domain: [['customer_rank', '>', 0]],
         },
       },
@@ -150,11 +229,21 @@ class CustomerService {
     console.log('🔒 CustomerService - Customer creation locked');
 
     try {
+      // Validate customer data compatibility with pos_app_config addon
+      const validation = validateOdooCompatibility(customerData);
+      if (!validation.isValid) {
+        console.error('❌ CustomerService - Customer data validation failed:', validation.errors);
+        throw new Error(`Customer data validation failed: ${validation.errors.join(', ')}`);
+      }
+
+      // Log customer data for debugging
+      logCustomerDataDebug(customerData, 'create');
+
       const isConnected = (await NetInfo.fetch()).isConnected;
 
       if (!isConnected) {
         console.log('📴 CustomerService - No internet connection, creating customer offline');
-        
+
         // Store customer locally with a temporary ID and mark as offline created
         const currentTime = new Date().toISOString();
         const pendingCustomer: PendingCustomer = {
@@ -184,6 +273,7 @@ class CustomerService {
         console.log('✅ CustomerService - Customer created offline successfully:', {
           id: offlineCustomer.id,
           name: offlineCustomer.name,
+          route_id: offlineCustomer.route_id,
           tempId: pendingCustomer.tempId,
         });
 
@@ -192,8 +282,11 @@ class CustomerService {
 
       // If online, create customer on server
       console.log('🌐 CustomerService - Internet connected, creating customer on server');
-      
+
       const { serverAddress, session_id } = await this.getSessionInfo();
+
+      // Transform customer data for Odoo compatibility
+      const transformedData = transformCustomerDataForOdoo(customerData);
 
       const payload = {
         jsonrpc: '2.0',
@@ -201,7 +294,7 @@ class CustomerService {
         params: {
           model: 'res.partner',
           method: 'create',
-          args: [customerData],
+          args: [transformedData],
           kwargs: {},
         },
         id: new Date().getTime(),
@@ -220,13 +313,13 @@ class CustomerService {
       });
 
       const data = await response.json();
-      
+
       console.log('📡 CustomerService - Server response received:', {
         hasError: !!data.error,
         hasResult: !!data.result,
         customerId: data.result,
       });
-      
+
       if (data.error) {
         console.error('❌ CustomerService - Server error creating customer:', data.error);
         throw new Error(data.error.data?.message || 'Failed to create customer on server');
@@ -234,8 +327,8 @@ class CustomerService {
 
       if (data.result) {
         console.log('✅ CustomerService - Customer created on server with ID:', data.result);
-        
-        // Fetch the created customer details
+
+        // Fetch the created customer details with all custom fields
         const customerPayload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -244,7 +337,7 @@ class CustomerService {
             method: 'read',
             args: [data.result],
             kwargs: {
-              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id', 'allowed_assortment_id'],
+              fields: getOdooAPIFields(),
             },
           },
           id: new Date().getTime(),
@@ -263,13 +356,13 @@ class CustomerService {
         });
 
         const customerResult = await customerResponse.json();
-        
+
         console.log('📡 CustomerService - Customer details response:', {
           hasError: !!customerResult.error,
           hasResult: !!customerResult.result,
           resultLength: customerResult.result?.length,
         });
-        
+
         if (customerResult.error) {
           console.error('❌ CustomerService - Error fetching customer details:', customerResult.error);
           throw new Error(customerResult.error.data?.message || 'Failed to fetch customer details from server');
@@ -280,16 +373,18 @@ class CustomerService {
             ...customer,
             route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
             allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+            pricelist_name: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[1] : null,
             // Mark as synced for online created customers
             is_offline_created: false,
             sync_status: 'synced' as const,
           };
-          
+
           console.log('✅ CustomerService - Customer created successfully on server:', {
             id: createdCustomer.id,
             name: createdCustomer.name,
+            customer_code: createdCustomer.customer_code,
           });
-          
+
           return createdCustomer;
         } else {
           console.error('❌ CustomerService - Invalid customer data received from server');
@@ -312,19 +407,18 @@ class CustomerService {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
 
-      // Remove temp fields that shouldn't be sent to server
-      const customerData = {
-        name: pendingCustomer.name,
-        street: pendingCustomer.street,
-        street2: pendingCustomer.street2,
-        city: pendingCustomer.city,
-        phone: pendingCustomer.phone,
-        email: pendingCustomer.email,
-        customer_rank: pendingCustomer.customer_rank,
-        route_id: pendingCustomer.route_id,
-        allowed_assortment_id: pendingCustomer.allowed_assortment_id,
-        property_product_pricelist: pendingCustomer.property_product_pricelist,
-      };
+      // Validate customer data compatibility with pos_app_config addon
+      const validation = validateOdooCompatibility(pendingCustomer);
+      if (!validation.isValid) {
+        console.error('❌ CustomerService - Pending customer data validation failed:', validation.errors);
+        throw new Error(`Pending customer data validation failed: ${validation.errors.join(', ')}`);
+      }
+
+      // Log customer data for debugging
+      logCustomerDataDebug(pendingCustomer, 'sync');
+
+      // Transform customer data for Odoo compatibility
+      const customerData = transformCustomerDataForOdoo(pendingCustomer);
 
       const payload = {
         jsonrpc: '2.0',
@@ -354,7 +448,7 @@ class CustomerService {
       }
 
       if (data.result) {
-        // Fetch the created customer details
+        // Fetch the created customer details with all custom fields
         const customerPayload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -363,7 +457,7 @@ class CustomerService {
             method: 'read',
             args: [data.result],
             kwargs: {
-              fields: ['id', 'name', 'street', 'street2', 'city', 'phone', 'email', 'credit', 'total_due', 'customer_rank', 'route_id', 'allowed_assortment_id'],
+              fields: getOdooAPIFields(),
             },
           },
           id: new Date().getTime(),
@@ -386,6 +480,7 @@ class CustomerService {
             ...customer,
             route_name: Array.isArray(customer.route_id) ? customer.route_id[1] : null,
             allowed_assortment_name: Array.isArray(customer.allowed_assortment_id) ? customer.allowed_assortment_id[1] : null,
+            pricelist_name: Array.isArray(customer.property_product_pricelist) ? customer.property_product_pricelist[1] : null,
             // Mark as originally offline created but now synced
             is_offline_created: true,
             sync_status: 'synced',
@@ -528,6 +623,157 @@ class CustomerService {
       this.lastSyncTimestamp = await AsyncStorage.getItem('lastCustomerSync');
     }
     return this.lastSyncTimestamp;
+  }
+
+  // Check if any customers have outstanding amounts (for session route only)
+  async checkCustomersWithOutstanding(): Promise<{ hasOutstanding: boolean; outstandingCustomers: Customer[] }> {
+    try {
+      console.log('🔍 Checking for customers with outstanding amounts for session route...');
+      
+      // Get the session route ID from AsyncStorage
+      const sessionRouteId = await AsyncStorage.getItem('session_route_id');
+      if (!sessionRouteId) {
+        console.log('⚠️ No session route ID found. Session not assigned to a specific route.');
+        return {
+          hasOutstanding: false,
+          outstandingCustomers: [],
+        };
+      }
+      
+      const routeId = parseInt(sessionRouteId, 10);
+      console.log(`📍 Checking customers for route ID: ${routeId}`);
+      
+      // Load local customers first
+      const { customers } = await this.loadLocalData();
+      
+      // Check if network is available for fresh data
+      const netInfo = await NetInfo.fetch();
+      let allCustomers = customers;
+      
+      if (netInfo.isConnected) {
+        try {
+          // Try to fetch fresh customer data if online
+          allCustomers = await this.fetchCustomers();
+        } catch (error) {
+          console.warn('Failed to fetch fresh customer data, using local data:', error);
+          // Fall back to local data if fetch fails
+        }
+      }
+      
+      // Filter customers by session route and outstanding amounts
+      const routeCustomersWithOutstanding = allCustomers.filter(customer => {
+        // Check if customer belongs to the session route
+        const customerRouteId = Array.isArray(customer.route_id)
+          ? customer.route_id[0]
+          : customer.route_id;
+
+        // Customer must belong to session route AND have outstanding amount
+        return customerRouteId === routeId &&
+               customer.total_due &&
+               customer.total_due > 0;
+      });
+      
+      console.log(`📊 Found ${routeCustomersWithOutstanding.length} customers in route ${routeId} with outstanding amounts`);
+      
+      if (routeCustomersWithOutstanding.length > 0) {
+        console.log('Outstanding customers in route:', routeCustomersWithOutstanding.map(c => ({
+          id: c.id,
+          name: c.name,
+          route_id: c.route_id,
+          total_due: c.total_due,
+        })));
+      }
+      
+      return {
+        hasOutstanding: routeCustomersWithOutstanding.length > 0,
+        outstandingCustomers: routeCustomersWithOutstanding,
+      };
+    } catch (error) {
+      console.error('Error checking customers with outstanding for session route:', error);
+      // Return false in case of error to not block session closing
+      return {
+        hasOutstanding: false,
+        outstandingCustomers: [],
+      };
+    }
+  }
+
+  /**
+   * Handle successfully synced customers by removing them from pending list
+   * and refreshing the local customer data
+   */
+  async handleSyncedCustomers(): Promise<void> {
+    try {
+      console.log('🔄 CustomerService - Processing synced customers...');
+      
+      const pendingCustomers = await this.getPendingCustomers();
+      const syncedCustomers = pendingCustomers.filter(c => c.status === 'synced');
+      
+      if (syncedCustomers.length === 0) {
+        console.log('✅ CustomerService - No synced customers to process');
+        return;
+      }
+      
+      console.log(`🔄 CustomerService - Found ${syncedCustomers.length} synced customers to process`);
+      
+      // Remove synced customers from pending list
+      const stillPendingCustomers = pendingCustomers.filter(c => c.status !== 'synced');
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(stillPendingCustomers));
+      
+      console.log(`✅ CustomerService - Removed ${syncedCustomers.length} synced customers from pending list`);
+      console.log(`📊 CustomerService - ${stillPendingCustomers.length} customers still pending sync`);
+      
+      // Refresh local customer data to include the newly synced customers
+      if ((await NetInfo.fetch()).isConnected) {
+        console.log('🔄 CustomerService - Refreshing customer data from server...');
+        const freshCustomers = await this.fetchCustomers();
+        if (freshCustomers.length > 0) {
+          await this.saveLocalData(freshCustomers);
+          console.log('✅ CustomerService - Customer data refreshed successfully');
+        }
+      }
+      
+    } catch (error) {
+      console.error('❌ CustomerService - Error handling synced customers:', error);
+    }
+  }
+
+  /**
+   * Clean up synced customers and refresh data
+   * This should be called periodically or after sync operations
+   */
+  async cleanupSyncedCustomers(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+    await this.handleSyncedCustomers();
+    return this.loadLocalData();
+  }
+
+  /**
+   * Check and repair corrupted local data
+   */
+  async checkAndRepairLocalData(): Promise<void> {
+    try {
+      console.log('🔧 CustomerService - Checking local data integrity...');
+      
+      // Check if storage has become corrupted
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      
+      // Check data size and integrity
+      if (localCustomersJson && localCustomersJson.length > 2000000) {
+        console.warn('⚠️ CustomerService - Local customers data too large, clearing');
+        await AsyncStorage.removeItem('localCustomers');
+      }
+      
+      if (pendingCustomersJson && pendingCustomersJson.length > 1000000) {
+        console.warn('⚠️ CustomerService - Pending customers data too large, clearing');
+        await AsyncStorage.removeItem('pendingCustomers');
+      }
+      
+      console.log('✅ CustomerService - Data integrity check completed');
+    } catch (error) {
+      console.error('❌ CustomerService - Error during data integrity check:', error);
+      await this.clearAllLocalData();
+    }
   }
 }
 

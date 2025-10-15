@@ -1348,7 +1348,25 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 2. Check for unsynced data
+      // 2. Check for customers with outstanding amounts
+      console.log('🔍 Checking for customers with outstanding amounts in session route before closing session...');
+      const outstandingCheck = await CustomerService.checkCustomersWithOutstanding();
+      
+      if (outstandingCheck.hasOutstanding) {
+        const outstandingList = outstandingCheck.outstandingCustomers
+          .map(customer => `• ${customer.name}: LKR.${customer.total_due?.toFixed(2) || '0.00'}`)
+          .join('\n');
+        
+        Alert.alert(
+          'Cannot Close Session',
+          `Session cannot be closed because the following customers in your assigned route have outstanding amounts:\n\n${outstandingList}\n\nPlease resolve all outstanding amounts before closing the session.`,
+          [{ text: 'OK' }]
+        );
+        setClosing(false);
+        return;
+      }
+
+      // 3. Check for unsynced data
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
 
@@ -1359,7 +1377,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           [{ text: 'OK' }]
         );
 
-        // 3. Sync unsynced orders
+        // 4. Sync unsynced orders
         console.log('🔄 Syncing unsynced orders before closing...');
         const syncResult = await OdooSyncService.syncUnsyncedOrders();
 
@@ -1376,10 +1394,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log(`✅ Successfully synced ${syncResult.success} orders`);
       }
 
-      // 4. Proceed with normal session closing process
+      // 5. Proceed with normal session closing process
       const { serverAddress, session_id } = await getSessionInfo();
 
-      // 4.1. post_closing_cash_details
+      // 5.1. post_closing_cash_details
       const postCashPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1409,7 +1427,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 4.2. update_closing_control_state_session
+      // 5.2. update_closing_control_state_session
       const updateNotePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1439,7 +1457,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 4.3. close_session_from_ui
+      // 5.3. close_session_from_ui
       const closeSessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1469,7 +1487,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 5. Clear the current order items and session info from Redux and AsyncStorage
+      // 6. Clear the current order items and session info from Redux and AsyncStorage
       dispatch(clearOrder());
       await AsyncStorage.removeItem('currentOrderItems');
       await AsyncStorage.removeItem('currentSessionInfo');

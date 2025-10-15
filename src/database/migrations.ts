@@ -50,5 +50,86 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 23 to 24: Add custom pos_app_config fields
+    {
+      toVersion: 24,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            {name: 'customer_code', type: 'string', isOptional: true},
+            {name: 'address_code', type: 'string', isOptional: true},
+            {name: 'street_custom', type: 'string', isOptional: true},
+            {name: 'village_name', type: 'string', isOptional: true},
+            {name: 'city_custom', type: 'string', isOptional: true},
+            {name: 'google_location', type: 'string', isOptional: true},
+            {name: 'shop_front_photo', type: 'string', isOptional: true},
+            {name: 'shop_front_photo_filename', type: 'string', isOptional: true},
+          ],
+        }),
+        addColumns({
+          table: 'offline_customers',
+          columns: [
+            {name: 'customer_code', type: 'string', isOptional: true},
+            {name: 'address_code', type: 'string', isOptional: true},
+            {name: 'street_custom', type: 'string', isOptional: true},
+            {name: 'village_name', type: 'string', isOptional: true},
+            {name: 'city_custom', type: 'string', isOptional: true},
+            {name: 'google_location', type: 'string', isOptional: true},
+            {name: 'shop_front_photo', type: 'string', isOptional: true},
+            {name: 'shop_front_photo_filename', type: 'string', isOptional: true},
+            {name: 'discount_precentage', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    // Migration from version 24 to 25: Add mobile field for second phone number
+    {
+      toVersion: 25,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            {name: 'mobile', type: 'string', isOptional: true},
+          ],
+        }),
+        addColumns({
+          table: 'offline_customers',
+          columns: [
+            {name: 'mobile', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    // Migration from version 25 to 26: Add is_company field for individual/company selection
+    {
+      toVersion: 26,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            {name: 'is_company', type: 'boolean', isOptional: true},
+          ],
+        }),
+        addColumns({
+          table: 'offline_customers',
+          columns: [
+            {name: 'is_company', type: 'boolean', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    // Migration from version 26 to 27: Add check_image field to customer_payments table
+    {
+      toVersion: 27,
+      steps: [
+        addColumns({
+          table: 'customer_payments',
+          columns: [
+            {name: 'check_image', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

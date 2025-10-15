@@ -83,12 +83,18 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
     setLoading(true);
     try {
-      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
+      await CustomerService.syncWithServer();
+      
+      // Clean up any synced customers after sync
+      await CustomerService.handleSyncedCustomers();
+      
+      // Get fresh data after cleanup
+      const { customers: cleanedCustomers, pendingCustomers: cleanedPending } = await CustomerService.loadLocalData();
       
       // ⚡ Batch state updates
       React.startTransition(() => {
-        setCustomers(serverCustomers);
-        setPendingCustomers(serverPending.map(p => ({
+        setCustomers(cleanedCustomers);
+        setPendingCustomers(cleanedPending.map(p => ({
           ...p,
           id: parseInt(p.tempId.replace('temp_', ''), 10),
         })));
@@ -118,12 +124,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     return () => unsubscribe();
   }, [isOnline, loading, syncWithServer]);  // ⚡ FAST data loading with error boundaries
   const loadData = useCallback(async () => {
-    if (loading) return; // Prevent concurrent loads
+    if (loading) {
+      return; // Prevent concurrent loads
+    }
     
     setLoading(true);
     try {
-      // ⚡ Load local data first for instant display
-      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.initialize();
+      // ⚡ Check data integrity first to prevent CursorWindow errors
+      await CustomerService.checkAndRepairLocalData();
+      
+      // ⚡ Clean up synced customers first, then load data
+      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.cleanupSyncedCustomers();
 
       // ⚡ Batch state updates for better performance
       React.startTransition(() => {
@@ -139,7 +150,22 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       setLastSyncTime(lastSync);
     } catch (error) {
       console.error('Error loading customers:', error);
-      Alert.alert('Error', 'Failed to load customers');
+      Alert.alert('Error', 'Failed to load customers. The app will refresh the data.');
+      
+      // Try to recover by clearing corrupted data
+      try {
+        await CustomerService.checkAndRepairLocalData();
+        const { customers: recoveredCustomers, pendingCustomers: recoveredPending } = await CustomerService.loadLocalData();
+        setCustomers(recoveredCustomers);
+        setPendingCustomers(recoveredPending.map(p => ({
+          ...p,
+          id: parseInt(p.tempId.replace('temp_', ''), 10),
+        })));
+      } catch (recoveryError) {
+        console.error('Failed to recover data:', recoveryError);
+        setCustomers([]);
+        setPendingCustomers([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -209,11 +235,20 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           customer.route_name,
           customer.allowed_assortment_name,
           customer.pricelist_name,
+          // Standard address fields
           customer.street,
           customer.street2,
           customer.city,
+          // Custom address fields from pos_app_config
+          customer.address_code,
+          customer.street_custom,
+          customer.village_name,
+          customer.city_custom,
+          // Contact fields
           customer.phone,
-          customer.email
+          customer.mobile,
+          customer.email,
+          customer.customer_code,
         ].filter(Boolean).join(' ').toLowerCase();
         
         customerSearchIndexRef.current.set(customer.id, searchableText);
@@ -235,7 +270,9 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       }
 
       // ⚡ Skip search filter if no query
-      if (!query) return true;
+      if (!query) {
+        return true;
+      }
 
       // ⚡ Use pre-computed search index
       const searchableText = customerSearchIndexRef.current.get(customer.id) || '';
@@ -267,40 +304,65 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     const isOfflineCreated = item.is_offline_created;
     const syncStatus = item.sync_status;
     
-    // ⚡ Optimized address building
-    const addressParts = [item.street, item.street2, item.city].filter(Boolean);
+    // Don't show any badges for successfully synced customers
+    const showOfflineBadge = isOfflineCreated && syncStatus === 'pending';
+    const showSyncingBadge = isOfflineCreated && syncStatus === 'syncing';
+    const showErrorBadge = isOfflineCreated && syncStatus === 'error';
+    
+    // ⚡ Optimized address building with custom fields
+    const standardAddress = [item.street, item.street2, item.city].filter(Boolean);
+    const customAddress = [
+      item.address_code,
+      item.street_custom,
+      item.village_name,
+      item.city_custom,
+    ].filter(Boolean);
+    
+    // Use custom address if available, otherwise fall back to standard address
+    const addressParts = customAddress.length > 0 ? customAddress : standardAddress;
     const hasAddress = addressParts.length > 0;
     const address = hasAddress ? addressParts.join(', ') : null;
+    
+    // Build phone display
+    const phoneNumbers = [item.phone, item.mobile].filter(Boolean);
+    const phoneDisplay = phoneNumbers.length > 0 ? phoneNumbers.join(' / ') : null;
 
     return (
       <TouchableOpacity
         style={[
           styles.customerItem,
           isPending && styles.pendingCustomerItem,
-          isOfflineCreated && syncStatus === 'pending' && styles.offlineCustomerItem,
+          showOfflineBadge && styles.offlineCustomerItem,
         ]}
         onPress={() => handleCustomerSelect(item)}
         activeOpacity={0.7}
       >
         <View style={styles.customerHeader}>
-          <Text style={styles.customerName}>{item.name}</Text>
+          <View style={styles.nameContainer}>
+            <Text style={styles.customerName}>{item.name}</Text>
+            {item.is_company !== undefined && (
+              <Text style={styles.customerType}>
+                {item.is_company ? '🏢 Company' : '👤 Individual'}
+              </Text>
+            )}
+          </View>
           <View style={styles.badgeContainer}>
             {isPending && (
               <View style={styles.pendingBadge}>
                 <Text style={styles.pendingText}>Pending</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'pending' && (
+            {showOfflineBadge && (
               <View style={styles.offlineBadge}>
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'syncing' && (
+            {showSyncingBadge && (
               <View style={styles.syncingBadge}>
                 <Text style={styles.syncingText}>Syncing</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'error' && (
+            {showErrorBadge && (
               <View style={styles.errorBadge}>
                 <Text style={styles.errorText}>Sync Error</Text>
               </View>
@@ -308,7 +370,13 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           </View>
         </View>
         {address && (
-          <Text style={styles.customerAddress}>{address}</Text>
+          <Text style={styles.customerAddress}>📍 {address}</Text>
+        )}
+        {phoneDisplay && (
+          <Text style={styles.customerPhone}>📞 {phoneDisplay}</Text>
+        )}
+        {item.customer_code && (
+          <Text style={styles.customerCode}>🏷️ Code: {item.customer_code}</Text>
         )}
         {item.route_name && (
           <View style={styles.routeContainer}>
@@ -527,15 +595,36 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
+  nameContainer: {
+    flex: 1,
+  },
   customerName: {
     fontSize: 16,
     color: '#2c3e50',
-    marginBottom: 4,
+    fontWeight: '600',
+  },
+  customerType: {
+    fontSize: 12,
+    color: '#875A7B',
+    marginTop: 2,
+    fontWeight: '500',
   },
   customerAddress: {
     fontSize: 14,
     color: '#7f8c8d',
     marginBottom: 4,
+  },
+  customerPhone: {
+    fontSize: 14,
+    color: '#3498db',
+    marginBottom: 4,
+    fontWeight: '500',
+  },
+  customerCode: {
+    fontSize: 12,
+    color: '#95a5a6',
+    marginBottom: 4,
+    fontStyle: 'italic',
   },
   routeContainer: {
     flexDirection: 'row',

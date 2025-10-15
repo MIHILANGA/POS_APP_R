@@ -343,17 +343,36 @@ export class OdooSyncService {
         email: customer.email,
       });
       
-      // Prepare customer data for Odoo
+      // Prepare customer data for Odoo with all required fields
       const customerData = {
         name: customer.name,
         phone: customer.phone || false,
+        mobile: customer.mobile || false,
         email: customer.email || false,
-        is_company: false,
-        customer_rank: 1, // Mark as customer
+        is_company: customer.is_company || false,
+        customer_rank: customer.customer_rank || 1,
         supplier_rank: 0, // Not a supplier
+        // Route assignment - critical for route-based functionality
+        route_id: customer.route_id || false,
+        allowed_assortment_id: customer.allowed_assortment_id || false,
+        property_product_pricelist: customer.property_product_pricelist || false,
+        // Custom fields from pos_app_config addon
+        customer_code: customer.customer_code || false,
+        address_code: customer.address_code || false,
+        street_custom: customer.street_custom || false,
+        village_name: customer.village_name || false,
+        city_custom: customer.city_custom || false,
+        google_location: customer.google_location || false,
+        shop_front_photo: customer.shop_front_photo || false,
+        shop_front_photo_filename: customer.shop_front_photo_filename || false,
+        discount_precentage: customer.discount_precentage || 0,
+        // Standard address fields
+        street: customer.street || false,
+        street2: customer.street2 || false,
+        city: customer.city || false,
       };
       
-      console.log('🔄 Creating customer in Odoo:', customerData);
+      console.log('🔄 Creating customer in Odoo with route_id:', customerData.route_id);
       
       // Create customer in Odoo
       const response = await fetch(

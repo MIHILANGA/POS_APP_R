@@ -20,6 +20,7 @@ export default class CustomerPayment extends Model {
   @field('payment_method_name') paymentMethodName!: string;
   @field('payment_date') paymentDate!: number;
   @field('description') description?: string;
+  @field('check_image') checkImage?: string; // Base64 encoded image
   @field('status') status!: string; // 'draft', 'validated', 'cancelled'
   @field('user_id') userId!: number;
   @field('user_name') userName!: string;

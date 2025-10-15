@@ -10,13 +10,24 @@ export const createCustomer = async (data: {
   street2?: string;
   city?: string;
   phone?: string;
+  mobile?: string;
   email?: string;
   credit?: number;
   route_id?: number;
+  is_company?: boolean;
   discount_limit?: number;
   discount_precentage?: number;
   property_product_pricelist?: number;
   pricelist_name?: string;
+  // Custom fields from pos_app_config addon
+  customer_code?: string;
+  address_code?: string;
+  street_custom?: string;
+  village_name?: string;
+  city_custom?: string;
+  google_location?: string;
+  shop_front_photo?: string;
+  shop_front_photo_filename?: string;
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
@@ -26,13 +37,24 @@ export const createCustomer = async (data: {
       customer.street2 = data.street2;
       customer.city = data.city;
       customer.phone = data.phone;
+      customer.mobile = data.mobile;
       customer.email = data.email;
       customer.credit = data.credit;
       customer.route_id = data.route_id;
+      customer.is_company = data.is_company;
       customer.discount_limit = data.discount_limit;
       customer.discount_precentage = data.discount_precentage;
       customer.propertyProductPricelist = data.property_product_pricelist;
       customer.pricelistName = data.pricelist_name;
+      // Set custom fields from pos_app_config addon
+      customer.customer_code = data.customer_code;
+      customer.address_code = data.address_code;
+      customer.street_custom = data.street_custom;
+      customer.village_name = data.village_name;
+      customer.city_custom = data.city_custom;
+      customer.google_location = data.google_location;
+      customer.shop_front_photo = data.shop_front_photo;
+      customer.shop_front_photo_filename = data.shop_front_photo_filename;
     });
   });
 };
@@ -52,13 +74,24 @@ export const replaceAllCustomers = async (customers: any[]) => {
         cust.street2 = data.street2 || '';
         cust.city = data.city || '';
         cust.phone = data.phone || '';
+        cust.mobile = data.mobile || '';
         cust.email = data.email || '';
         cust.credit = data.credit || 0;
         cust.route_id = data.route_id || 0;
+        cust.is_company = data.is_company || false;
         cust.discount_limit = data.discount_limit || 0;
         cust.discount_precentage = data.discount_precentage || 0;
         cust.propertyProductPricelist = data.property_product_pricelist || null;
         cust.pricelistName = data.pricelist_name || null;
+        // Set custom fields from pos_app_config addon
+        cust.customer_code = data.customer_code || '';
+        cust.address_code = data.address_code || '';
+        cust.street_custom = data.street_custom || '';
+        cust.village_name = data.village_name || '';
+        cust.city_custom = data.city_custom || '';
+        cust.google_location = data.google_location || '';
+        cust.shop_front_photo = data.shop_front_photo || '';
+        cust.shop_front_photo_filename = data.shop_front_photo_filename || '';
       })
     );
 

@@ -12,7 +12,7 @@ import {
   FlatList,
   ActivityIndicator,
   StatusBar,
-  Platform,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,10 +25,12 @@ import {
   PlusIcon,
   CheckIcon,
   ChevronDownIcon,
-  SearchIcon,
   CloudOffIcon,
+  CameraIcon,
+  CloseIcon,
 } from '../components/common/SvgIcons';
 import CustomerListModal from '../components/CustomerListModal';
+import ImagePickerModal from '../components/ImagePickerModal';
 import DirectPaymentService, { DirectPaymentData } from '../services/DirectPaymentService';
 import CustomerService from '../services/CustomerService';
 import Journal from '../database/models/Journal';
@@ -55,6 +57,8 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedJournal, setSelectedJournal] = useState<Journal | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
+  const [imageUri, setImageUri] = useState<string>('');
+  const [imageBase64, setImageBase64] = useState<string>('');
 
   // Loading states
   const [isLoading, setIsLoading] = useState(true);
@@ -64,9 +68,10 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
+  const [showImagePickerModal, setShowImagePickerModal] = useState(false);
 
   // Data lists
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [_customers, setCustomers] = useState<any[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
 
@@ -201,6 +206,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         memo: memo.trim(),
         paymentType: 'inbound',
         partnerType: 'customer',
+        checkImage: imageBase64 || undefined, // Include image if available
       };
 
       const result = await DirectPaymentService.createDirectPayment(paymentData);
@@ -232,6 +238,8 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               setSelectedJournal(null);
               setSelectedPaymentMethod(null);
               setPaymentMethods([]);
+              setImageUri('');
+              setImageBase64('');
               checkUnsyncedPayments();
             },
           },
@@ -448,6 +456,34 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </View>
           </View>
 
+          {/* Payment Image */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Payment Image (Optional)</Text>
+            <Text style={styles.helpText}>Image will be optimized to reduce file size</Text>
+            {imageUri ? (
+              <View style={styles.imageContainer}>
+                <Image source={{ uri: imageUri }} style={styles.imagePreview} />
+                <TouchableOpacity
+                  style={styles.removeImageButton}
+                  onPress={() => {
+                    setImageUri('');
+                    setImageBase64('');
+                  }}
+                >
+                  <CloseIcon width={16} height={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.imageSelector}
+                onPress={() => setShowImagePickerModal(true)}
+              >
+                <CameraIcon width={24} height={24} color="#666" />
+                <Text style={styles.imageSelectorText}>Take Photo</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* Create Button */}
           <TouchableOpacity
             style={[styles.createButton, isCreating && styles.disabledButton]}
@@ -465,6 +501,16 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Image Picker Modal */}
+      <ImagePickerModal
+        visible={showImagePickerModal}
+        onClose={() => setShowImagePickerModal(false)}
+        onImageSelected={(uri: string, base64: string) => {
+          setImageUri(uri);
+          setImageBase64(base64);
+        }}
+      />
 
       {/* Customer Selection Modal */}
       <CustomerListModal
@@ -838,5 +884,43 @@ const styles = StyleSheet.create({
     color: '#999',
     fontStyle: 'italic',
     marginTop: 4,
+  },
+  imageContainer: {
+    position: 'relative',
+    alignSelf: 'flex-start',
+  },
+  imagePreview: {
+    width: 100, // Reduced from 120 to match smaller captured images
+    height: 67, // Reduced from 80 to maintain aspect ratio (3:2)
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ddd',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    backgroundColor: '#F44336',
+    borderRadius: 12,
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageSelector: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    borderStyle: 'dashed',
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f9f9f9',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  imageSelectorText: {
+    fontSize: 16,
+    color: '#666',
   },
 });

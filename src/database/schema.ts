@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 23, // 🚀 Increment version for total_due field
+  version: 27, // 🚀 Increment version for check_image field
   tables: [
     tableSchema({
       name: 'journals',
@@ -31,14 +31,25 @@ export default appSchema({
         {name: 'street2', type: 'string', isOptional: true},
         {name: 'city', type: 'string', isOptional: true},
         {name: 'phone', type: 'string', isOptional: true},
+        {name: 'mobile', type: 'string', isOptional: true},
         {name: 'email', type: 'string', isOptional: true},
         {name: 'credit', type: 'number', isOptional: true},
         {name: 'total_due', type: 'number', isOptional: true},
         {name: 'route_id', type: 'number'},
+        {name: 'is_company', type: 'boolean', isOptional: true},
         {name: 'discount_limit', type: 'number'},
         {name: 'discount_precentage', type: 'number'},
         {name: 'property_product_pricelist', type: 'number', isOptional: true},
         {name: 'pricelist_name', type: 'string', isOptional: true},
+        // Custom fields from pos_app_config addon
+        {name: 'customer_code', type: 'string', isOptional: true},
+        {name: 'address_code', type: 'string', isOptional: true},
+        {name: 'street_custom', type: 'string', isOptional: true},
+        {name: 'village_name', type: 'string', isOptional: true},
+        {name: 'city_custom', type: 'string', isOptional: true},
+        {name: 'google_location', type: 'string', isOptional: true},
+        {name: 'shop_front_photo', type: 'string', isOptional: true},
+        {name: 'shop_front_photo_filename', type: 'string', isOptional: true},
       ],
     }),
     tableSchema({
@@ -49,10 +60,22 @@ export default appSchema({
         {name: 'street2', type: 'string', isOptional: true},
         {name: 'city', type: 'string', isOptional: true},
         {name: 'phone', type: 'string', isOptional: true},
+        {name: 'mobile', type: 'string', isOptional: true},
         {name: 'email', type: 'string', isOptional: true},
         {name: 'credit', type: 'number', isOptional: true},
         {name: 'route_id', type: 'number'},
+        {name: 'is_company', type: 'boolean', isOptional: true},
         {name: 'synced', type: 'boolean'},
+        // Custom fields from pos_app_config addon
+        {name: 'customer_code', type: 'string', isOptional: true},
+        {name: 'address_code', type: 'string', isOptional: true},
+        {name: 'street_custom', type: 'string', isOptional: true},
+        {name: 'village_name', type: 'string', isOptional: true},
+        {name: 'city_custom', type: 'string', isOptional: true},
+        {name: 'google_location', type: 'string', isOptional: true},
+        {name: 'shop_front_photo', type: 'string', isOptional: true},
+        {name: 'shop_front_photo_filename', type: 'string', isOptional: true},
+        {name: 'discount_precentage', type: 'number', isOptional: true},
       ],
     }),
     tableSchema({
@@ -210,6 +233,7 @@ export default appSchema({
         {name: 'payment_method_name', type: 'string'},
         {name: 'payment_date', type: 'number'},
         {name: 'description', type: 'string', isOptional: true},
+        {name: 'check_image', type: 'string', isOptional: true}, // 🚀 Add check image field
         {name: 'status', type: 'string'}, // 'draft', 'validated', 'cancelled'
         {name: 'user_id', type: 'number'},
         {name: 'user_name', type: 'string'},

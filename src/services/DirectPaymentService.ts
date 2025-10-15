@@ -16,6 +16,7 @@ export interface DirectPaymentData {
   memo?: string;
   paymentType?: 'inbound' | 'outbound';
   partnerType?: 'customer' | 'supplier';
+  checkImage?: string; // Base64 encoded image
 }
 
 export interface DirectPaymentResult {
@@ -408,6 +409,7 @@ export class DirectPaymentService {
             payment.paymentMethodName = paymentMethod.name;
             payment.paymentDate = Date.now();
             payment.description = paymentData.memo || '';
+            payment.checkImage = paymentData.checkImage || '';
             payment.status = 'draft';
             payment.userId = parseInt(userId, 10);
             payment.userName = userName;
@@ -519,6 +521,7 @@ export class DirectPaymentService {
         payment_method_line_id: paymentData.paymentMethodId,
         memo: paymentData.memo || payment.reference, // Use 'memo' field for payment reference/notes
         date: new Date().toISOString().split('T')[0], // YYYY-MM-DD format
+        check_image: paymentData.checkImage || false, // Add image data if available
       };
 
       console.log('📤 Syncing payment to Odoo:', odooPaymentData);
