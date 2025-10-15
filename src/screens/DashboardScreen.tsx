@@ -25,6 +25,7 @@ import ProductService from '../services/ProductService';
 import { OrderReferenceService } from '../services/OrderReferenceService';
 import FreeIssueService from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
+import DataAvailabilityService from '../services/DataAvailabilityService';
 
 
 
@@ -89,6 +90,7 @@ const DashboardScreen = ({ navigation }: any) => {
   });
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState<string>('');
 
   // Use memoized selectors
   const currentItems = useSelector(selectCurrentItems);
@@ -209,6 +211,30 @@ const DashboardScreen = ({ navigation }: any) => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
     return { serverAddress, session_id };
+  };
+
+  // 🔧 Helper function to validate and log session data
+  const validateSessionData = async () => {
+    const [posSessionId, configId, sessionRouteId, serverAddress, sessionId] = await Promise.all([
+      AsyncStorage.getItem('pos_session_id'),
+      AsyncStorage.getItem('config_id'),
+      AsyncStorage.getItem('session_route_id'),
+      AsyncStorage.getItem('lastServerAddress'),
+      AsyncStorage.getItem('session_id'),
+    ]);
+
+    console.log('🔍 Session Data Validation:', {
+      pos_session_id: posSessionId,
+      config_id: configId,
+      session_route_id: sessionRouteId,
+      server_address: serverAddress ? 'SET' : 'NOT SET',
+      server_session_id: sessionId ? 'SET' : 'NOT SET',
+    });
+
+    return {
+      isValid: !!(posSessionId && configId && serverAddress && sessionId),
+      data: { posSessionId, configId, sessionRouteId, serverAddress, sessionId }
+    };
   };
 
   // Fetch POS registers (pos.config)
@@ -436,55 +462,37 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      // 🚀 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
-      console.log('💳 Fetching payment methods for session:', sessionId);
+      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
+      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      await AsyncStorage.setItem('pos_session_id', sessionId.toString());
+      
+      // �🚀 ALWAYS LOAD FRESH DATA FROM SERVER FOR NEW SESSION
+      console.log('🔄 NEW SESSION - Loading fresh data from server...');
+      console.log('New Session Info:', {
+        sessionId: sessionId,
+        registerName: register.name,
+        registerId: register.id
+      });
+      setLoadingMessage('Loading fresh data from server...');
+      
       try {
-        const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
-        console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`);
-
-        // 🆕 Add detailed logging
-        paymentMethods.forEach((pm, index) => {
-          console.log(`💳 Payment Method ${index + 1}:`, {
-            id: pm.odooId,
-            name: pm.name,
-            type: pm.type,
-            isCashCount: pm.isCashCount,
-            usePaymentTerminal: pm.usePaymentTerminal,
-            sessionId: pm.sessionId,
-            isActive: pm.isActive,
-            isDefault: pm.name.includes('Default'),
-          });
-        });
-
-        if (paymentMethods.filter(pm => pm.name.includes('Default')).length > 0) {
-          console.log('⚠️ Default payment methods detected - consider setting up proper Odoo payment methods for production');
-        }
-
-      } catch (paymentError) {
-        console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
-        Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
+        await loadEssentialDataFromServer(sessionId.toString(), register, true);
+        console.log('✅ NEW SESSION: Fresh data loaded successfully');
+      } catch (dataError) {
+        console.error('❌ Failed to load data from server:', dataError);
+        Alert.alert(
+          'Data Loading Failed', 
+          'Failed to load data from server. You can continue but some features may not work properly.',
+          [
+            { text: 'Continue Anyway', style: 'default' },
+            { text: 'Retry', onPress: () => handleRegisterAction(register), style: 'cancel' }
+          ]
+        );
       }
 
-      // 🆕 LOAD CONFIG ORDERS
-      console.log('📋 Loading POS config orders...');
-      try {
-        const orderService = OrderService.getInstance();
-        const configOrders = await orderService.loadConfigOrders(register.id);
-        console.log(`✅ Successfully loaded ${configOrders.length} orders for config ${register.id}`);
-      } catch (orderError) {
-        console.error('⚠️ Warning: Failed to load config orders:', orderError);
-        // Don't block the flow, just log the warning
-      }
-
-      // Sync products and categories before navigating
-      try {
-        await syncProductsAndCategories();
-      } catch (syncError) {
-        console.error('Sync failed, aborting navigation:', syncError);
-        setActioning(null);
-        return;
-      }
-
+      // 🔧 Validate session data before navigation
+      await validateSessionData();
+      
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
 
@@ -571,39 +579,31 @@ const DashboardScreen = ({ navigation }: any) => {
         return;
       }
 
-      // 🆕 FETCH PAYMENT METHODS AFTER SESSION IS OPENED
-      console.log('💳 Fetching payment methods for session:', sessionId);
+      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
+      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      await AsyncStorage.setItem('pos_session_id', sessionId.toString());
+      
+      // �🚀 LOAD ALL ESSENTIAL DATA FROM SERVER (Fresh data for new session)
+      console.log('🔄 Loading fresh data from server for new session with cash control...');
       try {
-        const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
-        console.log(`✅ Successfully loaded ${paymentMethods.length} payment methods:`,
-          paymentMethods.map(pm => ({ id: pm.odooId, name: pm.name, type: pm.type, isDefault: pm.name.includes('Default') }))
+        await loadEssentialDataFromServer(sessionId.toString(), pendingSession.register, true);
+        console.log('✅ All fresh data loaded successfully for new session with cash control');
+      } catch (dataError) {
+        console.error('❌ Failed to load essential data from server:', dataError);
+        Alert.alert(
+          'Data Loading Error', 
+          'Failed to load essential data from server. This may affect POS functionality.',
+          [
+            { text: 'Continue Anyway', style: 'default' },
+            { text: 'Retry', onPress: () => handleCashModalConfirm(), style: 'cancel' }
+          ]
         );
-      } catch (paymentError) {
-        console.error('⚠️ Warning: Failed to load payment methods:', paymentError);
-        Alert.alert('Warning', 'Failed to load payment methods. You can continue but payment options may be limited.');
+        // Continue with navigation even if some data fails to load
       }
 
-      // 🆕 LOAD CONFIG ORDERS
-      console.log('📋 Loading POS config orders...');
-      try {
-        const orderService = OrderService.getInstance();
-        const configOrders = await orderService.loadConfigOrders(pendingSession.register.id);
-        console.log(`✅ Successfully loaded ${configOrders.length} orders for config ${pendingSession.register.id}`);
-      } catch (orderError) {
-        console.error('⚠️ Warning: Failed to load config orders:', orderError);
-        // Don't block the flow, just log the warning
-      }
-
-      // Sync products and categories before navigating
-      try {
-        await syncProductsAndCategories();
-      } catch (syncError) {
-        console.error('Sync failed, aborting navigation:', syncError);
-        setActioning(null);
-        setPendingSession(null);
-        return;
-      }
-
+      // 🔧 Validate session data before navigation
+      await validateSessionData();
+      
       // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
@@ -783,19 +783,303 @@ const DashboardScreen = ({ navigation }: any) => {
     }, [onRefresh])
   );
 
+  // 🚀 AUTO-NAVIGATION: Check for opened session and auto-navigate
+  useEffect(() => {
+    const checkAutoNavigation = async () => {
+      try {
+        console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
+        
+        // Show loading during auto-navigation check
+        setLoading(true);
+        setLoadingMessage('Checking for active session...');
+        
+        // Check network status first
+        const netInfo = await NetInfo.fetch();
+        console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
+        
+        if (netInfo.isConnected && registers.length > 0) {
+          // ONLINE: Use fetched registers data
+          console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
+          
+          const openedRegister = registers.find(register => 
+            register.current_session_id && 
+            register.current_session_state === 'opened'
+          );
+          
+          if (openedRegister) {
+            console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
+              registerName: openedRegister.name,
+              sessionId: openedRegister.current_session_id[0],
+              sessionState: openedRegister.current_session_state
+            });
+            
+            // Store session info in Redux
+            const sessionInfo = {
+              sessionId: openedRegister.current_session_id[0].toString(),
+              register: openedRegister
+            };
+            dispatch(setSessionInfo(sessionInfo));
+            
+            const hasLocalData = await DataAvailabilityService.hasMinimumData();
+            
+            if (hasLocalData) {
+              console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
+              setLoadingMessage('Verifying payment methods...');
+              
+              // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
+              (async () => {
+                try {
+                  const sessionIdNum = openedRegister.current_session_id[0];
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                } catch (paymentError) {
+                  console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
+                }
+                
+                setLoadingMessage('Navigating to POS...');
+                
+                // Small delay to show the navigation message
+                setTimeout(() => {
+                  navigation.navigate('Product', {
+                    sessionId: openedRegister.current_session_id[0],
+                    register: openedRegister,
+                  });
+                }, 500);
+              })();
+            } else {
+              console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
+            }
+          } else {
+            console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
+            setLoading(false);
+            setLoadingMessage('');
+          }
+        } else {
+          // OFFLINE: Check saved session info from AsyncStorage/Redux
+          console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
+          
+          // Try to get saved session from Redux first
+          const savedSessionInfo = savedSession;
+          let sessionToUse = null;
+          
+          if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
+            console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
+              sessionId: savedSessionInfo.sessionId,
+              registerName: savedSessionInfo.register?.name
+            });
+            sessionToUse = savedSessionInfo;
+          } else {
+            // Try to get session info from AsyncStorage as fallback
+            console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
+            
+            const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
+              AsyncStorage.getItem('pos_session_id'),
+              AsyncStorage.getItem('config_id'),
+              AsyncStorage.getItem('session_route_id')
+            ]);
+            
+            if (storedSessionId && storedConfigId) {
+              console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
+                sessionId: storedSessionId,
+                configId: storedConfigId,
+                routeId: storedSessionRouteId
+              });
+              
+              // Create minimal register object from stored data
+              const mockRegister = {
+                id: parseInt(storedConfigId),
+                name: 'Saved Session',
+                current_session_id: [parseInt(storedSessionId), `POS/${storedSessionId}`],
+                current_session_state: 'opened', // Assume opened since it was saved
+                cash_control: false,
+                session_route_id: storedSessionRouteId ? [parseInt(storedSessionRouteId), 'Saved Route'] : false
+              };
+              
+              sessionToUse = {
+                sessionId: storedSessionId,
+                register: mockRegister
+              };
+              
+              // Store in Redux for future use
+              dispatch(setSessionInfo(sessionToUse));
+            }
+          }
+          
+          if (sessionToUse) {
+            const hasLocalData = await DataAvailabilityService.hasMinimumData();
+            
+            console.log('📊 AUTO-NAVIGATION: Offline status check:', {
+              hasSession: !!sessionToUse,
+              hasLocalData: hasLocalData,
+              sessionId: sessionToUse.sessionId
+            });
+            
+            if (hasLocalData) {
+              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
+              setLoadingMessage('Verifying offline payment methods...');
+              
+              // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
+              (async () => {
+                try {
+                  const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                } catch (paymentError) {
+                  console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
+                }
+                
+                setLoadingMessage('Navigating to POS...');
+                
+                // Small delay to show the navigation message
+                setTimeout(() => {
+                  navigation.navigate('Product', {
+                    sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
+                    register: sessionToUse.register,
+                  });
+                }, 500);
+              })();
+            } else {
+              console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
+              setLoading(false);
+              setLoadingMessage('');
+            }
+          } else {
+            console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
+            setLoading(false);
+            setLoadingMessage('');
+          }
+        }
+      } catch (error) {
+        console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
+        setLoading(false);
+        setLoadingMessage('');
+      }
+    };
+    
+    // Run check after initial load
+    if (!loading && !refreshing) {
+      // Add small delay to ensure UI is ready
+      const timeoutId = setTimeout(() => {
+        checkAutoNavigation();
+      }, 1500); // Slightly longer delay for offline scenarios
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [registers, loading, refreshing, savedSession, navigation, dispatch]);
+
   const handleLogout = async () => {
     await AsyncStorage.removeItem('username');
     dispatch(logout());
   };
 
-  const handleContinueSelling = () => {
-    if (savedSession.sessionId && savedSession.register) {
-      navigation.navigate('Product', {
-        sessionId: savedSession.sessionId,
-        register: savedSession.register,
-      });
-    } else {
+  // Helper function to load essential data from server
+  const loadEssentialDataFromServer = async (sessionId: string, register: any, isNewSession: boolean = true) => {
+    console.log(`🔄 Loading ${isNewSession ? 'fresh' : 'missing'} data from server...`);
+    
+    try {
+      // Always sync products and categories
+      setLoadingMessage('Syncing products and categories...');
+      console.log('📦 Syncing products and categories...');
+      await syncProductsAndCategories();
+
+      // Always load payment methods for the session
+      setLoadingMessage('Loading payment methods...');
+      console.log('💳 Loading payment methods...');
+      const sessionIdNum = parseInt(sessionId, 10);
+      const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+      console.log(`✅ Loaded ${paymentMethods.length} payment methods`);
+
+      // Load config orders
+      setLoadingMessage('Loading POS config orders...');
+      console.log('📋 Loading POS config orders...');
+      const orderService = OrderService.getInstance();
+      const configOrders = await orderService.loadConfigOrders(register.id);
+      console.log(`✅ Loaded ${configOrders.length} orders for config ${register.id}`);
+
+      // Load additional data
+      setLoadingMessage('Loading additional data...');
+      console.log('🎁 Loading free issue data...');
+      await FreeIssueService.fetchAndStoreFreeIssueData();
+      
+      console.log('💰 Loading pricelists...');
+      await fetchAndStorePricelists();
+
+      setLoadingMessage('Finalizing setup...');
+      console.log('✅ All data loaded successfully');
+    } catch (error) {
+      console.error('❌ Error loading data:', error);
+      setLoadingMessage('');
+      throw error;
+    } finally {
+      setLoadingMessage('');
+    }
+  };
+
+  const handleContinueSelling = async () => {
+    if (!savedSession.sessionId || !savedSession.register) {
       Alert.alert('No active session', 'Please start a new session.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setLoadingMessage('Checking local data...');
+      console.log('🔄 CONTINUE SESSION - Checking local data availability...');
+      console.log('Session Info:', {
+        sessionId: savedSession.sessionId,
+        registerName: savedSession.register?.name,
+        registerId: savedSession.register?.id
+      });
+
+      // Quick check: Do we have basic data locally?
+      const hasLocalData = await DataAvailabilityService.hasMinimumData();
+      
+      if (hasLocalData) {
+        console.log('✅ CONTINUE: Local data available - ensuring payment methods are loaded');
+        setLoadingMessage('Verifying payment methods...');
+        
+        // 🔧 CRITICAL FIX: Always ensure payment methods are loaded even with local data
+        try {
+          const sessionIdNum = parseInt(savedSession.sessionId, 10);
+          const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+          console.log(`✅ Verified ${paymentMethods.length} payment methods for continue selling`);
+        } catch (paymentError) {
+          console.error('❌ Failed to load payment methods for continue selling:', paymentError);
+        }
+        
+        setLoadingMessage('Opening POS...');
+        
+        // Navigate directly to ProductScreen
+        navigation.navigate('Product', {
+          sessionId: savedSession.sessionId,
+          register: savedSession.register,
+        });
+      } else {
+        console.log('⚠️ CONTINUE: Missing local data - loading from server first');
+        setLoadingMessage('Loading missing data...');
+        
+        // Load missing data from server
+        await loadEssentialDataFromServer(savedSession.sessionId, savedSession.register, false);
+        
+        setLoadingMessage('Opening POS...');
+        navigation.navigate('Product', {
+          sessionId: savedSession.sessionId,
+          register: savedSession.register,
+        });
+      }
+    } catch (error) {
+      console.error('❌ Error in handleContinueSelling:', error);
+      Alert.alert(
+        'Error',
+        'Failed to continue session. Please try again or start a new session.',
+        [
+          { text: 'Try Again', onPress: () => handleContinueSelling(), style: 'default' },
+          { text: 'Cancel', style: 'cancel' }
+        ]
+      );
+    } finally {
+      setLoading(false);
+      setLoadingMessage('');
     }
   };
 
@@ -883,14 +1167,35 @@ const DashboardScreen = ({ navigation }: any) => {
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
 
+              // 🔧 Validate session data after storing
+              await validateSessionData();
+
               try {
                 await syncProductsAndCategories();
+                
+                // 🔧 CRITICAL FIX: Load payment methods for continuing session
+                console.log('💳 Loading payment methods for continuing session...');
+                const sessionIdNum = register.current_session_id[0];
+                const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                console.log(`✅ Loaded ${paymentMethods.length} payment methods for continuing session`);
+                
                 navigation.navigate('Product', {
                   register,
                   sessionId: register.current_session_id[0],
                 });
               } catch (syncError) {
                 console.error('Sync failed for continuing session:', syncError);
+                
+                // Even if sync fails, try to load payment methods
+                try {
+                  console.log('💳 Attempting to load payment methods despite sync error...');
+                  const sessionIdNum = register.current_session_id[0];
+                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                  console.log(`✅ Loaded ${paymentMethods.length} payment methods as fallback`);
+                } catch (paymentError) {
+                  console.error('❌ Failed to load payment methods:', paymentError);
+                }
+                
                 // Don't block continuing session if sync fails - user can try to sync manually
                 navigation.navigate('Product', {
                   register,
@@ -1066,7 +1371,9 @@ const DashboardScreen = ({ navigation }: any) => {
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#875A7B" />
-            <Text style={styles.loadingText}>Loading registers...</Text>
+            <Text style={styles.loadingText}>
+              {loadingMessage || 'Loading registers...'}
+            </Text>
           </View>
         ) : registers.length > 0 ? (
           registers.map(register => (

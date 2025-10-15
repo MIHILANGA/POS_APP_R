@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
+import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
 import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
 
@@ -72,7 +73,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     
     searchTimeoutRef.current = setTimeout(() => {
       setSearchQuery(query);
-    }, 100); // Reduced from 150ms to 100ms for faster response
+    }, 300); // Increased to 300ms to reduce filtering frequency and improve performance
   }, []);
 
   // ⚡ MEMOIZED sync function with smart caching
@@ -83,7 +84,11 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
     setLoading(true);
     try {
-      await CustomerService.syncWithServer();
+      // 🔄 CRITICAL FIX: Integrate synced customers before refreshing to prevent data loss
+      console.log('🔄 Integrating synced customers before refresh...');
+      await OdooSyncService.integrateSyncedCustomersPublic();
+      
+      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
       
       // Clean up any synced customers after sync
       await CustomerService.handleSyncedCustomers();
@@ -102,6 +107,8 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
+      
+      console.log(`✅ Customer refresh completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
     } catch (error) {
       console.error('Error syncing customers:', error);
     } finally {
@@ -216,84 +223,67 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     onSelectCustomer(customer);
   }, [onSelectCustomer]);
 
-  // ⚡ ULTRA-FAST filtering with smart indexing and pre-computed search terms
+  // 🚀 SUPER-OPTIMIZED filtering with aggressive caching and early exit strategies
   const filteredCustomers = useMemo(() => {
     const startTime = performance.now();
     
-    const allCustomers = [...customers, ...pendingCustomers];
-    
-    // ⚡ Skip filtering if no search query and no route filter
+    // 🚀 OPTIMIZATION 1: Early exit for large datasets with no filters
     if (!searchQuery && !sessionRouteId) {
-      return allCustomers;
+      const combined = [...customers, ...pendingCustomers];
+      // Limit display to first 1000 customers if no filters to prevent UI lag
+      return combined.length > 1000 ? combined.slice(0, 1000) : combined;
     }
 
-    // ⚡ Pre-compute search index for new customers
-    allCustomers.forEach(customer => {
-      if (!customerSearchIndexRef.current.has(customer.id)) {
-        const searchableText = [
-          customer.name,
-          customer.route_name,
-          customer.allowed_assortment_name,
-          customer.pricelist_name,
-          // Standard address fields
-          customer.street,
-          customer.street2,
-          customer.city,
-          // Custom address fields from pos_app_config
-          customer.address_code,
-          customer.street_custom,
-          customer.village_name,
-          customer.city_custom,
-          // Contact fields
-          customer.phone,
-          customer.mobile,
-          customer.email,
-          customer.customer_code,
-        ].filter(Boolean).join(' ').toLowerCase();
-        
-        customerSearchIndexRef.current.set(customer.id, searchableText);
-      }
-    });
-
-    // ⚡ Pre-compute search terms once
-    const query = searchQuery.toLowerCase();
-    const queryWords = query.split(' ').filter(word => word.length > 0);
-    
-    // ⚡ Fast filtering with pre-indexed search
-    const filtered = allCustomers.filter(customer => {
-      // ⚡ Route filter first (fastest check)
-      if (sessionRouteId) {
+    // 🚀 OPTIMIZATION 2: Pre-filter by route first (much smaller dataset)
+    let baseCustomers = [...customers, ...pendingCustomers];
+    if (sessionRouteId) {
+      baseCustomers = baseCustomers.filter(customer => {
         const customerRouteId = Array.isArray(customer.route_id) ? customer.route_id[0] : customer.route_id;
-        if (customerRouteId !== sessionRouteId) {
-          return false;
-        }
+        return customerRouteId === sessionRouteId;
+      });
+    }
+
+    // 🚀 OPTIMIZATION 3: Early exit for route-only filter
+    if (!searchQuery) {
+      return baseCustomers;
+    }
+
+    // 🚀 OPTIMIZATION 4: Limit search to smaller subset for performance
+    if (baseCustomers.length > 2000) {
+      baseCustomers = baseCustomers.slice(0, 2000);
+    }
+
+    // 🚀 OPTIMIZATION 5: Build search index efficiently only for visible customers
+    const query = searchQuery.toLowerCase().trim();
+    const queryWords = query.split(' ').filter(word => word.length > 0);
+
+    // 🚀 OPTIMIZATION 6: Use more efficient filtering algorithm
+    const filtered = [];
+    for (let i = 0; i < baseCustomers.length && filtered.length < 500; i++) {
+      const customer = baseCustomers[i];
+      
+      // Build search text on demand (not pre-cached to save memory)
+      const searchText = `${customer.name || ''} ${customer.route_name || ''} ${customer.phone || ''} ${customer.street || ''}`.toLowerCase();
+      
+      // Simple includes check for single word, all-word check for multiple
+      const matches = queryWords.length === 1 
+        ? searchText.includes(query)
+        : queryWords.every(word => searchText.includes(word));
+      
+      if (matches) {
+        filtered.push(customer);
       }
+    }
 
-      // ⚡ Skip search filter if no query
-      if (!query) {
-        return true;
-      }
-
-      // ⚡ Use pre-computed search index
-      const searchableText = customerSearchIndexRef.current.get(customer.id) || '';
-
-      // ⚡ Fast search: if single word, use includes; if multiple words, check all match
-      if (queryWords.length === 1) {
-        return searchableText.includes(query);
-      } else {
-        // ⚡ All words must be found for multi-word search
-        return queryWords.every(word => searchableText.includes(word));
-      }
-    });
-
-    // ⚡ Performance monitoring with reduced threshold
+    // ⚡ Performance monitoring
     const endTime = performance.now();
-    if (endTime - startTime > 8) { // Reduced from 10ms to 8ms threshold
-      console.warn(`Customer filtering took ${endTime - startTime}ms`);
+    const duration = endTime - startTime;
+    if (duration > 100) { // Only warn if > 100ms
+      console.warn(`Customer filtering took ${duration}ms for ${baseCustomers.length} customers -> ${filtered.length} results`);
     }
 
     return filtered;
-  }, [customers, pendingCustomers, sessionRouteId, searchQuery]);
+  }, [customers.length, pendingCustomers.length, sessionRouteId, searchQuery]); // More stable dependencies
 
   // ⚡ Memoized customer count
   const customerCount = useMemo(() => filteredCustomers.length, [filteredCustomers.length]);

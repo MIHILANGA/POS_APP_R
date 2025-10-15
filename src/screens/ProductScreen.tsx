@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions, StatusBar, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -15,11 +16,11 @@ import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
-import PerformanceService from '../services/PerformanceService'; // 🚀 Add PerformanceService import
-import ProductReportService from '../services/ProductReportService'; // 📊 Add ProductReportService import
-import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService'; // 🎯 Add SalesTargetService import
-import { PaymentMethodService } from '../services/PaymentMethodService'; // 💳 Add PaymentMethodService import
-import DirectPaymentService from '../services/DirectPaymentService'; // 💰 Add DirectPaymentService import
+import PerformanceService from '../services/PerformanceService';
+import ProductReportService from '../services/ProductReportService';
+import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService';
+import { PaymentMethodService } from '../services/PaymentMethodService';
+import DirectPaymentService from '../services/DirectPaymentService';
 import {
   MenuIcon,
   PlusIcon,
@@ -400,29 +401,36 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [showActionModal, updatePendingCount]);
 
-  // Load quantities from currentItems when component mounts and when currentItems change
+  // Debounced quantity sync to prevent performance issues
   useEffect(() => {
-    console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
-    // Calculate total quantity for each product from all order items
-    const calculatedQuantities: { [id: number]: number } = {};
-    
-    currentItems.forEach(item => {
-      calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
-    });
-    
-    console.log('📊 Calculated quantities:', calculatedQuantities);
-    
-    // Only update if there's a meaningful difference to avoid unnecessary re-renders
-    setQuantities(prev => {
-      const hasChanges = Object.keys(calculatedQuantities).some(id => 
-        calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
-      ) || Object.keys(prev).some(id => 
-        (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
-      );
+    // Debounce quantity calculation to prevent excessive re-renders
+    const timeoutId = setTimeout(() => {
+      console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
+      // Calculate total quantity for each product from all order items
+      const calculatedQuantities: { [id: number]: number } = {};
       
-      return hasChanges ? calculatedQuantities : prev;
-    });
-  }, [currentItems]);
+      currentItems.forEach(item => {
+        calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
+      });
+      
+      console.log('📊 Calculated quantities:', calculatedQuantities);
+      
+      // Use React.startTransition for non-urgent updates
+      React.startTransition(() => {
+        setQuantities(prev => {
+          const hasChanges = Object.keys(calculatedQuantities).some(id => 
+            calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
+          ) || Object.keys(prev).some(id => 
+            (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
+          );
+          
+          return hasChanges ? calculatedQuantities : prev;
+        });
+      });
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [currentItems.length]); // Only trigger on length changes, not content changes
 
   // 🚀 OPTIMIZED: Cache total amount calculation
   const totalAmount = useMemo(() => {
@@ -432,6 +440,109 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
     return sum;
   }, [orderItems]);
+
+  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
+  const loadProductsFromDB = useCallback(async () => {
+    // 🚀 OPTIMIZATION: Use memoized database operation with better error handling
+    return await database.read(async () => {
+      try {
+        // 🚀 OPTIMIZATION: Use Promise.all for concurrent fetching
+        const [dbProducts, allLots] = await Promise.all([
+          database.collections.get<Product>('products').query().fetch(),
+          database.collections.get('product_lots').query().fetch()
+        ]);
+
+        // 🚀 OPTIMIZATION: Create quantity map more efficiently
+        const productQuantityMap: { [productId: number]: number } = {};
+
+        // Use for...of loop for better performance with large datasets
+        for (const lot of allLots) {
+          const productId = (lot as any)._raw.product_id;
+          const lotQuantity = (lot as any)._raw.quantity || 0;
+
+          if (productId && lotQuantity > 0) {
+            productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
+            console.log(`🏷️ Lot for Product ${productId}: +${lotQuantity} (Total: ${productQuantityMap[productId]})`);
+          }
+        }
+
+        console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
+        
+        // 🔧 PRODUCTION DEBUG: Store quantity info for debugging in production
+        try {
+          await AsyncStorage.setItem('debug_quantity_map', JSON.stringify({
+            totalProductsWithStock: Object.keys(productQuantityMap).length,
+            totalLots: allLots.length,
+            sampleQuantities: Object.entries(productQuantityMap).slice(0, 10)
+              .map(([productId, qty]) => ({ productId, qty })),
+            timestamp: new Date().toISOString()
+          }));
+        } catch (debugError) {
+          console.warn('Failed to store debug info:', debugError);
+        }
+        
+        // Debug: Show detailed quantity mapping for first few products
+        const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
+        console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
+
+        // 🚀 OPTIMIZATION: Use more efficient mapping with early filtering
+        const convertedProducts = dbProducts
+          .map((p: any) => {
+            const productId = p._raw.odoo_id || p._raw.id;
+            const totalQuantityFromLots = productQuantityMap[productId] || 0;
+            const originalQty = p._raw.qty_available || 0;
+            
+            // 🔧 PRODUCTION FIX: Use lot quantities, but fallback to original if lots are empty
+            const finalQuantity = totalQuantityFromLots > 0 ? totalQuantityFromLots : originalQty;
+
+            return {
+              id: productId,
+              name: p._raw.name || '',
+              display_name: p._raw.display_name || '',
+              lst_price: p._raw.lst_price || 0,
+              standard_price: p._raw.standard_price || 0,
+              categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
+              pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
+              qty_available: finalQuantity, // Use calculated quantity with fallback
+              original_qty_available: originalQty, // Keep original for reference
+              lot_based_qty: totalQuantityFromLots, // Track lot-based quantity separately
+              image_128: p._raw.image_128 || null,
+              has_image: !!(p._raw.image_128),
+              barcode: p._raw.barcode || '',
+              default_code: p._raw.default_code || '',
+              uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
+              tracking: p._raw.tracking || '',
+              type: p._raw.type || '',
+              taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
+              to_weight: p._raw.to_weight ?? false,
+              product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
+              write_date: p._raw.write_date || '',
+              available_in_pos: p._raw.available_in_pos ?? true,
+              description_sale: p._raw.description_sale || '',
+              description: p._raw.description || '',
+            };
+          })
+          // 🚀 OPTIMIZATION: Sort by availability and name for better UX
+          .sort((a, b) => {
+            // First sort by availability (items with stock first)
+            if (a.qty_available > 0 && b.qty_available === 0) return -1;
+            if (a.qty_available === 0 && b.qty_available > 0) return 1;
+            // Then sort by quantity descending
+            if (a.qty_available !== b.qty_available) return b.qty_available - a.qty_available;
+            // Finally sort by name
+            return a.name.localeCompare(b.name);
+          });
+
+        console.log('✅ Converted and sorted products:', convertedProducts.length);
+        console.log('✅ Products with stock:', convertedProducts.filter(p => p.qty_available > 0).length);
+
+        return convertedProducts;
+      } catch (error) {
+        console.error('❌ Error in loadProductsFromDB:', error);
+        throw error; // Re-throw to be handled by caller
+      }
+    });
+  }, []);
 
   // 🚀 OPTIMIZED: Load data with comprehensive error handling and memory management
   const loadData = useCallback(async () => {
@@ -448,9 +559,14 @@ const ProductScreen = ({ route, navigation }: any) => {
       return;
     }
 
-    if (isDataLoaded && products.length > 0) {
-      console.log('✅ Data already loaded, skipping reload...');
+    // 🔧 PRODUCTION FIX: Check if products have valid quantities, not just if data is "loaded"
+    const hasValidQuantities = products.length > 0 && products.some(p => (p.qty_available || 0) >= 0);
+    if (isDataLoaded && hasValidQuantities) {
+      console.log('✅ Data already loaded with valid quantities, skipping reload...');
       return;
+    } else if (isDataLoaded && !hasValidQuantities) {
+      console.log('⚠️ Data marked as loaded but quantities are invalid, forcing reload...');
+      setIsDataLoaded(false);
     }
 
     setLoadingProducts(true);
@@ -480,9 +596,23 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       try {
         // Load products - this is the most critical data
+        console.log('📦 Starting product load from database...');
         const dbProducts = await loadProductsFromDB();
         if (Array.isArray(dbProducts)) {
           products = dbProducts;
+          console.log('✅ Products loaded successfully:', {
+            total: products.length,
+            withQuantities: products.filter(p => (p.qty_available || 0) > 0).length,
+            sampleProduct: products[0] ? {
+              name: products[0].name,
+              qty_available: products[0].qty_available || 0,
+              lot_based_qty: (products[0] as any).lot_based_qty || 0,
+              original_qty_available: (products[0] as any).original_qty_available || 0
+            } : null
+          });
+        } else {
+          console.error('❌ loadProductsFromDB returned non-array:', typeof dbProducts);
+          products = [];
         }
       } catch (productError) {
         console.error('❌ Error loading products:', productError);
@@ -570,7 +700,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setLoadingProducts(false);
     }
-  }, [handleError, preloadCustomers, preloadPaymentMethods]); // Add preload functions to dependencies
+  }, [handleError, preloadCustomers, preloadPaymentMethods, loadProductsFromDB]); // Add loadProductsFromDB to dependencies
 
   const syncWithServer = useCallback(async () => {
     // Prevent concurrent sync operations
@@ -637,8 +767,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         setAutoSyncToast('Step 2/7: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
         
-        if (syncStatus.unsyncedOrders > 0) {
-          console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+        if (syncStatus.orders.unsyncedOrders > 0) {
+          console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
           
           // 🔄 Regular sync for fixed orders
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -754,6 +884,11 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('✅ Journals and payment methods synced:', syncResult);
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
         console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+
+        // 💳 Also sync POS payment methods for validation screen
+        console.log('💳 Syncing POS payment methods for validation screen...');
+        await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+        console.log('✅ POS payment methods synced for validation screen');
       } catch (error) {
         console.error('❌ Error in pricelist and payment methods sync phase:', error);
       }
@@ -899,9 +1034,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     return () => backHandler.remove();
   }, []);
 
-  // Initial load - run only once when component mounts
+  // Initial load - run when component mounts or session changes
   useEffect(() => {
-    console.log('🚀 Component mounted, loading initial data...');
+    console.log('🚀 Component mounted or session changed, loading data...');
     console.log('🔍 Current state:', {
       loadingProducts,
       products: products.length,
@@ -909,7 +1044,30 @@ const ProductScreen = ({ route, navigation }: any) => {
       register: register?.id,
     });
     loadData();
-  }, []); // Empty dependency array to run only once
+  }, [sessionId, register?.id, loadData]); // Reload when session changes
+
+  // 🔧 PRODUCTION FIX: Force data check when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      console.log('📱 ProductScreen focused - checking data freshness...');
+      
+      // Check if we have products but no quantities (common issue in production builds)
+      const hasProducts = products.length > 0;
+      const hasValidQuantities = products.some(p => (p.qty_available || 0) > 0);
+      
+      if (hasProducts && !hasValidQuantities) {
+        console.log('⚠️ Products exist but no quantities found - forcing reload...');
+        setIsDataLoaded(false);
+        loadData();
+      } else if (!hasProducts && !loadingProducts) {
+        console.log('⚠️ No products found - forcing reload...');
+        setIsDataLoaded(false);
+        loadData();
+      } else {
+        console.log('✅ Data appears fresh:', { hasProducts, hasValidQuantities });
+      }
+    }, [products, loadingProducts, loadData])
+  );
 
   const onRefresh = React.useCallback(async () => {
     // Prevent concurrent refresh operations
@@ -920,6 +1078,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     setIsSyncing(true);
     setRefreshing(true);
+    setIsDataLoaded(false); // 🔧 PRODUCTION FIX: Reset data loaded flag to force fresh load
     try {
       console.log('🔄 Starting comprehensive refresh...');
 
@@ -974,8 +1133,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           setAutoSyncToast('Step 2/7: Syncing offline orders...');
           const syncStatus = await OdooSyncService.getSyncStatus();
           
-          if (syncStatus.unsyncedOrders > 0) {
-            console.log(`Found ${syncStatus.unsyncedOrders} unsynced orders to sync`);
+          if (syncStatus.orders.unsyncedOrders > 0) {
+            console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
             
             // 🔄 Regular sync for fixed orders
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -1079,6 +1238,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.log('✅ Journals and payment methods synced:', syncResult);
           console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
           console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
+
+          // 💳 Also sync POS payment methods for validation screen
+          console.log('💳 Syncing POS payment methods for validation screen...');
+          await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+          console.log('✅ POS payment methods synced for validation screen');
         } catch (error) {
           console.error('❌ Error in pricelist and payment methods sync phase:', error);
         }
@@ -1370,10 +1534,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
 
-      if (syncStatus.unsyncedOrders > 0) {
+      if (syncStatus.orders.unsyncedOrders > 0) {
         Alert.alert(
           'Unsynced Data Found',
-          `Found ${syncStatus.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
+          `Found ${syncStatus.orders.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
           [{ text: 'OK' }]
         );
 
@@ -1866,90 +2030,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       fetchComprehensiveTargetData();
     }
-  }, [showTargetsModal]);  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
-  const loadProductsFromDB = useCallback(async () => {
-    // 🚀 OPTIMIZATION: Use memoized database operation with better error handling
-    return await database.read(async () => {
-      try {
-        // 🚀 OPTIMIZATION: Use Promise.all for concurrent fetching
-        const [dbProducts, allLots] = await Promise.all([
-          database.collections.get<Product>('products').query().fetch(),
-          database.collections.get('product_lots').query().fetch()
-        ]);
-
-        // 🚀 OPTIMIZATION: Create quantity map more efficiently
-        const productQuantityMap: { [productId: number]: number } = {};
-
-        // Use for...of loop for better performance with large datasets
-        for (const lot of allLots) {
-          const productId = (lot as any)._raw.product_id;
-          const lotQuantity = (lot as any)._raw.quantity || 0;
-
-          if (productId && lotQuantity > 0) {
-            productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
-            console.log(`🏷️ Lot for Product ${productId}: +${lotQuantity} (Total: ${productQuantityMap[productId]})`);
-          }
-        }
-
-        console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
-        
-        // Debug: Show detailed quantity mapping for first few products
-        const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
-        console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
-
-        // 🚀 OPTIMIZATION: Use more efficient mapping with early filtering
-        const convertedProducts = dbProducts
-          .map((p: any) => {
-            const productId = p._raw.odoo_id || p._raw.id;
-            const totalQuantityFromLots = productQuantityMap[productId] || 0;
-
-            return {
-              id: productId,
-              name: p._raw.name || '',
-              display_name: p._raw.display_name || '',
-              lst_price: p._raw.lst_price || 0,
-              standard_price: p._raw.standard_price || 0,
-              categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-              pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
-              qty_available: totalQuantityFromLots, // Use total from lots instead of original qty_available
-              original_qty_available: p._raw.qty_available || 0, // Keep original for reference
-              image_128: p._raw.image_128 || null,
-              has_image: !!(p._raw.image_128),
-              barcode: p._raw.barcode || '',
-              default_code: p._raw.default_code || '',
-              uom_id: p._raw.uom_id ? JSON.parse(p._raw.uom_id) : null,
-              tracking: p._raw.tracking || '',
-              type: p._raw.type || '',
-              taxes_id: p._raw.taxes_id ? JSON.parse(p._raw.taxes_id) : [],
-              to_weight: p._raw.to_weight ?? false,
-              product_tmpl_id: p._raw.product_tmpl_id ? JSON.parse(p._raw.product_tmpl_id) : null,
-              write_date: p._raw.write_date || '',
-              available_in_pos: p._raw.available_in_pos ?? true,
-              description_sale: p._raw.description_sale || '',
-              description: p._raw.description || '',
-            };
-          })
-          // 🚀 OPTIMIZATION: Sort by availability and name for better UX
-          .sort((a, b) => {
-            // First sort by availability (items with stock first)
-            if (a.qty_available > 0 && b.qty_available === 0) return -1;
-            if (a.qty_available === 0 && b.qty_available > 0) return 1;
-            // Then sort by quantity descending
-            if (a.qty_available !== b.qty_available) return b.qty_available - a.qty_available;
-            // Finally sort by name
-            return a.name.localeCompare(b.name);
-          });
-
-        console.log('✅ Converted and sorted products:', convertedProducts.length);
-        console.log('✅ Products with stock:', convertedProducts.filter(p => p.qty_available > 0).length);
-
-        return convertedProducts;
-      } catch (error) {
-        console.error('❌ Error in loadProductsFromDB:', error);
-        throw error; // Re-throw to be handled by caller
-      }
-    });
-  }, []);
+  }, [showTargetsModal]);
 
   // NOTE: Commented out redundant product loading - using loadData() instead to avoid race conditions
   /*

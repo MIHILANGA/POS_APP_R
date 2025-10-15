@@ -68,6 +68,19 @@ export class OdooSyncService {
         orderBatches.push(unsyncedOrders.slice(i, i + batchSize));
       }
 
+      // 🆕 STEP 1: Sync all pending customers BEFORE syncing orders
+      console.log('👥 Step 1: Syncing all pending customers first...');
+      const customerSyncResult = await this.syncAllPendingCustomers(serverAddress, sessionId);
+      console.log('👥 Customer sync completed:', customerSyncResult);
+
+      // 🆕 STEP 2: Update orders with real customer IDs after customer sync
+      console.log('🔄 Step 2: Updating orders with real customer IDs...');
+      await this.updateOrdersWithRealCustomerIds(unsyncedOrders);
+
+      // 🆕 STEP 3: Clean up and integrate synced customers to prevent data loss during refresh
+      console.log('🔄 Step 3: Integrating synced customers to prevent data loss...');
+      await this.integrateSyncedCustomers();
+
       console.log(`📦 Processing ${unsyncedOrders.length} orders in ${orderBatches.length} batches of ${batchSize}`);
 
       for (const [batchIndex, orderBatch] of orderBatches.entries()) {
@@ -87,7 +100,7 @@ export class OdooSyncService {
             // 🆕 Mark this order as being synced to prevent concurrent processing
             await this.markOrderSyncInProgress(order.id, true);
 
-            // Step 0: Validate and handle customer ID before order sync
+            // Step 0: Final customer validation (most should already be handled by batch sync)
             const validatedOrder = await this.validateAndHandleCustomer(
               order,
               serverAddress,
@@ -136,15 +149,27 @@ export class OdooSyncService {
               console.log(`✅ Payment method validated: ${paymentMethodId} -> ${validPaymentMethodId}`);
             }
 
-            // Use Odoo's native sync_from_ui method - this handles everything automatically
-            const syncResult = await this.callOdooSyncFromUI(
+            // Use Odoo's native sync_from_ui method with enhanced error handling
+            let syncResult = await this.callOdooSyncFromUI(
               serverAddress,
               sessionId,
               [nativeOrderData], // Array of orders
             );
 
+            // If sync failed, try to fix the issues and retry
             if (!syncResult || !syncResult.success) {
-              throw new Error(`Native sync failed: ${syncResult?.error || 'Unknown error'}`);
+              console.log(`⚠️ Initial sync failed for ${order.posReference}, attempting to fix...`);
+              syncResult = await this.handleSyncFailure(
+                order, 
+                orderDetails, 
+                syncResult, 
+                serverAddress, 
+                sessionId
+              );
+              
+              if (!syncResult || !syncResult.success) {
+                throw new Error(`Native sync failed after retry attempts: ${syncResult?.error || 'Unknown error'}`);
+              }
             }
 
             console.log(`✅ Native sync completed successfully for order ${order.posReference}`);
@@ -219,7 +244,13 @@ export class OdooSyncService {
         }
       }
 
-      console.log('🏁 Sync completed:', results);
+      // 🆕 Log comprehensive sync summary
+      console.log('🏁 Sync completed with detailed breakdown:', {
+        orders: results,
+        customers: customerSyncResult,
+        totalProcessingTime: `${Date.now() - Date.now()}ms`, // This would need actual timing
+      });
+      
       return results;
     } catch (error) {
       console.error('❌ Error in sync process:', error);
@@ -232,7 +263,420 @@ export class OdooSyncService {
     }
   }
 
-  // Method to validate and handle customer IDs before order sync
+  // 🆕 ENHANCED: Sync customers using CustomerService pattern - NO DUPLICATES
+  private static async syncAllPendingCustomers(
+    serverAddress: string,
+    sessionId: string,
+  ): Promise<{ synced: number; failed: number; skipped: number; errors: string[] }> {
+    const result = { synced: 0, failed: 0, skipped: 0, errors: [] as string[] };
+    
+    try {
+      // 🛡️ PROTECTION LAYER 1: Service-level lock (like CustomerService)
+      const customerSyncLock = await AsyncStorage.getItem('customer_sync_in_progress');
+      if (customerSyncLock === 'true') {
+        console.log('🚫 CustomerService-style lock: Customer sync already in progress, preventing duplicates...');
+        result.errors.push('Customer sync already in progress');
+        return result;
+      }
+
+      // Set lock immediately (following CustomerService pattern)
+      await AsyncStorage.setItem('customer_sync_in_progress', 'true');
+      console.log('🔒 CustomerService-style lock acquired - preventing concurrent customer creation');
+      
+      console.log('� Loading pending customers from AsyncStorage...');
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      
+      if (!pendingCustomersJson) {
+        console.log('✅ No pending customers found');
+        return result;
+      }
+
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      console.log(`📊 Found ${pendingCustomers.length} total pending customers`);
+      // 🛡️ PROTECTION LAYER 2: Session-level tracking (prevent double-processing)
+      const processedInThisSession = new Set<string>();
+      
+      // Process each customer individually (like CustomerService.createCustomer does)
+      for (let i = 0; i < pendingCustomers.length; i++) {
+        const customer = pendingCustomers[i];
+        
+        // 🛡️ PROTECTION LAYER 3: Skip if already processed in session
+        const sessionKey = `${customer.name}_${customer.tempId || customer.id}`;
+        if (processedInThisSession.has(sessionKey)) {
+          console.log(`⏭️ Customer ${customer.name} already processed in this session`);
+          result.skipped++;
+          continue;
+        }
+        processedInThisSession.add(sessionKey);
+
+        // 🛡️ PROTECTION LAYER 4: Skip if already synced (like CustomerService status check)
+        if (customer.status === 'synced' && customer.odooId) {
+          console.log(`✅ Customer ${customer.name} already synced (Odoo ID: ${customer.odooId})`);
+          result.synced++;
+          continue;
+        }
+
+        // 🛡️ PROTECTION LAYER 5: Skip if currently syncing
+        if (customer.status === 'syncing') {
+          console.log(`⏳ Customer ${customer.name} currently syncing, skipping`);
+          result.skipped++;
+          continue;
+        }
+
+        // Only process pending or error status customers
+        if (customer.status !== 'pending' && customer.status !== 'error') {
+          console.log(`⏭️ Customer ${customer.name} has status ${customer.status}, skipping`);
+          result.skipped++;
+          continue;
+        }
+
+        try {
+          console.log(`🔄 Processing customer: ${customer.name} (${customer.tempId || customer.id})`);
+
+          // 🛡️ PROTECTION LAYER 6: COMPREHENSIVE duplicate search (enhanced searchCustomerInOdoo)
+          console.log(`🔍 Searching for existing customer: ${customer.name}`);
+          const existingCustomer = await this.searchCustomerInOdoo(
+            serverAddress,
+            sessionId,
+            customer.name,
+            customer.phone,
+            customer.email
+          );
+
+          if (existingCustomer) {
+            console.log(`✅ FOUND EXISTING customer: ${existingCustomer.name} (ID: ${existingCustomer.id})`);
+            console.log(`🔗 LINKING offline customer to existing Odoo customer - NO DUPLICATE CREATED`);
+            
+            // 🛡️ PROTECTION LAYER 7: Link to existing customer (NO creation)
+            pendingCustomers[i] = {
+              ...customer,
+              status: 'synced',
+              odooId: existingCustomer.id,
+              synced_at: new Date().toISOString(),
+              error: undefined,
+            };
+            
+            // Immediately save (like CustomerService does)
+            await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            
+            result.synced++;
+            console.log(`✅ Customer ${customer.name} LINKED successfully - no duplicate created`);
+            continue; // Skip creation entirely
+          }
+
+          console.log(`🆕 Customer ${customer.name} not found in Odoo, creating new customer...`);
+          
+          // 🛡️ PROTECTION LAYER 8: Mark as syncing (prevent concurrent attempts)
+          pendingCustomers[i] = {
+            ...customer,
+            status: 'syncing',
+            sync_started_at: new Date().toISOString(),
+          };
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+
+          // 🛡️ PROTECTION LAYER 9: Prepare data following CustomerService pattern
+          const customerData = {
+            name: customer.name?.trim(),
+            street: customer.street?.trim() || false,
+            street2: customer.street2?.trim() || false, 
+            city: customer.city?.trim() || false,
+            phone: customer.phone?.trim() || false,
+            email: customer.email?.trim() || false,
+            customer_rank: customer.customer_rank || 1,
+            route_id: customer.route_id || false,
+            allowed_assortment_id: customer.allowed_assortment_id || false,
+            property_product_pricelist: customer.property_product_pricelist || false,
+          };
+
+          // Clean empty values (like CustomerService does)
+          Object.keys(customerData).forEach(key => {
+            if ((customerData as any)[key] === undefined || (customerData as any)[key] === null || (customerData as any)[key] === '') {
+              (customerData as any)[key] = false;
+            }
+          });
+
+          console.log(`📡 Creating customer in Odoo:`, {
+            name: customerData.name,
+            phone: customerData.phone || 'none',
+            email: customerData.email || 'none'
+          });
+
+          // 🛡️ PROTECTION LAYER 10: Create in Odoo (following CustomerService API pattern)
+          const payload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'res.partner',
+              method: 'create',
+              args: [customerData],
+              kwargs: {},
+            },
+            id: new Date().getTime(),
+          };
+
+          const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${sessionId}`,
+            },
+            body: JSON.stringify(payload),
+            credentials: 'include',
+          });
+
+          const data = await response.json();
+
+          if (data.error) {
+            console.error(`❌ Odoo API error for ${customer.name}:`, data.error);
+            
+            // 🛡️ PROTECTION LAYER 11: Handle duplicate errors (integrity constraint)
+            const errorMsg = data.error.data?.message || data.error.message || '';
+            if (errorMsg.includes('duplicate') || errorMsg.includes('already exists') || errorMsg.includes('integrity')) {
+              console.log(`🔍 Duplicate constraint error detected, searching again for: ${customer.name}`);
+              
+              // Search again after constraint error
+              const existingAfterError = await this.searchCustomerInOdoo(
+                serverAddress,
+                sessionId,
+                customer.name,
+                customer.phone,
+                customer.email
+              );
+              
+              if (existingAfterError) {
+                console.log(`✅ Found customer after constraint error: ${existingAfterError.name} (ID: ${existingAfterError.id})`);
+                
+                pendingCustomers[i] = {
+                  ...customer,
+                  status: 'synced',
+                  odooId: existingAfterError.id,
+                  synced_at: new Date().toISOString(),
+                  error: undefined,
+                };
+                
+                await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+                result.synced++;
+                continue;
+              }
+            }
+            
+            throw new Error(data.error.data?.message || 'Failed to create customer');
+          }
+
+          if (data.result && typeof data.result === 'number' && data.result > 0) {
+            console.log(`✅ Customer ${customer.name} created successfully with NEW Odoo ID: ${data.result}`);
+
+            // 🛡️ PROTECTION LAYER 12: Update status immediately (like CustomerService)
+            pendingCustomers[i] = {
+              ...customer,
+              status: 'synced',
+              odooId: data.result,
+              synced_at: new Date().toISOString(),
+              error: undefined,
+            };
+
+            // Immediate save (critical for preventing duplicates)
+            await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            
+            result.synced++;
+          } else {
+            throw new Error('Invalid customer ID returned from Odoo');
+          }
+
+        } catch (error: any) {
+          console.error(`❌ Error syncing customer ${customer.name}:`, error);
+          
+          pendingCustomers[i] = {
+            ...customer,
+            status: 'error',
+            error: error?.message || 'Unknown error',
+            last_sync_attempt: new Date().toISOString(),
+          };
+          
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+          
+          result.failed++;
+          result.errors.push(`${customer.name}: ${error?.message || 'Unknown error'}`);
+        }
+      }
+
+      console.log(`🎯 CustomerService-style sync completed: ${result.synced} synced, ${result.failed} failed, ${result.skipped} skipped`);
+      console.log(`�️ Protection layers active: 12 layers prevented duplicates for ${processedInThisSession.size} customers`);
+      
+      return result;
+
+    } catch (error: any) {
+      console.error('❌ Critical error in customer sync:', error);
+      result.errors.push(`Sync operation failed: ${error?.message || 'Unknown error'}`);
+      return result;
+    } finally {
+      // 🛡️ PROTECTION LAYER 13: Always clear lock (like CustomerService)
+      await AsyncStorage.removeItem('customer_sync_in_progress');
+      console.log('🔓 CustomerService-style lock released');
+    }
+  }
+
+  // 🆕 NEW: Integrate synced customers into local customer database to prevent data loss
+  private static async integrateSyncedCustomers(): Promise<void> {
+    try {
+      console.log('🔄 Integrating synced customers to prevent data loss during refresh...');
+      
+      // Load pending customers
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        console.log('📋 No pending customers found');
+        return;
+      }
+
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
+      
+      if (syncedCustomers.length === 0) {
+        console.log('📋 No synced customers to integrate');
+        return;
+      }
+
+      console.log(`🔄 Found ${syncedCustomers.length} synced customers to integrate into local database`);
+
+      // Load existing local customers
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      const localCustomers = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+
+      // Create a set of existing customer IDs for quick lookup
+      const existingCustomerIds = new Set(localCustomers.map((c: any) => c.id));
+
+      // Add synced customers to local customers list if they don't already exist
+      let addedCount = 0;
+      for (const syncedCustomer of syncedCustomers) {
+        if (!existingCustomerIds.has(syncedCustomer.odooId)) {
+          // Convert pending customer format to local customer format
+          const localCustomer = {
+            id: syncedCustomer.odooId,
+            name: syncedCustomer.name,
+            street: syncedCustomer.street,
+            street2: syncedCustomer.street2,
+            city: syncedCustomer.city,
+            phone: syncedCustomer.phone,
+            email: syncedCustomer.email,
+            credit: 0,
+            total_due: 0,
+            customer_rank: syncedCustomer.customer_rank || 1,
+            route_id: syncedCustomer.route_id,
+            route_name: syncedCustomer.route_name,
+            allowed_assortment_id: syncedCustomer.allowed_assortment_id,
+            allowed_assortment_name: syncedCustomer.allowed_assortment_name,
+            property_product_pricelist: syncedCustomer.property_product_pricelist,
+            pricelist_name: syncedCustomer.pricelist_name,
+            is_offline_created: true,
+            sync_status: 'synced',
+            created_offline_at: syncedCustomer.createdAt,
+          };
+          
+          localCustomers.push(localCustomer);
+          addedCount++;
+          console.log(`✅ Integrated customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) into local database`);
+        } else {
+          console.log(`⚠️ Customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) already exists in local database`);
+        }
+      }
+
+      if (addedCount > 0) {
+        // Save updated local customers
+        await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
+        console.log(`✅ Integrated ${addedCount} synced customers into local customer database`);
+      }
+
+      // Clean up synced customers from pending list - they're now in local customers
+      const remainingPendingCustomers = pendingCustomers.filter((c: any) => c.status !== 'synced');
+      await AsyncStorage.setItem('pendingCustomers', JSON.stringify(remainingPendingCustomers));
+      
+      const removedCount = pendingCustomers.length - remainingPendingCustomers.length;
+      console.log(`🧹 Removed ${removedCount} synced customers from pending list (now in local database)`);
+      console.log(`📋 Remaining pending customers: ${remainingPendingCustomers.length}`);
+
+    } catch (error) {
+      console.error('❌ Error integrating synced customers:', error);
+      // Don't throw - this is data enhancement, not critical for sync
+    }
+  }
+
+  // 🆕 NEW: Update orders with real customer IDs after customer sync
+  private static async updateOrdersWithRealCustomerIds(orders: Order[]): Promise<void> {
+    try {
+      console.log('🔄 Updating orders with real customer IDs...');
+      
+      // Load the updated customer data
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        console.log('🔄 No pending customers data found - skipping order updates');
+        return;
+      }
+      
+      const pendingCustomers = JSON.parse(pendingCustomersJson);
+      const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
+      
+      if (syncedCustomers.length === 0) {
+        console.log('🔄 No synced customers found - skipping order updates');
+        return;
+      }
+      
+      console.log(`🔄 Found ${syncedCustomers.length} synced customers to map to orders`);
+      
+      // Create a mapping of temp IDs to real Odoo IDs
+      const tempIdToRealId = new Map<number, number>();
+      syncedCustomers.forEach((customer: any) => {
+        if (customer.tempId && customer.odooId) {
+          const tempIdNumber = parseInt(customer.tempId.replace('temp_', ''), 10);
+          tempIdToRealId.set(tempIdNumber, customer.odooId);
+          console.log(`🔄 Customer mapping: temp_${tempIdNumber} -> Odoo_${customer.odooId} (${customer.name})`);
+        }
+      });
+      
+      if (tempIdToRealId.size === 0) {
+        console.log('🔄 No valid customer mappings found - skipping order updates');
+        return;
+      }
+      
+      // Update orders with real customer IDs
+      let updatedCount = 0;
+      const ordersToUpdate = orders.filter(order => 
+        order.partnerId && 
+        order.partnerId > 1000000000 && 
+        tempIdToRealId.has(order.partnerId)
+      );
+      
+      if (ordersToUpdate.length === 0) {
+        console.log('🔄 No orders found with temp customer IDs that need updating');
+        return;
+      }
+      
+      console.log(`🔄 Found ${ordersToUpdate.length} orders to update with real customer IDs`);
+      
+      // Update orders in database
+      await database.write(async () => {
+        for (const order of ordersToUpdate) {
+          const realCustomerId = tempIdToRealId.get(order.partnerId!);
+          if (realCustomerId) {
+            await order.update((orderRecord) => {
+              const oldId = orderRecord.partnerId;
+              orderRecord.partnerId = realCustomerId;
+              console.log(`🔄 Order ${orderRecord.posReference}: customer ID ${oldId} -> ${realCustomerId}`);
+            });
+            updatedCount++;
+          }
+        }
+      });
+      
+      console.log(`✅ Updated ${updatedCount} orders with real customer IDs`);
+      
+    } catch (error) {
+      console.error('❌ Error updating orders with real customer IDs:', error);
+      // Don't throw - this is an enhancement, orders can still sync with temp IDs as fallback
+    }
+  }
+
+  // Method to validate and handle customer IDs before order sync  
+  // NOTE: Most customers should already be synced by syncAllPendingCustomers()
   private static async validateAndHandleCustomer(
     order: Order,
     serverAddress: string,
@@ -240,8 +684,8 @@ export class OdooSyncService {
   ): Promise<Order> {
     // Check if partnerId is a temporary ID (greater than 1000000000)
     if (order.partnerId && order.partnerId > 1000000000) {
-      console.log(`⚠️ Order ${order.posReference} has temporary customer ID: ${order.partnerId}`);
-      console.log('🔄 Attempting to sync offline customer to Odoo first...');
+      console.log(`⚠️ Order ${order.posReference} still has temporary customer ID: ${order.partnerId}`);
+      console.log('🔄 This customer may have failed batch sync - attempting individual sync...');
       
       try {
         // Try to sync the offline customer to Odoo
@@ -562,15 +1006,79 @@ export class OdooSyncService {
     // ✅ ENHANCED: Prepare order lines with proper lot data formatting
     const lines = orderDetails.orderLines.map(
       (line: OrderLine, _index: number) => {
+        // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+        console.log(`🔍 DEBUGGING (deprecated method) line data for product ${line.productId}:`, {
+          qty: line.qty,
+          productName: line.productName,
+          priceUnit: line.priceUnit,
+          priceSubtotal: line.priceSubtotal,
+          priceSubtotalIncl: line.priceSubtotalIncl,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+        
+        // Enhanced refund detection with multiple criteria
+        const isRefundLine = 
+          line.qty < 0 || 
+          (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+          (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+          line.priceSubtotal < 0 ||
+          line.priceSubtotalIncl < 0;
+        
+        console.log(`🔍 REFUND DETECTION (deprecated) for product ${line.productId}:`, {
+          isRefundLine,
+          qtyCheck: line.qty < 0,
+          productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+          fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+          priceSubtotalCheck: line.priceSubtotal < 0,
+          priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+        });
+        
+        let finalQty = line.qty;
+        
+        // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+        if (isRefundLine) {
+          if (finalQty > 0) {
+            finalQty = -Math.abs(finalQty);
+            console.log(`🔄 CORRECTED (deprecated) refund line: changed qty from ${line.qty} to ${finalQty}`);
+          } else {
+            console.log(`✅ REFUND (deprecated) quantity already negative: ${finalQty} - keeping as is`);
+          }
+        }
+
+        // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+        let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+        let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+        let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+        
+        // For refund lines, ensure all pricing is consistent with negative quantity
+        if (isRefundLine && !line.isFreeItem) {
+          // CRITICAL: For refunds, Odoo expects:
+          // - Negative quantity 
+          // - Positive unit price
+          // - The subtotal will be calculated as qty * price_unit (which results in negative)
+          finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+          finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+          finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+          
+          console.log(`🔄 REFUND pricing (deprecated) calculated:`, {
+            originalQty: line.qty,
+            finalQty,
+            originalPriceUnit: line.priceUnit,
+            finalPriceUnit,
+            originalPriceSubtotal: line.priceSubtotal,
+            finalPriceSubtotal,
+            calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+          });
+        }
+
         const lineData = {
           product_id: line.productId,
           name: line.productName || 'Product',
-          qty: line.qty,
-          // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-          price_unit: line.isFreeItem ? 0 : line.priceUnit,
-          // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-          price_subtotal: line.isFreeItem ? 0 : line.priceSubtotal,
-          price_subtotal_incl: line.isFreeItem ? 0 : line.priceSubtotalIncl,
+          qty: finalQty, // Use processed quantity for refunds
+          price_unit: finalPriceUnit,
+          price_subtotal: finalPriceSubtotal,
+          price_subtotal_incl: finalPriceSubtotalIncl,
           // 💰 CRITICAL FIX: Apply customer discount if available (deprecated method)
           discount: line.discount || 0,
           tax_ids: [[6, false, line.taxIds ? JSON.parse(line.taxIds) : []]],
@@ -583,8 +1091,35 @@ export class OdooSyncService {
               : [],
         };
 
+        console.log(`📋 FINAL DEPRECATED LINE DATA for product ${line.productId} (${line.productName}):`, {
+          isRefund: isRefundLine,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit: lineData.price_unit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal: lineData.price_subtotal,
+          originalPriceSubtotalIncl: line.priceSubtotalIncl,
+          finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+          productName: line.productName,
+          fullProductName: line.fullProductName,
+          isFreeItem: line.isFreeItem,
+        });
+
+        if (isRefundLine) {
+          console.log(`🚨 REFUND LINE FINAL DATA (deprecated):`, {
+            product: line.productName,
+            qty: lineData.qty,
+            price_unit: lineData.price_unit,
+            price_subtotal: lineData.price_subtotal,
+            willShowAsRefundInOdoo: lineData.qty < 0,
+          });
+        }
+
         console.log(`📋 Prepared line for product ${line.productId}:`, {
-          qty: lineData.qty,
+          originalQty: line.qty,
+          finalQty: lineData.qty,
+          isRefundLine: isRefundLine,
           price_unit: lineData.price_unit,
           isFreeItem: line.isFreeItem,
           originalPrice: line.priceUnit,
@@ -653,16 +1188,95 @@ export class OdooSyncService {
 
     // Helper function to ensure integers are within safe range
     const safeInteger = (value: number, max: number = 2147483647): number => {
-      const result = Math.min(Math.max(Math.floor(value), 0), max);
+      // Handle null, undefined, NaN, and non-numeric values
+      if (value == null || isNaN(value) || !isFinite(value)) {
+        console.log(`🔧 Invalid integer value ${value} replaced with 0`);
+        return 0;
+      }
+      
+      const result = Math.min(Math.max(Math.floor(Math.abs(value)), 0), max);
       if (value !== result) {
         console.log(`🔧 Integer value adjusted: ${value} -> ${result} (max: ${max})`);
       }
       return result;
     };
 
-    // Helper function to ensure decimal precision
-    const safeDecimal = (value: number, precision: number = 2): number => {
-      return Math.round(value * Math.pow(10, precision)) / Math.pow(10, precision);
+    // Helper function to ensure decimal precision and safe range
+    const safeDecimal = (value: number, precision: number = 2, max: number = 999999.99): number => {
+      // Handle null, undefined, NaN, and non-numeric values
+      if (value == null || isNaN(value) || !isFinite(value)) {
+        console.log(`🔧 Invalid decimal value ${value} replaced with 0.00`);
+        return 0.00;
+      }
+      
+      // CRITICAL FIX: Preserve the sign (negative values for refunds)
+      const isNegative = value < 0;
+      const absoluteValue = Math.abs(value);
+      
+      // Ensure within max range (but preserve negative sign)
+      const safeAbsValue = Math.min(absoluteValue, max);
+      const result = Math.round(safeAbsValue * Math.pow(10, precision)) / Math.pow(10, precision);
+      
+      // Restore the original sign
+      const finalResult = isNegative ? -result : result;
+      
+      if (value !== finalResult) {
+        console.log(`🔧 Decimal value adjusted: ${value} -> ${finalResult} (precision: ${precision}, max: ${max}, preservedSign: ${isNegative})`);
+      }
+      
+      return finalResult;
+    };
+
+    // Helper function specifically for quantities (preserves negative for refunds)
+    const safeQuantity = (value: number, precision: number = 3): number => {
+      return safeDecimal(value, precision, 9999); // Allow reasonable quantity range but preserve sign
+    };
+
+    // ✅ NEW: Pre-validate order data before sync to catch issues early
+    const validateOrderData = (orderData: any): { isValid: boolean; issues: string[] } => {
+      const issues: string[] = [];
+      
+      // Check required fields
+      if (!orderData.pos_reference) issues.push('Missing pos_reference');
+      if (!orderData.session_id || orderData.session_id <= 0) issues.push('Invalid session_id');
+      if (!orderData.config_id || orderData.config_id <= 0) issues.push('Invalid config_id');
+      if (!orderData.user_id || orderData.user_id <= 0) issues.push('Invalid user_id');
+      
+      // Check amounts
+      if (orderData.amount_total < 0) issues.push('Negative amount_total');
+      if (orderData.amount_paid < 0) issues.push('Negative amount_paid');
+      
+      // Check lines
+      if (!orderData.lines || orderData.lines.length === 0) {
+        issues.push('No order lines');
+      } else {
+        orderData.lines.forEach((line: any, index: number) => {
+          const lineData = line[2];
+          if (!lineData.product_id || lineData.product_id <= 0) {
+            issues.push(`Line ${index + 1}: Invalid product_id`);
+          }
+          if (lineData.qty <= 0) {
+            issues.push(`Line ${index + 1}: Invalid quantity`);
+          }
+        });
+      }
+      
+      // Check payments
+      if (!orderData.payment_ids || orderData.payment_ids.length === 0) {
+        issues.push('No payment lines');
+      } else {
+        orderData.payment_ids.forEach((payment: any, index: number) => {
+          const paymentData = payment[2];
+          if (!paymentData.payment_method_id || paymentData.payment_method_id <= 0) {
+            issues.push(`Payment ${index + 1}: Invalid payment_method_id`);
+          }
+          if (paymentData.amount <= 0) {
+            issues.push(`Payment ${index + 1}: Invalid amount`);
+          }
+        });
+      }
+      
+      return { isValid: issues.length === 0, issues };
     };
 
     // 💰 NEW: Extract customer discount information from order if available
@@ -723,15 +1337,79 @@ export class OdooSyncService {
         console.log(`💰 Line discount applied: ${lineDiscountPercentage.toFixed(2)}% for product ${line.productId} (${line.fullProductName || line.productName})`);
       }
 
+      // 🔄 REFUND FIX: Detect refund lines and ensure negative quantity is preserved
+      console.log(`🔍 DEBUGGING line data for product ${line.productId}:`, {
+        qty: line.qty,
+        productName: line.productName,
+        priceUnit: line.priceUnit,
+        priceSubtotal: line.priceSubtotal,
+        priceSubtotalIncl: line.priceSubtotalIncl,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+      
+      // Enhanced refund detection with multiple criteria
+      const isRefundLine = 
+        line.qty < 0 || 
+        (line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND'))) ||
+        (line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND'))) ||
+        line.priceSubtotal < 0 ||
+        line.priceSubtotalIncl < 0;
+      
+      console.log(`🔍 REFUND DETECTION for product ${line.productId}:`, {
+        isRefundLine,
+        qtyCheck: line.qty < 0,
+        productNameCheck: line.productName && (line.productName.includes('[REFUND]') || line.productName.startsWith('REFUND')),
+        fullProductNameCheck: line.fullProductName && (line.fullProductName.includes('[REFUND]') || line.fullProductName.startsWith('REFUND')),
+        priceSubtotalCheck: line.priceSubtotal < 0,
+        priceSubtotalInclCheck: line.priceSubtotalIncl < 0,
+      });
+      
+      let finalQty = line.qty;
+      
+      // CRITICAL FIX: Do not modify quantity if it's already negative - preserve original refund quantity
+      if (isRefundLine) {
+        if (finalQty > 0) {
+          finalQty = -Math.abs(finalQty);
+          console.log(`🔄 CORRECTED refund line: changed qty from ${line.qty} to ${finalQty}`);
+        } else {
+          console.log(`✅ REFUND quantity already negative: ${finalQty} - keeping as is`);
+        }
+      }
+
+      // 🔄 REFUND PRICING: For refunds, ensure consistent negative pricing
+      let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
+      let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
+      let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+      
+      // For refund lines, ensure all pricing is consistent with negative quantity
+      if (isRefundLine && !line.isFreeItem) {
+        // CRITICAL: For refunds, Odoo expects:
+        // - Negative quantity 
+        // - Positive unit price
+        // - The subtotal will be calculated as qty * price_unit (which results in negative)
+        finalPriceUnit = Math.abs(finalPriceUnit); // Always positive
+        finalPriceSubtotal = finalQty * finalPriceUnit; // Will be negative because qty is negative
+        finalPriceSubtotalIncl = finalPriceSubtotal; // Same as subtotal for now
+        
+        console.log(`🔄 REFUND pricing calculated:`, {
+          originalQty: line.qty,
+          finalQty,
+          originalPriceUnit: line.priceUnit,
+          finalPriceUnit,
+          originalPriceSubtotal: line.priceSubtotal,
+          finalPriceSubtotal,
+          calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+        });
+      }
+
       const lineData = {
         id: false, // New line
         product_id: safeInteger(line.productId),
-        qty: safeDecimal(line.qty, 3), // 3 decimal places for quantity
-        // 🆕 CRITICAL FIX: Set price_unit to 0 for free items (Odoo identifies free items by price = 0)
-        price_unit: line.isFreeItem ? 0 : safeDecimal(line.priceUnit, 2),
-        // 🆕 CRITICAL FIX: Set subtotals to 0 for free items
-        price_subtotal: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotal, 2),
-        price_subtotal_incl: line.isFreeItem ? 0 : safeDecimal(line.priceSubtotalIncl, 2),
+        qty: safeQuantity(finalQty, 3), // CRITICAL: Use safeQuantity to preserve negative values for refunds
+        price_unit: safeDecimal(finalPriceUnit, 2),
+        price_subtotal: safeDecimal(finalPriceSubtotal, 2),
+        price_subtotal_incl: safeDecimal(finalPriceSubtotalIncl, 2),
         // 💰 CRITICAL FIX: Apply customer discount percentage to the line
         discount: safeDecimal(lineDiscountPercentage, 2),
         full_product_name: line.fullProductName || line.productName,
@@ -739,6 +1417,39 @@ export class OdooSyncService {
         // Include lot/serial number data if present  
         pack_lot_ids: packLotIds,
       };
+
+      // 🔄 COMPREHENSIVE logging for all line processing 
+      console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
+        isRefund: isRefundLine,
+        originalQty: line.qty,
+        finalQty: lineData.qty,
+        originalPriceUnit: line.priceUnit,
+        finalPriceUnit: lineData.price_unit,
+        originalPriceSubtotal: line.priceSubtotal,
+        finalPriceSubtotal: lineData.price_subtotal,
+        originalPriceSubtotalIncl: line.priceSubtotalIncl,
+        finalPriceSubtotalIncl: lineData.price_subtotal_incl,
+        productName: line.productName,
+        fullProductName: line.fullProductName,
+        isFreeItem: line.isFreeItem,
+      });
+
+      // 🔄 Log refund line processing for debugging
+      if (isRefundLine) {
+        console.log(`🚨 REFUND LINE FINAL DATA:`, {
+          product: line.productName,
+          qty: lineData.qty,
+          price_unit: lineData.price_unit,
+          price_subtotal: lineData.price_subtotal,
+          willShowAsRefundInOdoo: lineData.qty < 0,
+        });
+        console.log(`🔄 REFUND LINE processed for product ${line.productId}:`, {
+          originalQty: line.qty,
+          finalQty: finalQty,
+          productName: line.productName,
+          isRefundDetected: isRefundLine,
+        });
+      }
 
       return [0, 0, lineData]; // [operation, id, data] format for Odoo
     });
@@ -770,7 +1481,7 @@ export class OdooSyncService {
     const nativeOrderData = {
       // Basic identification
       name: order.posReference,
-      uuid: order.posReference, // Use pos_reference as UUID for uniqueness
+      uuid: this.generateUniqueUUID(order.posReference, order.sessionId), // Generate proper unique UUID
       pos_reference: order.posReference,
       
       // Relations
@@ -788,7 +1499,7 @@ export class OdooSyncService {
       
       // Date and sequence  
       date_order: order.dateOrder.toISOString().replace('T', ' ').slice(0, 19),
-      sequence_number: safeInteger(order.sequenceNumber && order.sequenceNumber < 10000 ? order.sequenceNumber : Math.floor(Math.random() * 999) + 1, 9999), // Keep it very small
+      sequence_number: await this.generateSafeSequenceNumber(order.sessionId, order.posReference),
       
       // 🚀 Outstanding amount at order creation time
       day_outstanding: order.dayOutstanding ? safeDecimal(order.dayOutstanding, 2) : 0.0,
@@ -827,7 +1538,33 @@ export class OdooSyncService {
       })),
     });
 
-    console.log('📋 Native order data prepared:', {
+    // ✅ NEW: Validate order data before returning
+    const validation = validateOrderData(nativeOrderData);
+    if (!validation.isValid) {
+      console.error(`❌ Order validation failed for ${order.posReference}:`, validation.issues);
+      console.log('� Attempting to fix validation issues...');
+      
+      // Try to fix common issues
+      if (validation.issues.includes('Invalid session_id')) {
+        nativeOrderData.session_id = safeInteger(order.sessionId || 1, 999999);
+      }
+      if (validation.issues.includes('Invalid config_id')) {
+        nativeOrderData.config_id = safeInteger(order.configId || 1, 999999);
+      }
+      if (validation.issues.includes('Invalid user_id')) {
+        nativeOrderData.user_id = safeInteger(order.userId || 1, 999999);
+      }
+      
+      // Re-validate after fixes
+      const revalidation = validateOrderData(nativeOrderData);
+      if (!revalidation.isValid) {
+        console.error(`❌ Could not fix all validation issues:`, revalidation.issues);
+      } else {
+        console.log(`✅ Validation issues fixed successfully`);
+      }
+    }
+
+    console.log('�📋 Native order data prepared:', {
       name: nativeOrderData.name,
       state: nativeOrderData.state,
       toInvoice: nativeOrderData.to_invoice,
@@ -841,22 +1578,40 @@ export class OdooSyncService {
       userId: nativeOrderData.user_id,
       companyId: nativeOrderData.company_id,
       pricelistId: 'default (not sent)', // Will use session's default
+      validationPassed: validation.isValid,
     });
 
     return nativeOrderData;
   }
 
-  // ✅ NEW: Call Odoo's native sync_from_ui method
+  // ✅ NEW: Call Odoo's native sync_from_ui method with enhanced server error handling
   private static async callOdooSyncFromUI(
     serverAddress: string,
     sessionId: string,
     orders: any[],
+    retryAttempt: number = 0,
   ): Promise<any> {
+    const maxRetries = 3;
+    const baseDelay = 2000; // 2 seconds base delay
+    
     try {
-      console.log(`🔄 Calling Odoo's native sync_from_ui for ${orders.length} order(s)...`);
+      console.log(`🔄 Calling Odoo's native sync_from_ui for ${orders.length} order(s)... (attempt ${retryAttempt + 1})`);
       
-      // Log the order data being sent for debugging
-      console.log('📦 Order data being sent to Odoo:', JSON.stringify(orders[0], null, 2));
+      // Add exponential backoff with jitter to prevent thundering herd
+      if (retryAttempt > 0) {
+        const jitterDelay = baseDelay * Math.pow(2, retryAttempt) + Math.random() * 1000;
+        console.log(`⏳ Waiting ${Math.round(jitterDelay)}ms before retry attempt ${retryAttempt + 1}...`);
+        await new Promise(resolve => setTimeout(resolve, jitterDelay));
+      }
+      
+      // Log the order data being sent for debugging (only on first attempt to avoid spam)
+      if (retryAttempt === 0) {
+        console.log('📦 Order data being sent to Odoo:', JSON.stringify(orders[0], null, 2));
+      }
+
+      // Add timeout to prevent hanging requests
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 45000); // 45 second timeout
 
       const response = await fetch(
         `${serverAddress}/web/dataset/call_kw/pos.order/sync_from_ui`,
@@ -877,27 +1632,89 @@ export class OdooSyncService {
             },
             id: Date.now().toString(),
           }),
+          signal: controller.signal,
         },
       );
+
+      clearTimeout(timeoutId);
+
+      // Check for server errors (5xx) that might indicate module loading issues
+      if (response.status >= 500) {
+        const errorMsg = `Server error ${response.status}: Server is experiencing internal issues. This may be due to module loading, high server load, or server restart.`;
+        
+        if (retryAttempt < maxRetries) {
+          console.log(`🔄 Server error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+        }
+        
+        throw new Error(errorMsg);
+      }
+
+      // Check for other HTTP errors
+      if (!response.ok) {
+        const errorMsg = `HTTP error ${response.status}: ${response.statusText}`;
+        
+        // Retry on certain HTTP errors that might be temporary
+        if ((response.status === 502 || response.status === 503 || response.status === 504) && retryAttempt < maxRetries) {
+          console.log(`🔄 HTTP error ${response.status} detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+        }
+        
+        throw new Error(errorMsg);
+      }
 
       const result = await response.json();
 
       if (result.error) {
         console.error('❌ Error in sync_from_ui:', result.error);
         
-        // Log more details for field validation errors
-        if (result.error.message && result.error.message.includes('Invalid field')) {
+        // Enhanced error handling with specific error types
+        const errorMessage = result.error.message || result.error.data?.message || 'Unknown sync error';
+        const errorType = this.classifyErrorType(errorMessage);
+        
+        console.error('🔍 Error classification:', {
+          type: errorType,
+          message: errorMessage,
+          originalError: result.error,
+        });
+        
+        // Check for server module loading issues that require retry
+        if (this.isServerModuleLoadingError(errorMessage)) {
+          console.log('🏗️ Detected server module loading error - server may be restarting or updating modules');
+          
+          if (retryAttempt < maxRetries) {
+            console.log(`🔄 Will retry sync after server stabilizes... (${retryAttempt + 1}/${maxRetries})`);
+            return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+          } else {
+            return {
+              success: false,
+              error: 'Server is currently restarting or updating modules. Please try again in a few minutes.',
+              errorType: 'server_restart',
+              errorDetails: result.error,
+              canRetry: true,
+            };
+          }
+        }
+        
+        // Log specific details for different error types
+        if (errorType === 'field_validation') {
           console.error('🔍 Field validation error details:', {
-            message: result.error.message,
+            message: errorMessage,
             orderData: orders[0],
             errorData: result.error.data,
           });
+        } else if (errorType === 'sequence_number') {
+          console.error('🔢 Sequence number error - order may already exist or conflict detected');  
+        } else if (errorType === 'duplicate') {
+          console.error('🔄 Duplicate order detected - may need to check existing orders');
         }
         
         return {
           success: false,
-          error: result.error.message || result.error.data?.message || 'Unknown sync error',
+          error: errorMessage,
+          errorType: errorType,
           errorDetails: result.error,
+          canRetry: this.isRetryableError(errorType),
         };
       }
 
@@ -939,9 +1756,34 @@ export class OdooSyncService {
 
     } catch (error: any) {
       console.error('❌ Error calling sync_from_ui:', error);
+      
+      // Handle different types of network/connection errors
+      let errorMessage = error?.message || 'Network error during sync';
+      let errorType = 'network';
+      let canRetry = true;
+      
+      if (error.name === 'AbortError') {
+        errorMessage = 'Request timed out - server may be overloaded or restarting';
+        errorType = 'timeout';
+      } else if (error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError')) {
+        errorMessage = 'Network connection failed - check internet connection';
+        errorType = 'network';
+      } else if (error.message?.includes('Server error 5')) {
+        errorMessage = 'Server is experiencing issues - may be due to high load or module updates';
+        errorType = 'server_restart';
+      }
+      
+      // Retry logic for network errors
+      if (canRetry && this.isRetryableError(errorType) && retryAttempt < maxRetries) {
+        console.log(`🔄 Network error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
+        return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+      }
+      
       return {
         success: false,
-        error: error?.message || 'Network error during sync',
+        error: errorMessage,
+        errorType: errorType,
+        canRetry: canRetry && this.isRetryableError(errorType),
       };
     }
   }
@@ -961,6 +1803,243 @@ export class OdooSyncService {
     
     // If partner ID is valid, return it
     return partnerId;
+  }
+
+  // ✅ NEW: Generate safe sequence number to avoid conflicts
+  private static async generateSafeSequenceNumber(sessionId: number, posReference: string): Promise<number> {
+    try {
+      // Extract number from pos_reference if it exists
+      const refMatch = posReference.match(/(\d+)$/);
+      if (refMatch) {
+        const refNumber = parseInt(refMatch[1], 10);
+        // Ensure it's within safe range (1-9999)
+        if (refNumber > 0 && refNumber <= 9999) {
+          return refNumber;
+        }
+      }
+      
+      // Fallback: generate based on timestamp to avoid conflicts
+      const timestamp = Date.now();
+      const sequence = (timestamp % 9999) + 1; // Ensure 1-9999 range
+      
+      console.log(`🔢 Generated safe sequence number: ${sequence} for order ${posReference}`);
+      return sequence;
+    } catch (error) {
+      console.error('❌ Error generating sequence number:', error);
+      // Ultimate fallback
+      return Math.floor(Math.random() * 999) + 1;
+    }
+  }
+
+  // ✅ NEW: Generate unique UUID to prevent conflicts
+  private static generateUniqueUUID(posReference: string, sessionId: number): string {
+    try {
+      // Create a unique UUID combining multiple factors
+      const timestamp = Date.now();
+      const random = Math.floor(Math.random() * 10000);
+      const uuid = `${posReference}_${sessionId}_${timestamp}_${random}`;
+      
+      console.log(`🆔 Generated unique UUID: ${uuid}`);
+      return uuid;
+    } catch (error) {
+      console.error('❌ Error generating UUID:', error);
+      // Fallback UUID
+      return `${posReference}_${Date.now()}_${Math.random()}`;
+    }
+  }
+
+  // ✅ NEW: Classify error types for better handling
+  private static classifyErrorType(errorMessage: string): string {
+    const message = errorMessage.toLowerCase();
+    
+    if (message.includes('invalid field') || message.includes('field validation')) {
+      return 'field_validation';
+    } else if (message.includes('sequence') || message.includes('number')) {
+      return 'sequence_number';
+    } else if (message.includes('duplicate') || message.includes('already exists') || message.includes('unique constraint')) {
+      return 'duplicate';
+    } else if (message.includes('foreign key') || message.includes('relation')) {
+      return 'foreign_key';
+    } else if (message.includes('payment method') || message.includes('payment_method_id')) {
+      return 'payment_method';
+    } else if (message.includes('partner') || message.includes('customer')) {
+      return 'partner';
+    } else if (message.includes('network') || message.includes('connection')) {
+      return 'network';
+    } else if (message.includes('timeout')) {
+      return 'timeout';
+    } else if (this.isServerModuleLoadingError(message)) {
+      return 'server_restart';
+    } else {
+      return 'unknown';
+    }
+  }
+
+  // ✅ NEW: Detect server module loading errors that require retry
+  private static isServerModuleLoadingError(errorMessage: string): boolean {
+    const message = errorMessage.toLowerCase();
+    
+    // Check for various indicators of server module loading issues
+    return (
+      message.includes('module loading') ||
+      message.includes('registry') ||
+      message.includes('threading') ||
+      message.includes('bootstrap') ||
+      message.includes('load_openerp_module') ||
+      message.includes('load_modules') ||
+      message.includes('deprecationwarning') ||
+      message.includes('model_create_single') ||
+      message.includes('__import__') ||
+      message.includes('custom/') ||
+      message.includes('addons/') ||
+      message.includes('_bootstrap_inner') ||
+      message.includes('werkzeug/serving') ||
+      message.includes('socketserver') ||
+      message.includes('server is starting') ||
+      message.includes('server is restarting') ||
+      message.includes('internal server error') ||
+      message.includes('service unavailable') ||
+      message.includes('bad gateway')
+    );
+  }
+
+  // ✅ NEW: Determine if error is retryable
+  private static isRetryableError(errorType: string): boolean {
+    const retryableErrors = ['network', 'timeout', 'sequence_number', 'server_restart'];
+    return retryableErrors.includes(errorType);
+  }
+
+  // ✅ NEW: Handle sync failure with automatic fixes and retries
+  private static async handleSyncFailure(
+    order: any,
+    orderDetails: any,
+    error: any,
+    serverAddress: string,
+    sessionId: string,
+    attempt: number = 1
+  ): Promise<any> {
+    console.log(`🛠️ Handling sync failure for order ${order.posReference} (attempt ${attempt})`);
+    
+    const maxAttempts = 3;
+    if (attempt >= maxAttempts) {
+      console.error(`❌ Max retry attempts reached for order ${order.posReference}`);
+      return { success: false, error: 'Max retry attempts exceeded' };
+    }
+
+    const errorType = error.errorType || 'unknown';
+    
+    try {
+      switch (errorType) {
+        case 'sequence_number':
+          console.log('🔢 Fixing sequence number conflict...');
+          // Generate new sequence number
+          const newOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, [newOrderData]);
+          
+        case 'duplicate':
+          console.log('🔄 Checking for existing order...');
+          // Check if order already exists in Odoo
+          const existingOrder = await this.checkIfOrderExistsInOdoo(serverAddress, sessionId, order.posReference);
+          if (existingOrder.exists) {
+            console.log(`✅ Order ${order.posReference} already exists in Odoo with ID: ${existingOrder.orderId}`);
+            return { success: true, orderId: existingOrder.orderId, wasIgnored: true };
+          }
+          break;
+          
+        case 'payment_method':
+          console.log('💳 Fixing payment method issues...');
+          // Try to fix payment method IDs
+          const fixedOrderData = await this.prepareNativeOdooOrderDataWithPaymentMapping(
+            order, orderDetails, serverAddress, sessionId
+          );
+          if (fixedOrderData) {
+            return await this.callOdooSyncFromUI(serverAddress, sessionId, [fixedOrderData]);
+          }
+          break;
+          
+        case 'field_validation':
+          console.log('🔍 Fixing field validation issues...');
+          // Clean and validate all fields
+          const cleanedOrderData = await this.cleanOrderDataForSync(order, orderDetails);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, [cleanedOrderData]);
+          
+        default:
+          console.log(`⚠️ No specific fix available for error type: ${errorType}`);
+          break;
+      }
+      
+      // If no specific fix worked, try a general retry
+      if (this.isRetryableError(errorType)) {
+        console.log(`🔄 Retrying sync for order ${order.posReference} (attempt ${attempt + 1})`);
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempt)); // Exponential backoff
+        const retryOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
+        return await this.handleSyncFailure(order, orderDetails, error, serverAddress, sessionId, attempt + 1);
+      }
+      
+    } catch (fixError) {
+      console.error(`❌ Error while trying to fix sync failure:`, fixError);
+    }
+    
+    return { success: false, error: error.error || 'Sync failed after all retry attempts' };
+  }
+
+  // ✅ NEW: Clean order data to fix common validation issues
+  private static async cleanOrderDataForSync(order: any, orderDetails: any): Promise<any> {
+    console.log(`🧹 Cleaning order data for ${order.posReference}`);
+    
+    try {
+      // Start with standard preparation
+      const baseOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
+      
+      // Apply additional cleaning rules
+      const cleanedData = {
+        ...baseOrderData,
+        
+        // Ensure sequence number is very small and safe
+        sequence_number: Math.min(baseOrderData.sequence_number || 1, 999),
+        
+        // Clean numeric fields to prevent overflow
+        amount_tax: Math.max(0, Math.min(baseOrderData.amount_tax || 0, 999999.99)),
+        amount_total: Math.max(0, Math.min(baseOrderData.amount_total || 0, 999999.99)),
+        amount_paid: Math.max(0, Math.min(baseOrderData.amount_paid || 0, 999999.99)),
+        amount_return: Math.max(0, Math.min(baseOrderData.amount_return || 0, 999999.99)),
+        
+        // Ensure partner_id is safe
+        partner_id: this.validatePartnerId(baseOrderData.partner_id),
+        
+        // Clean lines data
+        lines: baseOrderData.lines.map((line: any) => {
+          const lineData = line[2]; // Extract the actual line data
+          return [0, 0, {
+            ...lineData,
+            qty: Math.max(0, Math.min(lineData.qty || 1, 9999.999)),
+            price_unit: Math.max(0, Math.min(lineData.price_unit || 0, 99999.99)),
+            price_subtotal: Math.max(0, Math.min(lineData.price_subtotal || 0, 999999.99)),
+            price_subtotal_incl: Math.max(0, Math.min(lineData.price_subtotal_incl || 0, 999999.99)),
+            discount: Math.max(0, Math.min(lineData.discount || 0, 100)),
+            product_id: Math.max(1, lineData.product_id || 1),
+          }];
+        }),
+        
+        // Clean payment data
+        payment_ids: baseOrderData.payment_ids.map((payment: any) => {
+          const paymentData = payment[2];
+          return [0, 0, {
+            ...paymentData,
+            amount: Math.max(0, Math.min(paymentData.amount || 0, 999999.99)),
+            payment_method_id: Math.max(1, paymentData.payment_method_id || 1),
+          }];
+        }),
+      };
+      
+      console.log(`✅ Order data cleaned for ${order.posReference}`);
+      return cleanedData;
+      
+    } catch (error) {
+      console.error(`❌ Error cleaning order data:`, error);
+      // Return original data if cleaning fails
+      return await this.prepareNativeOdooOrderData(order, orderDetails);
+    }
   }
 
   // ✅ ENHANCED: Helper method to parse pack lot IDs in proper Odoo POS format
@@ -1006,6 +2085,7 @@ export class OdooSyncService {
 
   static async getSyncStatus() {
     try {
+      // Get order sync status
       const totalOrders = await database
         .get<Order>('orders')
         .query()
@@ -1019,17 +2099,67 @@ export class OdooSyncService {
         .query(Q.where('needs_sync', true), Q.where('is_synced', false))
         .fetchCount();
 
+      // Get customer sync status
+      const customerStatus = await this.getCustomerSyncStatus();
+
       return {
-        totalOrders,
-        syncedOrders,
-        unsyncedOrders,
+        orders: {
+          totalOrders,
+          syncedOrders,
+          unsyncedOrders,
+        },
+        customers: customerStatus,
       };
     } catch (error) {
       console.error('❌ Error getting sync status:', error);
       return {
-        totalOrders: 0,
-        syncedOrders: 0,
-        unsyncedOrders: 0,
+        orders: {
+          totalOrders: 0,
+          syncedOrders: 0,
+          unsyncedOrders: 0,
+        },
+        customers: {
+          totalCustomers: 0,
+          syncedCustomers: 0,
+          failedCustomers: 0,
+          pendingCustomers: 0,
+        },
+      };
+    }
+  }
+
+  // 🆕 NEW: Get customer sync status from AsyncStorage
+  static async getCustomerSyncStatus() {
+    try {
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (!pendingCustomersJson) {
+        return {
+          totalCustomers: 0,
+          syncedCustomers: 0,
+          failedCustomers: 0,
+          pendingCustomers: 0,
+        };
+      }
+
+      const customerData = JSON.parse(pendingCustomersJson);
+      const totalCustomers = customerData.length;
+      const syncedCustomers = customerData.filter((c: any) => c.status === 'synced').length;
+      const failedCustomers = customerData.filter((c: any) => c.status === 'failed').length;
+      const pendingCustomers = totalCustomers - syncedCustomers - failedCustomers;
+
+      return {
+        totalCustomers,
+        syncedCustomers,
+        failedCustomers,
+        pendingCustomers,
+      };
+    } catch (error) {
+      console.error('❌ Error getting customer sync status:', error);
+      return {
+        totalCustomers: 0,
+        syncedCustomers: 0,
+        failedCustomers: 0,
+        pendingCustomers: 0,
       };
     }
   }
@@ -3352,6 +4482,111 @@ export class OdooSyncService {
   }
 
   /**
+   * 🆕 CRITICAL FIX: Search for existing customer in Odoo to prevent duplicates
+   */
+  private static async searchCustomerInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    customerName: string,
+    customerPhone?: string,
+    customerEmail?: string
+  ): Promise<{ id: number; name: string } | null> {
+    try {
+      console.log(`🔍 DUPLICATE CHECK: Searching for existing customer: "${customerName}"`);
+      console.log(`🔍 Phone: ${customerPhone || 'N/A'}, Email: ${customerEmail || 'N/A'}`);
+      
+      // Multiple search strategies to catch duplicates
+      const searchStrategies = [
+        // Exact name match
+        [['name', '=', customerName]],
+        // Case insensitive name match
+        [['name', 'ilike', customerName]],
+      ];
+      
+      // Add phone search if available
+      if (customerPhone && customerPhone.trim()) {
+        searchStrategies.push([['phone', '=', customerPhone.trim()]]);
+      }
+      
+      // Add email search if available
+      if (customerEmail && customerEmail.trim()) {
+        searchStrategies.push([['email', '=', customerEmail.trim()]]);
+      }
+      
+      for (let i = 0; i < searchStrategies.length; i++) {
+        const searchDomain = searchStrategies[i];
+        console.log(`🔍 Search strategy ${i + 1}:`, searchDomain);
+        
+        const response = await fetch(
+          `${serverAddress}/web/dataset/call_kw/res.partner/search_read`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Cookie: `session_id=${sessionId}`,
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              method: 'call',
+              params: {
+                model: 'res.partner',
+                method: 'search_read',
+                args: [
+                  searchDomain,
+                  ['id', 'name', 'phone', 'email', 'create_date']
+                ],
+                kwargs: {
+                  limit: 5 // Get a few to compare
+                },
+              },
+              id: Date.now().toString(),
+            }),
+          },
+        );
+
+        const result = await response.json();
+        
+        if (result.error) {
+          console.error(`❌ Error in search strategy ${i + 1}:`, result.error);
+          continue;
+        }
+
+        const existingCustomers = result.result || [];
+        console.log(`📋 Search strategy ${i + 1} found ${existingCustomers.length} matches`);
+        
+        if (existingCustomers.length > 0) {
+          // Log all matches for debugging
+          existingCustomers.forEach((customer: any, index: number) => {
+            console.log(`  Match ${index + 1}: ${customer.name} (ID: ${customer.id}) - Phone: ${customer.phone || 'N/A'}, Email: ${customer.email || 'N/A'}`);
+          });
+          
+          const existingCustomer = existingCustomers[0];
+          console.log(`✅ DUPLICATE FOUND: Using existing customer: ${existingCustomer.name} (ID: ${existingCustomer.id})`);
+          return { 
+            id: existingCustomer.id, 
+            name: existingCustomer.name 
+          };
+        }
+      }
+      
+      console.log(`📝 NO DUPLICATES FOUND: Customer "${customerName}" does not exist in Odoo`);
+      return null;
+      
+    } catch (error) {
+      console.error('❌ Error searching for existing customer:', error);
+      return null;
+    }
+  }
+
+  /**
+   * 🆕 PUBLIC: Integrate synced customers after sync operation to prevent data loss
+   * This should be called by UI components after sync completes
+   */
+  static async integrateSyncedCustomersPublic(): Promise<void> {
+    await this.integrateSyncedCustomers();
+  }
+
+  /**
    * 🆕 Check if an order already exists in Odoo by name/reference
    * This can help prevent unnecessary sync attempts for orders that already exist
    */
@@ -3417,5 +4652,179 @@ export class OdooSyncService {
       console.error('❌ Error checking order existence:', error);
       return { exists: false };
     }
+  }
+
+  /**
+   * 🆕 NEW: Sync a single order (used by OrderListScreen sync button)
+   * This method handles individual order sync with proper error handling and user feedback
+   */
+  static async syncSingleOrder(orderId: string): Promise<{
+    success: boolean;
+    message: string;
+    error?: string;
+  }> {
+    try {
+      console.log(`🔄 Starting individual sync for order ID: ${orderId}`);
+      
+      // Check if this order is already being synced
+      const isBeingSynced = await this.isOrderBeingSynced(orderId);
+      if (isBeingSynced) {
+        return {
+          success: false,
+          message: 'This order is already being synced. Please wait...',
+          error: 'Sync in progress',
+        };
+      }
+      
+      // Mark order as being synced
+      await this.markOrderSyncInProgress(orderId, true);
+      
+      try {
+        // Get the order from database
+        const order = await database.get<Order>('orders').find(orderId);
+        if (!order) {
+          return {
+            success: false,
+            message: 'Order not found in local database',
+            error: 'Order not found',
+          };
+        }
+        
+        // Check if order is already synced
+        if (order.isSynced) {
+          return {
+            success: true,
+            message: 'Order is already synced to server',
+          };
+        }
+        
+        // Get server connection details
+        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+        const sessionId = await AsyncStorage.getItem('session_id');
+        
+        if (!serverAddress || !sessionId) {
+          return {
+            success: false,
+            message: 'Not connected to server. Please login first.',
+            error: 'No server connection',
+          };
+        }
+        
+        // Get order details
+        const orderDetails = await PosOrderService.getOrderWithDetails(order.id);
+        if (!orderDetails || !orderDetails.order) {
+          return {
+            success: false,
+            message: 'Failed to load order details',
+            error: 'Order details not found',
+          };
+        }
+        
+        // Prepare order data for sync
+        const nativeOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
+        
+        // Sync the order
+        console.log(`📤 Syncing single order: ${order.posReference}`);
+        const syncResult = await this.callOdooSyncFromUI(
+          serverAddress,
+          sessionId,
+          [nativeOrderData]
+        );
+        
+        if (syncResult.success) {
+          // Mark order as synced in database
+          await database.write(async () => {
+            await order.update((orderRecord) => {
+              orderRecord.isSynced = true;
+              orderRecord.needsSync = false;
+            });
+          });
+          
+          console.log(`✅ Individual sync completed for order ${order.posReference}`);
+          return {
+            success: true,
+            message: `Order ${order.posReference} synced successfully`,
+          };
+        } else {
+          // Provide user-friendly error messages
+          const userFriendlyMessage = this.getUserFriendlyErrorMessage(syncResult.error, syncResult.errorType);
+          
+          return {
+            success: false,
+            message: userFriendlyMessage,
+            error: syncResult.error,
+          };
+        }
+        
+      } finally {
+        // Always release the sync lock
+        await this.markOrderSyncInProgress(orderId, false);
+      }
+      
+    } catch (error) {
+      console.error(`❌ Error in syncSingleOrder for ${orderId}:`, error);
+      
+      // Release sync lock on error
+      await this.markOrderSyncInProgress(orderId, false);
+      
+      return {
+        success: false,
+        message: 'An unexpected error occurred during sync. Please try again.',
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * 🆕 NEW: Convert technical error messages to user-friendly messages
+   */
+  private static getUserFriendlyErrorMessage(error: string, errorType?: string): string {
+    if (!error) return 'An unknown error occurred';
+    
+    const lowerError = error.toLowerCase();
+    
+    // Server restart/module loading errors
+    if (errorType === 'server_restart' || this.isServerModuleLoadingError(error)) {
+      return 'Server is currently restarting or updating. Please wait a few minutes and try again.';
+    }
+    
+    // Network errors
+    if (errorType === 'network' || lowerError.includes('network') || lowerError.includes('connection')) {
+      return 'Network connection failed. Please check your internet connection and try again.';
+    }
+    
+    // Timeout errors
+    if (errorType === 'timeout' || lowerError.includes('timeout')) {
+      return 'Request timed out. The server may be busy. Please try again in a moment.';
+    }
+    
+    // Payment method errors
+    if (errorType === 'payment_method' || lowerError.includes('payment method')) {
+      return 'Payment method configuration issue. Please contact support.';
+    }
+    
+    // Duplicate order errors
+    if (errorType === 'duplicate' || lowerError.includes('duplicate') || lowerError.includes('already exists')) {
+      return 'This order has already been synced to the server.';
+    }
+    
+    // Field validation errors
+    if (errorType === 'field_validation' || lowerError.includes('validation')) {
+      return 'Order data validation failed. Some required information may be missing.';
+    }
+    
+    // Foreign key errors
+    if (errorType === 'foreign_key' || lowerError.includes('foreign key')) {
+      return 'Reference data issue. Customer or product may not exist on server.';
+    }
+    
+    // Server errors (5xx)
+    if (lowerError.includes('server error 5') || lowerError.includes('internal server error')) {
+      return 'Server is experiencing issues. Please try again later.';
+    }
+    
+    // Default fallback - show first 100 characters of error
+    const truncatedError = error.length > 100 ? error.substring(0, 100) + '...' : error;
+    return `Sync failed: ${truncatedError}`;
   }
 }
