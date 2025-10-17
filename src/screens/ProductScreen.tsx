@@ -2436,6 +2436,19 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
         
         <View style={styles.headerRight}>
+          {/* Online/Offline Status Indicator */}
+          <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
+            <View style={[
+              styles.connectionDot, 
+              { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
+            ]} />
+            {!isSmallScreen && (
+              <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
+                {isOnline ? 'Online' : 'Offline'}
+              </Text>
+            )}
+          </View>
+          
           <TouchableOpacity
             style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
             onPress={() => setShowTargetsModal(true)}
@@ -3534,6 +3547,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 2,
+  },
+  connectionIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginRight: 5,
+  },
+  connectionIndicatorSmall: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginRight: 10,
+  },
+  connectionDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 4,
+  },
+  connectionText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   closeSessionButtonSmall: {
     paddingVertical: 6,

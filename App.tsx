@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Provider, useSelector, useDispatch } from 'react-redux';
-import { StatusBar } from 'react-native';
+import { StatusBar, Appearance } from 'react-native';
 import { store } from './src/store/store';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -232,13 +232,25 @@ const MainNavigator = () => {
   );
 };
 
-const App = () => (
-  <Provider store={store}>
-    <StatusBar hidden={true} />
-    <NavigationContainer>
-      <MainNavigator />
-    </NavigationContainer>
-  </Provider>
-);
+const App = () => {
+  useEffect(() => {
+    // Force light mode appearance and ignore system theme
+    Appearance.setColorScheme('light');
+  }, []);
+
+  return (
+    <Provider store={store}>
+      <StatusBar
+        hidden={true}
+        barStyle="light-content"
+        backgroundColor="transparent"
+        translucent={true}
+      />
+      <NavigationContainer>
+        <MainNavigator />
+      </NavigationContainer>
+    </Provider>
+  );
+};
 
 export default App;
