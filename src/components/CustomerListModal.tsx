@@ -25,7 +25,8 @@ interface CustomerListModalProps {
 }
 
 const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListModalProps) => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState(''); // User's input text
+  const [searchQuery, setSearchQuery] = useState(''); // Actual search query applied
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [pendingCustomers, setPendingCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,9 +36,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
   
   // ⚡ Performance refs
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const dataLoadedRef = useRef(false);
-  const lastFilterTimeRef = useRef(0);
   const customerSearchIndexRef = useRef<Map<number, string>>(new Map());
 
   // ⚡ ULTRA-FAST session route loading with caching
@@ -66,14 +65,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   }, [visible]);
 
   // ⚡ INSTANT search for better responsiveness
-  const debouncedSetSearchQuery = useCallback((query: string) => {
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-    
-    searchTimeoutRef.current = setTimeout(() => {
-      setSearchQuery(query);
-    }, 300); // Increased to 300ms to reduce filtering frequency and improve performance
+  const handleSearchPress = useCallback(() => {
+    setSearchQuery(searchInput);
+  }, [searchInput]);
+
+  // Clear search
+  const handleClearSearch = useCallback(() => {
+    setSearchInput('');
+    setSearchQuery('');
   }, []);
 
   // ⚡ MEMOIZED sync function with smart caching
@@ -401,11 +400,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
 
   // ⚡ OPTIMIZED modal close with cleanup
   const handleClose = useCallback(() => {
-    // ⚡ Cleanup timeouts
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-    
     // ⚡ Reset data loaded flag for next time
     dataLoadedRef.current = false;
     
@@ -417,15 +411,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     // Clear search index when customer data changes to rebuild it
     customerSearchIndexRef.current.clear();
   }, [customers.length, pendingCustomers.length]);
-
-  // ⚡ Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-      }
-    };
-  }, []);
 
   return (
     <Modal
@@ -463,12 +448,27 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             <TextInput
               style={styles.searchInput}
               placeholder="Search by name, route, assortment, address..."
-              value={searchQuery}
-              onChangeText={debouncedSetSearchQuery}
+              value={searchInput}
+              onChangeText={setSearchInput}
               autoCorrect={false}
               autoCapitalize="none"
-              clearButtonMode="while-editing"
+              returnKeyType="search"
+              onSubmitEditing={handleSearchPress}
             />
+            {searchInput.length > 0 && (
+              <TouchableOpacity
+                style={styles.clearButton}
+                onPress={handleClearSearch}
+              >
+                <Icon name="clear" size={20} color="#666" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.searchButton}
+              onPress={handleSearchPress}
+            >
+              <Text style={styles.searchButtonText}>Search</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.gridButton}>
               <GridIcon width={32} height={32} color="#bbb" />
             </TouchableOpacity>
@@ -768,6 +768,22 @@ const styles = StyleSheet.create({
   },
   gridButton: {
     marginLeft: 8,
+  },
+  clearButton: {
+    padding: 8,
+    marginLeft: 4,
+  },
+  searchButton: {
+    backgroundColor: '#875A7B',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginLeft: 8,
+  },
+  searchButtonText: {
+    color: 'white',
+    fontWeight: '500',
+    fontSize: 14,
   },
 });
 

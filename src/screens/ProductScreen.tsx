@@ -145,14 +145,12 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     try {
       console.log('🚀 Preloading customers and discount rules...');
-      setPreloadingStatus('Loading customers...');
       
       // Initialize customers in background - this will load local data first
       // then sync with server in background if online
       await CustomerService.initialize();
       
       // 💰 Preload all customer discount rules for offline use
-      setPreloadingStatus('Loading discount rules...');
       console.log('💰 Preloading customer discount rules for offline use...');
       await CustomerDiscountService.preloadAllCustomerDiscountRules();
       
@@ -184,7 +182,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     try {
       console.log('🚀 Preloading payment methods...');
-      setPreloadingStatus('Loading payment methods...');
+
       
       // Use the same method as ValidationScreen to preload payment methods
       await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
@@ -2444,7 +2442,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             ]} />
             {!isSmallScreen && (
               <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
-                {isOnline ? 'Online' : 'Offline'}
+                {isOnline ? '' : ''}
               </Text>
             )}
           </View>

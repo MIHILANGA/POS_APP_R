@@ -14,12 +14,12 @@ import {
   PermissionsAndroid,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+
 import { launchCamera, ImagePickerResponse, MediaType } from 'react-native-image-picker';
-import Geolocation from 'react-native-geolocation-service';
 import { request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { Customer } from '../services/CustomerService';
-import { ArrowLeftIcon } from './common/SvgIcons';
+
+import { LocationButton } from './LocationButton';
 
 interface CreateCustomerModalProps {
   visible: boolean;
@@ -47,7 +47,8 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   
   const [loading, setLoading] = useState(false);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
-  const [gettingLocation, setGettingLocation] = useState(false);
+  const [sessionRouteName, setSessionRouteName] = useState<string | null>(null);
+  const [_gettingLocation, _setGettingLocation] = useState(false); // Kept for compatibility
 
   // Request camera permission
   const requestCameraPermission = async () => {
@@ -74,47 +75,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     }
   };
 
-  // Request location permission
-  const requestLocationPermission = async () => {
-    try {
-      if (Platform.OS === 'android') {
-        // Request fine location permission first
-        const fineLocationGranted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          {
-            title: 'Location Permission',
-            message: 'This app needs access to your precise location to capture shop location',
-            buttonNeutral: 'Ask Me Later',
-            buttonNegative: 'Cancel',
-            buttonPositive: 'OK',
-          },
-        );
-        
-        if (fineLocationGranted !== PermissionsAndroid.RESULTS.GRANTED) {
-          // If fine location denied, try coarse location as fallback
-          const coarseLocationGranted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
-            {
-              title: 'Location Permission',
-              message: 'This app needs access to your approximate location to capture shop location',
-              buttonNeutral: 'Ask Me Later',
-              buttonNegative: 'Cancel',
-              buttonPositive: 'OK',
-            },
-          );
-          return coarseLocationGranted === PermissionsAndroid.RESULTS.GRANTED;
-        }
-        
-        return true;
-      } else {
-        const result = await request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
-        return result === RESULTS.GRANTED;
-      }
-    } catch (err) {
-      console.warn('Location permission error:', err);
-      return false;
-    }
-  };
+  // Location functionality is now handled by LocationButton component
 
   // Handle camera capture
   const handleTakePhoto = async () => {
@@ -170,106 +131,38 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     });
   };
 
-  // Handle get current location
-  const handleGetLocation = async () => {
-    const hasPermission = await requestLocationPermission();
-    if (!hasPermission) {
-      Alert.alert(
-        'Location Permission Required',
-        'Please grant location permission to get current location',
-        [{ text: 'OK' }]
-      );
-      return;
-    }
+  // Handle get current location with Universal Location Service
+  // Location functionality moved to LocationButton component
 
-    setGettingLocation(true);
-    console.log('🗺️ Starting GPS location capture (offline mode supported)...');
-    
-    // First try with high accuracy settings
-    Geolocation.getCurrentPosition(
-      (position) => {
-        console.log('🗺️ GPS location captured successfully:', position.coords);
-        const { latitude, longitude } = position.coords;
-        const googleMapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-        setGoogleLocation(googleMapsUrl);
-        setGettingLocation(false);
-        
-        Alert.alert(
-          'Location Captured',
-          `Location set successfully!\nLat: ${latitude.toFixed(6)}\nLng: ${longitude.toFixed(6)}`,
-          [{ text: 'OK' }]
-        );
-      },
-      (error) => {
-        console.error('🗺️ High accuracy GPS failed:', error);
-        
-        // If high accuracy fails, try with lower accuracy (more suitable for offline)
-        Geolocation.getCurrentPosition(
-          (position) => {
-            console.log('🗺️ Low accuracy GPS location captured:', position.coords);
-            const { latitude, longitude } = position.coords;
-            const googleMapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-            setGoogleLocation(googleMapsUrl);
-            setGettingLocation(false);
-            
-            Alert.alert(
-              'Location Captured',
-              `Location set successfully (approximate)!\nLat: ${latitude.toFixed(6)}\nLng: ${longitude.toFixed(6)}`,
-              [{ text: 'OK' }]
-            );
-          },
-          (lowAccuracyError) => {
-            console.error('🗺️ Low accuracy GPS also failed:', lowAccuracyError);
-            setGettingLocation(false);
-            
-            let errorMessage = 'Unable to get current location.';
-            if (lowAccuracyError.code === 1) {
-              errorMessage = 'Location access denied. Please enable GPS and grant location permission.';
-            } else if (lowAccuracyError.code === 2) {
-              errorMessage = 'Location unavailable. Please ensure GPS is enabled and try again.';
-            } else if (lowAccuracyError.code === 3) {
-              errorMessage = 'Location request timed out. Please try again.';
-            }
-            
-            Alert.alert(
-              'Location Error',
-              `${errorMessage}\n\nYou can continue without location or enter it manually.`,
-              [{ text: 'OK' }]
-            );
-          },
-          {
-            enableHighAccuracy: false, // Use network/passive location for offline scenarios
-            timeout: 30000, // Longer timeout for offline GPS
-            maximumAge: 60000, // Accept older location data
-          }
-        );
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 20000, // Increased timeout for initial attempt
-        maximumAge: 10000,
-      }
-    );
-  };
+
+
+      
+
+
 
   // Load session route from AsyncStorage
   useEffect(() => {
     const loadSessionRoute = async () => {
       try {
         const routeId = await AsyncStorage.getItem('session_route_id');
+        const routeName = await AsyncStorage.getItem('session_route_name');
         console.log('🏗️ CreateCustomerModal - Raw session_route_id from AsyncStorage:', routeId);
+        console.log('🏗️ CreateCustomerModal - Raw session_route_name from AsyncStorage:', routeName);
 
         if (routeId) {
           const parsedRouteId = parseInt(routeId, 10);
           console.log('🏗️ CreateCustomerModal - Parsed session route ID:', parsedRouteId);
           setSessionRouteId(parsedRouteId);
+          setSessionRouteName(routeName);
         } else {
           console.log('🏗️ CreateCustomerModal - No session route ID found');
           setSessionRouteId(null);
+          setSessionRouteName(null);
         }
       } catch (error) {
         console.error('❌ CreateCustomerModal - Error loading session route:', error);
         setSessionRouteId(null);
+        setSessionRouteName(null);
       }
     };
 
@@ -360,7 +253,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
       }
       
       Alert.alert(
-        'Customer Creation Failed', 
+        'Customer Creation Failed',
         errorMessage + '\n\nPlease check your internet connection and try again.',
         [
           {
@@ -368,8 +261,8 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             onPress: () => {
               // Don't close modal on error so user can retry
               console.log('🔄 CreateCustomerModal - User can retry customer creation');
-            }
-          }
+            },
+          },
         ]
       );
     } finally {
@@ -399,6 +292,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   const handleClose = () => {
     resetForm();
     setSessionRouteId(null); // Reset route when modal closes
+    setSessionRouteName(null);
     onClose();
   };
 
@@ -413,7 +307,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-              <ArrowLeftIcon />
+              <Text style={styles.closeButtonText}>←</Text>
             </TouchableOpacity>
             <Text style={styles.title}>Create Customer</Text>
             <TouchableOpacity
@@ -428,7 +322,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
                 <>
-                  <Icon name="check" size={16} color="#fff" />
                   <Text style={styles.saveButtonText}>Save</Text>
                 </>
               )}
@@ -438,7 +331,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
           <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
             {/* Required Fields Notice */}
             <View style={styles.noticeContainer}>
-              <Icon name="info" size={16} color="#e74c3c" />
               <Text style={styles.noticeText}>
                 Fields marked with * are required. Location and Shop Photo are mandatory for customer registration.
               </Text>
@@ -447,7 +339,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             {/* Customer Name */}
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="person" size={16} color="#666" />
                 <Text style={styles.label}>Customer Name *</Text>
               </View>
               <TextInput
@@ -462,7 +353,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             {/* Customer Type Selection */}
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="business" size={16} color="#666" />
                 <Text style={styles.label}>Customer Type *</Text>
               </View>
               <View style={styles.typeSelectionContainer}>
@@ -473,11 +363,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                   ]}
                   onPress={() => setCustomerType('individual')}
                 >
-                  <Icon 
-                    name="person" 
-                    size={20} 
-                    color={customerType === 'individual' ? '#fff' : '#875A7B'} 
-                  />
                   <Text style={[
                     styles.typeButtonText,
                     customerType === 'individual' && styles.typeButtonTextActive,
@@ -493,11 +378,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                   ]}
                   onPress={() => setCustomerType('company')}
                 >
-                  <Icon 
-                    name="business" 
-                    size={20} 
-                    color={customerType === 'company' ? '#fff' : '#875A7B'} 
-                  />
                   <Text style={[
                     styles.typeButtonText,
                     customerType === 'company' && styles.typeButtonTextActive,
@@ -510,13 +390,11 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             {/* Address Fields - 4 Required Fields */}
             <View style={styles.sectionHeader}>
-              <Icon name="location-on" size={18} color="#875A7B" />
               <Text style={styles.sectionTitle}>Address Information</Text>
             </View>
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="place" size={16} color="#666" />
                 <Text style={styles.label}>Address Code *</Text>
               </View>
               <TextInput
@@ -529,7 +407,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="location-on" size={16} color="#666" />
                 <Text style={styles.label}>Street *</Text>
               </View>
               <TextInput
@@ -542,7 +419,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="location-city" size={16} color="#666" />
                 <Text style={styles.label}>Village Name *</Text>
               </View>
               <TextInput
@@ -555,7 +431,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="location-city" size={16} color="#666" />
                 <Text style={styles.label}>City *</Text>
               </View>
               <TextInput
@@ -568,13 +443,11 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             {/* Phone Numbers */}
             <View style={styles.sectionHeader}>
-              <Icon name="phone" size={18} color="#875A7B" />
               <Text style={styles.sectionTitle}>Contact Information</Text>
             </View>
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="phone" size={16} color="#666" />
                 <Text style={styles.label}>Phone Number 1 *</Text>
               </View>
               <TextInput
@@ -588,7 +461,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="smartphone" size={16} color="#666" />
                 <Text style={styles.label}>Phone Number 2</Text>
               </View>
               <TextInput
@@ -602,7 +474,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="email" size={16} color="#666" />
                 <Text style={styles.label}>Email</Text>
               </View>
               <TextInput
@@ -617,13 +488,11 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             {/* Additional Information */}
             <View style={styles.sectionHeader}>
-              <Icon name="info" size={18} color="#875A7B" />
               <Text style={styles.sectionTitle}>Additional Information</Text>
             </View>
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="location-on" size={16} color="#666" />
                 <Text style={styles.label}>Google Location *</Text>
                 <Text style={styles.requiredIndicator}>(Required)</Text>
               </View>
@@ -636,21 +505,17 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                   ]}
                   value={googleLocation}
                   onChangeText={setGoogleLocation}
-                  placeholder="Tap GPS icon to get current location or enter manually"
+                  placeholder="Tap GPS button to get current location or enter manually"
                   placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#999'}
                   autoCapitalize="none"
                 />
-                <TouchableOpacity
-                  style={[styles.locationButton, gettingLocation && styles.locationButtonDisabled]}
-                  onPress={handleGetLocation}
-                  disabled={gettingLocation}
-                >
-                  {gettingLocation ? (
-                    <ActivityIndicator size="small" color="#875A7B" />
-                  ) : (
-                    <Icon name="my-location" size={20} color="#875A7B" />
-                  )}
-                </TouchableOpacity>
+                <LocationButton
+                  onLocationCaptured={(googleMapsUrl, latitude, longitude) => {
+                    setGoogleLocation(googleMapsUrl);
+                    console.log('Location captured via LocationButton:', { latitude, longitude });
+                  }}
+                  style={styles.locationButton}
+                />
               </View>
               {googleLocation && (
                 <Text style={styles.locationHint}>
@@ -661,7 +526,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
-                <Icon name="photo-camera" size={16} color="#666" />
                 <Text style={styles.label}>Shop Front Photo *</Text>
                 <Text style={styles.requiredIndicator}>(Required)</Text>
               </View>
@@ -672,15 +536,14 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 ]}
                 onPress={handleTakePhoto}
               >
-                <Icon name="add-a-photo" size={20} color="#875A7B" />
                 <Text style={styles.photoButtonText}>
                   {shopPhoto ? 'Change Photo' : 'Take Shop Photo'}
                 </Text>
               </TouchableOpacity>
               {shopPhoto && (
                 <View style={styles.photoPreview}>
-                  <Image 
-                    source={{ uri: `data:image/jpeg;base64,${shopPhoto}` }} 
+                  <Image
+                    source={{ uri: `data:image/jpeg;base64,${shopPhoto}` }}
                     style={styles.previewImage}
                   />
                   <TouchableOpacity
@@ -690,7 +553,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                       setShopPhotoFilename('');
                     }}
                   >
-                    <Icon name="delete" size={16} color="#ff4444" />
+                    <Text style={styles.deleteButtonText}>×</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -698,13 +561,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
 
             {sessionRouteId && (
               <View style={styles.infoGroup}>
-                <View style={styles.labelContainer}>
-                  <Icon name="route" size={16} color="#875A7B" />
-                  <Text style={styles.infoLabel}>Route Assignment</Text>
-                </View>
-                <Text style={styles.infoText}>
-                  This customer will be assigned to Route {sessionRouteId}
-                </Text>
+              <View style={styles.labelContainer}>
+                <Text style={styles.infoLabel}>Route Assignment</Text>
+              </View>
+              <Text style={styles.infoText}>
+                This customer will be assigned to {sessionRouteName ? `Route: ${sessionRouteName}` : `Route ${sessionRouteId}`}
+              </Text>
               </View>
             )}
           </ScrollView>
@@ -951,6 +813,16 @@ const styles = StyleSheet.create({
   },
   typeButtonTextActive: {
     color: '#fff',
+  },
+  deleteButtonText: {
+    color: '#ff4444',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  closeButtonText: {
+    fontSize: 18,
+    color: '#875A7B',
+    fontWeight: 'bold',
   },
 });
 
