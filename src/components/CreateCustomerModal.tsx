@@ -47,7 +47,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   
   const [loading, setLoading] = useState(false);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
-  const [sessionRouteName, setSessionRouteName] = useState<string | null>(null);
   const [_gettingLocation, _setGettingLocation] = useState(false); // Kept for compatibility
 
   // Request camera permission
@@ -145,24 +144,19 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     const loadSessionRoute = async () => {
       try {
         const routeId = await AsyncStorage.getItem('session_route_id');
-        const routeName = await AsyncStorage.getItem('session_route_name');
         console.log('🏗️ CreateCustomerModal - Raw session_route_id from AsyncStorage:', routeId);
-        console.log('🏗️ CreateCustomerModal - Raw session_route_name from AsyncStorage:', routeName);
 
         if (routeId) {
           const parsedRouteId = parseInt(routeId, 10);
           console.log('🏗️ CreateCustomerModal - Parsed session route ID:', parsedRouteId);
           setSessionRouteId(parsedRouteId);
-          setSessionRouteName(routeName);
         } else {
           console.log('🏗️ CreateCustomerModal - No session route ID found');
           setSessionRouteId(null);
-          setSessionRouteName(null);
         }
       } catch (error) {
         console.error('❌ CreateCustomerModal - Error loading session route:', error);
         setSessionRouteId(null);
-        setSessionRouteName(null);
       }
     };
 
@@ -292,7 +286,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   const handleClose = () => {
     resetForm();
     setSessionRouteId(null); // Reset route when modal closes
-    setSessionRouteName(null);
     onClose();
   };
 
@@ -565,7 +558,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 <Text style={styles.infoLabel}>Route Assignment</Text>
               </View>
               <Text style={styles.infoText}>
-                This customer will be assigned to {sessionRouteName ? `Route: ${sessionRouteName}` : `Route ${sessionRouteId}`}
+                This customer will be assigned to Route {sessionRouteId}
               </Text>
               </View>
             )}

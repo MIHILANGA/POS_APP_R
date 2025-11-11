@@ -5,12 +5,35 @@ import { Q } from '@nozbe/watermelondb';
 
 export class OrderReferenceService {
   /**
-   * Generate a custom order reference in the format: "Order 00043-001-0001"
+   * Get or create a unique device identifier
+   */
+  private static async getDeviceId(): Promise<string> {
+    try {
+      const deviceIdKey = 'device_unique_id';
+      let deviceId = await AsyncStorage.getItem(deviceIdKey);
+
+      if (!deviceId) {
+        // Generate a unique device ID (4 alphanumeric characters)
+        deviceId = Math.random().toString(36).substring(2, 6).toUpperCase();
+        await AsyncStorage.setItem(deviceIdKey, deviceId);
+        console.log('📱 Generated new device ID:', deviceId);
+      }
+
+      return deviceId;
+    } catch (error) {
+      console.error('❌ Error getting device ID:', error);
+      return 'XXXX'; // Fallback
+    }
+  }
+
+  /**
+   * Generate a custom order reference in the format: "Order 00043-001-0001-A3F2"
    * Format breakdown:
    * - "Order" prefix
    * - 5-digit session/register number (padded with zeros)
    * - 3-digit day sequence (001, 002, etc.)
    * - 4-digit order sequence for that day (0001, 0002, etc.)
+   * - 4-character unique device/random ID (for offline uniqueness)
    */
   static async generateOrderReference(sessionId: number, configId: number): Promise<string> {
     try {
@@ -30,16 +53,23 @@ export class OrderReferenceService {
       // Part 3: Order sequence for today (4 digits) - orders created today
       const orderSequence = await this.getTodayOrderSequence(today, tomorrow);
 
-      // Generate the final reference
-      const orderReference = `Order ${sessionNumber}-${daySequence}-${orderSequence}`;
+      // Part 4: Device ID (4 alphanumeric) + timestamp component (prevents duplicates in offline mode)
+      const deviceId = await this.getDeviceId();
+      const timeComponent = (Date.now() % 10000).toString(36).toUpperCase().padStart(2, '0');
+      const uniqueId = `${deviceId}${timeComponent}`.substring(0, 6);
+
+      // Generate the final reference with unique identifier
+      const orderReference = `Order ${sessionNumber}-${daySequence}-${orderSequence}-${uniqueId}`;
 
       console.log('✅ Generated order reference:', orderReference);
       return orderReference;
 
     } catch (error) {
       console.error('❌ Error generating order reference:', error);
-      // Fallback to timestamp-based reference
-      return `Order ${Date.now()}`;
+      // Fallback to timestamp-based reference with random component
+      const timestamp = Date.now();
+      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+      return `Order ${timestamp}-${random}`;
     }
   }
 
@@ -116,10 +146,23 @@ export class OrderReferenceService {
     sessionNumber: string;
     daySequence: string;
     orderSequence: string;
+    uniqueId?: string;
   } | null {
     try {
-      // Match format: "Order 00043-001-0001"
-      const match = reference.match(/^Order (\d{5})-(\d{3})-(\d{4})$/);
+      // Match new format: "Order 00043-001-0001-A3F2X1" (with unique ID)
+      let match = reference.match(/^Order (\d{5})-(\d{3})-(\d{4})-([A-Z0-9]{6})$/);
+
+      if (match) {
+        return {
+          sessionNumber: match[1],
+          daySequence: match[2],
+          orderSequence: match[3],
+          uniqueId: match[4],
+        };
+      }
+
+      // Also support old format: "Order 00043-001-0001" (without unique ID)
+      match = reference.match(/^Order (\d{5})-(\d{3})-(\d{4})$/);
 
       if (match) {
         return {
@@ -140,7 +183,8 @@ export class OrderReferenceService {
    * Validate if a reference follows our custom format
    */
   static isCustomFormat(reference: string): boolean {
-    return /^Order \d{5}-\d{3}-\d{4}$/.test(reference);
+    // Support both new format (with unique ID) and old format (without unique ID)
+    return /^Order \d{5}-\d{3}-\d{4}(-[A-Z0-9]{6})?$/.test(reference);
   }
 
   /**

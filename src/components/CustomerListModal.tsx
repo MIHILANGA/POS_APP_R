@@ -469,20 +469,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             >
               <Text style={styles.searchButtonText}>Search</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.gridButton}>
-              <GridIcon width={32} height={32} color="#bbb" />
-            </TouchableOpacity>
+
             {!isOnline && (
               <View style={styles.offlineIndicator}>
                 <Icon name="cloud-off" size={16} color="#fff" />
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
-            {lastSyncTime && (
-              <Text style={styles.lastSyncText}>
-                Last sync: {new Date(lastSyncTime).toLocaleTimeString()}
-              </Text>
-            )}
+
           </View>
 
           {loading ? (

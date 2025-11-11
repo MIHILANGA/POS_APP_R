@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { format, isSameDay, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameMonth } from 'date-fns';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -28,6 +29,7 @@ import {
   CloudOffIcon,
   CameraIcon,
   CloseIcon,
+  CalendarIcon,
 } from '../components/common/SvgIcons';
 import CustomerListModal from '../components/CustomerListModal';
 import ImagePickerModal from '../components/ImagePickerModal';
@@ -69,6 +71,9 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
   const [showImagePickerModal, setShowImagePickerModal] = useState(false);
+  const [showDatePickerModal, setShowDatePickerModal] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [currentMonth, setCurrentMonth] = useState(new Date());
 
   // Data lists
   const [_customers, setCustomers] = useState<any[]>([]);
@@ -91,6 +96,8 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       setPaymentMethods([]);
       setSelectedPaymentMethod(null);
     }
+    // Reset check date when journal changes
+    setSelectedDate(null);
   }, [selectedJournal]);
 
   const loadInitialData = async () => {
@@ -172,7 +179,48 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     }
   };
 
-  const handleCreatePayment = async () => {
+  // Check if selected journal is a cheque/check journal
+  const isChequeJournal = (): boolean => {
+    if (!selectedJournal) {
+      return false;
+    }
+    const journalName = selectedJournal.name.toLowerCase();
+    const journalCode = selectedJournal.code.toLowerCase();
+    return journalName.includes('cheque') || journalName.includes('check') ||
+           journalCode.includes('cheque') || journalCode.includes('check');
+  };
+
+  // Validate check date is within 60 days (from today to 60 days in the future)
+  const validateCheckDate = (date: Date | null): { isValid: boolean; message?: string } => {
+    if (!date) {
+      return { isValid: false, message: 'Please select a check date' };
+    }
+
+    try {
+      const dateToCheck = new Date(date);
+      const currentDate = new Date();
+
+      // Reset time parts to compare only dates
+      dateToCheck.setHours(0, 0, 0, 0);
+      currentDate.setHours(0, 0, 0, 0);
+
+      // Calculate difference in days
+      const diffTime = dateToCheck.getTime() - currentDate.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      if (diffDays < 0) {
+        return { isValid: false, message: 'Check date cannot be in the past' };
+      }
+
+      if (diffDays > 60) {
+        return { isValid: false, message: `Check date is ${diffDays} days from today. Maximum allowed is 60 days` };
+      }
+
+      return { isValid: true };
+    } catch (error) {
+      return { isValid: false, message: 'Invalid date format' };
+    }
+  };  const handleCreatePayment = async () => {
     // Validation
     if (!selectedCustomer) {
       Alert.alert('Error', 'Please select a customer');
@@ -192,6 +240,15 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     if (!selectedPaymentMethod) {
       Alert.alert('Error', 'Please select a payment method');
       return;
+    }
+
+    // Validate check date if cheque journal is selected
+    if (isChequeJournal()) {
+      const validation = validateCheckDate(selectedDate);
+      if (!validation.isValid) {
+        Alert.alert('Invalid Check Date', validation.message || 'Please select a valid check date');
+        return;
+      }
     }
 
     setIsCreating(true);
@@ -240,6 +297,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               setPaymentMethods([]);
               setImageUri('');
               setImageBase64('');
+              setSelectedDate(null);
               checkUnsyncedPayments();
             },
           },
@@ -309,9 +367,9 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar 
-          barStyle="light-content" 
-          backgroundColor="#875A7B" 
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor="#875A7B"
           translucent={false}
         />
         <View style={styles.loadingContainer}>
@@ -324,12 +382,12 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar 
-        barStyle="light-content" 
-        backgroundColor="#875A7B" 
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor="#875A7B"
         translucent={false}
       />
-      <ScrollView 
+      <ScrollView
         style={styles.scrollView}
         contentContainerStyle={{
           paddingBottom: Math.max(insets.bottom, 20),
@@ -402,11 +460,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             >
               <BankIcon width={20} height={20} color={journals.length > 0 ? '#666' : '#ccc'} />
               <Text style={[
-                styles.selectorText, 
+                styles.selectorText,
                 !selectedJournal && styles.placeholder,
-                journals.length === 0 && styles.disabledText
+                journals.length === 0 && styles.disabledText,
               ]}>
-                {selectedJournal ? selectedJournal.name : 
+                {selectedJournal ? selectedJournal.name :
                  journals.length === 0 ? 'No journals available for your account' : 'Select journal'}
               </Text>
               <ChevronDownIcon width={16} height={16} color={journals.length > 0 ? '#666' : '#ccc'} />
@@ -438,6 +496,31 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#666' : '#ccc'} />
             </TouchableOpacity>
           </View>
+
+          {/* Check Date Picker - Only visible for cheque journals */}
+          {isChequeJournal() && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Check Date *</Text>
+              <Text style={styles.helpText}>Select a date from today up to 60 days in the future</Text>
+              <TouchableOpacity
+                style={styles.selector}
+                onPress={() => setShowDatePickerModal(true)}
+              >
+                <CalendarIcon width={20} height={20} color="#666" />
+                <Text style={[styles.selectorText, !selectedDate && styles.placeholder]}>
+                  {selectedDate ? format(selectedDate, 'MMMM dd, yyyy') : 'Select check date'}
+                </Text>
+                <ChevronDownIcon width={16} height={16} color="#666" />
+              </TouchableOpacity>
+              {selectedDate && (() => {
+                const validation = validateCheckDate(selectedDate);
+                if (!validation.isValid) {
+                  return <Text style={styles.errorText}>{validation.message}</Text>;
+                }
+                return <Text style={styles.successText}>✓ Valid check date</Text>;
+              })()}
+            </View>
+          )}
 
           {/* Memo Input */}
           <View style={styles.inputGroup}>
@@ -570,6 +653,121 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               renderItem={renderPaymentMethodItem}
               style={styles.modalList}
             />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Date Picker Modal - Calendar View */}
+      <Modal
+        visible={showDatePickerModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowDatePickerModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.calendarContainer}>
+            {/* Header */}
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Check Date</Text>
+              <TouchableOpacity onPress={() => setShowDatePickerModal(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Month Navigation */}
+            <View style={styles.monthNavigation}>
+              <TouchableOpacity
+                style={styles.monthButton}
+                onPress={() => setCurrentMonth(subMonths(currentMonth, 1))}
+              >
+                <Text style={styles.monthButtonText}>‹</Text>
+              </TouchableOpacity>
+              <Text style={styles.monthTitle}>{format(currentMonth, 'MMMM yyyy')}</Text>
+              <TouchableOpacity
+                style={styles.monthButton}
+                onPress={() => setCurrentMonth(addMonths(currentMonth, 1))}
+              >
+                <Text style={styles.monthButtonText}>›</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Weekday Headers */}
+            <View style={styles.weekdayHeader}>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                <View key={day} style={styles.weekdayCell}>
+                  <Text style={styles.weekdayText}>{day}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Calendar Grid */}
+            <View style={styles.calendarGrid}>
+              {(() => {
+                const monthStart = startOfMonth(currentMonth);
+                const monthEnd = endOfMonth(currentMonth);
+                const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
+                const startDayOfWeek = getDay(monthStart);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                // Create array with empty cells for days before month starts
+                const calendarDays = Array(startDayOfWeek).fill(null).concat(daysInMonth);
+
+                return calendarDays.map((date, index) => {
+                  if (!date) {
+                    return <View key={`empty-${index}`} style={styles.calendarCell} />;
+                  }
+
+                  const isSelected = selectedDate && isSameDay(date, selectedDate);
+                  const isToday = isSameDay(date, today);
+                  const validation = validateCheckDate(date);
+                  const isValid = validation.isValid;
+                  const isPast = date < today;
+                  const isCurrentMonth = isSameMonth(date, currentMonth);
+
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      style={[
+                        styles.calendarCell,
+                        isSelected && styles.selectedCell,
+                        isToday && !isSelected && styles.todayCell,
+                        isPast && styles.pastCell,
+                        !isValid && !isPast && styles.invalidCell,
+                      ]}
+                      onPress={() => {
+                        setSelectedDate(date);
+                        setShowDatePickerModal(false);
+                      }}
+                      disabled={!isCurrentMonth}
+                    >
+                      <Text
+                        style={[
+                          styles.calendarDayText,
+                          isSelected && styles.selectedDayText,
+                          isToday && !isSelected && styles.todayDayText,
+                          isPast && styles.pastDayText,
+                          !isValid && !isPast && styles.invalidDayText,
+                          !isCurrentMonth && styles.otherMonthText,
+                        ]}
+                      >
+                        {format(date, 'd')}
+                      </Text>
+                      {isToday && !isSelected && (
+                        <View style={styles.todayDot} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
+            </View>
+
+            {/* Footer */}
+            <View style={styles.calendarFooter}>
+              <Text style={styles.calendarHint}>
+                💡 Select a date from today up to 60 days in the future
+              </Text>
+            </View>
           </View>
         </View>
       </Modal>
@@ -922,5 +1120,133 @@ const styles = StyleSheet.create({
   imageSelectorText: {
     fontSize: 16,
     color: '#666',
+  },
+  errorText: {
+    fontSize: 12,
+    color: '#F44336',
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  successText: {
+    fontSize: 12,
+    color: '#4CAF50',
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  // Calendar styles
+  calendarContainer: {
+    backgroundColor: '#fff',
+    width: '90%',
+    borderRadius: 15,
+    overflow: 'hidden',
+    maxHeight: '80%',
+  },
+  monthNavigation: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: '#f8f8f8',
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  monthButton: {
+    padding: 8,
+    width: 40,
+    alignItems: 'center',
+  },
+  monthButtonText: {
+    fontSize: 28,
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  monthTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+  },
+  weekdayHeader: {
+    flexDirection: 'row',
+    backgroundColor: '#f8f8f8',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  weekdayCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  weekdayText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 8,
+  },
+  calendarCell: {
+    width: '14.28%', // 7 days per week
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 4,
+  },
+  selectedCell: {
+    backgroundColor: '#875A7B',
+    borderRadius: 8,
+  },
+  todayCell: {
+    backgroundColor: '#E8D4E1',
+    borderRadius: 8,
+  },
+  pastCell: {
+    opacity: 0.3,
+  },
+  invalidCell: {
+    backgroundColor: '#fff9e6',
+    borderRadius: 8,
+  },
+  calendarDayText: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
+  },
+  selectedDayText: {
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  todayDayText: {
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  pastDayText: {
+    color: '#999',
+  },
+  invalidDayText: {
+    color: '#FF9800',
+  },
+  otherMonthText: {
+    color: '#ccc',
+  },
+  todayDot: {
+    position: 'absolute',
+    bottom: 4,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#875A7B',
+  },
+  calendarFooter: {
+    padding: 16,
+    backgroundColor: '#f9f9f9',
+    borderTopWidth: 1,
+    borderTopColor: '#eee',
+  },
+  calendarHint: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'center',
   },
 });
