@@ -117,11 +117,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const memoizedOrderItems = useMemo(() => {
     return orderItems.map((item, index) => ({
       ...item,
-      itemKey: item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`,
+      itemKey: item.lot_id ? `${item.id}-lot-${item.id}-${index}` : `${item.id}-nolot-${index}`,
       displayPrice: item.lst_price || 0,
       displayTotal: item.total || (item.quantity * (item.lst_price || 0)),
     }));
-  }, [orderItems.length]); // Only depend on length, not content
+  }, [orderItems]); // Depend on full orderItems to catch quantity/price changes
 
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
@@ -135,6 +135,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [showLotModal, setShowLotModal] = useState(false);
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
+  const [isKeypadMinimized, setIsKeypadMinimized] = useState(false);
 
   // � Discount-related state
   const [customerDiscountRules, setCustomerDiscountRules] = useState<CustomerDiscountRule[]>([]);
@@ -959,6 +960,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   }, [selectedItemKey, memoizedOrderItems, orderItems, dispatch]);
 
+  // Toggle keypad minimize state
+  const toggleKeypadMinimize = useCallback(() => {
+    setIsKeypadMinimized(prev => !prev);
+  }, []);
+
   // 🚀 Memoized keypad button component for better performance
   const KeypadButton = React.memo(({ text, onPress }: { text: string; onPress: () => void }) => (
     <TouchableOpacity style={styles.keypadButton} onPress={onPress}>
@@ -1382,6 +1388,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       handleItemPress(item, index);
     }, [item.id, item.lot_id, index]); // More specific dependencies
 
+    // Calculate total from current item values
+    const itemTotal = item.total || (item.quantity * (item.lst_price || 0));
+
     return (
       <TouchableOpacity
         style={[
@@ -1429,16 +1438,26 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           styles.itemTotal,
           isFreeItem && styles.freeItemText,
         ]}>
-          {(item.total || (item.quantity * (item.lst_price || 0))).toFixed(2)}
+          {itemTotal.toFixed(2)}
         </Text>
       </TouchableOpacity>
+    );
+  }, (prevProps, nextProps) => {
+    // Custom comparison function to properly detect changes
+    return (
+      prevProps.item.id === nextProps.item.id &&
+      prevProps.item.quantity === nextProps.item.quantity &&
+      prevProps.item.lst_price === nextProps.item.lst_price &&
+      prevProps.item.total === nextProps.item.total &&
+      prevProps.item.lot_id === nextProps.item.lot_id &&
+      prevProps.index === nextProps.index
     );
   });
 
   // 🚀 Optimized render function with memoization
   const renderOrderItem = useCallback(({ item, index }: { item: any; index: number }) => (
     <OrderItemComponent item={item} index={index} />
-  ), [selectedItemKey]);
+  ), []);
 
   // 🚀 Optimized keyExtractor
   const keyExtractor = useCallback((item: any, index: number) => getItemKey(item, index), []);
@@ -1538,6 +1557,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           data={memoizedOrderItems}
           keyExtractor={keyExtractor}
           renderItem={renderOrderItem}
+          extraData={selectedItemKey}
           showsVerticalScrollIndicator={false}
           // 🚀 Enhanced performance optimizations for refund stability
           removeClippedSubviews={true}
@@ -1644,7 +1664,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             <Text style={[
               styles.actionButtonText,
               showMoreDropdown && styles.selectedActionButtonText,
-            ]}> More..</Text>
+            ]}></Text>
+          </TouchableOpacity>
+
+          {/* Minimize Toggle Button */}
+          <TouchableOpacity
+            style={[
+              styles.actionButtonContainer,
+              styles.minimizeButtonContainer,
+            ]}
+            onPress={toggleKeypadMinimize}
+          >
+            <Text style={styles.minimizeButtonText}>
+              {isKeypadMinimized ? '▲' : '▼'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -1673,6 +1706,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
         {/* Keypad */}
         <View style={styles.keypadContainer}>
+          {!isKeypadMinimized && (
           <View style={styles.keypadGrid}>
             {/* Numbers */}
             <View style={styles.numbersSection}>
@@ -1777,6 +1811,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               </TouchableOpacity>
             </View>
           </View>
+          )}
 
           {/* Pay Button */}
           <TouchableOpacity
@@ -1902,17 +1937,17 @@ const styles = StyleSheet.create({
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 16,
+    padding: 5,
     borderTopWidth: 2,
     borderTopColor: '#dee2e6',
     backgroundColor: '#fff',
   },
   totalLabel: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: 'bold',
   },
   totalAmount: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: 'bold',
     color: '#875A7B',
   },
@@ -1950,7 +1985,7 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     backgroundColor: '#fff',
-    paddingBottom: 16,
+    paddingBottom: 5,
   },
   actionButtons: {
     flexDirection: 'row',
@@ -1963,8 +1998,8 @@ const styles = StyleSheet.create({
   },
   actionButtonContainer: {
     backgroundColor: '#f8f9fa',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 2,
+    paddingHorizontal: 5,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#dee2e6',
@@ -1974,12 +2009,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   customerButton: {
-    flex: 1,
+    flex: 2,
     marginRight: 4,
-    maxWidth: '50%',
   },
   fixedWidthButton: {
-    minWidth: 80,
+    minWidth: 70,
     flex: 0,
     marginLeft: 4,
   },
@@ -2008,9 +2042,11 @@ const styles = StyleSheet.create({
   },
   keypadContainer: {
     padding: 8,
+    paddingTop: 4,
   },
   keypadGrid: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
   },
   numbersSection: {
     flex: 3,
@@ -2019,36 +2055,52 @@ const styles = StyleSheet.create({
   },
   keypadCell: {
     width: '33.33%',
-    padding: 4,
+    padding: 7,
   },
   keypadButton: {
     backgroundColor: '#f8f9fa',
-    padding: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#dee2e6',
+    minHeight: 44,
   },
   keypadButtonText: {
-    fontSize: 20,
+    fontSize: 18,
     color: '#212529',
+    fontWeight: '600',
+  },
+  minimizeButtonText: {
+    fontSize: 20,
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  minimizeButtonContainer: {
+    minWidth: 50,
+    paddingHorizontal: 8,
   },
   rightColumnButtons: {
     flex: 1,
-    marginLeft: 8,
-    justifyContent: 'flex-start',
+    marginLeft: 6,
+    justifyContent: 'space-between',
     alignItems: 'stretch',
   },
   modeButton: {
     backgroundColor: '#f8f9fa',
-    padding: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
-    marginBottom: 8,
+    marginBottom: 3,
     borderWidth: 1,
     borderColor: '#dee2e6',
+    minHeight: 44,
+    flexDirection: 'row',
+    gap: 4,
   },
   activeModeButton: {
     backgroundColor: '#875A7B',
@@ -2058,8 +2110,9 @@ const styles = StyleSheet.create({
     borderColor: '#dee2e6',
   },
   modeButtonText: {
-    fontSize: 16,
+    fontSize: 14,
     color: '#212529',
+    fontWeight: '600',
   },
   disabledModeButtonText: {
     color: '#6c757d',
@@ -2069,11 +2122,13 @@ const styles = StyleSheet.create({
   },
   payButton: {
     backgroundColor: '#00205B',
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
     marginTop: 8,
+    minHeight: 52,
   },
   payButtonDisabled: {
     backgroundColor: '#cccccc',
@@ -2088,34 +2143,39 @@ const styles = StyleSheet.create({
   },
   removeButton: {
     backgroundColor: '#dc3545',
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
-    marginBottom: 8,
+    marginBottom: 3,
     flexDirection: 'row',
+    minHeight: 44,
+    gap: 6,
   },
   removeButtonDisabled: {
     backgroundColor: '#cccccc',
   },
   removeButtonText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#ffffff',
     fontWeight: 'bold',
-    marginLeft: 8,
+    marginRight: 8,
   },
   clearButton: {
     backgroundColor: '#ffc107',
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
-    marginBottom: 8,
+    marginBottom: 3,
     borderWidth: 1,
     borderColor: '#dee2e6',
+    minHeight: 44,
   },
   clearButtonText: {
-    fontSize: 16,
+    fontSize: 14,
     color: '#212529',
     fontWeight: 'bold',
   },

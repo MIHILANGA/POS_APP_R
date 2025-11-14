@@ -1757,11 +1757,52 @@ const ProductScreen = ({ route, navigation }: any) => {
   const handleAdd = useCallback((id: number) => {
     // Find product in filtered list for faster lookup
     const product = filteredProducts.find(p => p.id === id);
-    if (product) {
-      // Use optimized product press handler
+    if (!product) {
+      return;
+    }
+
+    // Get existing items for this product
+    const existingItems = currentItems.filter(item => item.id === id);
+    
+    if (existingItems.length === 0) {
+      // No existing items, add new item with quantity 1
+      const newItem = {
+        id: product.id,
+        name: product.name,
+        quantity: 1,
+        lst_price: product.lst_price || 0,
+        total: product.lst_price || 0,
+        image_128: product.image_128,
+        tracking: product.tracking,
+        lot_id: null,
+        lot_name: null,
+      };
+      
+      const updatedItems = [...currentItems, newItem];
+      dispatch(setCurrentItems(updatedItems));
+      
+      // Update quantities display
+      setQuantities(prev => ({ ...prev, [id]: 1 }));
+    } else if (existingItems.length === 1) {
+      // One existing item, increase quantity by 1
+      const item = existingItems[0];
+      const updatedItems = currentItems.map(orderItem =>
+        orderItem.id === id && orderItem.lot_id === item.lot_id
+          ? { ...orderItem, quantity: orderItem.quantity + 1, total: (orderItem.quantity + 1) * orderItem.lst_price }
+          : orderItem
+      );
+      dispatch(setCurrentItems(updatedItems));
+      
+      // Update quantities display
+      const newTotalQuantity = updatedItems
+        .filter(orderItem => orderItem.id === id)
+        .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+      setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
+    } else {
+      // Multiple items (different lots), open modal to let user choose
       handleProductPress(product);
     }
-  }, [filteredProducts, handleProductPress]);
+  }, [filteredProducts, currentItems, dispatch, handleProductPress]);
 
   // 🚀 Optimized remove product handler with batched updates
   const handleRemove = useCallback((id: number) => {
@@ -1820,13 +1861,23 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log(`📦 Product "${item.name}": Lot Total=${item.qty_available}, Original=${(item as any).original_qty_available || 0}`);
     }
 
+    const handleCardPress = useCallback(() => {
+      if (isAvailable) {
+        handleProductPress(item);
+      }
+    }, [isAvailable, item.id]);
+
+    const handleMinusPress = useCallback(() => {
+      handleRemove(item.id);
+    }, [item.id]);
+
+    const handlePlusPress = useCallback(() => {
+      handleAdd(item.id);
+    }, [item.id]);
+
     return (
       <TouchableOpacity
-        onPress={() => {
-          if (isAvailable) {
-            handleProductPress(item);
-          }
-        }}
+        onPress={handleCardPress}
         style={[
           styles.productCard,
           isSelected && styles.selectedProduct,
@@ -1902,7 +1953,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         <View style={styles.qtyRow}>
           <TouchableOpacity
-            onPress={() => handleRemove(item.id)}
+            onPress={handleMinusPress}
             style={[
               styles.qtyButton,
               !isAvailable && styles.disabledButton,
@@ -1920,7 +1971,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           </Text>
 
           <TouchableOpacity
-            onPress={() => handleAdd(item.id)}
+            onPress={handlePlusPress}
             style={[
               styles.qtyButton,
               !isAvailable && styles.disabledButton,
@@ -1931,6 +1982,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
+    );
+  }, (prevProps, nextProps) => {
+    // Custom comparison to ensure re-render when quantity changes
+    return (
+      prevProps.item.id === nextProps.item.id &&
+      prevProps.quantity === nextProps.quantity &&
+      prevProps.item.qty_available === nextProps.item.qty_available
     );
   });
 
