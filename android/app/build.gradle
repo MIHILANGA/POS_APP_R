@@ -79,7 +79,7 @@ android {
 
     namespace "com.newapp"
     defaultConfig {
-        applicationId "com.newapp"
+        applicationId "com.newapp.richi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -117,3 +117,6 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Add vector icons fonts
+apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")

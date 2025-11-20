@@ -75,6 +75,12 @@ type RouteOrderDetails = {
     subtotal: number;
     total: number;
   } | null;
+  // 💰 Add manual discount (total bill discount)
+  manualDiscount?: {
+    type: 'percentage' | 'amount';
+    percentage: number;
+    amount: number;
+  } | null;
   items: Array<{
     id: number;
     name: string;
@@ -917,9 +923,19 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
                 <div style="padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid #000;">
                   <p style="margin: 0 0 8px 0; color: #000; font-weight: bold;">🎉 Discount Applied!</p>
-                  <p style="margin: 0; color: #000;"><strong>Subtotal:</strong> LKR ${(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}</p>
+                  <p style="margin: 0; color: #000;"><strong>Subtotal:</strong> LKR ${(displayData.amountTotal + orderDetails.discountInfo.discountAmount + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</p>
                   <p style="margin: 0; color: #000;"><strong>Customer Discount (${orderDetails.discountInfo.discountPercentage.toFixed(1)}%):</strong> -LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</p>
-                  <p style="margin: 8px 0 0 0; color: #000; font-weight: bold;">You Saved: LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</p>
+                  ${orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
+                    <p style="margin: 0; color: #000;"><strong>Bill Discount (${orderDetails.manualDiscount.percentage.toFixed(1)}%):</strong> -LKR ${orderDetails.manualDiscount.amount.toFixed(2)}</p>
+                  ` : ''}
+                  <p style="margin: 8px 0 0 0; color: #000; font-weight: bold;">You Saved: LKR ${(orderDetails.discountInfo.discountAmount + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</p>
+                </div>
+                ` : orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
+                <div style="padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid #2196f3;">
+                  <p style="margin: 0 0 8px 0; color: #000; font-weight: bold;">💰 Bill Discount Applied!</p>
+                  <p style="margin: 0; color: #000;"><strong>Subtotal:</strong> LKR ${(displayData.amountTotal + orderDetails.manualDiscount.amount).toFixed(2)}</p>
+                  <p style="margin: 0; color: #000;"><strong>Bill Discount (${orderDetails.manualDiscount.percentage.toFixed(1)}%):</strong> -LKR ${orderDetails.manualDiscount.amount.toFixed(2)}</p>
+                  <p style="margin: 8px 0 0 0; color: #000; font-weight: bold;">You Saved: LKR ${orderDetails.manualDiscount.amount.toFixed(2)}</p>
                 </div>
                 ` : ''}
                 
@@ -1654,7 +1670,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.totalRow}>
                     <Text style={styles.subtotalLabel}>Subtotal</Text>
                     <Text style={styles.subtotalAmount}>
-                      LKR {(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}
+                      LKR {(displayData.amountTotal + orderDetails.discountInfo.discountAmount + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}
                     </Text>
                   </View>
                   <View style={styles.discountRow}>
@@ -1668,6 +1684,28 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View style={styles.savingsRow}>
                     <Text style={styles.savingsText}>
                       🎉 You Saved: LKR {orderDetails.discountInfo.discountAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                </>
+              )}
+              
+              {/* 💰 Show manual discount (total bill discount) if available */}
+              {orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 && (
+                <>
+                  {!orderDetails?.discountInfo && (
+                    <View style={styles.totalRow}>
+                      <Text style={styles.subtotalLabel}>Subtotal</Text>
+                      <Text style={styles.subtotalAmount}>
+                        LKR {(displayData.amountTotal + orderDetails.manualDiscount.amount).toFixed(2)}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.discountRow}>
+                    <Text style={styles.discountLabel}>
+                      Bill Discount ({orderDetails.manualDiscount.percentage.toFixed(1)}%)
+                    </Text>
+                    <Text style={styles.discountAmount}>
+                      -LKR {orderDetails.manualDiscount.amount.toFixed(2)}
                     </Text>
                   </View>
                 </>

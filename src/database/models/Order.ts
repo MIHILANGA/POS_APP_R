@@ -37,6 +37,12 @@ export default class Order extends Model {
   @date('created_at') createdAt!: Date;
   @date('updated_at') updatedAt!: Date;
 
+  // 💰 Manual discount fields (for pos_order_discount addon)
+  @field('discount_type') discountType!: string | null;
+  @field('discount_percentage') discountPercentage!: number;
+  @field('discount_amount') discountAmount!: number;
+  @field('subtotal_before_discount') subtotalBeforeDiscount!: number;
+
   @json('order_lines', value => value) orderLines!: any[];
   @json('payment_lines', value => value) paymentLines!: any[];
   @json('statement_ids', value => value) statementIds!: any[];

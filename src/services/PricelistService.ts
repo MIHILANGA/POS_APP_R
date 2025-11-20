@@ -322,9 +322,9 @@ class PricelistService {
     const warnings: string[] = [];
     const criticalErrors: string[] = [];
 
-    // Validate pricelists
+    // Validate pricelists - make this a warning instead of critical error
     if (pricelists.length === 0) {
-      criticalErrors.push('No pricelists found');
+      warnings.push('No pricelists found - using default pricing');
     }
 
     const invalidPricelists = pricelists.filter(p => !p.id || !p.name);

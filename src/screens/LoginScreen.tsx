@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard, useColorScheme } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
 import { useNavigation } from '@react-navigation/native';
@@ -22,9 +22,10 @@ import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
 import CustomerDiscountService from '../services/CustomerDiscountService';
 
-const Separator = () => <View style={styles.separator} />;
-
 const LoginScreen = () => {
+  const colorScheme = useColorScheme(); // 🎨 Detect dark/light theme
+  const isDark = colorScheme === 'dark';
+  
   const [serverAddress, setServerAddress] = useState('');
   const [database, setDatabase] = useState('');
   const [username, setUsername] = useState('');
@@ -274,17 +275,19 @@ const LoginScreen = () => {
           source={require('./assets/odoo_logo.png')}
           style={styles.logo}
         /> */}
-        <Text style={styles.title}>Odoo POS</Text>
+        <Text style={styles.title}>🛒 Odoo POS</Text>
+        <Text style={styles.subtitle}>Point of Sale System</Text>
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={styles.label}>Server address</Text>
+        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Server address</Text>
         <View>
           <View style={styles.inputWithIcon}>
-            <ServerIcon width={20} height={20} color="#666" />
+            <ServerIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
             <TextInput
-              style={styles.inputField}
+              style={[styles.inputField, { color: isDark ? '#000000' : '#000000' }]}
               placeholder="Server address"
+              placeholderTextColor={isDark ? '#666666' : '#999999'}
               value={serverAddress}
               onChangeText={setServerAddress}
               onFocus={() => setShowServerDropdown(true)}
@@ -295,7 +298,7 @@ const LoginScreen = () => {
             <View style={styles.dropdown}>
               {serverHistory.map((item, idx) => (
                 <TouchableOpacity key={idx} onPress={() => { setServerAddress(item); setShowServerDropdown(false); }}>
-                  <Text style={styles.dropdownItem}>{item}</Text>
+                  <Text style={[styles.dropdownItem, { color: isDark ? '#000000' : '#000000' }]}>{item}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -304,32 +307,37 @@ const LoginScreen = () => {
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={styles.label}>Database</Text>
+        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Database</Text>
         <TouchableOpacity
           style={styles.inputWithIcon}
           onPress={fetchDatabases}
           disabled={isLoading}
         >
-          <DatabaseIcon width={20} height={20} color="#666" />
-          <Text style={[styles.databaseText, !database && styles.placeholderText]}>
+          <DatabaseIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+          <Text style={[
+            styles.databaseText, 
+            !database && styles.placeholderText,
+            { color: database ? '#000000' : (isDark ? '#666666' : '#999999') }
+          ]}>
             {database || 'Tap to select database'}
           </Text>
           {isLoading ? (
             <LoaderIcon width={20} height={20} color="#C77BAD" />
           ) : (
-            <ArrowRightIcon width={16} height={16} color="#999" />
+            <ArrowRightIcon width={16} height={16} color={isDark ? '#cccccc' : '#999'} />
           )}
         </TouchableOpacity>
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={styles.label}>Username</Text>
+        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Username</Text>
         <View>
           <View style={styles.inputWithIcon}>
-            <UserIcon width={20} height={20} color="#666" />
+            <UserIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
             <TextInput
-              style={styles.inputField}
+              style={[styles.inputField, { color: '#000000' }]}
               placeholder="Username"
+              placeholderTextColor={isDark ? '#666666' : '#999999'}
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
@@ -341,7 +349,7 @@ const LoginScreen = () => {
             <View style={styles.dropdown}>
               {usernameHistory.map((item, idx) => (
                 <TouchableOpacity key={idx} onPress={() => { setUsername(item); setShowUsernameDropdown(false); }}>
-                  <Text style={styles.dropdownItem}>{item}</Text>
+                  <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -350,12 +358,13 @@ const LoginScreen = () => {
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={styles.label}>Password</Text>
+        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Password</Text>
         <View style={styles.inputWithIcon}>
-          <LockIcon width={20} height={20} color="#666" />
+          <LockIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
           <TextInput
-            style={styles.inputField}
+            style={[styles.inputField, { color: '#000000' }]}
             placeholder="Password"
+            placeholderTextColor={isDark ? '#666666' : '#999999'}
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -366,9 +375,9 @@ const LoginScreen = () => {
             style={styles.eyeButton}
           >
             {showPassword ? (
-              <EyeOffIcon width={20} height={20} color="#666" />
+              <EyeOffIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
             ) : (
-              <EyeIcon width={20} height={20} color="#666" />
+              <EyeIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
             )}
           </TouchableOpacity>
         </View>
@@ -404,7 +413,7 @@ const LoginScreen = () => {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Database</Text>
               <TouchableOpacity onPress={() => setShowDatabaseModal(false)} style={styles.closeButton}>
-                <CloseIcon width={20} height={20} color="#666" />
+                <CloseIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
               </TouchableOpacity>
             </View>
 
@@ -416,10 +425,10 @@ const LoginScreen = () => {
                   style={styles.databaseItem}
                   onPress={() => handleDatabaseSelect(item)}
                 >
-                  <Text style={styles.databaseItemText}>{item}</Text>
+                  <Text style={[styles.databaseItemText, { color: '#000000' }]}>{item}</Text>
                 </TouchableOpacity>
               )}
-              ItemSeparatorComponent={Separator}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
               style={styles.databaseList}
             />
           </View>
@@ -432,135 +441,189 @@ const LoginScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
-    backgroundColor: 'white',
+    backgroundColor: '#F5F7FA',
   },
   logoContainer: {
     alignItems: 'center',
-    marginTop: 50,
-    marginBottom: 30,
+    marginTop: 60,
+    marginBottom: 40,
   },
   logo: {
-    width: 80,
-    height: 80,
-    marginBottom: 10,
+    width: 100,
+    height: 100,
+    marginBottom: 20,
+    borderRadius: 50,
+    shadowColor: '#875A7B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#C77BAD',
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#875A7B',
+    letterSpacing: 0.5,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: '#A0AEC0',
+    marginTop: 8,
+    fontWeight: '500',
   },
   inputContainer: {
-    marginBottom: 20,
+    marginBottom: 24,
+    paddingHorizontal: 20,
   },
   label: {
-    fontSize: 14,
-    color: '#666666',
-    marginBottom: 5,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#4A5568',
+    marginBottom: 8,
+    marginLeft: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   inputWithIcon: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 5,
-    backgroundColor: '#F9F9F9',
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+    paddingHorizontal: 16,
   },
   inputField: {
     flex: 1,
-    height: 50,
-    paddingHorizontal: 15,
+    height: 54,
+    fontSize: 16,
+    paddingHorizontal: 12,
+    color: '#2D3748',
   },
   databaseText: {
     flex: 1,
-    color: '#000000',
+    fontSize: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+    color: '#2D3748',
   },
   placeholderText: {
-    color: '#999999',
+    color: '#A0AEC0',
   },
   loginButton: {
-    backgroundColor: '#C77BAD',
-    padding: 15,
-    borderRadius: 5,
+    backgroundColor: '#875A7B',
+    padding: 16,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    marginTop: 10,
+    marginTop: 24,
+    marginHorizontal: 20,
+    shadowColor: '#875A7B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   loginButtonDisabled: {
-    backgroundColor: '#D3B3C8',
-    opacity: 0.7,
+    backgroundColor: '#CBD5E0',
+    shadowOpacity: 0.1,
   },
   loginButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   loader: {
-    marginRight: 10,
+    marginRight: 12,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContent: {
-    width: '80%',
-    backgroundColor: 'white',
-    borderRadius: 10,
+    width: '85%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     overflow: 'hidden',
     maxHeight: '70%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 15,
+    padding: 20,
+    backgroundColor: '#F7FAFC',
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E5E5',
+    borderBottomColor: '#E2E8F0',
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#C77BAD',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#875A7B',
+    letterSpacing: 0.3,
   },
   closeButton: {
-    padding: 15,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#F7FAFC',
   },
   databaseList: {
-    maxHeight: 300,
+    maxHeight: 350,
   },
   databaseItem: {
-    padding: 15,
+    padding: 18,
+    backgroundColor: '#FFFFFF',
   },
   databaseItemText: {
     fontSize: 16,
+    color: '#2D3748',
+    fontWeight: '500',
   },
   separator: {
     height: 1,
-    backgroundColor: '#E5E5E5',
+    backgroundColor: '#E2E8F0',
+    marginLeft: 18,
   },
   dropdown: {
     position: 'absolute',
-    top: 50,
+    top: 56,
     left: 0,
     right: 0,
-    backgroundColor: 'white',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
     zIndex: 10,
-    maxHeight: 150,
+    maxHeight: 200,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
   },
   dropdownItem: {
-    padding: 12,
+    padding: 14,
     fontSize: 16,
+    color: '#2D3748',
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E5E5',
+    borderBottomColor: '#F7FAFC',
   },
   eyeButton: {
-    padding: 15,
+    padding: 12,
   },
 });
 

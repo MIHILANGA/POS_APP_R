@@ -9,12 +9,14 @@ import {
   Alert,
   StatusBar,
   Platform,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CustomerListModal from '../components/CustomerListModal';
 import FreeIssueModal from '../components/FreeIssueModal';
 import RefundProductModal from '../components/RefundProductModal';
+import FreeItemSelectionModal from '../components/FreeItemSelectionModal';
 import LotNumberModal from '../components/LotNumberModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
@@ -133,9 +135,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [showMoreDropdown, setShowMoreDropdown] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [showLotModal, setShowLotModal] = useState(false);
+  const [showFreeItemSelectionModal, setShowFreeItemSelectionModal] = useState(false);
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
+  const [pendingRefundData, setPendingRefundData] = useState<{product: any, lotNumber: string, quantity: number} | null>(null);
   const [isKeypadMinimized, setIsKeypadMinimized] = useState(false);
+  
+  // 💰 Manual discount state
+  const [showManualDiscountModal, setShowManualDiscountModal] = useState(false);
+  const [manualDiscountType, setManualDiscountType] = useState<'percentage' | 'amount'>('percentage');
+  const [manualDiscountValue, setManualDiscountValue] = useState<number>(0);
+  const [manualDiscountPercentage, setManualDiscountPercentage] = useState<number>(0);
+  const [manualDiscountAmount, setManualDiscountAmount] = useState<number>(0);
 
   // � Discount-related state
   const [customerDiscountRules, setCustomerDiscountRules] = useState<CustomerDiscountRule[]>([]);
@@ -152,6 +163,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Optimized refs for avoiding unnecessary re-renders
   const customerPricingAppliedRef = useRef(false);
   const lastCustomerIdRef = useRef<number | null>(null);
+  const defaultDiscountAppliedRef = useRef(false); // 💰 Track if default 20% discount has been applied
   
   // 🔒 Add refs to track manual edits and prevent overrides
   const manuallyEditedItemsRef = useRef<Set<string>>(new Set());
@@ -306,6 +318,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     loadSavedData();
   }, []);
 
+  // Apply default 20% discount when order items change (only if no discount already applied)
+  useEffect(() => {
+    if (orderItems.length > 0 && !defaultDiscountAppliedRef.current && manualDiscountAmount === 0 && manualDiscountPercentage === 0) {
+      const subtotal = orderTotals.subtotal;
+      const defaultPercentage = 20;
+      const defaultAmount = (subtotal * defaultPercentage) / 100;
+      setManualDiscountPercentage(defaultPercentage);
+      setManualDiscountAmount(defaultAmount);
+      defaultDiscountAppliedRef.current = true; // Mark as applied
+    }
+  }, [orderItems.length, orderTotals.subtotal, manualDiscountAmount, manualDiscountPercentage]);
+
 
 
   const loadSavedData = async () => {
@@ -347,10 +371,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     return () => clearTimeout(timeoutId);
   }, [selectedCustomer?.id, hasFreeItems]); // Use selectedCustomer?.id instead of full object
-
-  // Track if customer pricing has been applied to prevent loops
-  const [_customerPricingApplied, setCustomerPricingApplied] = useState(false);
-  const [lastCustomerId, setLastCustomerId] = useState<number | null>(null);
 
   // Single customer pricing effect - consolidated and optimized
   useEffect(() => {
@@ -931,7 +951,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       sessionId,
       customer: customerData, // This should include total_due balance
       hasFreeItems, // 🆕 Pass free items status as optional info
-      // 💰 Pass discount information
+      // 💰 Pass customer discount information
       discountInfo: customerDiscount,
       orderTotals: {
         subtotal: orderTotals.subtotal,
@@ -939,6 +959,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         discountPercentage: orderTotals.discountPercentage,
         total: orderTotals.total,
       },
+      // 💰 Pass manual discount information (for total bill discount)
+      manualDiscount: manualDiscountAmount > 0 ? {
+        type: manualDiscountType,
+        percentage: manualDiscountPercentage,
+        amount: manualDiscountAmount,
+      } : null,
+      // 💰 Pass subtotal before any discounts for backend sync
+      subtotalBeforeDiscounts: subtotalBeforeDiscounts,
     });
   };
 
@@ -1170,23 +1198,42 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleRefundProductSelect = (product: any) => {
     setSelectedRefundProduct(product);
-
-    // Check if product requires lot tracking
-    if (product.tracking && product.tracking !== 'none') {
-      setShowLotModal(true);
-    } else {
-      // Add refund item directly with default quantity of 1
-      addRefundItemToOrder(product, '', 1);
-    }
+    // Always show lot modal to enter quantity (and lot number if tracked)
+    setShowLotModal(true);
   };
 
   const handleLotNumberConfirm = (lotNumber: string, quantity: number) => {
     if (selectedRefundProduct) {
-      addRefundItemToOrder(selectedRefundProduct, lotNumber, quantity);
+      // For item refunds, save data and show free item selection modal
+      // For cash refunds, directly add to order
+      if (refundType === 'item') {
+        setPendingRefundData({ product: selectedRefundProduct, lotNumber, quantity });
+        setShowFreeItemSelectionModal(true);
+      } else {
+        addRefundItemToOrder(selectedRefundProduct, lotNumber, quantity, []);
+      }
     }
   };
 
-  const addRefundItemToOrder = useCallback(async (product: any, lotNumber: string, quantity: number) => {
+  const handleFreeItemsConfirm = (selectedFreeItems: Array<{product: any, quantity: number}>) => {
+    if (pendingRefundData) {
+      addRefundItemToOrder(
+        pendingRefundData.product,
+        pendingRefundData.lotNumber,
+        pendingRefundData.quantity,
+        selectedFreeItems
+      );
+      setPendingRefundData(null);
+      setShowFreeItemSelectionModal(false);
+    }
+  };
+
+  const addRefundItemToOrder = useCallback(async (
+    product: any,
+    lotNumber: string,
+    quantity: number,
+    selectedFreeItems: Array<{product: any, quantity: number}>
+  ) => {
     try {
       console.log('🔄 Processing refund for:', {
         productId: product.odoo_id,
@@ -1196,13 +1243,26 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         lotNumber
       });
 
+      // 💰 Calculate price for cash refund with 25% discount
+      let refundPrice = product.lst_price;
+      if (refundType === 'cash') {
+        const discountPercentage = 25; // 25% discount for cash refunds
+        refundPrice = product.lst_price * (1 - discountPercentage / 100);
+        console.log('💰 Cash refund discount applied:', {
+          originalPrice: product.lst_price,
+          discountPercentage: `${discountPercentage}%`,
+          discountedPrice: refundPrice,
+          totalRefund: -(quantity * refundPrice)
+        });
+      }
+
       // Create the refund item
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: `[REFUND] ${product.name}`,
         quantity: -quantity, // Negative quantity for refund
-        lst_price: refundType === 'cash' ? product.lst_price : 0, // Price only for cash refunds
-        total: refundType === 'cash' ? -(quantity * product.lst_price) : 0, // Negative total for cash refunds
+        lst_price: refundType === 'cash' ? refundPrice : 0, // Discounted price for cash refunds
+        total: refundType === 'cash' ? -(quantity * refundPrice) : 0, // Negative total with discount for cash refunds
         image_128: product.image_128,
         lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
         lot_name: lotNumber || null,
@@ -1215,139 +1275,39 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       };
 
       let updatedItems = [...orderItems, refundItem];
-      let alertMessage = `${refundType === 'cash' ? 'Cash refund' : 'Item refund'} for ${product.name} has been added to the order.`;
+      let alertMessage = refundType === 'cash' 
+        ? `Cash refund for ${product.name} has been added to the order.\n\n💰 25% discount applied: Rs.${product.lst_price.toFixed(2)} → Rs.${refundPrice.toFixed(2)}\nRefund amount: Rs.${(quantity * refundPrice).toFixed(2)}`
+        : `Item refund for ${product.name} has been added to the order.`;
 
-      // 🆕 For ITEM REFUNDS ONLY: Add free line if stock is available
-      if (refundType === 'item') {
-        console.log('🎁 Item refund detected - checking stock for free line...');
+      // 🆕 For ITEM REFUNDS: Add selected free items from modal
+      if (refundType === 'item' && selectedFreeItems.length > 0) {
+        console.log('🎁 Adding selected free items from modal:', selectedFreeItems);
         
-        try {
-          // Check product availability from WatermelonDB (same logic as stock report)
-          const productsCollection = database.collections.get('products');
-          const lotsCollection = database.collections.get('product_lots');
-
-          const [dbProducts, allLots] = await Promise.all([
-            productsCollection.query().fetch(),
-            lotsCollection.query().fetch(),
-          ]);
-
-          // Find the product in WatermelonDB
-          const dbProduct = dbProducts.find((p: any) => 
-            (p._raw.odoo_id || p._raw.id) === product.odoo_id
-          );
-
-          if (!dbProduct) {
-            console.warn('⚠️ Product not found in mobile app database:', product.odoo_id);
-            alertMessage += '\n\nNote: Product not found in mobile database - only refund line added.';
-          } else {
-            // Calculate available quantity (same logic as ProductScreen)
-            const productId = (dbProduct as any)._raw.odoo_id || (dbProduct as any)._raw.id;
-            
-            // Get lot quantities for this product
-            const productLots = allLots.filter((lot: any) => lot._raw.product_id === productId);
-            const totalQuantityFromLots = productLots.reduce((sum: number, lot: any) => 
-              sum + (lot._raw.quantity || 0), 0
-            );
-            
-            // Use lot quantities if available, otherwise use product's qty_available
-            const availableQty = totalQuantityFromLots > 0 ? totalQuantityFromLots : ((dbProduct as any)._raw.qty_available || 0);
-            
-            console.log('📊 Stock check for free line:', {
-              productId,
-              productName: product.name,
-              requestedQty: quantity,
-              availableQty,
-              lotQuantities: totalQuantityFromLots,
-              baseQuantity: (dbProduct as any)._raw.qty_available || 0
-            });
-
-            if (availableQty >= quantity) {
-              // ✅ Stock available - add free line with available lot numbers
-              
-              // Prepare lot information for free line (use available lots, not user-entered lot)
-              let freeLotId = null;
-              let freeLotName = null;
-              let freePackLotIds = undefined;
-              
-              // If product has lot tracking and available lots exist
-              if (product.tracking && product.tracking !== 'none' && productLots.length > 0) {
-                // Sort lots by quantity (descending) to use lots with most stock first
-                const sortedLots = [...productLots].sort((a, b) => 
-                  ((b as any)._raw.quantity || 0) - ((a as any)._raw.quantity || 0)
-                );
-                
-                let remainingQty = quantity;
-                const selectedLots: any[] = [];
-                
-                // Distribute quantity across available lots
-                for (const lot of sortedLots) {
-                  if (remainingQty <= 0) break;
-                  
-                  const lotQty = (lot as any)._raw.quantity || 0;
-                  if (lotQty > 0) {
-                    const qtyToTake = Math.min(remainingQty, lotQty);
-                    selectedLots.push({
-                      lot_id: (lot as any)._raw.odoo_id || (lot as any)._raw.id,
-                      lot_name: (lot as any)._raw.name || 'Unknown Lot',
-                      quantity: qtyToTake,
-                    });
-                    remainingQty -= qtyToTake;
-                  }
-                }
-                
-                if (selectedLots.length > 0) {
-                  // Use first available lot as primary lot info
-                  freeLotId = selectedLots[0].lot_id;
-                  freeLotName = selectedLots[0].lot_name;
-                  freePackLotIds = selectedLots;
-                  
-                  console.log('📦 Using available lots for free line:', selectedLots.map(lot => 
-                    `${lot.lot_name}: ${lot.quantity}`
-                  ).join(', '));
-                }
-              }
-
-              const freeItem: OrderItem = {
-                id: product.odoo_id,
-                name: `[FREE-REFUND] ${product.name}`, // Mark as free from refund
-                quantity: quantity, // Positive quantity for free item
-                lst_price: 0, // Free items have 0 price
-                total: 0, // Free items have 0 total
-                image_128: product.image_128,
-                isFreeItem: true, // Mark this as a free item
-                ruleDescription: 'Item Refund Exchange', // Add description for tracking
-                lot_id: freeLotId, // Use available lot ID
-                lot_name: freeLotName, // Use available lot name
-                lot_qty_available: null,
-                pack_lot_ids: freePackLotIds, // Use available lot distribution
-              };
-
-              updatedItems.push(freeItem);
-              console.log('✅ Added free line for item refund:', {
-                productName: product.name,
-                quantity,
-                availableStock: availableQty,
-                refundLotNumber: lotNumber, // User-entered lot for refund
-                freeLotNumbers: freePackLotIds?.map(lot => lot.lot_name).join(', ') || 'No lots'
-              });
-
-              const lotInfo = freeLotName ? ` (Lot: ${freeLotName}${freePackLotIds && freePackLotIds.length > 1 ? ` +${freePackLotIds.length - 1} more` : ''})` : '';
-              alertMessage += `\n\n🎁 FREE LINE ADDED: +${quantity} ${product.name}${lotInfo} (Stock: ${availableQty} available)`;
-            } else {
-              // ❌ Insufficient stock - only refund line
-              console.warn('⚠️ Insufficient stock for free line:', {
-                productName: product.name,
-                requestedQty: quantity,
-                availableQty
-              });
-
-              alertMessage += `\n\n⚠️ INSUFFICIENT STOCK: Cannot add free line for ${product.name}. Available: ${availableQty}, Needed: ${quantity}. Only refund line added.`;
-            }
-          }
-        } catch (stockCheckError) {
-          console.error('❌ Error checking stock for free line:', stockCheckError);
-          alertMessage += '\n\nNote: Could not check stock availability - only refund line added.';
+        for (const freeItemSelection of selectedFreeItems) {
+          const freeProduct = freeItemSelection.product;
+          const freeQty = freeItemSelection.quantity;
+          
+          const freeItem: OrderItem = {
+            id: freeProduct.odoo_id,
+            name: `[FREE-REFUND] ${freeProduct.name}`,
+            quantity: freeQty,
+            lst_price: 0,
+            total: 0,
+            image_128: freeProduct.image_128,
+            isFreeItem: true,
+            ruleDescription: `Item Refund Exchange for ${product.name}`,
+            lot_id: null,
+            lot_name: null,
+            lot_qty_available: null,
+            pack_lot_ids: undefined,
+          };
+          
+          updatedItems.push(freeItem);
+          console.log(`✅ Added free item: ${freeProduct.name} x${freeQty}`);
         }
+        
+        const totalFreeQty = selectedFreeItems.reduce((sum, item) => sum + item.quantity, 0);
+        alertMessage += `\n\n🎁 ${selectedFreeItems.length} FREE ITEM(S) ADDED (${totalFreeQty} total qty)`;
       }
 
       // Update the order with all items (refund + free if applicable)
@@ -1375,6 +1335,64 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleMoreButtonPress = () => {
     setShowMoreDropdown(!showMoreDropdown);
+  };
+
+  // 💰 Manual discount handlers
+  const handleManualDiscountPress = () => {
+    if (orderItems.length === 0) {
+      Alert.alert('No Items', 'Please add items to the order before applying discount.');
+      return;
+    }
+    // Set default to 20% if no discount is applied yet
+    if (manualDiscountAmount === 0) {
+      setManualDiscountValue(20);
+    }
+    setShowManualDiscountModal(true);
+  };
+
+  const handleApplyManualDiscount = () => {
+    // Calculate based on subtotal before any discounts
+    const subtotal = orderTotals.subtotal;
+    
+    let discountAmount = 0;
+    let discountPercentage = 0;
+    
+    if (manualDiscountType === 'percentage') {
+      // Restrict to 20-25% range only
+      if (manualDiscountValue < 20 || manualDiscountValue > 25) {
+        Alert.alert('Invalid Percentage', 'Discount must be between 20% and 25%.');
+        return;
+      }
+      discountPercentage = manualDiscountValue;
+      discountAmount = (subtotal * manualDiscountValue) / 100;
+    } else {
+      // For amount mode, calculate equivalent percentage and check range
+      const equivalentPercentage = (manualDiscountValue / subtotal) * 100;
+      if (equivalentPercentage < 20 || equivalentPercentage > 25) {
+        const minAmount = (subtotal * 20) / 100;
+        const maxAmount = (subtotal * 25) / 100;
+        Alert.alert('Invalid Amount', `Discount must be between ${minAmount.toFixed(2)} (20%) and ${maxAmount.toFixed(2)} (25%).`);
+        return;
+      }
+      discountAmount = manualDiscountValue;
+      discountPercentage = (manualDiscountValue / subtotal) * 100;
+    }
+    
+    setManualDiscountPercentage(discountPercentage);
+    setManualDiscountAmount(discountAmount);
+    setShowManualDiscountModal(false);
+    
+    Alert.alert(
+      'Discount Applied',
+      `${discountPercentage.toFixed(2)}% discount (${discountAmount.toFixed(2)}) applied successfully.`
+    );
+  };
+
+  const handleClearManualDiscount = () => {
+    setManualDiscountValue(0);
+    setManualDiscountPercentage(0);
+    setManualDiscountAmount(0);
+    setShowManualDiscountModal(false);
   };
 
   // 🚀 Highly optimized OrderItem component for maximum FlatList performance
@@ -1463,10 +1481,28 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const keyExtractor = useCallback((item: any, index: number) => getItemKey(item, index), []);
 
   // 🚀 Memoized calculations for better performance with discount
+  const subtotalBeforeDiscounts = useMemo(() => {
+    // This is the raw subtotal before any discounts (customer or manual)
+    return orderTotals.subtotal;
+  }, [orderTotals.subtotal]);
+
   const totalAmount = useMemo(() => {
-    // Use Redux orderTotals which includes discount calculation
-    return orderTotals.total;
-  }, [orderTotals.total]);
+    // Start with subtotal, apply customer discount, then manual discount
+    let total = orderTotals.subtotal;
+    
+    // Apply customer discount
+    if (customerDiscount && customerDiscount.discountAmount > 0) {
+      total -= customerDiscount.discountAmount;
+    }
+    
+    // Apply manual discount
+    if (manualDiscountAmount > 0) {
+      total -= manualDiscountAmount;
+    }
+    
+    // Allow negative totals for refunds
+    return total;
+  }, [orderTotals.subtotal, customerDiscount, manualDiscountAmount]);
 
   const isPaymentEnabled = useMemo(() => {
     return selectedCustomer && orderItems.length > 0;
@@ -1581,19 +1617,27 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             console.warn('Scroll to index failed - preventing crash');
           }}
         />
-        {/* Subtotal */}
+        {/* Subtotal (before all discounts) */}
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Subtotal</Text>
-          <Text style={styles.totalAmount}>{orderTotals.subtotal.toFixed(2)}</Text>
+          <Text style={styles.totalAmount}>{subtotalBeforeDiscounts.toFixed(2)}</Text>
         </View>
         
-        {/* Discount Row (only show if discount is applied) */}
+        {/* 💰 Customer Discount Row */}
         {customerDiscount && customerDiscount.discountAmount > 0 && (
           <View style={styles.discountRow}>
             <Text style={styles.discountLabel}>
-              Discount ({customerDiscount.discountPercentage.toFixed(1)}%)
+              Customer Discount ({customerDiscount.discountPercentage.toFixed(1)}%)
             </Text>
             <Text style={styles.discountAmount}>-{customerDiscount.discountAmount.toFixed(2)}</Text>
+          </View>
+        )}
+        
+        {/* 💰 Manual Discount Row (Total Bill Discount) */}
+        {manualDiscountAmount > 0 && (
+          <View style={[styles.discountRow, styles.manualDiscountRow]}>
+            <Text style={styles.discountLabel}>Bill Discount ({manualDiscountPercentage.toFixed(1)}%)</Text>
+            <Text style={styles.discountAmount}>-{manualDiscountAmount.toFixed(2)}</Text>
           </View>
         )}
         
@@ -1650,6 +1694,26 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               !selectedCustomer && styles.disabledActionButtonText,
             ]}>
               {hasFreeItems ? '✓ Free' : 'Free'} {/* 🆕 Show status */}
+            </Text>
+          </TouchableOpacity>
+          
+          {/* 💰 Manual Discount button - for total bill discount */}
+          <TouchableOpacity
+            style={[
+              styles.actionButtonContainer,
+              styles.fixedWidthButton,
+              manualDiscountAmount > 0 && styles.selectedActionButton,
+            ]}
+            onPress={handleManualDiscountPress}
+          >
+            <PercentIcon width={24} height={24} color={
+              manualDiscountAmount > 0 ? '#fff' : '#875A7B'
+            } />
+            <Text style={[
+              styles.actionButtonText,
+              manualDiscountAmount > 0 && styles.selectedActionButtonText,
+            ]}>
+              {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : 'Disc'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1872,6 +1936,110 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         productName={selectedRefundProduct?.name || ''}
         hasLotTracking={selectedRefundProduct?.tracking && selectedRefundProduct.tracking !== 'none'}
       />
+
+      {/* Free Item Selection Modal (for item refunds) */}
+      <FreeItemSelectionModal
+        visible={showFreeItemSelectionModal}
+        onClose={() => {
+          setShowFreeItemSelectionModal(false);
+          setPendingRefundData(null);
+        }}
+        onConfirm={handleFreeItemsConfirm}
+        refundedProduct={pendingRefundData?.product || null}
+        refundQuantity={pendingRefundData?.quantity || 0}
+      />
+
+      {/* 💰 Manual Discount Modal */}
+      {showManualDiscountModal && (
+        <View style={styles.modalOverlay}>
+          <View style={styles.discountModalContainer}>
+            <Text style={styles.discountModalTitle}>Apply Discount</Text>
+            
+            <View style={styles.discountTypeSelector}>
+              <TouchableOpacity
+                style={[
+                  styles.discountTypeButton,
+                  manualDiscountType === 'percentage' && styles.discountTypeButtonActive,
+                ]}
+                onPress={() => setManualDiscountType('percentage')}
+              >
+                <Text style={[
+                  styles.discountTypeButtonText,
+                  manualDiscountType === 'percentage' && styles.discountTypeButtonTextActive,
+                ]}>Percentage (%)</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={[
+                  styles.discountTypeButton,
+                  manualDiscountType === 'amount' && styles.discountTypeButtonActive,
+                ]}
+                onPress={() => setManualDiscountType('amount')}
+              >
+                <Text style={[
+                  styles.discountTypeButtonText,
+                  manualDiscountType === 'amount' && styles.discountTypeButtonTextActive,
+                ]}>Amount (Rs.)</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.discountInputContainer}>
+              <Text style={styles.discountInputLabel}>
+                {manualDiscountType === 'percentage' ? 'Discount Percentage' : 'Discount Amount'}
+              </Text>
+              <TextInput
+                style={styles.discountInput}
+                keyboardType="numeric"
+                placeholder={manualDiscountType === 'percentage' ? 'Enter percentage (20-25)' : 'Enter amount'}
+                value={manualDiscountValue > 0 ? manualDiscountValue.toString() : ''}
+                onChangeText={(text) => {
+                  const value = parseFloat(text) || 0;
+                  setManualDiscountValue(value);
+                }}
+                autoFocus
+              />
+            </View>
+
+            <View style={styles.discountModalInfo}>
+              <Text style={styles.discountModalInfoText}>
+                Current Total: {subtotalBeforeDiscounts.toFixed(2)}
+              </Text>
+              {manualDiscountValue > 0 && (
+                <Text style={styles.discountModalInfoText}>
+                  Discount: {manualDiscountType === 'percentage'
+                    ? ((subtotalBeforeDiscounts * manualDiscountValue) / 100).toFixed(2)
+                    : manualDiscountValue.toFixed(2)}
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.discountModalButtons}>
+              <TouchableOpacity
+                style={[styles.discountModalButton, styles.discountModalButtonCancel]}
+                onPress={() => setShowManualDiscountModal(false)}
+              >
+                <Text style={styles.discountModalButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              
+              {manualDiscountAmount > 0 && (
+                <TouchableOpacity
+                  style={[styles.discountModalButton, styles.discountModalButtonClear]}
+                  onPress={handleClearManualDiscount}
+                >
+                  <Text style={styles.discountModalButtonText}>Clear</Text>
+                </TouchableOpacity>
+              )}
+              
+              <TouchableOpacity
+                style={[styles.discountModalButton, styles.discountModalButtonApply]}
+                onPress={handleApplyManualDiscount}
+              >
+                <Text style={styles.discountModalButtonText}>Apply</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -2259,6 +2427,124 @@ const styles = StyleSheet.create({
   freeItemText: {
     color: '#28a745',
     fontWeight: '500',
+  },
+  // 💰 Manual discount styles
+  manualDiscountRow: {
+    backgroundColor: '#e3f2fd',
+    borderLeftWidth: 4,
+    borderLeftColor: '#2196f3',
+  },
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  discountModalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 24,
+    width: '85%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  discountModalTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    marginBottom: 20,
+    textAlign: 'center',
+    color: '#333',
+  },
+  discountTypeSelector: {
+    flexDirection: 'row',
+    marginBottom: 20,
+    gap: 10,
+  },
+  discountTypeButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#dee2e6',
+    backgroundColor: '#f8f9fa',
+    alignItems: 'center',
+  },
+  discountTypeButtonActive: {
+    backgroundColor: '#875A7B',
+    borderColor: '#875A7B',
+  },
+  discountTypeButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#495057',
+  },
+  discountTypeButtonTextActive: {
+    color: '#fff',
+  },
+  discountInputContainer: {
+    marginBottom: 20,
+  },
+  discountInputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+    color: '#495057',
+  },
+  discountInput: {
+    borderWidth: 1,
+    borderColor: '#ced4da',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    fontSize: 16,
+    backgroundColor: '#fff',
+  },
+  discountModalInfo: {
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 20,
+  },
+  discountModalInfoText: {
+    fontSize: 14,
+    color: '#495057',
+    marginBottom: 4,
+  },
+  discountModalButtons: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  discountModalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discountModalButtonCancel: {
+    backgroundColor: '#6c757d',
+  },
+  discountModalButtonClear: {
+    backgroundColor: '#ffc107',
+  },
+  discountModalButtonApply: {
+    backgroundColor: '#28a745',
+  },
+  discountModalButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
 

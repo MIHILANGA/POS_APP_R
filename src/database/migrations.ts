@@ -131,5 +131,31 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 27 to 28: Add manual discount fields to orders table
+    {
+      toVersion: 28,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'discount_type', type: 'string', isOptional: true},
+            {name: 'discount_percentage', type: 'number', isOptional: true},
+            {name: 'discount_amount', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    // Migration from version 28 to 29: Add subtotal_before_discount field to orders table
+    {
+      toVersion: 29,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'subtotal_before_discount', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

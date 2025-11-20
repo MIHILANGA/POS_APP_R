@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 27, // 🚀 Increment version for check_image field
+  version: 29, // 💰 Increment version for subtotal_before_discount field
   tables: [
     tableSchema({
       name: 'journals',
@@ -125,6 +125,12 @@ export default appSchema({
         {name: 'payment_lines', type: 'string'}, // JSON
         {name: 'statement_ids', type: 'string'}, // JSON
         {name: 'day_outstanding', type: 'number', isOptional: true}, // 🚀 Add outstanding amount at order time
+        // 💰 Manual discount fields (for pos_order_discount addon)
+        {name: 'discount_type', type: 'string', isOptional: true},
+        {name: 'discount_percentage', type: 'number', isOptional: true},
+        {name: 'discount_amount', type: 'number', isOptional: true},
+        {name: 'subtotal_before_discount', type: 'number', isOptional: true},
+        {name: 'subtotal_before_discount', type: 'number', isOptional: true},
       ],
     }),
     tableSchema({

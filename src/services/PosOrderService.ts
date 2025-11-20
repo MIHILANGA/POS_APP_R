@@ -102,6 +102,11 @@ export class PosOrderService {
           orderRecord.isSynced = false;
           orderRecord.needsSync = true;
           orderRecord.dayOutstanding = dayOutstanding; // 🚀 Store outstanding amount at order time
+          // 💰 Store manual discount fields (for pos_order_discount addon)
+          orderRecord.discountType = orderData.discount_type || null;
+          orderRecord.discountPercentage = orderData.discount_percentage || 0;
+          orderRecord.discountAmount = orderData.discount_amount || 0;
+          orderRecord.subtotalBeforeDiscount = orderData.subtotal_before_discount || 0;
           orderRecord.createdAt = new Date();
           orderRecord.updatedAt = new Date();
         });

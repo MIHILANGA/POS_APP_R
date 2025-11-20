@@ -107,6 +107,13 @@ export class PaymentMethodService {
       return paymentMethodData.result;
 
     } catch (error) {
+      // Check if it's a session error - don't log as error since it's expected when not logged in
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes('Session not found') || errorMessage.includes('session')) {
+        console.log('ℹ️ No active session - payment methods will use local cache');
+        return [];
+      }
+      
       console.error('❌ Error fetching payment methods from Odoo:', error);
       throw error;
     }
@@ -237,7 +244,13 @@ export class PaymentMethodService {
       return storedMethods;
 
     } catch (error) {
-      console.error('❌ Error in fetchAndStorePaymentMethods:', error);
+      // Check if it's a session error - don't log as error since it's expected when not logged in
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes('Session not found') || errorMessage.includes('session')) {
+        console.log('ℹ️ No active session - using local payment methods');
+      } else {
+        console.error('❌ Error in fetchAndStorePaymentMethods:', error);
+      }
 
       // Fallback: try to get from local DB
       console.log('🔄 Falling back to local payment methods...');

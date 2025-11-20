@@ -104,8 +104,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const register = route.params?.register;
   const sessionId = route.params?.sessionId;
   const customer = route.params?.customer; // 🆕 Extract customer data
-  const discountInfo = route.params?.discountInfo; // 💰 Extract discount information
+  const discountInfo = route.params?.discountInfo; // 💰 Extract customer discount information
   const orderTotals = route.params?.orderTotals; // 💰 Extract order totals with discount
+  const manualDiscount = route.params?.manualDiscount; // 💰 Extract manual discount (total bill discount)
+  const subtotalBeforeDiscounts = route.params?.subtotalBeforeDiscounts; // 💰 Extract subtotal before any discounts
 
   // Helper function to safely get customer outstanding amount
   const getCustomerOutstanding = (customerData: any): number => {
@@ -935,6 +937,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         totalAmount: totalAmount,
         partnerId: customer?.id || null,
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer',
+        // 💰 Add manual discount fields for pos_order_discount addon
+        discount_type: manualDiscount?.type === 'percentage' ? 'percentage' : 'amount',
+        discount_percentage: manualDiscount?.percentage || 0,
+        discount_amount: manualDiscount?.amount || 0,
+        subtotal_before_discount: subtotalBeforeDiscounts || totalAmount,
       };
 
         console.log('💾 Complete Order Data Being Created:', {
@@ -1024,6 +1031,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             // 💰 Add discount information to receipt
             discountInfo: discountInfo || null,
             orderTotals: orderTotals || null,
+            // 💰 Add manual discount (total bill discount) to receipt
+            manualDiscount: manualDiscount || null,
             items: orderData.items.map(item => ({
               id: item.id,
               name: item.name,

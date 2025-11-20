@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, BackHandler, Dimensions, StatusBar, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, Dimensions, StatusBar, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1019,17 +1019,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // Hardware back button handler
   useEffect(() => {
-    const handleBackPress = () => {
-      Alert.alert(
-        'Session Active',
-        'You cannot go back while a session is active. Please close the session first.',
-        [{ text: 'OK' }]
-      );
-      return true; // Prevent default back behavior
-    };
-
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', handleBackPress);
-    return () => backHandler.remove();
+    // Removed session closing check and blocking Alert for customer outstanding
+    // Default back behavior restored
   }, []);
 
   // Initial load - run when component mounts or session changes
@@ -1496,6 +1487,18 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // Handle closing register with sync validation
   const handleCloseRegister = async () => {
+        // Prevent closing session before 5pm
+        const now = new Date();
+        const currentHour = now.getHours();
+        if (currentHour < 17) {
+          Alert.alert(
+            'Session Closing Restricted',
+            'You cannot close the session before 5:00 PM.',
+            [{ text: 'OK' }]
+          );
+          setClosing(false);
+          return;
+        }
     setClosing(true);
     try {
       // 1. Check internet connection first
@@ -1510,23 +1513,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 2. Check for customers with outstanding amounts
-      console.log('🔍 Checking for customers with outstanding amounts in session route before closing session...');
-      const outstandingCheck = await CustomerService.checkCustomersWithOutstanding();
-      
-      if (outstandingCheck.hasOutstanding) {
-        const outstandingList = outstandingCheck.outstandingCustomers
-          .map(customer => `• ${customer.name}: LKR.${customer.total_due?.toFixed(2) || '0.00'}`)
-          .join('\n');
-        
-        Alert.alert(
-          'Cannot Close Session',
-          `Session cannot be closed because the following customers in your assigned route have outstanding amounts:\n\n${outstandingList}\n\nPlease resolve all outstanding amounts before closing the session.`,
-          [{ text: 'OK' }]
-        );
-        setClosing(false);
-        return;
-      }
+      // 2. Removed block for customers with outstanding amounts. Session can be closed regardless of outstanding.
 
       // 3. Check for unsynced data
       console.log('🔍 Checking for unsynced data before closing session...');
@@ -2446,86 +2433,98 @@ const ProductScreen = ({ route, navigation }: any) => {
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
       <View style={styles.container}>
-        {/* Header Section - Responsive */}
+        {/* Modern Header Section with Enhanced Design */}
         <View style={styles.header}>
-        <View style={[styles.headerLeft, { flex: 1, minWidth: 0 }]}>
-          <TouchableOpacity
-            style={[styles.closeSessionButton, isSmallScreen && styles.closeSessionButtonSmall]}
-            onPress={() => setShowCloseModal(true)}
-          >
-            <Text style={[styles.closeSessionButtonText, isSmallScreen && styles.closeSessionButtonTextSmall]}>
-              {isSmallScreen ? 'Close' : 'Close Session'}
-            </Text>
-          </TouchableOpacity>
-          
-          <View style={styles.userInfoContainer}>
-            <Text style={[styles.cashierName, isSmallScreen && styles.cashierNameSmall]} numberOfLines={1}>
-              hi, {username}
-            </Text>
+          {/* Left Section: Session & User Info */}
+          <View style={[styles.headerLeft, { flex: 1, minWidth: 0 }]}>
+            <TouchableOpacity
+              style={[styles.closeSessionButton, isSmallScreen && styles.closeSessionButtonSmall]}
+              onPress={() => setShowCloseModal(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.closeSessionButtonText, isSmallScreen && styles.closeSessionButtonTextSmall]}>
+                {isSmallScreen ? '🔒' : '🔒 Close'}
+              </Text>
+            </TouchableOpacity>
             
-            {/* Status indicators - show conditionally based on screen size */}
-            <View style={styles.statusContainer}>
-              {refreshing && isOnline && (
-                <View style={[styles.syncingIndicator, isSmallScreen && styles.indicatorSmall]}>
-                  <ActivityIndicator size="small" color="#fff" />
-                  {!isSmallScreen && <Text style={styles.syncingText}>Syncing...</Text>}
-                </View>
+            <View style={styles.userInfoContainer}>
+              <View style={styles.userInfoRow}>
+                <Text style={[styles.cashierName, isSmallScreen && styles.cashierNameSmall]} numberOfLines={1}>
+                  👋 Hi, <Text style={styles.cashierNameBold}>{username}</Text>
+                </Text>
+                
+                {/* Status indicators - show conditionally based on screen size */}
+                {(refreshing || preloadingStatus) && (
+                  <View style={styles.statusContainer}>
+                    {refreshing && isOnline && (
+                      <View style={[styles.syncingIndicator, isSmallScreen && styles.indicatorSmall]}>
+                        <ActivityIndicator size="small" color="#fff" />
+                        {!isSmallScreen && <Text style={styles.syncingText}>Syncing...</Text>}
+                      </View>
+                    )}
+                    {preloadingStatus && isOnline && !refreshing && (
+                      <View style={[styles.preloadingIndicator, isSmallScreen && styles.indicatorSmall]}>
+                        <ActivityIndicator size="small" color="#fff" />
+                        {!isSmallScreen && <Text style={styles.preloadingText}>{preloadingStatus}</Text>}
+                      </View>
+                    )}
+                  </View>
+                )}
+              </View>
+              
+              {/* Last sync time - only show on larger screens */}
+              {lastSyncTime && !refreshing && !isSmallScreen && (
+                <Text style={styles.lastSyncText} numberOfLines={1}>
+                  🕐 Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
+                    hour: '2-digit', 
+                    minute: '2-digit' 
+                  })}
+                </Text>
               )}
-              {preloadingStatus && isOnline && !refreshing && (
-                <View style={[styles.preloadingIndicator, isSmallScreen && styles.indicatorSmall]}>
-                  <ActivityIndicator size="small" color="#fff" />
-                  {!isSmallScreen && <Text style={styles.preloadingText}>{preloadingStatus}</Text>}
-                </View>
+            </View>
+          </View>
+          
+          {/* Right Section: Status & Actions */}
+          <View style={styles.headerRight}>
+            {/* Online/Offline Status Indicator */}
+            <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
+              <View style={[
+                styles.connectionDot, 
+                { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
+              ]} />
+              {!isSmallScreen && (
+                <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
+                  {isOnline ? 'Online' : 'Offline'}
+                </Text>
               )}
             </View>
             
-            {/* Last sync time - only show on larger screens or when not syncing */}
-            {lastSyncTime && !refreshing && !isSmallScreen && (
-              <Text style={styles.lastSyncText} numberOfLines={1}>
-                Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
-                  hour: '2-digit', 
-                  minute: '2-digit' 
-                })}
-              </Text>
-            )}
+            <TouchableOpacity
+              style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
+              onPress={() => setShowTargetsModal(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.orderSummaryText, isSmallScreen && styles.orderSummaryTextSmall]}>🎯</Text>
+              {orderItems.length > 0 && (
+                <View style={[styles.badge, isSmallScreen && styles.badgeSmall]}>
+                  <Text style={[styles.badgeText, isSmallScreen && styles.badgeTextSmall]}>{orderItems.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.menuIcon, isSmallScreen && styles.menuIconSmall]} 
+              onPress={() => setShowActionModal(true)}
+              activeOpacity={0.8}
+            >
+              <MenuIcon width={isSmallScreen ? 20 : 24} height={isSmallScreen ? 20 : 24} color="#875A7B" />
+            </TouchableOpacity>
           </View>
         </View>
-        
-        <View style={styles.headerRight}>
-          {/* Online/Offline Status Indicator */}
-          <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
-            <View style={[
-              styles.connectionDot, 
-              { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
-            ]} />
-            {!isSmallScreen && (
-              <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
-                {isOnline ? '' : ''}
-              </Text>
-            )}
-          </View>
-          
-          <TouchableOpacity
-            style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
-            onPress={() => setShowTargetsModal(true)}
-          >
-            <Text style={[styles.orderSummaryText, isSmallScreen && styles.orderSummaryTextSmall]}>T</Text>
-            {orderItems.length > 0 && (
-              <View style={[styles.badge, isSmallScreen && styles.badgeSmall]}>
-                <Text style={[styles.badgeText, isSmallScreen && styles.badgeTextSmall]}>{orderItems.length}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.menuIcon, isSmallScreen && styles.menuIconSmall]} 
-            onPress={() => setShowActionModal(true)}
-          >
-            <MenuIcon width={isSmallScreen ? 20 : 24} height={isSmallScreen ? 20 : 24} color="#875A7B" />
-          </TouchableOpacity>
-        </View>
-      </View>
 
-      <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Products</Text>
+        {/* Products Title with Elegant Design */}
+        <View style={styles.titleContainer}>
+          <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>🛍️ Products</Text>
+        </View>
       {/* <Text style={styles.info}>Register: {register.name}</Text>
       <Text style={styles.info}>Session ID: {sessionId}</Text> */}
 
@@ -2974,6 +2973,16 @@ const ProductScreen = ({ route, navigation }: any) => {
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Direct Payment</Text>
             </TouchableOpacity>
+
+            {/* <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('TodaysOrders');
+              }}
+            >
+            <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Today Orders</Text>
+            </TouchableOpacity> */}
 
             <TouchableOpacity
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
@@ -3513,17 +3522,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    elevation: 2,
+    borderBottomColor: '#e9ecef',
+    elevation: 3,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    // Ensure header is always visible above other content
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
     zIndex: 10,
   },
   headerLeft: {
@@ -3539,16 +3547,22 @@ const styles = StyleSheet.create({
   },
   closeSessionButton: {
     backgroundColor: '#dc3545',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
+    elevation: 1,
+    shadowColor: '#dc3545',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
   },
   closeSessionButtonText: {
     fontSize: 14,
     color: '#fff',
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   syncButton: {
     backgroundColor: '#f8f9fa',
@@ -3581,37 +3595,54 @@ const styles = StyleSheet.create({
   syncButtonTextSmall: {
     fontSize: 12,
   },
+  userInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
   cashierName: {
-    fontSize: 14,
-    color: '#6c757d',
-    marginLeft: 12,
+    fontSize: 15,
+    color: '#495057',
+    fontWeight: '400',
+  },
+  cashierNameBold: {
+    fontWeight: '700',
+    color: '#875A7B',
   },
   menuIcon: {
-    padding: 8,
-    marginLeft: 8,
-    borderWidth: 1,
+    padding: 10,
+    backgroundColor: '#f8f9fa',
+    borderWidth: 1.5,
     borderColor: '#875A7B',
     borderRadius: 10,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   // Responsive styles for small screens
   userInfoContainer: {
     flex: 1,
-    marginLeft: 12,
-    minWidth: 0, // Allow flex to shrink
+    marginLeft: 14,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   statusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 2,
+    marginLeft: 8,
   },
   connectionIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8f9fa',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginRight: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   connectionIndicatorSmall: {
     paddingHorizontal: 6,
@@ -3619,14 +3650,15 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   connectionDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    marginRight: 5,
   },
   connectionText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   closeSessionButtonSmall: {
     paddingVertical: 6,
@@ -3665,19 +3697,21 @@ const styles = StyleSheet.create({
     padding: 6,
     marginLeft: 6,
   },
+  titleContainer: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
   titleSmall: {
     fontSize: 18,
-    marginTop: 12,
-    marginBottom: 6,
-    marginHorizontal: 12,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 22,
+    fontWeight: '700',
     color: '#212529',
-    marginTop: 16,
-    marginBottom: 8,
-    marginHorizontal: 16,
+    letterSpacing: 0.3,
   },
   info: {
     fontSize: 14,
@@ -3725,17 +3759,21 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   orderSummaryButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#f8a51d',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#875A7B',
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 8,
+    elevation: 2,
+    shadowColor: '#875A7B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
   },
   orderSummaryText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 20,
   },
   badge: {
     position: 'absolute',

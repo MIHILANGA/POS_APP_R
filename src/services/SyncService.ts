@@ -1416,6 +1416,8 @@ export class OdooSyncService {
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`, // Shorter UUID to avoid integer overflow
         // Include lot/serial number data if present  
         pack_lot_ids: packLotIds,
+        // 🔄 Add tax_ids to prevent validation errors
+        tax_ids: [[6, false, []]],
       };
 
       // 🔄 COMPREHENSIVE logging for all line processing 
@@ -1512,8 +1514,9 @@ export class OdooSyncService {
       // ✅ KEY: Set state to 'paid' to trigger all automated processing
       state: 'paid',
       
-      // ✅ KEY: Set to_invoice to trigger invoice creation if customer exists
-      to_invoice: order.partnerId ? true : false,
+      // ✅ KEY: Don't create invoice for orders with negative total (refunds only)
+      // Mixed orders (positive items + refund items) should still invoice
+      to_invoice: order.partnerId && order.amountTotal > 0 ? true : false,
       
       // Include lines and payments
       lines: lines,
@@ -1521,6 +1524,12 @@ export class OdooSyncService {
       
       // Additional safe metadata
       nb_print: 0,
+      
+      // 💰 Manual discount fields (for pos_order_discount addon)
+      discount_type: order.discountType || 'percentage',
+      discount_percentage: order.discountPercentage || 0,
+      discount_amount: safeDecimal(order.discountAmount || 0, 2),
+      subtotal_before_discount: safeDecimal(order.subtotalBeforeDiscount || 0, 2),
     };
 
     // 💰 Log discount summary for the order
@@ -1667,6 +1676,7 @@ export class OdooSyncService {
 
       if (result.error) {
         console.error('❌ Error in sync_from_ui:', result.error);
+        console.error('❌ Full error details:', JSON.stringify(result.error, null, 2));
         
         // Enhanced error handling with specific error types
         const errorMessage = result.error.message || result.error.data?.message || 'Unknown sync error';
