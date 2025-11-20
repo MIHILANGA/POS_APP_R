@@ -119,7 +119,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const memoizedOrderItems = useMemo(() => {
     return orderItems.map((item, index) => ({
       ...item,
-      itemKey: item.lot_id ? `${item.id}-lot-${item.id}-${index}` : `${item.id}-nolot-${index}`,
+      itemKey: item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`,
       displayPrice: item.lst_price || 0,
       displayTotal: item.total || (item.quantity * (item.lst_price || 0)),
     }));
@@ -163,7 +163,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   // 🚀 Optimized refs for avoiding unnecessary re-renders
   const customerPricingAppliedRef = useRef(false);
   const lastCustomerIdRef = useRef<number | null>(null);
-  const defaultDiscountAppliedRef = useRef(false); // 💰 Track if default 20% discount has been applied
   
   // 🔒 Add refs to track manual edits and prevent overrides
   const manuallyEditedItemsRef = useRef<Set<string>>(new Set());
@@ -318,17 +317,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     loadSavedData();
   }, []);
 
-  // Apply default 20% discount when order items change (only if no discount already applied)
-  useEffect(() => {
-    if (orderItems.length > 0 && !defaultDiscountAppliedRef.current && manualDiscountAmount === 0 && manualDiscountPercentage === 0) {
-      const subtotal = orderTotals.subtotal;
-      const defaultPercentage = 20;
-      const defaultAmount = (subtotal * defaultPercentage) / 100;
-      setManualDiscountPercentage(defaultPercentage);
-      setManualDiscountAmount(defaultAmount);
-      defaultDiscountAppliedRef.current = true; // Mark as applied
-    }
-  }, [orderItems.length, orderTotals.subtotal, manualDiscountAmount, manualDiscountPercentage]);
+  // Removed automatic discount application - discount is now manual only
 
 
 
@@ -1243,26 +1232,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         lotNumber
       });
 
-      // 💰 Calculate price for cash refund with 25% discount
-      let refundPrice = product.lst_price;
-      if (refundType === 'cash') {
-        const discountPercentage = 25; // 25% discount for cash refunds
-        refundPrice = product.lst_price * (1 - discountPercentage / 100);
-        console.log('💰 Cash refund discount applied:', {
-          originalPrice: product.lst_price,
-          discountPercentage: `${discountPercentage}%`,
-          discountedPrice: refundPrice,
-          totalRefund: -(quantity * refundPrice)
-        });
-      }
+      // 💰 Use full price for cash refund - no automatic discount
+      const refundPrice = product.lst_price;
 
       // Create the refund item
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: `[REFUND] ${product.name}`,
         quantity: -quantity, // Negative quantity for refund
-        lst_price: refundType === 'cash' ? refundPrice : 0, // Discounted price for cash refunds
-        total: refundType === 'cash' ? -(quantity * refundPrice) : 0, // Negative total with discount for cash refunds
+        lst_price: refundType === 'cash' ? refundPrice : 0, // Full price for cash refunds
+        total: refundType === 'cash' ? -(quantity * refundPrice) : 0, // Negative total for cash refunds
         image_128: product.image_128,
         lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
         lot_name: lotNumber || null,
@@ -1276,7 +1255,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       let updatedItems = [...orderItems, refundItem];
       let alertMessage = refundType === 'cash' 
-        ? `Cash refund for ${product.name} has been added to the order.\n\n💰 25% discount applied: Rs.${product.lst_price.toFixed(2)} → Rs.${refundPrice.toFixed(2)}\nRefund amount: Rs.${(quantity * refundPrice).toFixed(2)}`
+        ? `Cash refund for ${product.name} has been added to the order.\n\nRefund amount: Rs.${(quantity * refundPrice).toFixed(2)}`
         : `Item refund for ${product.name} has been added to the order.`;
 
       // 🆕 For ITEM REFUNDS: Add selected free items from modal
@@ -1343,10 +1322,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       Alert.alert('No Items', 'Please add items to the order before applying discount.');
       return;
     }
-    // Set default to 20% if no discount is applied yet
-    if (manualDiscountAmount === 0) {
-      setManualDiscountValue(20);
-    }
+    // Keep current discount value or start with 0
     setShowManualDiscountModal(true);
   };
 
@@ -1358,22 +1334,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     let discountPercentage = 0;
     
     if (manualDiscountType === 'percentage') {
-      // Restrict to 20-25% range only
-      if (manualDiscountValue < 20 || manualDiscountValue > 25) {
-        Alert.alert('Invalid Percentage', 'Discount must be between 20% and 25%.');
-        return;
-      }
+      // No limits - allow any percentage
       discountPercentage = manualDiscountValue;
       discountAmount = (subtotal * manualDiscountValue) / 100;
     } else {
-      // For amount mode, calculate equivalent percentage and check range
-      const equivalentPercentage = (manualDiscountValue / subtotal) * 100;
-      if (equivalentPercentage < 20 || equivalentPercentage > 25) {
-        const minAmount = (subtotal * 20) / 100;
-        const maxAmount = (subtotal * 25) / 100;
-        Alert.alert('Invalid Amount', `Discount must be between ${minAmount.toFixed(2)} (20%) and ${maxAmount.toFixed(2)} (25%).`);
-        return;
-      }
+      // No limits - allow any amount
       discountAmount = manualDiscountValue;
       discountPercentage = (manualDiscountValue / subtotal) * 100;
     }
@@ -1660,7 +1625,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ]}
             onPress={() => setShowCustomerModal(true)}
           >
-            <UserIcon width={24} height={24} color={selectedCustomer ? '#fff' : '#495057'} />
+            <UserIcon width={20} height={20} color={selectedCustomer ? '#fff' : '#495057'} />
             <Text
               style={[
                 styles.actionButtonText,
@@ -1677,23 +1642,23 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              styles.fixedWidthButton,
+              styles.smallButton,
               hasFreeItems && styles.selectedActionButton,
               !selectedCustomer && styles.disabledActionButton,
             ]}
             onPress={selectedCustomer ? handleFreeIssueButton : undefined}
             disabled={!selectedCustomer}
           >
-            <GiftIcon width={24} height={24} color={
+            <GiftIcon width={20} height={20} color={
               !selectedCustomer ? '#ccc' :
                 hasFreeItems ? '#fff' : '#875A7B'
             } />
             <Text style={[
-              styles.actionButtonText,
+              styles.actionButtonTextSmall,
               hasFreeItems && styles.selectedActionButtonText,
               !selectedCustomer && styles.disabledActionButtonText,
             ]}>
-              {hasFreeItems ? '✓ Free' : 'Free'} {/* 🆕 Show status */}
+              {hasFreeItems ? '✓' : ''}
             </Text>
           </TouchableOpacity>
           
@@ -1701,34 +1666,30 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              styles.fixedWidthButton,
+              styles.smallButton,
               manualDiscountAmount > 0 && styles.selectedActionButton,
             ]}
             onPress={handleManualDiscountPress}
           >
-            <PercentIcon width={24} height={24} color={
+            <PercentIcon width={20} height={20} color={
               manualDiscountAmount > 0 ? '#fff' : '#875A7B'
             } />
             <Text style={[
-              styles.actionButtonText,
+              styles.actionButtonTextSmall,
               manualDiscountAmount > 0 && styles.selectedActionButtonText,
             ]}>
-              {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : 'Disc'}
+              {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
-              styles.fixedWidthButton,
+              styles.smallButton,
               showMoreDropdown && styles.selectedActionButton,
             ]}
             onPress={handleMoreButtonPress}
           >
-            <MenuIcon width={24} height={24} color={showMoreDropdown ? '#fff' : '#875A7B'} />
-            <Text style={[
-              styles.actionButtonText,
-              showMoreDropdown && styles.selectedActionButtonText,
-            ]}></Text>
+            <MenuIcon width={20} height={20} color={showMoreDropdown ? '#fff' : '#875A7B'} />
           </TouchableOpacity>
 
           {/* Minimize Toggle Button */}
@@ -2185,6 +2146,12 @@ const styles = StyleSheet.create({
     flex: 0,
     marginLeft: 4,
   },
+  smallButton: {
+    minWidth: 45,
+    flex: 0,
+    marginLeft: 4,
+    paddingHorizontal: 8,
+  },
   selectedActionButton: {
     backgroundColor: '#875A7B',
     borderColor: '#875A7B',
@@ -2201,6 +2168,12 @@ const styles = StyleSheet.create({
     color: '#495057',
     fontSize: 16,
     fontWeight: '500',
+  },
+  actionButtonTextSmall: {
+    color: '#495057',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 2,
   },
   selectedActionButtonText: {
     color: '#ffffff',

@@ -2443,7 +2443,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               activeOpacity={0.8}
             >
               <Text style={[styles.closeSessionButtonText, isSmallScreen && styles.closeSessionButtonTextSmall]}>
-                {isSmallScreen ? '🔒' : '🔒 Close'}
+                🔒 Close
               </Text>
             </TouchableOpacity>
             
@@ -2472,8 +2472,8 @@ const ProductScreen = ({ route, navigation }: any) => {
                 )}
               </View>
               
-              {/* Last sync time - only show on larger screens */}
-              {lastSyncTime && !refreshing && !isSmallScreen && (
+              {/* Last sync time - show on all screens */}
+              {lastSyncTime && !refreshing && (
                 <Text style={styles.lastSyncText} numberOfLines={1}>
                   🕐 Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
                     hour: '2-digit', 

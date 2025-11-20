@@ -1525,11 +1525,11 @@ export class OdooSyncService {
       // Additional safe metadata
       nb_print: 0,
       
-      // 💰 Manual discount fields (for pos_order_discount addon)
-      discount_type: order.discountType || 'percentage',
-      discount_percentage: order.discountPercentage || 0,
-      discount_amount: safeDecimal(order.discountAmount || 0, 2),
-      subtotal_before_discount: safeDecimal(order.subtotalBeforeDiscount || 0, 2),
+      // 💰 Manual discount fields removed - not supported in current Odoo version
+      // discount_type: order.discountType || 'percentage',
+      // discount_percentage: order.discountPercentage || 0,
+      // discount_amount: safeDecimal(order.discountAmount || 0, 2),
+      // subtotal_before_discount: safeDecimal(order.subtotalBeforeDiscount || 0, 2),
     };
 
     // 💰 Log discount summary for the order

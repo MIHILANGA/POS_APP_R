@@ -9,7 +9,6 @@ import {
   FlatList,
   ActivityIndicator,
   Alert,
-  DeviceEventEmitter,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,18 +16,17 @@ import CreateCustomerModal from './CreateCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
 import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
-import { UserIcon, SearchIcon, ArrowLeftIcon } from './common/SvgIcons';
+import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
 
 interface CustomerListModalProps {
   visible: boolean;
   onClose: () => void;
   onSelectCustomer: (customer: Customer) => void;
-  isDirectPayment?: boolean; // Flag to indicate if this is for direct payment (no blocking)
-  refreshKey?: number; // Optional key to force refresh when changed
 }
-const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment = false, refreshKey }: CustomerListModalProps) => {
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+
+const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListModalProps) => {
+  const [searchInput, setSearchInput] = useState(''); // User's input text
+  const [searchQuery, setSearchQuery] = useState(''); // Actual search query applied
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [pendingCustomers, setPendingCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -36,12 +34,9 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
-  const [unpaidOrdersCounts, setUnpaidOrdersCounts] = useState<Record<number, number>>({});
   
   // ⚡ Performance refs
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const dataLoadedRef = useRef(false);
-  const lastFilterTimeRef = useRef(0);
   const customerSearchIndexRef = useRef<Map<number, string>>(new Map());
 
   // ⚡ ULTRA-FAST session route loading with caching
@@ -67,129 +62,67 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
       loadData();
       dataLoadedRef.current = true;
     }
-  }, [visible, refreshKey, loadData]); // Add refreshKey and loadData to trigger reload when outstanding changes
+  }, [visible]);
 
-  // 🔍 Manual search handler - triggered by button click
-  const handleSearch = useCallback(() => {
-    setSearchQuery(searchInput.trim());
+  // ⚡ INSTANT search for better responsiveness
+  const handleSearchPress = useCallback(() => {
+    setSearchQuery(searchInput);
   }, [searchInput]);
 
-  // 🔄 Clear search handler
+  // Clear search
   const handleClearSearch = useCallback(() => {
     setSearchInput('');
     setSearchQuery('');
   }, []);
 
-  // ⚡ ENHANCED sync function with connection stability checks
+  // ⚡ MEMOIZED sync function with smart caching
   const syncWithServer = useCallback(async () => {
     if (!isOnline || loading) {
       return;
     }
 
-    // 🛡️ Connection stability check before sync
-    const connectionState = await NetInfo.fetch();
-    if (!connectionState.isConnected || !connectionState.isInternetReachable) {
-      console.log('❌ Connection not stable enough for sync');
-      return;
-    }
-
     setLoading(true);
     try {
-      console.log('🔄 Starting server sync with connection stability checks...');
-      
       // 🔄 CRITICAL FIX: Integrate synced customers before refreshing to prevent data loss
       console.log('🔄 Integrating synced customers before refresh...');
       await OdooSyncService.integrateSyncedCustomersPublic();
       
-      // 🛡️ Add timeout and retry logic for better reliability
-      const syncWithTimeout = async (timeoutMs: number = 60000) => { // Increased to 60 seconds
-        return Promise.race([
-          CustomerService.syncWithServer(),
-          new Promise<never>((_, reject) => 
-            setTimeout(() => reject(new Error('Sync timeout')), timeoutMs)
-          )
-        ]);
-      };
-
-      // 🔄 Retry logic for better resilience
-      const maxRetries = 3;
-      let lastError: any;
+      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
       
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          console.log(`🔄 Customer sync attempt ${attempt}/${maxRetries}...`);
-          const syncResult = await syncWithTimeout();
-          const { customers: serverCustomers, pendingCustomers: serverPending } = syncResult;
-          
-          // 🛡️ Verify we got valid data before updating state
-          if (!Array.isArray(serverCustomers)) {
-            throw new Error('Invalid customer data received from server');
-          }
-          
-          // ⚡ Batch state updates with validation
-          React.startTransition(() => {
-            setCustomers(serverCustomers);
-            setPendingCustomers(serverPending.map((p: any) => ({
-              ...p,
-              id: parseInt(p.tempId.replace('temp_', ''), 10),
-            })));
-          });
-
-          const lastSync = await CustomerService.getLastSyncTimestamp();
-          setLastSyncTime(lastSync);
-          
-          console.log(`✅ Customer refresh completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
-          return; // Success - exit retry loop
-          
-        } catch (error) {
-          lastError = error;
-          console.warn(`⚠️ Sync attempt ${attempt} failed:`, error);
-          
-          if (attempt < maxRetries) {
-            // Wait before retry with exponential backoff
-            const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
-            console.log(`⏳ Waiting ${delay}ms before retry...`);
-            await new Promise(resolve => setTimeout(resolve, delay));
-          }
-        }
-      }
+      // Clean up any synced customers after sync
+      await CustomerService.handleSyncedCustomers();
       
-      // If all retries failed, throw the last error
-      throw lastError;
+      // Get fresh data after cleanup
+      const { customers: cleanedCustomers, pendingCustomers: cleanedPending } = await CustomerService.loadLocalData();
+      
+      // ⚡ Batch state updates
+      React.startTransition(() => {
+        setCustomers(cleanedCustomers);
+        setPendingCustomers(cleanedPending.map(p => ({
+          ...p,
+          id: parseInt(p.tempId.replace('temp_', ''), 10),
+        })));
+      });
+
+      const lastSync = await CustomerService.getLastSyncTimestamp();
+      setLastSyncTime(lastSync);
+      
+      console.log(`✅ Customer refresh completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
     } catch (error) {
-      console.error('❌ Error syncing customers:', error);
-      // Don't throw error to prevent UI crashes - just log it
+      console.error('Error syncing customers:', error);
     } finally {
       setLoading(false);
     }
   }, [isOnline, loading]);
 
-  // ⚡ ENHANCED network monitoring with stability checks
+  // ⚡ OPTIMIZED network monitoring
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener(state => {
-      const online = Boolean(state.isConnected && state.isInternetReachable);
-      const wasOnline = isOnline;
-      
-      console.log('🌐 Network state changed:', {
-        isConnected: state.isConnected,
-        isInternetReachable: state.isInternetReachable,
-        wasOnline,
-        nowOnline: online,
-        connectionType: state.type
-      });
-
-      if (online !== wasOnline) {
+      const online = state.isConnected ?? false;
+      if (online !== isOnline) {
         setIsOnline(online);
-        
-        // Only sync when coming back online and connection is stable
-        if (online && !wasOnline && !loading) {
-          console.log('🔄 Connection restored, triggering sync...');
-          // Small delay to ensure connection stability
-          setTimeout(() => {
-            if (!loading) { // Check again after delay
-              syncWithServer();
-            }
-          }, 1000);
+        if (online && !loading) {
+          syncWithServer();
         }
       }
     });
@@ -197,16 +130,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
     return () => unsubscribe();
   }, [isOnline, loading, syncWithServer]);  // ⚡ FAST data loading with error boundaries
   const loadData = useCallback(async () => {
-    if (loading) return; // Prevent concurrent loads
+    if (loading) {
+      return; // Prevent concurrent loads
+    }
     
     setLoading(true);
     try {
-      // ⚡ Load local data first for instant display
-      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.initialize();
-
-      // ⚡ OPTIMIZATION: Skip unpaid orders count calculation for faster loading
-      // Orders count will be calculated only when selecting a customer (on-demand)
-      // This dramatically improves loading speed from several seconds to instant
+      // ⚡ Check data integrity first to prevent CursorWindow errors
+      await CustomerService.checkAndRepairLocalData();
+      
+      // ⚡ Clean up synced customers first, then load data
+      const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.cleanupSyncedCustomers();
 
       // ⚡ Batch state updates for better performance
       React.startTransition(() => {
@@ -222,61 +156,32 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
       setLastSyncTime(lastSync);
     } catch (error) {
       console.error('Error loading customers:', error);
-      Alert.alert('Error', 'Failed to load customers');
+      Alert.alert('Error', 'Failed to load customers. The app will refresh the data.');
+      
+      // Try to recover by clearing corrupted data
+      try {
+        await CustomerService.checkAndRepairLocalData();
+        const { customers: recoveredCustomers, pendingCustomers: recoveredPending } = await CustomerService.loadLocalData();
+        setCustomers(recoveredCustomers);
+        setPendingCustomers(recoveredPending.map(p => ({
+          ...p,
+          id: parseInt(p.tempId.replace('temp_', ''), 10),
+        })));
+      } catch (recoveryError) {
+        console.error('Failed to recover data:', recoveryError);
+        setCustomers([]);
+        setPendingCustomers([]);
+      }
     } finally {
       setLoading(false);
     }
   }, [loading]);
 
-  // 🚀 REAL-TIME: Listen for customer outstanding updates
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
-
-    const subscription = DeviceEventEmitter.addListener(
-      'customerOutstandingUpdated',
-      (data: { customerId: number; newOutstanding: number; timestamp: number }) => {
-        console.log('📡 CustomerListModal received customerOutstandingUpdated event:', data);
-        
-        // Immediately reload customer data to show updated outstanding
-        loadData();
-      },
-    );
-
-    return () => {
-      subscription.remove();
-    };
-  }, [visible, loadData]);
-
-  // ⚡ ENHANCED customer creation with connection stability and duplicate prevention
+  // ⚡ OPTIMIZED customer creation with instant UI update
   const handleCustomerCreated = useCallback(async (newCustomer: Omit<Customer, 'id'>) => {
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
     
     try {
-      // 🛡️ Connection stability check for online creation
-      const connectionState = await NetInfo.fetch();
-      const isStableConnection = connectionState.isConnected && connectionState.isInternetReachable;
-      
-      console.log('🔍 Connection state:', {
-        isConnected: connectionState.isConnected,
-        isInternetReachable: connectionState.isInternetReachable,
-        isStableConnection
-      });
-
-      // 🛡️ Pre-creation duplicate check for online mode
-      if (isStableConnection) {
-        console.log('🔍 Checking for existing customers with same name before creation...');
-        const existingCustomer = customers.find(c => 
-          c.name.toLowerCase().trim() === newCustomer.name.toLowerCase().trim()
-        );
-        
-        if (existingCustomer) {
-          console.log('⚠️ Customer with same name already exists:', existingCustomer);
-          throw new Error(`A customer named "${newCustomer.name}" already exists. Please use a different name or select the existing customer.`);
-        }
-      }
-
       const createdCustomer = await CustomerService.createCustomer(newCustomer);
       
       if (createdCustomer) {
@@ -286,16 +191,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
           is_offline_created: createdCustomer.is_offline_created,
           sync_status: createdCustomer.sync_status,
         });
-        
-        // 🛡️ Verify this is actually a new customer, not an existing one returned by mistake
-        const isDuplicateOfExisting = customers.some(existing => 
-          existing.id === createdCustomer.id && existing.name === createdCustomer.name
-        );
-        
-        if (isDuplicateOfExisting) {
-          console.error('❌ CustomerListModal - Received existing customer instead of new one');
-          throw new Error('The server returned an existing customer instead of creating a new one. This may be a duplicate name issue.');
-        }
         
         // ⚡ Instant UI update - add to beginning of list
         setCustomers(prev => [createdCustomer, ...prev]);
@@ -307,14 +202,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
         setShowCreateModal(false);
         
         console.log('✅ CustomerListModal - Customer selected and modal closed');
-
-        // 🔄 If online creation, trigger a background refresh to ensure consistency
-        if (isStableConnection && !createdCustomer.is_offline_created) {
-          console.log('🔄 Triggering background refresh after online customer creation...');
-          setTimeout(() => {
-            syncWithServer();
-          }, 2000); // Delay to allow server processing
-        }
       } else {
         console.error('❌ CustomerListModal - Customer creation returned null');
         throw new Error('Customer creation failed - no customer returned');
@@ -328,29 +215,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
       // Re-throw error so CreateCustomerModal can handle it
       throw error;
     }
-  }, [customers, onSelectCustomer, syncWithServer]);
+  }, [onSelectCustomer]);
 
-  // ⚡ ULTRA-FAST customer selection with lazy order count validation
-  const handleCustomerSelect = useCallback(async (customer: Customer) => {
-    // ⚡ OPTIMIZATION: Calculate unpaid orders count only when selecting customer
-    // This is much faster than calculating for all customers on load
-    if (!isDirectPayment) {
-      const unpaidCount = await CustomerService.getUnpaidOrdersCount(customer.id);
-      const hasMaxOutstandingOrders = unpaidCount >= 2;
-
-      // 🚫 Block customers with 2+ unpaid orders ONLY for new orders (not for direct payments)
-      if (hasMaxOutstandingOrders) {
-        Alert.alert(
-          'Customer Blocked',
-          `${customer.name} has ${unpaidCount} unpaid orders. Customer cannot place new orders until existing orders are paid.\n\nYou can still make direct payments for this customer.`,
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-    }
-
+  // ⚡ ULTRA-FAST customer selection
+  const handleCustomerSelect = useCallback((customer: Customer) => {
     onSelectCustomer(customer);
-  }, [onSelectCustomer, isDirectPayment]);
+  }, [onSelectCustomer]);
 
   // 🚀 SUPER-OPTIMIZED filtering with aggressive caching and early exit strategies
   const filteredCustomers = useMemo(() => {
@@ -417,82 +287,71 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
   // ⚡ Memoized customer count
   const customerCount = useMemo(() => filteredCustomers.length, [filteredCustomers.length]);
 
-  // 📊 Load unpaid orders counts for visible customers (debounced)
-  useEffect(() => {
-    if (!visible || filteredCustomers.length === 0) {
-      return;
-    }
-
-    const loadUnpaidCounts = async () => {
-      // Only load for first 50 customers to avoid performance issues
-      const customersToCheck = filteredCustomers.slice(0, 50);
-      const counts: Record<number, number> = {};
-
-      for (const customer of customersToCheck) {
-        try {
-          const count = await CustomerService.getUnpaidOrdersCount(customer.id);
-          if (count > 0) {
-            counts[customer.id] = count;
-          }
-        } catch (error) {
-          console.error(`Error getting unpaid count for customer ${customer.id}:`, error);
-        }
-      }
-
-      setUnpaidOrdersCounts(counts);
-    };
-
-    // Debounce the loading
-    const timer = setTimeout(loadUnpaidCounts, 500);
-    return () => clearTimeout(timer);
-  }, [filteredCustomers, visible]);
-
   // ⚡ ULTRA-OPTIMIZED item renderer with React.memo equivalent
   const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const isOfflineCreated = item.is_offline_created;
     const syncStatus = item.sync_status;
-    const unpaidOrdersCount = unpaidOrdersCounts[item.id] || 0;
     
-    // ⚡ Optimized address building
-    const addressParts = [item.street, item.street2, item.city].filter(Boolean);
+    // Don't show any badges for successfully synced customers
+    const showOfflineBadge = isOfflineCreated && syncStatus === 'pending';
+    const showSyncingBadge = isOfflineCreated && syncStatus === 'syncing';
+    const showErrorBadge = isOfflineCreated && syncStatus === 'error';
+    
+    // ⚡ Optimized address building with custom fields
+    const standardAddress = [item.street, item.street2, item.city].filter(Boolean);
+    const customAddress = [
+      item.address_code,
+      item.street_custom,
+      item.village_name,
+      item.city_custom,
+    ].filter(Boolean);
+    
+    // Use custom address if available, otherwise fall back to standard address
+    const addressParts = customAddress.length > 0 ? customAddress : standardAddress;
     const hasAddress = addressParts.length > 0;
     const address = hasAddress ? addressParts.join(', ') : null;
+    
+    // Build phone display
+    const phoneNumbers = [item.phone, item.mobile].filter(Boolean);
+    const phoneDisplay = phoneNumbers.length > 0 ? phoneNumbers.join(' / ') : null;
 
     return (
       <TouchableOpacity
         style={[
           styles.customerItem,
           isPending && styles.pendingCustomerItem,
-          isOfflineCreated && syncStatus === 'pending' && styles.offlineCustomerItem,
+          showOfflineBadge && styles.offlineCustomerItem,
         ]}
         onPress={() => handleCustomerSelect(item)}
         activeOpacity={0.7}
       >
         <View style={styles.customerHeader}>
-          <Text style={styles.customerName}>{item.name}</Text>
-          <View style={styles.badgeContainer}>
-            {unpaidOrdersCount > 0 && (
-              <View style={[styles.unpaidOrdersBadge, unpaidOrdersCount >= 2 && styles.unpaidOrdersBlockedBadge]}>
-                <Text style={styles.unpaidOrdersText}>{unpaidOrdersCount} Unpaid</Text>
-              </View>
+          <View style={styles.nameContainer}>
+            <Text style={styles.customerName}>{item.name}</Text>
+            {item.is_company !== undefined && (
+              <Text style={styles.customerType}>
+                {item.is_company ? '🏢 Company' : '👤 Individual'}
+              </Text>
             )}
+          </View>
+          <View style={styles.badgeContainer}>
             {isPending && (
               <View style={styles.pendingBadge}>
                 <Text style={styles.pendingText}>Pending</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'pending' && (
+            {showOfflineBadge && (
               <View style={styles.offlineBadge}>
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'syncing' && (
+            {showSyncingBadge && (
               <View style={styles.syncingBadge}>
                 <Text style={styles.syncingText}>Syncing</Text>
               </View>
             )}
-            {isOfflineCreated && syncStatus === 'error' && (
+            {showErrorBadge && (
               <View style={styles.errorBadge}>
                 <Text style={styles.errorText}>Sync Error</Text>
               </View>
@@ -500,7 +359,13 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
           </View>
         </View>
         {address && (
-          <Text style={styles.customerAddress}>{address}</Text>
+          <Text style={styles.customerAddress}>📍 {address}</Text>
+        )}
+        {phoneDisplay && (
+          <Text style={styles.customerPhone}>📞 {phoneDisplay}</Text>
+        )}
+        {item.customer_code && (
+          <Text style={styles.customerCode}>🏷️ Code: {item.customer_code}</Text>
         )}
         {item.route_name && (
           <View style={styles.routeContainer}>
@@ -528,18 +393,13 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
         )}
       </TouchableOpacity>
     );
-  }, [pendingCustomers, handleCustomerSelect, unpaidOrdersCounts]);
+  }, [pendingCustomers, handleCustomerSelect]);
 
   // ⚡ OPTIMIZED key extractor
   const keyExtractor = useCallback((item: Customer) => `customer_${item.id}`, []);
 
   // ⚡ OPTIMIZED modal close with cleanup
   const handleClose = useCallback(() => {
-    // ⚡ Cleanup timeouts
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-    
     // ⚡ Reset data loaded flag for next time
     dataLoadedRef.current = false;
     
@@ -551,15 +411,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
     // Clear search index when customer data changes to rebuild it
     customerSearchIndexRef.current.clear();
   }, [customers.length, pendingCustomers.length]);
-
-  // ⚡ Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (searchTimeoutRef.current) {
-        clearTimeout(searchTimeoutRef.current);
-      }
-    };
-  }, []);
 
   return (
     <Modal
@@ -580,15 +431,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
               </View>
               <View>
                 <Text style={styles.title}>Customers ({customerCount})</Text>
-                <View style={styles.connectionStatus}>
-                  <View style={[
-                    styles.connectionDot,
-                    { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
-                  ]} />
-                  <Text style={styles.connectionText}>
-                    {isOnline ? 'Online' : 'Offline'}
-                  </Text>
-                </View>
               </View>
             </View>
             <TouchableOpacity
@@ -608,43 +450,33 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, isDirectPayment
               placeholder="Search by name, route, assortment, address..."
               value={searchInput}
               onChangeText={setSearchInput}
-              onSubmitEditing={handleSearch}
               autoCorrect={false}
               autoCapitalize="none"
               returnKeyType="search"
+              onSubmitEditing={handleSearchPress}
             />
             {searchInput.length > 0 && (
               <TouchableOpacity
                 style={styles.clearButton}
                 onPress={handleClearSearch}
               >
-                <Icon name="close" size={20} color="#666" />
+                <Icon name="clear" size={20} color="#666" />
               </TouchableOpacity>
             )}
             <TouchableOpacity
-              style={[styles.searchButton, !searchInput.trim() && styles.searchButtonDisabled]}
-              onPress={handleSearch}
-              disabled={!searchInput.trim()}
+              style={styles.searchButton}
+              onPress={handleSearchPress}
             >
-              <Icon name="search" size={20} color="#fff" />
+              <Text style={styles.searchButtonText}>Search</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.refreshButton, loading && styles.refreshButtonDisabled]}
-              onPress={() => !loading && syncWithServer()}
-              disabled={loading}
-            >
-              <Icon
-                name="refresh"
-                size={20}
-                color={loading ? '#ccc' : (isOnline ? '#875A7B' : '#999')}
-              />
-            </TouchableOpacity>
+
             {!isOnline && (
               <View style={styles.offlineIndicator}>
                 <Icon name="cloud-off" size={16} color="#fff" />
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
+
           </View>
 
           {loading ? (
@@ -738,23 +570,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 16,
   },
-  clearButton: {
-    padding: 8,
-    marginLeft: 4,
-  },
-  searchButton: {
-    backgroundColor: '#875A7B',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginLeft: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchButtonDisabled: {
-    backgroundColor: '#ccc',
-    opacity: 0.6,
-  },
   listContainer: {
     paddingTop: 8,
   },
@@ -764,15 +579,36 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
+  nameContainer: {
+    flex: 1,
+  },
   customerName: {
     fontSize: 16,
     color: '#2c3e50',
-    marginBottom: 4,
+    fontWeight: '600',
+  },
+  customerType: {
+    fontSize: 12,
+    color: '#875A7B',
+    marginTop: 2,
+    fontWeight: '500',
   },
   customerAddress: {
     fontSize: 14,
     color: '#7f8c8d',
     marginBottom: 4,
+  },
+  customerPhone: {
+    fontSize: 14,
+    color: '#3498db',
+    marginBottom: 4,
+    fontWeight: '500',
+  },
+  customerCode: {
+    fontSize: 12,
+    color: '#95a5a6',
+    marginBottom: 4,
+    fontStyle: 'italic',
   },
   routeContainer: {
     flexDirection: 'row',
@@ -892,35 +728,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
-  blockedBadge: {
-    backgroundColor: '#dc3545',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  blockedText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  blockedCustomerItem: {
-    backgroundColor: '#ffe6e6',
-    opacity: 0.6,
-  },
-  unpaidOrdersBadge: {
-    backgroundColor: '#ffc107',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  unpaidOrdersBlockedBadge: {
-    backgroundColor: '#dc3545',
-  },
-  unpaidOrdersText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
   offlineIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -956,31 +763,21 @@ const styles = StyleSheet.create({
   gridButton: {
     marginLeft: 8,
   },
-  refreshButton: {
-    marginLeft: 8,
+  clearButton: {
     padding: 8,
+    marginLeft: 4,
+  },
+  searchButton: {
+    backgroundColor: '#875A7B',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#f0f0f0',
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginLeft: 8,
   },
-  refreshButtonDisabled: {
-    backgroundColor: '#f5f5f5',
-  },
-  connectionStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  connectionDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 4,
-  },
-  connectionText: {
-    fontSize: 12,
-    color: '#666',
+  searchButtonText: {
+    color: 'white',
+    fontWeight: '500',
+    fontSize: 14,
   },
 });
 
