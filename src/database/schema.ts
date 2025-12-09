@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 29, // 💰 Increment version for subtotal_before_discount field
+  version: 31, // 🔄 Increment version for check_date and check_no fields in customer_payments
   tables: [
     tableSchema({
       name: 'journals',
@@ -157,6 +157,7 @@ export default appSchema({
         {name: 'is_free_item', type: 'boolean', isOptional: true}, // 🆕 Add free item flag
         {name: 'rule_id', type: 'number', isOptional: true}, // 🆕 Add rule ID for free items
         {name: 'rule_description', type: 'string', isOptional: true}, // 🆕 Add rule description
+        {name: 'refund_reason', type: 'string', isOptional: true}, // 🔄 Add refund reason for POS refunds
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -240,6 +241,8 @@ export default appSchema({
         {name: 'payment_date', type: 'number'},
         {name: 'description', type: 'string', isOptional: true},
         {name: 'check_image', type: 'string', isOptional: true}, // 🚀 Add check image field
+        {name: 'check_date', type: 'string', isOptional: true}, // 🚀 Add check date field
+        {name: 'check_no', type: 'string', isOptional: true}, // 🚀 Add check number field
         {name: 'status', type: 'string'}, // 'draft', 'validated', 'cancelled'
         {name: 'user_id', type: 'number'},
         {name: 'user_name', type: 'string'},

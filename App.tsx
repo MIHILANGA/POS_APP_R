@@ -21,7 +21,9 @@ import { PaymentReceiptScreen } from './src/screens/PaymentReceiptScreen';
 import PaySlipScreen from './src/screens/PaySlipScreen';
 import OrderListScreen from './src/screens/OrderListScreen';
 import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
+import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
 import { OdooSyncService } from './src/services/SyncService'; // 🆕 Import sync service
+import { OfflineManager } from './src/services/OfflineManager'; // 🆕 Import offline manager
 
 // Define the navigation param list types
 export type RootStackParamList = {
@@ -93,6 +95,9 @@ export type RootStackParamList = {
   ReprintReceipt: {
     order: any; // POSOrder type
   };
+  PaymentsPreview: {
+    sessionId: number;
+  };
 };
 
 const Stack = createStackNavigator<RootStackParamList>();
@@ -115,6 +120,15 @@ const MainNavigator = () => {
           await OdooSyncService.cleanupExpiredSyncFlags();
         } catch (cleanupError) {
           console.warn('⚠️ Error cleaning up sync flags on startup:', cleanupError);
+        }
+        
+        // 🆕 Initialize OfflineManager for automatic sync when connection restored
+        try {
+          const offlineManager = OfflineManager.getInstance();
+          await offlineManager.initialize();
+          console.log('✅ OfflineManager initialized - automatic sync enabled');
+        } catch (offlineError) {
+          console.warn('⚠️ Error initializing OfflineManager:', offlineError);
         }
         
       } catch (e) {
@@ -222,6 +236,13 @@ const MainNavigator = () => {
             component={ReprintReceiptScreen}
             options={{
               presentation: 'modal',
+            }}
+          />
+          <Stack.Screen
+            name="PaymentsPreview"
+            component={PaymentsPreviewScreen}
+            options={{
+              presentation: 'card',
             }}
           />
         </>

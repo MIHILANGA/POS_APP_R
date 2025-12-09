@@ -39,6 +39,9 @@ export interface OrderItem {
   // Add rule tracking for free items
   ruleId?: number;
   ruleDescription?: string;
+
+  // Add refund reason for refund items
+  refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
 }
 
 interface CustomerDiscount {

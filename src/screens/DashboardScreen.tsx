@@ -26,6 +26,7 @@ import { OrderReferenceService } from '../services/OrderReferenceService';
 import FreeIssueService from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
 import DataAvailabilityService from '../services/DataAvailabilityService';
+import CustomerService from '../services/CustomerService';
 
 
 
@@ -1003,6 +1004,17 @@ const DashboardScreen = ({ navigation }: any) => {
       
       console.log('💰 Loading pricelists...');
       await fetchAndStorePricelists();
+
+      // Load customer outstanding balances
+      setLoadingMessage('Syncing customer outstanding balances...');
+      console.log('💰 Syncing customer outstanding balances...');
+      try {
+        await CustomerService.syncCustomerOutstandingBalances();
+        console.log('✅ Customer outstanding balances synced successfully');
+      } catch (error) {
+        console.error('❌ Failed to sync customer outstanding balances:', error);
+        // Don't fail the entire session load if this fails
+      }
 
       setLoadingMessage('Finalizing setup...');
       console.log('✅ All data loaded successfully');

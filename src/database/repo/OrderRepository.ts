@@ -55,6 +55,7 @@ export class OrderRepository {
       is_free_item?: boolean; // 🆕 Add free item flag
       rule_id?: number; // 🆕 Add rule ID for free items
       rule_description?: string; // 🆕 Add rule description
+      refund_reason?: string; // 🔄 Add refund reason
     }>;
     paymentLines: Array<{
       id?: number;
@@ -190,6 +191,7 @@ export class OrderRepository {
           record.isFreeItem = lineData.is_free_item || null; // 🆕 Save free item flag
           record.ruleId = lineData.rule_id || null; // 🆕 Save rule ID
           record.ruleDescription = lineData.rule_description || null; // 🆕 Save rule description
+          record.refundReason = lineData.refund_reason || null; // 🔄 Save refund reason
         });
         orderLines.push(orderLine);
       }

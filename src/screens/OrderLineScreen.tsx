@@ -18,6 +18,7 @@ import FreeIssueModal from '../components/FreeIssueModal';
 import RefundProductModal from '../components/RefundProductModal';
 import FreeItemSelectionModal from '../components/FreeItemSelectionModal';
 import LotNumberModal from '../components/LotNumberModal';
+import RefundReasonModal from '../components/RefundReasonModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -90,6 +91,8 @@ interface OrderItem {
   // Add rule tracking for free items
   ruleId?: number;
   ruleDescription?: string;
+  // Add refund reason for refund items
+  refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
 }
 
 interface Customer {
@@ -140,6 +143,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
   const [pendingRefundData, setPendingRefundData] = useState<{product: any, lotNumber: string, quantity: number} | null>(null);
   const [isKeypadMinimized, setIsKeypadMinimized] = useState(false);
+  
+  // 🔄 Refund reason state - now handled per product
+  const [showRefundReasonModal, setShowRefundReasonModal] = useState(false);
+  const [currentRefundReason, setCurrentRefundReason] = useState<'expired' | 'factory_damage' | 'finished_good' | 'transport_damage' | null>(null);
   
   // 💰 Manual discount state
   const [showManualDiscountModal, setShowManualDiscountModal] = useState(false);
@@ -1172,45 +1179,65 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowFreeIssueModal(true); // 🔥 SIMPLIFIED: Just open the modal
   };
 
-  // Refund Functions
+  // Refund Functions - Updated to select product first, then reason
   const handleItemRefundOnly = () => {
     setRefundType('item');
+    setCurrentRefundReason(null); // Reset reason for new refund
+    // Show product selection first
     setShowRefundModal(true);
     setShowMoreDropdown(false);
   };
 
   const handleCashRefund = () => {
     setRefundType('cash');
+    setCurrentRefundReason(null); // Reset reason for new refund
+    // Show product selection first
     setShowRefundModal(true);
     setShowMoreDropdown(false);
   };
 
-  const handleRefundProductSelect = (product: any) => {
-    setSelectedRefundProduct(product);
-    // Always show lot modal to enter quantity (and lot number if tracked)
+  const handleRefundReasonConfirm = (reason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage') => {
+    console.log('✅ Refund reason confirmed for product:', {
+      reason,
+      productId: selectedRefundProduct?.odoo_id,
+      productName: selectedRefundProduct?.name,
+      reasonType: typeof reason,
+      timestamp: new Date().toISOString(),
+    });
+    setCurrentRefundReason(reason);
+    setShowRefundReasonModal(false);
+    // Now show lot modal to enter quantity
     setShowLotModal(true);
   };
 
+  const handleRefundProductSelect = (product: any) => {
+    setSelectedRefundProduct(product);
+    setShowRefundModal(false);
+    // Show refund reason modal first, then lot modal
+    setShowRefundReasonModal(true);
+  };
+
   const handleLotNumberConfirm = (lotNumber: string, quantity: number) => {
-    if (selectedRefundProduct) {
+    if (selectedRefundProduct && currentRefundReason) {
       // For item refunds, save data and show free item selection modal
       // For cash refunds, directly add to order
       if (refundType === 'item') {
         setPendingRefundData({ product: selectedRefundProduct, lotNumber, quantity });
         setShowFreeItemSelectionModal(true);
       } else {
-        addRefundItemToOrder(selectedRefundProduct, lotNumber, quantity, []);
+        addRefundItemToOrder(selectedRefundProduct, lotNumber, quantity, [], currentRefundReason);
       }
     }
   };
 
   const handleFreeItemsConfirm = (selectedFreeItems: Array<{product: any, quantity: number}>) => {
-    if (pendingRefundData) {
+    if (pendingRefundData && currentRefundReason) {
       addRefundItemToOrder(
         pendingRefundData.product,
         pendingRefundData.lotNumber,
         pendingRefundData.quantity,
-        selectedFreeItems
+        selectedFreeItems,
+        currentRefundReason
       );
       setPendingRefundData(null);
       setShowFreeItemSelectionModal(false);
@@ -1221,7 +1248,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     product: any,
     lotNumber: string,
     quantity: number,
-    selectedFreeItems: Array<{product: any, quantity: number}>
+    selectedFreeItems: Array<{product: any, quantity: number}>,
+    refundReason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage'
   ) => {
     try {
       console.log('🔄 Processing refund for:', {
@@ -1229,13 +1257,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         productName: product.name,
         refundType,
         quantity,
-        lotNumber
+        lotNumber,
+        refundReason: refundReason,
+        refundReasonType: typeof refundReason,
+        hasRefundReason: !!refundReason,
       });
 
       // 💰 Use full price for cash refund - no automatic discount
       const refundPrice = product.lst_price;
 
-      // Create the refund item
+      // Create the refund item with reason
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: `[REFUND] ${product.name}`,
@@ -1251,7 +1282,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           lot_name: lotNumber,
           quantity: quantity,
         }] : undefined,
+        refundReason: refundReason, // 🔄 Add refund reason (now from parameter)
       };
+      
+      // 🔄 Log the created refund item to verify refundReason is set
+      console.log('🔄 Created refund item:', {
+        name: refundItem.name,
+        refundReason: refundItem.refundReason,
+        refundReasonType: typeof refundItem.refundReason,
+        hasRefundReason: !!refundItem.refundReason,
+      });
 
       let updatedItems = [...orderItems, refundItem];
       let alertMessage = refundType === 'cash' 
@@ -1298,6 +1338,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setSelectedRefundProduct(null);
       setShowRefundModal(false);
       setShowLotModal(false);
+      setCurrentRefundReason(null); // 🔄 Reset refund reason
+      setShowRefundReasonModal(false);
 
       // Show comprehensive alert
       Alert.alert(
@@ -1310,7 +1352,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.error('❌ Error processing refund:', error);
       Alert.alert('Error', 'Failed to process refund. Please try again.');
     }
-  }, [orderItems, refundType, dispatch]);
+  }, [orderItems, refundType, dispatch]); // 🔄 Removed refundReason from dependencies as it's now a parameter
 
   const handleMoreButtonPress = () => {
     setShowMoreDropdown(!showMoreDropdown);
@@ -1663,7 +1705,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           </TouchableOpacity>
           
           {/* 💰 Manual Discount button - for total bill discount */}
-          <TouchableOpacity
+          {/*<TouchableOpacity
             style={[
               styles.actionButtonContainer,
               styles.smallButton,
@@ -1680,7 +1722,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ]}>
               {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity>*/}
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -1879,6 +1921,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           ruleId: item.ruleId, // Include rule ID for tracking
         }))}
         selectedCustomer={selectedCustomer}
+      />
+
+      {/* 🔄 Refund Reason Modal */}
+      <RefundReasonModal
+        visible={showRefundReasonModal}
+        onClose={() => {
+          setShowRefundReasonModal(false);
+          setCurrentRefundReason(null);
+          setSelectedRefundProduct(null);
+        }}
+        onConfirm={handleRefundReasonConfirm}
+        refundType={refundType}
+        productName={selectedRefundProduct?.name}
+        productImage={selectedRefundProduct?.image_128}
       />
 
       {/* Refund Product Modal */}

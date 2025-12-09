@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard, useColorScheme } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard, useColorScheme, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
 import { useNavigation } from '@react-navigation/native';
@@ -21,6 +21,7 @@ import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
 import CustomerDiscountService from '../services/CustomerDiscountService';
+import CustomerService from '../services/CustomerService';
 
 const LoginScreen = () => {
   const colorScheme = useColorScheme(); // 🎨 Detect dark/light theme
@@ -212,6 +213,16 @@ const LoginScreen = () => {
             // Don't fail login if payment data fetch fails
           }
 
+          // Fetch and store customer outstanding balances
+          try {
+            console.log('💰 Fetching customer outstanding balances after login...');
+            await CustomerService.syncCustomerOutstandingBalances();
+            console.log('✅ Customer outstanding balances stored successfully');
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch customer outstanding balances:', error);
+            // Don't fail login if customer outstanding fetch fails
+          }
+
           // Fetch and store free issue data
           try {
             console.log('🎁 Fetching free issue data after login...');
@@ -269,15 +280,24 @@ const LoginScreen = () => {
   // For DashboardScreen: call handleLogoutCleanup on logout
 
   return (
-    <View style={styles.container}>
-      <View style={styles.logoContainer}>
-        {/* <Image
-          source={require('./assets/odoo_logo.png')}
-          style={styles.logo}
-        /> */}
-        <Text style={styles.title}>🛒 Odoo POS</Text>
-        <Text style={styles.subtitle}>Point of Sale System</Text>
-      </View>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+    >
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.logoContainer}>
+          {/* <Image
+            source={require('./assets/odoo_logo.png')}
+            style={styles.logo}
+          /> */}
+          <Text style={styles.title}>🛒 Odoo POS</Text>
+          <Text style={styles.subtitle}>Point of Sale System</Text>
+        </View>
 
       <View style={styles.inputContainer}>
         <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Server address</Text>
@@ -400,6 +420,7 @@ const LoginScreen = () => {
           </>
         )}
       </TouchableOpacity>
+      </ScrollView>
 
       {/* Database Selection Modal */}
       <Modal
@@ -434,7 +455,7 @@ const LoginScreen = () => {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -442,6 +463,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 40,
   },
   logoContainer: {
     alignItems: 'center',

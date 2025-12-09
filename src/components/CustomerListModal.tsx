@@ -9,6 +9,7 @@ import {
   FlatList,
   ActivityIndicator,
   Alert,
+  Animated,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,6 +18,7 @@ import CustomerService, { Customer } from '../services/CustomerService';
 import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
 import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
+import { validateCustomerLocation, showLocationValidationAlert } from '../utils/LocationValidator';
 
 interface CustomerListModalProps {
   visible: boolean;
@@ -34,6 +36,51 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
+  const [customerNotVisitReasons, setCustomerNotVisitReasons] = useState<Map<number, { reason: string; details?: string }>>(new Map());
+  const [showGPSLoading, setShowGPSLoading] = useState(false);
+  const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
+  
+  // Animation for GPS loading
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const rotateAnim = useRef(new Animated.Value(0)).current;
+
+  // Start pulse animation when GPS loading shows
+  useEffect(() => {
+    if (showGPSLoading) {
+      // Pulse animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.2,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Rotate animation
+      Animated.loop(
+        Animated.timing(rotateAnim, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+      rotateAnim.setValue(0);
+    }
+  }, [showGPSLoading, pulseAnim, rotateAnim]);
+
+  const spin = rotateAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
   
   // ⚡ Performance refs
   const dataLoadedRef = useRef(false);
@@ -54,15 +101,46 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [visible]);
 
+  // ⚡ Load not visit reasons for customers
+  const loadNotVisitReasons = useCallback(async () => {
+    try {
+      const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+      // Use session storage for display (persists until session close)
+      const sessionReasons = await AsyncStorage.getItem('session_not_visit_reasons');
+      
+      if (sessionReasons) {
+        const reasons = JSON.parse(sessionReasons);
+        const reasonsMap = new Map<number, { reason: string; details?: string }>();
+        
+        // Get all not visit reasons to map IDs to names
+        const allReasons = await NotVisitReasonsService.getNotVisitingReasons();
+        const reasonIdToName = new Map(allReasons.map(r => [r.id, r.name]));
+        
+        reasons.forEach((entry: any) => {
+          const reasonName = reasonIdToName.get(entry.reason_id) || 'Unknown Reason';
+          reasonsMap.set(entry.customer_id, {
+            reason: reasonName,
+            details: entry.addtional_details,
+          });
+        });
+        
+        setCustomerNotVisitReasons(reasonsMap);
+      }
+    } catch (error) {
+      console.error('Error loading not visit reasons:', error);
+    }
+  }, []);
+
   // ⚡ OPTIMIZED data loading - refresh on every modal open for real-time updates
   useEffect(() => {
     if (visible) {
       // Always reload data when modal becomes visible to show real-time updates
       // This ensures customer outstanding balances are updated after payments
       loadData();
+      loadNotVisitReasons();
       dataLoadedRef.current = true;
     }
-  }, [visible]);
+  }, [visible, loadData, loadNotVisitReasons]);
 
   // ⚡ INSTANT search for better responsiveness
   const handleSearchPress = useCallback(() => {
@@ -217,9 +295,108 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [onSelectCustomer]);
 
-  // ⚡ ULTRA-FAST customer selection
-  const handleCustomerSelect = useCallback((customer: Customer) => {
-    onSelectCustomer(customer);
+  // ⚡ ULTRA-FAST customer selection with location validation (works offline)
+  const handleCustomerSelect = useCallback(async (customer: Customer) => {
+    try {
+      console.log('🔍 STARTING CHECK - Customer:', customer.name, 'ID:', customer.id);
+      
+      // FIRST: Check if customer has a not visit reason from SESSION storage
+      // This storage persists until session close (not removed after sync)
+      const sessionReasonsData = await AsyncStorage.getItem('session_not_visit_reasons');
+      console.log('📦 Session reasons RAW data:', sessionReasonsData);
+      
+      if (sessionReasonsData) {
+        const sessionReasons = JSON.parse(sessionReasonsData);
+        console.log('📋 Parsed session reasons:', JSON.stringify(sessionReasons, null, 2));
+        console.log('🔎 Looking for customer ID:', customer.id, 'Type:', typeof customer.id);
+        
+        // Check each entry
+        for (const entry of sessionReasons) {
+          console.log(`Checking entry - customer_id: ${entry.customer_id} (${typeof entry.customer_id}) vs ${customer.id} (${typeof customer.id})`);
+        }
+        
+        const hasNotVisitReason = sessionReasons.some((entry: any) => {
+          const match = entry.customer_id === customer.id;
+          console.log(`  Comparing ${entry.customer_id} === ${customer.id} = ${match}`);
+          return match;
+        });
+        
+        console.log('✅ Has not visit reason?', hasNotVisitReason);
+        
+        if (hasNotVisitReason) {
+          console.log('🚫 BLOCKING CUSTOMER SELECTION - Has not visit reason');
+          // Find the reason details
+          const reasonEntry = sessionReasons.find((entry: any) => entry.customer_id === customer.id);
+          console.log('📄 Reason entry found:', reasonEntry);
+          
+          const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+          const allReasons = await NotVisitReasonsService.getNotVisitingReasons();
+          const reasonName = allReasons.find(r => r.id === reasonEntry.reason_id)?.name || 'Unknown Reason';
+          
+          Alert.alert(
+            'Customer Not Available',
+            `Cannot bill this customer. They were marked as not visited during this session.\n\nReason: ${reasonName}${reasonEntry.addtional_details ? `\nDetails: ${reasonEntry.addtional_details}` : ''}`,
+            [{ text: 'OK' }]
+          );
+          return; // Stop here, don't proceed to GPS validation
+        } else {
+          console.log('✅ No not visit reason found - proceeding to GPS validation');
+        }
+      } else {
+        console.log('ℹ️ No session reasons found in storage');
+      }
+
+      // SECOND: If no not visit reason, proceed with GPS validation
+      console.log('📍 Validating customer location before selection:', customer.name);
+      
+      // Show GPS loading modal
+      setGpsLoadingMessage('🛰️ Acquiring GPS Signal...');
+      setShowGPSLoading(true);
+      
+      // Add a small delay to show the initial message
+      await new Promise(resolve => setTimeout(resolve, 500));
+      setGpsLoadingMessage('📍 Checking Your Location...');
+      
+      // Validate customer location (50 meters radius)
+      // This works OFFLINE using device GPS only - no internet required
+      const validation = await validateCustomerLocation(customer.google_location, 50);
+      
+      setShowGPSLoading(false);
+      
+      if (validation.isValid) {
+        // Location validated successfully
+        const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
+        console.log(`✅ Location validated in ${modeText} mode, customer within range`);
+        showLocationValidationAlert(validation, customer.name);
+        
+        // Allow customer selection
+        onSelectCustomer(customer);
+      } else {
+        // Location validation failed - no skip option
+        const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
+        console.warn(`❌ Location validation failed in ${modeText} mode:`, validation.error);
+        
+        // Show detailed alert with retry option only
+        showLocationValidationAlert(
+          validation,
+          customer.name,
+          () => handleCustomerSelect(customer) // Retry only
+        );
+      }
+    } catch (error) {
+      setShowGPSLoading(false);
+      setLoading(false);
+      console.error('❌ Error during customer selection:', error);
+      
+      Alert.alert(
+        'Selection Error',
+        'An error occurred while validating customer location. Please try again.\n\n📴 Note: Location validation works offline using GPS.',
+        [
+          { text: 'Retry', onPress: () => handleCustomerSelect(customer) },
+          { text: 'Cancel', style: 'cancel' },
+        ]
+      );
+    }
   }, [onSelectCustomer]);
 
   // 🚀 SUPER-OPTIMIZED filtering with aggressive caching and early exit strategies
@@ -292,6 +469,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const isOfflineCreated = item.is_offline_created;
     const syncStatus = item.sync_status;
+    const notVisitReason = customerNotVisitReasons.get(item.id);
     
     // Don't show any badges for successfully synced customers
     const showOfflineBadge = isOfflineCreated && syncStatus === 'pending';
@@ -391,9 +569,21 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             <Text style={styles.outstandingAmount}>LKR {item.total_due?.toFixed(2)}</Text>
           </View>
         )}
+        {notVisitReason && (
+          <View style={styles.notVisitContainer}>
+            <View style={styles.notVisitHeader}>
+              <Text style={styles.notVisitIcon}>🚫</Text>
+              <Text style={styles.notVisitLabel}>Not Visited:</Text>
+              <Text style={styles.notVisitReason}>{notVisitReason.reason}</Text>
+            </View>
+            {notVisitReason.details && (
+              <Text style={styles.notVisitDetails}>📝 {notVisitReason.details}</Text>
+            )}
+          </View>
+        )}
       </TouchableOpacity>
     );
-  }, [pendingCustomers, handleCustomerSelect]);
+  }, [pendingCustomers, handleCustomerSelect, customerNotVisitReasons]);
 
   // ⚡ OPTIMIZED key extractor
   const keyExtractor = useCallback((item: Customer) => `customer_${item.id}`, []);
@@ -500,6 +690,42 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             />
+          )}
+
+          {/* GPS Loading Modal */}
+          {showGPSLoading && (
+            <View style={styles.gpsLoadingOverlay}>
+              <View style={styles.gpsLoadingModal}>
+                <Animated.View 
+                  style={[
+                    styles.gpsIconContainer,
+                    {
+                      transform: [
+                        { scale: pulseAnim },
+                        { rotate: spin },
+                      ],
+                    },
+                  ]}
+                >
+                  <Text style={styles.gpsIcon}>📡</Text>
+                </Animated.View>
+                
+                <Text style={styles.gpsLoadingText}>
+                  Checking GPS Location
+                </Text>
+                
+                <Text style={styles.gpsLoadingSubtext}>
+                  {gpsLoadingMessage}
+                  {'\n'}Please wait 5-13 seconds...
+                </Text>
+                
+                <ActivityIndicator 
+                  size="large" 
+                  color="#875A7B" 
+                  style={styles.gpsSpinner}
+                />
+              </View>
+            </View>
           )}
 
           <CreateCustomerModal
@@ -778,6 +1004,94 @@ const styles = StyleSheet.create({
     color: 'white',
     fontWeight: '500',
     fontSize: 14,
+  },
+  notVisitContainer: {
+    backgroundColor: '#fff3cd',
+    borderLeftWidth: 3,
+    borderLeftColor: '#ffc107',
+    padding: 8,
+    marginTop: 8,
+    borderRadius: 4,
+  },
+  notVisitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  notVisitIcon: {
+    fontSize: 14,
+    marginRight: 4,
+  },
+  notVisitLabel: {
+    fontSize: 13,
+    color: '#856404',
+    fontWeight: '600',
+    marginRight: 4,
+  },
+  notVisitReason: {
+    fontSize: 13,
+    color: '#856404',
+    fontWeight: '500',
+    flex: 1,
+  },
+  notVisitDetails: {
+    fontSize: 12,
+    color: '#856404',
+    marginTop: 4,
+    fontStyle: 'italic',
+  },
+  gpsLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  gpsLoadingModal: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
+    minWidth: 280,
+  },
+  gpsIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#875A7B',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  gpsIcon: {
+    fontSize: 40,
+  },
+  gpsLoadingText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  gpsLoadingSubtext: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  gpsSpinner: {
+    marginTop: 15,
   },
 });
 

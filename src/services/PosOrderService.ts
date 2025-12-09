@@ -138,6 +138,7 @@ export class PosOrderService {
               finalPrice: item.isFreeItem ? 0 : (item.price || item.lst_price),
               ruleId: item.ruleId,
               ruleDescription: item.ruleDescription,
+              refund_reason: item.refund_reason, // 🔄 Log refund reason
             },
           );
 
@@ -177,6 +178,9 @@ export class PosOrderService {
               line.isFreeItem = item.isFreeItem || false;
               line.ruleId = item.ruleId || null;
               line.ruleDescription = item.ruleDescription || null;
+
+              // 🔄 Refund reason information
+              line.refundReason = item.refund_reason || null;
             });
 
           orderLines.push(orderLine);
@@ -194,6 +198,7 @@ export class PosOrderService {
             isFreeItem: orderLine.isFreeItem,
             ruleId: orderLine.ruleId,
             ruleDescription: orderLine.ruleDescription,
+            refundReason: orderLine.refundReason, // 🔄 Log refund reason
           });
         }
 

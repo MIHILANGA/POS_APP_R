@@ -1,5 +1,6 @@
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert } from 'react-native';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 
@@ -305,20 +306,107 @@ export class OfflineManager {
    */
   private async handleConnectionRestored(): Promise<void> {
     try {
-      console.log('🔄 Connection restored, syncing pending data...');
+      console.log('🔄 Connection restored, automatically syncing all pending data...');
       
-      // Get pending orders and payments
-      const pendingOrders = await this.getPendingOfflineOrders();
-      const pendingPayments = await this.getPendingOfflinePayments();
+      // Import sync services dynamically to avoid circular dependencies
+      const { default: DirectPaymentService } = await import('./DirectPaymentService');
+      const { default: SyncService } = await import('./SyncService');
+      const { default: NotVisitReasonsService } = await import('./NotVisitReasonsService');
       
-      console.log(`📊 Found ${pendingOrders.length} pending orders and ${pendingPayments.length} pending payments`);
-      
-      // TODO: Implement actual sync logic with your backend
-      // This would typically involve:
-      // 1. Syncing pending orders to server
-      // 2. Syncing pending payments to server
-      // 3. Downloading latest data from server
-      // 4. Clearing synced items from offline storage
+      let totalSynced = 0;
+      const syncResults = {
+        payments: 0,
+        customers: 0,
+        orders: 0,
+        notVisitReasons: 0,
+      };
+
+      // 1. Sync pending direct payments
+      try {
+        console.log('💰 Syncing pending direct payments...');
+        const paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
+        syncResults.payments = paymentsSynced;
+        totalSynced += paymentsSynced;
+        if (paymentsSynced > 0) {
+          console.log(`✅ Synced ${paymentsSynced} pending payment(s)`);
+        }
+      } catch (error) {
+        console.error('❌ Error syncing payments:', error);
+      }
+
+      // 2. Sync pending customers
+      try {
+        console.log('👥 Syncing pending customers...');
+        const syncResult = await SyncService.syncData();
+        if (syncResult.success && syncResult.customersSynced) {
+          syncResults.customers = syncResult.customersSynced;
+          totalSynced += syncResult.customersSynced;
+          console.log(`✅ Synced ${syncResult.customersSynced} pending customer(s)`);
+        }
+      } catch (error) {
+        console.error('❌ Error syncing customers:', error);
+      }
+
+      // 3. Sync pending orders
+      try {
+        console.log('📦 Syncing pending orders...');
+        const ordersResult = await SyncService.syncUnsyncedOrders();
+        const ordersSynced = (ordersResult && typeof ordersResult === 'object' && 'success' in ordersResult) 
+          ? ordersResult.success 
+          : 0;
+        syncResults.orders = ordersSynced;
+        totalSynced += ordersSynced;
+        if (ordersSynced > 0) {
+          console.log(`✅ Synced ${ordersSynced} pending order(s)`);
+        }
+      } catch (error) {
+        console.error('❌ Error syncing orders:', error);
+      }
+
+      // 4. Sync pending not visit reasons
+      try {
+        console.log('🚫 Syncing pending not visit reasons...');
+        const notVisitResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
+        if (notVisitResult.syncedCount > 0) {
+          syncResults.notVisitReasons = notVisitResult.syncedCount;
+          totalSynced += notVisitResult.syncedCount;
+          console.log(`✅ Synced ${notVisitResult.syncedCount} not visit reason(s)`);
+        }
+        if (notVisitResult.failedCount > 0) {
+          console.log(`⚠️ Failed to sync ${notVisitResult.failedCount} not visit reason(s) - will retry later`);
+        }
+      } catch (error) {
+        console.error('❌ Error syncing not visit reasons:', error);
+      }
+
+      // Summary
+      if (totalSynced > 0) {
+        console.log(`\n🎉 Auto-sync complete! Total synced: ${totalSynced} items`);
+        console.log(`   • Payments: ${syncResults.payments}`);
+        console.log(`   • Customers: ${syncResults.customers}`);
+        console.log(`   • Orders: ${syncResults.orders}`);
+        console.log(`   • Not Visit Reasons: ${syncResults.notVisitReasons}\n`);
+        
+        // Update last sync time
+        await AsyncStorage.setItem('last_auto_sync_time', new Date().toISOString());
+        
+        // Show user notification
+        const syncMessage = [
+          `✅ Auto-sync completed!`,
+          ``,
+          `Synced ${totalSynced} items:`,
+          syncResults.payments > 0 ? `• ${syncResults.payments} payment(s)` : null,
+          syncResults.customers > 0 ? `• ${syncResults.customers} customer(s)` : null,
+          syncResults.orders > 0 ? `• ${syncResults.orders} order(s)` : null,
+          syncResults.notVisitReasons > 0 ? `• ${syncResults.notVisitReasons} not visit reason(s)` : null,
+        ].filter(Boolean).join('\n');
+        
+        setTimeout(() => {
+          Alert.alert('Sync Complete', syncMessage, [{ text: 'OK' }]);
+        }, 1000);
+      } else {
+        console.log('ℹ️ No pending data to sync');
+      }
       
     } catch (error) {
       console.error('❌ Error syncing after connection restored:', error);

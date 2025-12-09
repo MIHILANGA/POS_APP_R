@@ -61,6 +61,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
   const [imageUri, setImageUri] = useState<string>('');
   const [imageBase64, setImageBase64] = useState<string>('');
+  const [checkNo, setCheckNo] = useState('');
 
   // Loading states
   const [isLoading, setIsLoading] = useState(true);
@@ -96,61 +97,86 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       setPaymentMethods([]);
       setSelectedPaymentMethod(null);
     }
-    // Reset check date when journal changes
+    // Reset check date and check number when journal changes
     setSelectedDate(null);
+    setCheckNo('');
   }, [selectedJournal]);
 
   const loadInitialData = async () => {
     setIsLoading(true);
     try {
-      // Debug: Check session data availability
-      const serverAddress = await AsyncStorage.getItem('server_address');
-      const sessionId = await AsyncStorage.getItem('session_id');
-      const userId = await AsyncStorage.getItem('user_id');
-      
-      console.log('🔍 PaymentValidationScreen - Session data check:', {
-        hasServerAddress: !!serverAddress,
-        hasSessionId: !!sessionId,
-        hasUserId: !!userId,
-        serverAddress: serverAddress ? `${serverAddress.substring(0, 30)}...` : 'null',
-        sessionId: sessionId ? `${sessionId.substring(0, 10)}...` : 'null',
-        userId: userId,
-      });
+      console.log('🔄 PaymentValidationScreen - Loading initial data...');
 
-      // Load customers and user-specific journals
-      const [customersData, journalsData] = await Promise.all([
-        CustomerService.fetchCustomers(),
-        DirectPaymentService.getAvailableJournals(),
-      ]);
+      // Load customers and journals with offline support
+      let customersData: any[] = [];
+      let journalsData: any[] = [];
+
+      // Try to load customers (offline-first approach)
+      try {
+        console.log('👥 Loading customers...');
+        const { customers: localCustomers } = await CustomerService.loadLocalData();
+        customersData = localCustomers;
+        console.log(`✅ Loaded ${customersData.length} customers from local database`);
+
+        // Try to fetch from server in background if online
+        CustomerService.fetchCustomers().then(serverCustomers => {
+          if (serverCustomers.length > 0) {
+            console.log(`📡 Updated with ${serverCustomers.length} customers from server`);
+            setCustomers(serverCustomers);
+          }
+        }).catch(err => {
+          console.warn('⚠️ Could not fetch customers from server (using local):', err.message);
+        });
+      } catch (customerError) {
+        console.warn('⚠️ Error loading customers:', customerError);
+        customersData = [];
+      }
+
+      // Try to load journals (offline-first approach)
+      try {
+        console.log('🏦 Loading journals...');
+        journalsData = await DirectPaymentService.getAvailableJournals();
+        console.log(`✅ Loaded ${journalsData.length} journals`);
+      } catch (journalError) {
+        console.warn('⚠️ Error loading journals:', journalError);
+        journalsData = [];
+      }
 
       setCustomers(customersData);
       setJournals(journalsData);
 
-      console.log('📊 Loaded initial data:', {
+      console.log('📊 Initial data loaded:', {
         customers: customersData.length,
         journals: journalsData.length,
       });
 
-      // Show warning if no journals are available for the user
+      // Show warning if no journals are available
       if (journalsData.length === 0) {
         setTimeout(() => {
           Alert.alert(
             'No Journals Available',
-            'No journals are available. This could be due to:\n\n' +
-            '• Missing login session (please login again)\n' +
-            '• No journals configured for your user account\n' +
-            '• Network connectivity issues\n\n' +
-            'Please try logging in again or contact your administrator to:\n' +
-            '1. Set journals as "Allow for POS App"\n' +
-            '2. Add your user to the "Allowed Users" list\n' +
-            '3. Ensure journals are of type Cash or Bank',
+            'No journals are available locally. This could be due to:\n\n' +
+            '• No previous sync with server\n' +
+            '• No journals configured for your user account\n\n' +
+            'Please try:\n' +
+            '1. Go back and sync data from ProductScreen\n' +
+            '2. Ensure journals are set as "Allow for POS App"\n' +
+            '3. Verify your user is in "Allowed Users" list',
             [{ text: 'OK' }]
           );
         }, 500);
       }
     } catch (error) {
       console.error('Error loading initial data:', error);
-      Alert.alert('Error', 'Failed to load data. Please check your internet connection and try again.');
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      Alert.alert(
+        'Error Loading Data',
+        `Failed to load data: ${errorMessage}\n\n` +
+        'The app will work offline with previously synced data. ' +
+        'Please sync when you have internet connection.',
+        [{ text: 'OK' }]
+      );
     } finally {
       setIsLoading(false);
     }
@@ -263,18 +289,28 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         memo: memo.trim(),
         paymentType: 'inbound',
         partnerType: 'customer',
-        checkImage: imageBase64 || undefined, // Include image if available
+        checkImage: imageBase64 || undefined,
+        checkDate: isChequeJournal() && selectedDate ? selectedDate.toISOString().split('T')[0] : undefined,
+        checkNo: isChequeJournal() && checkNo.trim() ? checkNo.trim() : undefined,
       };
+
+      console.log('💰 Creating payment with data:', {
+        ...paymentData,
+        checkImage: paymentData.checkImage ? `[${paymentData.checkImage.length} chars]` : 'none',
+      });
 
       const result = await DirectPaymentService.createDirectPayment(paymentData);
 
       if (result.success) {
-        // ✅ Payment created successfully - customer outstanding already reduced in DirectPaymentService
-        console.log('✅ Payment created, customer outstanding reduced in real-time');
+        console.log('✅ Payment created successfully:', {
+          localId: result.paymentId,
+          odooId: result.odooId,
+          isOffline: result.isOffline,
+        });
         
         const message = result.isOffline
-          ? 'Payment created successfully (will sync when online)'
-          : 'Payment created and synced successfully';
+          ? 'Payment created successfully and saved locally.\n\nIt will sync to Odoo when you have internet connection.'
+          : 'Payment created and synced to Odoo successfully!';
 
         Alert.alert('Success', message, [
           {
@@ -298,6 +334,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               setImageUri('');
               setImageBase64('');
               setSelectedDate(null);
+              setCheckNo('');
               checkUnsyncedPayments();
             },
           },
@@ -311,7 +348,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       }
     } catch (error) {
       console.error('Error creating payment:', error);
-      Alert.alert('Error', 'Failed to create payment');
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      Alert.alert(
+        'Error',
+        `Failed to create payment: ${errorMessage}\n\nPlease try again or check your data.`
+      );
     } finally {
       setIsCreating(false);
     }
@@ -519,6 +560,22 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 }
                 return <Text style={styles.successText}>✓ Valid check date</Text>;
               })()}
+            </View>
+          )}
+
+          {/* Check Number - Only visible for cheque journals */}
+          {isChequeJournal() && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Check Number</Text>
+              <View style={styles.inputContainer}>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Enter check number"
+                  value={checkNo}
+                  onChangeText={setCheckNo}
+                  placeholderTextColor="#999"
+                />
+              </View>
             </View>
           )}
 

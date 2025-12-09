@@ -746,10 +746,13 @@ class ProductReportService {
         throw new Error('No product data available for report');
       }
 
-      console.log(`📋 Generating report for ${reportData.length} products...`);
+      // Filter to include only products with available stock
+      const availableProducts = reportData.filter(product => product.qty_available > 0);
+      
+      console.log(`📋 Generating report for ${availableProducts.length} products (filtered from ${reportData.length} total products with stock > 0)...`);
 
-      // Generate HTML content
-      const htmlContent = await this.generateHTMLReport(reportData);
+      // Generate HTML content with only available products
+      const htmlContent = await this.generateHTMLReport(availableProducts);
 
       // Print options for thermal printer (80mm)
       const printOptions = {

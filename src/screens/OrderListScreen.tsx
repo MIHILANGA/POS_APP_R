@@ -358,6 +358,16 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             
             console.log(`🔄 Starting sync for order: ${order.pos_reference}`);
             
+            // 🛡️ Validate order ID before sync
+            if (!order.id || order.id === 'undefined' || order.id === 'null') {
+                Alert.alert(
+                    'Invalid Order',
+                    'This order has an invalid ID and cannot be synced.',
+                    [{ text: 'OK' }]
+                );
+                return;
+            }
+            
             // Use the enhanced syncSingleOrder method with better error handling
             const result = await OdooSyncService.syncSingleOrder(order.id.toString());
             

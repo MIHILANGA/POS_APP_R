@@ -5,6 +5,8 @@ import { simpleLocationService } from '../services/SimpleLocationService';
 
 interface LocationButtonProps {
   onLocationCaptured: (googleMapsUrl: string, latitude: number, longitude: number) => void;
+  onLocationStart?: () => void;
+  onLocationError?: () => void;
   disabled?: boolean;
   style?: any;
 }
@@ -15,6 +17,8 @@ interface LocationButtonProps {
  */
 export const LocationButton: React.FC<LocationButtonProps> = ({
   onLocationCaptured,
+  onLocationStart,
+  onLocationError,
   disabled = false,
   style,
 }) => {
@@ -26,6 +30,12 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
     }
 
     setIsGettingLocation(true);
+    
+    // Notify parent that location capture started
+    if (onLocationStart) {
+      onLocationStart();
+    }
+    
     console.log('📍 LocationButton: Starting enhanced location capture...');
 
     try {
@@ -40,10 +50,18 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
         console.log('📍 LocationButton: Location captured and passed to parent');
       } else {
         console.error('📍 LocationButton: Location capture failed:', result.error);
+        // Notify parent of error
+        if (onLocationError) {
+          onLocationError();
+        }
         // The universalLocationService.getCurrentLocationWithUI() already shows error alerts
       }
     } catch (error) {
       console.error('📍 LocationButton: Unexpected error:', error);
+      // Notify parent of error
+      if (onLocationError) {
+        onLocationError();
+      }
     } finally {
       setIsGettingLocation(false);
     }
@@ -57,7 +75,7 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
     >
       <View style={styles.buttonContent}>
         <Text style={styles.buttonText}>
-          {isGettingLocation ? 'Getting Location...' : 'Get Current Location'}
+          Get Current Location
         </Text>
       </View>
     </TouchableOpacity>

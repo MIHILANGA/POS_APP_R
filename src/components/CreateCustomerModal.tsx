@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Image,
   Platform,
   PermissionsAndroid,
+  Animated,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -48,6 +49,50 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   const [loading, setLoading] = useState(false);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
   const [_gettingLocation, _setGettingLocation] = useState(false); // Kept for compatibility
+  const [showGPSLoading, setShowGPSLoading] = useState(false);
+  const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
+  
+  // Animation for GPS loading
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const rotateAnim = useRef(new Animated.Value(0)).current;
+
+  // Start pulse animation when GPS loading shows
+  useEffect(() => {
+    if (showGPSLoading) {
+      // Pulse animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.2,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Rotate animation
+      Animated.loop(
+        Animated.timing(rotateAnim, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+      rotateAnim.setValue(0);
+    }
+  }, [showGPSLoading, pulseAnim, rotateAnim]);
+
+  const spin = rotateAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   // Request camera permission
   const requestCameraPermission = async () => {
@@ -487,8 +532,11 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Text style={styles.label}>Google Location *</Text>
-                <Text style={styles.requiredIndicator}>(Required)</Text>
+                <Text style={styles.requiredIndicator}>(Required - Must be accurate)</Text>
               </View>
+              <Text style={styles.locationWarning}>
+                ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing GPS coordinates.
+              </Text>
               <View style={styles.locationContainer}>
                 <TextInput
                   style={[
@@ -498,22 +546,52 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                   ]}
                   value={googleLocation}
                   onChangeText={setGoogleLocation}
-                  placeholder="Tap GPS button to get current location or enter manually"
+                  placeholder="Tap GPS button to get accurate location"
                   placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#999'}
                   autoCapitalize="none"
+                  editable={false}
                 />
                 <LocationButton
                   onLocationCaptured={(googleMapsUrl, latitude, longitude) => {
+                    setShowGPSLoading(false);
                     setGoogleLocation(googleMapsUrl);
-                    console.log('Location captured via LocationButton:', { latitude, longitude });
+                    console.log('📍 Location captured for customer registration:', {
+                      latitude,
+                      longitude,
+                      url: googleMapsUrl,
+                    });
+                  }}
+                  onLocationStart={() => {
+                    setGpsLoadingMessage('🛰️ Acquiring GPS Signal...');
+                    setShowGPSLoading(true);
+                    setTimeout(() => {
+                      setGpsLoadingMessage('📍 Checking Your Location...');
+                    }, 500);
+                  }}
+                  onLocationError={() => {
+                    setShowGPSLoading(false);
                   }}
                   style={styles.locationButton}
                 />
               </View>
               {googleLocation && (
-                <Text style={styles.locationHint}>
-                  📍 Location captured successfully
-                </Text>
+                <View style={styles.locationSuccessContainer}>
+                  <Text style={styles.locationHint}>
+                    ✅ Location captured successfully
+                  </Text>
+                  <Text style={styles.locationCoords}>
+                    {googleLocation}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.recaptureButton}
+                    onPress={() => {
+                      setGoogleLocation('');
+                      console.log('📍 Location cleared - ready for recapture');
+                    }}
+                  >
+                    <Text style={styles.recaptureButtonText}>📍 Recapture Location</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
 
@@ -563,6 +641,42 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               </View>
             )}
           </ScrollView>
+
+          {/* GPS Loading Modal */}
+          {showGPSLoading && (
+            <View style={styles.gpsLoadingOverlay}>
+              <View style={styles.gpsLoadingModal}>
+                <Animated.View 
+                  style={[
+                    styles.gpsIconContainer,
+                    {
+                      transform: [
+                        { scale: pulseAnim },
+                        { rotate: spin },
+                      ],
+                    },
+                  ]}
+                >
+                  <Text style={styles.gpsIcon}>📡</Text>
+                </Animated.View>
+                
+                <Text style={styles.gpsLoadingText}>
+                  Capturing Customer Location
+                </Text>
+                
+                <Text style={styles.gpsLoadingSubtext}>
+                  {gpsLoadingMessage}
+                  {'\n'}Please wait 5-13 seconds...
+                </Text>
+                
+                <ActivityIndicator 
+                  size="large" 
+                  color="#875A7B" 
+                  style={styles.gpsSpinner}
+                />
+              </View>
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -777,6 +891,41 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginTop: 4,
   },
+  locationWarning: {
+    fontSize: 12,
+    color: '#856404',
+    backgroundColor: '#fff3cd',
+    padding: 8,
+    borderRadius: 4,
+    marginBottom: 8,
+    lineHeight: 16,
+  },
+  locationSuccessContainer: {
+    marginTop: 8,
+    padding: 12,
+    backgroundColor: '#d4edda',
+    borderRadius: 4,
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
+  },
+  locationCoords: {
+    fontSize: 11,
+    color: '#155724',
+    marginTop: 4,
+    fontFamily: 'monospace',
+  },
+  recaptureButton: {
+    marginTop: 8,
+    padding: 8,
+    backgroundColor: '#875A7B',
+    borderRadius: 4,
+    alignItems: 'center',
+  },
+  recaptureButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   typeSelectionContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -816,6 +965,60 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#875A7B',
     fontWeight: 'bold',
+  },
+  gpsLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  gpsLoadingModal: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
+    minWidth: 280,
+  },
+  gpsIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#875A7B',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  gpsIcon: {
+    fontSize: 40,
+  },
+  gpsLoadingText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  gpsLoadingSubtext: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  gpsSpinner: {
+    marginTop: 15,
   },
 });
 

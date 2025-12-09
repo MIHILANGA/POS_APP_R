@@ -30,4 +30,5 @@ export default class OrderLine extends Model {
   @field('is_free_item') isFreeItem!: boolean | null; // 🆕 Add free item flag
   @field('rule_id') ruleId!: number | null; // 🆕 Add rule ID for free items
   @field('rule_description') ruleDescription!: string | null; // 🆕 Add rule description
+  @field('refund_reason') refundReason!: string | null; // 🔄 Add refund reason
 }

@@ -105,20 +105,72 @@ class SimpleLocationService {
   }
 
   /**
-   * Use navigator.geolocation API - most compatible method
+   * Use navigator.geolocation API with high accuracy for customer registration
+   * Now with multiple fallback attempts for better device compatibility
    */
-  private getLocationWithNavigator(): Promise<LocationResult> {
+  private async getLocationWithNavigator(): Promise<LocationResult> {
+    // Try low accuracy FIRST (fastest, most reliable)
+    try {
+      console.log('📍 Attempt 1: Getting QUICK location (fastest)...');
+      const quickResult = await this.attemptLocationCapture(false, 5000);
+      if (quickResult.success) {
+        console.log('✅ Quick location captured successfully');
+        return quickResult;
+      }
+      console.warn('⚠️ Quick mode failed, trying balanced mode...');
+    } catch (error) {
+      console.warn('⚠️ Quick mode attempt error:', error);
+    }
+
+    // Fallback: Balanced mode
+    try {
+      console.log('📍 Attempt 2: Getting BALANCED location...');
+      const balancedResult = await this.attemptLocationCapture(true, 8000);
+      if (balancedResult.success) {
+        console.log('✅ Location captured in balanced mode');
+        return balancedResult;
+      }
+    } catch (error) {
+      console.error('❌ All location attempts failed:', error);
+    }
+
+    // All attempts failed
+    return {
+      success: false,
+      error: 'Unable to get location after multiple attempts. Please ensure GPS is enabled and try again.',
+    };
+  }
+
+  /**
+   * Attempt to capture location with specific settings
+   */
+  private attemptLocationCapture(enableHighAccuracy: boolean, timeout: number): Promise<LocationResult> {
     return new Promise((resolve) => {
       const options = {
-        enableHighAccuracy: false, // Use network location for better compatibility
-        timeout: 30000, // 30 second timeout
-        maximumAge: 300000, // Accept 5 minute old location
+        enableHighAccuracy,
+        timeout,
+        maximumAge: 0, // Don't use cached location
       };
+
+      const accuracyLabel = enableHighAccuracy ? 'HIGH' : 'LOW';
+      console.log(`📍 Trying ${accuracyLabel} accuracy with ${timeout}ms timeout...`);
 
       Geolocation.getCurrentPosition(
         (position: any) => {
-          console.log('Location success:', position.coords);
+          console.log(`✅ ${accuracyLabel} accuracy success:`, position.coords);
           const { latitude, longitude, accuracy } = position.coords;
+          
+          // Log accuracy for monitoring
+          if (accuracy) {
+            console.log(`📏 GPS Accuracy: ±${accuracy.toFixed(1)} meters`);
+            if (accuracy > 100) {
+              console.warn('⚠️ Very low accuracy GPS reading:', accuracy.toFixed(1), 'meters');
+            } else if (accuracy > 50) {
+              console.warn('⚠️ Low accuracy GPS reading:', accuracy.toFixed(1), 'meters');
+            } else if (accuracy <= 20) {
+              console.log('✅ Excellent GPS accuracy:', accuracy.toFixed(1), 'meters');
+            }
+          }
           
           resolve({
             success: true,
@@ -131,7 +183,7 @@ class SimpleLocationService {
           });
         },
         (error: any) => {
-          console.error('Location error:', error);
+          console.error(`❌ ${accuracyLabel} accuracy error:`, error);
           
           let errorMessage = 'Unable to get location';
           switch (error.code) {
@@ -139,10 +191,10 @@ class SimpleLocationService {
               errorMessage = 'Location permission denied. Please enable location permission in settings.';
               break;
             case 2: // POSITION_UNAVAILABLE
-              errorMessage = 'Location unavailable. Please ensure GPS is enabled and try in an open area.';
+              errorMessage = 'Location unavailable. Please ensure GPS is enabled.';
               break;
             case 3: // TIMEOUT
-              errorMessage = 'Location request timed out. Please try again.';
+              errorMessage = `Location request timed out (${accuracyLabel} accuracy mode).`;
               break;
             default:
               errorMessage = `Location error: ${error.message || 'Unknown error'}`;
@@ -160,23 +212,38 @@ class SimpleLocationService {
   }
 
   /**
-   * Get location with user-friendly UI feedback
+   * Get location with user-friendly UI feedback and accuracy warnings
    */
   async getCurrentLocationWithUI(): Promise<LocationResult> {
+    Alert.alert(
+      '📍 Getting GPS Location',
+      'Quick location check (5-8 seconds). Please wait...',
+      [{ text: 'OK' }]
+    );
+
     const result = await this.getCurrentLocation();
     
     if (result.success && result.coords) {
-      Alert.alert(
-        'Location Captured Successfully!',
-        `Latitude: ${result.coords.latitude.toFixed(6)}\nLongitude: ${result.coords.longitude.toFixed(6)}${
-          result.coords.accuracy ? `\nAccuracy: ±${result.coords.accuracy.toFixed(0)}m` : ''
-        }`,
-        [{ text: 'OK' }]
-      );
+      const accuracy = result.coords.accuracy || 999;
+      
+      // Only warn if accuracy is VERY poor (>150m)
+      if (accuracy > 150) {
+        Alert.alert(
+          '⚠️ Low GPS Accuracy',
+          `Location captured with ±${accuracy.toFixed(0)}m accuracy.\n\nFor better results, move to an open area.\n\nUse this location?`,
+          [
+            { text: 'Retry', style: 'cancel' },
+            { text: 'Use Location', style: 'default' },
+          ]
+        );
+      } else {
+        // Good enough accuracy (show quick success for <150m)
+        console.log(`✅ Location captured with ±${accuracy.toFixed(0)}m accuracy`);
+      }
     } else {
       Alert.alert(
-        'Location Capture Failed',
-        `${result.error}\n\nTroubleshooting tips:\n• Enable location services in device settings\n• Grant location permission to this app\n• Move to an open area\n• Try again in a few moments\n• Restart the app if needed`,
+        '❌ Location Capture Failed',
+        `${result.error}\n\nTroubleshooting tips:\n• Enable GPS/Location in device settings\n• Grant location permission to this app\n• Move to an open outdoor area\n• Ensure clear view of the sky\n• Wait a moment and try again\n• Restart the app if needed`,
         [{ text: 'OK' }]
       );
     }

@@ -157,5 +157,30 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 29 to 30: Add refund_reason field to order_lines table
+    {
+      toVersion: 30,
+      steps: [
+        addColumns({
+          table: 'order_lines',
+          columns: [
+            {name: 'refund_reason', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    // Migration from version 30 to 31: Add check_date and check_no fields to customer_payments table
+    {
+      toVersion: 31,
+      steps: [
+        addColumns({
+          table: 'customer_payments',
+          columns: [
+            {name: 'check_date', type: 'string', isOptional: true},
+            {name: 'check_no', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

@@ -41,6 +41,9 @@ export interface Customer {
   sync_status?: 'synced' | 'pending' | 'syncing' | 'error';
   created_offline_at?: string;
   last_sync_attempt?: string;
+  // Not visit reason fields
+  not_visit_reason?: string;
+  not_visit_reason_details?: string;
 }
 
 interface PendingCustomer extends Omit<Customer, 'id'> {
@@ -828,6 +831,151 @@ class CustomerService {
     } catch (error) {
       console.error('❌ CustomerService - Error during data integrity check:', error);
       await this.clearAllLocalData();
+    }
+  }
+
+  /**
+   * Update customer outstanding balance locally
+   * Used when creating credit orders or payments
+   */
+  async updateCustomerOutstanding(
+    customerId: number,
+    amountChange: number,
+  ): Promise<void> {
+    try {
+      console.log(
+        `💰 Updating customer ${customerId} outstanding by ${amountChange > 0 ? '+' : ''}${amountChange}`,
+      );
+
+      // Update in AsyncStorage
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      if (localCustomersJson) {
+        const customers: Customer[] = JSON.parse(localCustomersJson);
+        const customerIndex = customers.findIndex(c => c.id === customerId);
+
+        if (customerIndex !== -1) {
+          const customer = customers[customerIndex];
+          const currentOutstanding = customer.total_due || 0;
+          const newOutstanding = Math.max(0, currentOutstanding + amountChange);
+
+          customers[customerIndex] = {
+            ...customer,
+            total_due: newOutstanding,
+          };
+
+          await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
+
+          console.log(
+            `✅ Customer ${customerId} outstanding updated: ${currentOutstanding} → ${newOutstanding}`,
+          );
+        } else {
+          console.warn(`⚠️ Customer ${customerId} not found in local storage`);
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error updating customer outstanding:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get customer outstanding balance from local storage
+   */
+  async getCustomerOutstanding(customerId: number): Promise<number> {
+    try {
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      if (localCustomersJson) {
+        const customers: Customer[] = JSON.parse(localCustomersJson);
+        const customer = customers.find(c => c.id === customerId);
+        return customer?.total_due || 0;
+      }
+      return 0;
+    } catch (error) {
+      console.error('❌ Error getting customer outstanding:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Sync customer outstanding balances from server
+   * Should be called during app sync to get latest balances
+   */
+  async syncCustomerOutstandingBalances(): Promise<void> {
+    try {
+      console.log('💰 Syncing customer outstanding balances from server...');
+
+      const { serverAddress, session_id } = await this.getSessionInfo();
+
+      // Fetch customers with outstanding balances
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'search_read',
+          args: [
+            [['customer_rank', '>', 0]],
+            ['id', 'name', 'credit', 'total_due'],
+          ],
+          kwargs: { limit: 10000 },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/res.partner/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        },
+      );
+
+      const data = await response.json();
+
+      if (data.error) {
+        throw new Error('Failed to fetch customer outstanding balances');
+      }
+
+      const serverCustomers = data.result || [];
+      console.log(`📊 Fetched outstanding balances for ${serverCustomers.length} customers`);
+
+      // Update local customer data with server balances
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      if (localCustomersJson) {
+        const localCustomers: Customer[] = JSON.parse(localCustomersJson);
+
+        // Create a map of server balances for quick lookup
+        const balanceMap = new Map<number, number>();
+        serverCustomers.forEach((sc: any) => {
+          balanceMap.set(sc.id, sc.total_due || sc.credit || 0);
+        });
+
+        // Update local customers with server balances
+        let updatedCount = 0;
+        const updatedCustomers = localCustomers.map(customer => {
+          const serverBalance = balanceMap.get(customer.id);
+          if (serverBalance !== undefined && serverBalance !== customer.total_due) {
+            updatedCount++;
+            return { ...customer, total_due: serverBalance };
+          }
+          return customer;
+        });
+
+        if (updatedCount > 0) {
+          await AsyncStorage.setItem('localCustomers', JSON.stringify(updatedCustomers));
+          console.log(`✅ Updated ${updatedCount} customer outstanding balances from server`);
+        } else {
+          console.log('✅ All customer balances are up to date');
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error syncing customer outstanding balances:', error);
+      throw error;
     }
   }
 }

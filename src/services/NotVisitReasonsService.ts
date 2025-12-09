@@ -202,7 +202,16 @@ class NotVisitReasonsService {
 
       console.log('📝 Submitting not visit reason:', notVisitData);
 
-      // Check network connectivity first
+      // Store in TWO places:
+      // 1. Session storage (for blocking customer selection) - NOT removed until session close
+      await this.storeForSession(notVisitData);
+      console.log('💾 Stored not visit reason in session storage (for customer blocking)');
+      
+      // 2. Pending sync storage (for syncing to server) - removed after successful sync
+      const localId = await this.storeForLaterSync(notVisitData);
+      console.log('💾 Stored not visit reason in sync queue with ID:', localId);
+
+      // Check network connectivity
       const isConnected = await this.isOnline();
       console.log('🌐 Network status for submission:', isConnected ? 'Online' : 'Offline');
 
@@ -212,26 +221,51 @@ class NotVisitReasonsService {
           const success = await this.submitToServerWithRetry(notVisitData);
           if (success) {
             console.log('✅ Successfully submitted not visit reason to server');
+            // Remove from sync queue (but keep in session storage for blocking)
+            await this.removeFromLocalStorage(localId);
+            console.log('🗑️ Removed from sync queue (session storage kept for blocking)');
             return { success: true, isOffline: false, message: 'Submitted successfully' };
           }
         } catch (error) {
-          console.log('❌ Failed to submit to server after retries, storing locally:', error);
-          // Fall back to offline storage
+          console.log('❌ Failed to submit to server after retries, will sync later:', error);
+          // Keep in sync queue for later sync
         }
       }
 
-      // Store locally for later sync (either offline or server failed)
-      await this.storeForLaterSync(notVisitData);
       const message = isConnected 
         ? 'Server error - saved locally for sync' 
         : 'Offline - saved locally for sync';
       
-      console.log('💾 Stored not visit reason locally:', message);
       return { success: true, isOffline: true, message };
 
     } catch (error) {
       console.error('❌ Error submitting customer not visit reason:', error);
       return { success: false, isOffline: false, message: 'Failed to save not visit reason' };
+    }
+  }
+
+  /**
+   * Store not visit reason for current session (blocks customer selection)
+   * This is NOT removed until session close
+   */
+  private async storeForSession(data: CustomerNotVisitReason): Promise<void> {
+    try {
+      const existingData = await AsyncStorage.getItem('session_not_visit_reasons');
+      const sessionReasons: any[] = existingData ? JSON.parse(existingData) : [];
+      
+      // Check if already exists
+      const exists = sessionReasons.some(entry => entry.customer_id === data.customer_id);
+      if (!exists) {
+        sessionReasons.push({
+          ...data,
+          created_at: new Date().toISOString(),
+        });
+        
+        await AsyncStorage.setItem('session_not_visit_reasons', JSON.stringify(sessionReasons));
+        console.log('💾 Added to session not visit reasons:', data.customer_id);
+      }
+    } catch (error) {
+      console.error('❌ Error storing session not visit reason:', error);
     }
   }
 
@@ -315,14 +349,15 @@ class NotVisitReasonsService {
   }  /**
    * Store not visit reason locally for later sync with enhanced metadata
    */
-  private async storeForLaterSync(data: CustomerNotVisitReason): Promise<void> {
+  private async storeForLaterSync(data: CustomerNotVisitReason): Promise<number> {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       const pendingReasons: any[] = existingData ? JSON.parse(existingData) : [];
       
+      const localId = Date.now(); // Temporary ID for local storage
       const pendingEntry = {
         ...data,
-        id: Date.now(), // Temporary ID for local storage
+        id: localId,
         created_at: new Date().toISOString(), // Track when it was created
         sync_attempts: 0, // Track sync attempts
         last_sync_attempt: null, // Track last sync attempt
@@ -338,9 +373,34 @@ class NotVisitReasonsService {
         reason_id: pendingEntry.reason_id,
         created_at: pendingEntry.created_at
       });
+      
+      return localId;
     } catch (error) {
       console.error('❌ Error storing not visit reason locally:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Remove a successfully synced entry from local storage
+   */
+  private async removeFromLocalStorage(localId: number): Promise<void> {
+    try {
+      const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
+      if (!existingData) return;
+      
+      const pendingReasons: any[] = JSON.parse(existingData);
+      const filteredReasons = pendingReasons.filter(entry => entry.id !== localId);
+      
+      if (filteredReasons.length > 0) {
+        await AsyncStorage.setItem('pending_not_visit_reasons', JSON.stringify(filteredReasons));
+      } else {
+        await AsyncStorage.removeItem('pending_not_visit_reasons');
+      }
+      
+      console.log(`🗑️ Removed local entry ${localId} from storage`);
+    } catch (error) {
+      console.error('❌ Error removing from local storage:', error);
     }
   }
 

@@ -89,7 +89,13 @@ export class OdooSyncService {
         // Process orders in current batch concurrently with controlled concurrency
         const batchPromises = orderBatch.map(async (order) => {
           try {
-            console.log(`🔄 Syncing order: ${order.posReference}`);
+            // 🛡️ Validate order ID to prevent NaN errors
+            if (!order || !order.id || typeof order.id !== 'string') {
+              console.error(`❌ Invalid order ID: ${order?.id}, skipping order ${order?.posReference || 'unknown'}`);
+              return { success: false, skipped: true, error: 'Invalid order ID' };
+            }
+
+            console.log(`🔄 Syncing order: ${order.posReference} (ID: ${order.id})`);
 
             // 🆕 Check if this specific order is already being synced
             if (await this.isOrderBeingSynced(order.id)) {
@@ -538,6 +544,52 @@ export class OdooSyncService {
 
       console.log(`🔄 Found ${syncedCustomers.length} synced customers to integrate into local database`);
 
+      // 🆕 Fetch complete customer details from Odoo for synced customers
+      const { serverAddress, session_id } = await this.getServerInfo();
+      const syncedCustomerIds = syncedCustomers.map((c: any) => c.odooId);
+      
+      console.log(`📡 Fetching complete details from Odoo for ${syncedCustomerIds.length} synced customers...`);
+      
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'search_read',
+          args: [],
+          kwargs: {
+            fields: [
+              'id', 'name', 'street', 'street2', 'city', 'phone', 'mobile', 'email',
+              'credit', 'total_due', 'customer_rank', 'is_company',
+              'route_id', 'allowed_assortment_id', 'property_product_pricelist',
+              'customer_code', 'address_code', 'street_custom', 'village_name',
+              'city_custom', 'google_location', 'discount_precentage',
+            ],
+            domain: [['id', 'in', syncedCustomerIds]],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+      if (data.error) {
+        console.error('❌ Error fetching synced customer details from Odoo:', data.error);
+        throw new Error('Failed to fetch customer details from Odoo');
+      }
+
+      const fullCustomerData = data.result || [];
+      console.log(`✅ Fetched complete details for ${fullCustomerData.length} customers from Odoo`);
+
       // Load existing local customers
       const localCustomersJson = await AsyncStorage.getItem('localCustomers');
       const localCustomers = localCustomersJson ? JSON.parse(localCustomersJson) : [];
@@ -545,45 +597,63 @@ export class OdooSyncService {
       // Create a set of existing customer IDs for quick lookup
       const existingCustomerIds = new Set(localCustomers.map((c: any) => c.id));
 
-      // Add synced customers to local customers list if they don't already exist
+      // Add synced customers with FULL details to local customers list
       let addedCount = 0;
-      for (const syncedCustomer of syncedCustomers) {
-        if (!existingCustomerIds.has(syncedCustomer.odooId)) {
-          // Convert pending customer format to local customer format
+      for (const customerData of fullCustomerData) {
+        if (!existingCustomerIds.has(customerData.id)) {
+          // Process customer data with all fields
           const localCustomer = {
-            id: syncedCustomer.odooId,
-            name: syncedCustomer.name,
-            street: syncedCustomer.street,
-            street2: syncedCustomer.street2,
-            city: syncedCustomer.city,
-            phone: syncedCustomer.phone,
-            email: syncedCustomer.email,
-            credit: 0,
-            total_due: 0,
-            customer_rank: syncedCustomer.customer_rank || 1,
-            route_id: syncedCustomer.route_id,
-            route_name: syncedCustomer.route_name,
-            allowed_assortment_id: syncedCustomer.allowed_assortment_id,
-            allowed_assortment_name: syncedCustomer.allowed_assortment_name,
-            property_product_pricelist: syncedCustomer.property_product_pricelist,
-            pricelist_name: syncedCustomer.pricelist_name,
+            id: customerData.id,
+            name: customerData.name,
+            street: customerData.street || undefined,
+            street2: customerData.street2 || undefined,
+            city: customerData.city || undefined,
+            phone: customerData.phone || undefined,
+            mobile: customerData.mobile || undefined,
+            email: customerData.email || undefined,
+            credit: customerData.credit || 0,
+            total_due: customerData.total_due || 0,
+            customer_rank: customerData.customer_rank || 1,
+            is_company: customerData.is_company || false,
+            // Process relational fields
+            route_id: Array.isArray(customerData.route_id) ? customerData.route_id[0] : customerData.route_id,
+            route_name: Array.isArray(customerData.route_id) ? customerData.route_id[1] : null,
+            allowed_assortment_id: Array.isArray(customerData.allowed_assortment_id) ? customerData.allowed_assortment_id[0] : customerData.allowed_assortment_id,
+            allowed_assortment_name: Array.isArray(customerData.allowed_assortment_id) ? customerData.allowed_assortment_id[1] : null,
+            property_product_pricelist: Array.isArray(customerData.property_product_pricelist) ? customerData.property_product_pricelist[0] : customerData.property_product_pricelist,
+            pricelist_name: Array.isArray(customerData.property_product_pricelist) ? customerData.property_product_pricelist[1] : null,
+            // Custom fields from pos_app_config addon
+            customer_code: customerData.customer_code || undefined,
+            address_code: customerData.address_code || undefined,
+            street_custom: customerData.street_custom || undefined,
+            village_name: customerData.village_name || undefined,
+            city_custom: customerData.city_custom || undefined,
+            google_location: customerData.google_location || undefined,
+            discount_precentage: customerData.discount_precentage || undefined,
+            // Mark as synced
             is_offline_created: true,
             sync_status: 'synced',
-            created_offline_at: syncedCustomer.createdAt,
           };
           
           localCustomers.push(localCustomer);
           addedCount++;
-          console.log(`✅ Integrated customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) into local database`);
+          console.log(`✅ Integrated customer ${customerData.name} (ID: ${customerData.id}) with complete details:`, {
+            is_company: localCustomer.is_company,
+            route: localCustomer.route_name,
+            code: localCustomer.customer_code,
+            pricelist: localCustomer.pricelist_name,
+            hasAddress: !!(localCustomer.street_custom || localCustomer.street),
+            hasPhone: !!localCustomer.phone,
+          });
         } else {
-          console.log(`⚠️ Customer ${syncedCustomer.name} (ID: ${syncedCustomer.odooId}) already exists in local database`);
+          console.log(`⚠️ Customer ${customerData.name} (ID: ${customerData.id}) already exists in local database`);
         }
       }
 
       if (addedCount > 0) {
         // Save updated local customers
         await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
-        console.log(`✅ Integrated ${addedCount} synced customers into local customer database`);
+        console.log(`✅ Integrated ${addedCount} synced customers with COMPLETE details into local customer database`);
       }
 
       // Clean up synced customers from pending list - they're now in local customers
@@ -1089,6 +1159,8 @@ export class OdooSyncService {
             line.hasLot && line.packLotIds && line.packLotIds !== '[]'
               ? this.prepareLotDataForOrder(line.packLotIds)
               : [],
+          // 🔄 Include refund_reason if present on the line
+          ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
         };
 
         console.log(`📋 FINAL DEPRECATED LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -1242,9 +1314,13 @@ export class OdooSyncService {
       if (!orderData.config_id || orderData.config_id <= 0) issues.push('Invalid config_id');
       if (!orderData.user_id || orderData.user_id <= 0) issues.push('Invalid user_id');
       
-      // Check amounts
-      if (orderData.amount_total < 0) issues.push('Negative amount_total');
-      if (orderData.amount_paid < 0) issues.push('Negative amount_paid');
+      // Check amounts - allow negative for refunds
+      if (orderData.amount_total === null || orderData.amount_total === undefined) {
+        issues.push('Missing amount_total');
+      }
+      if (orderData.amount_paid === null || orderData.amount_paid === undefined) {
+        issues.push('Missing amount_paid');
+      }
       
       // Check lines
       if (!orderData.lines || orderData.lines.length === 0) {
@@ -1255,7 +1331,8 @@ export class OdooSyncService {
           if (!lineData.product_id || lineData.product_id <= 0) {
             issues.push(`Line ${index + 1}: Invalid product_id`);
           }
-          if (lineData.qty <= 0) {
+          // Allow negative quantities for refund lines
+          if (lineData.qty === 0 || lineData.qty === null || lineData.qty === undefined) {
             issues.push(`Line ${index + 1}: Invalid quantity`);
           }
         });
@@ -1270,7 +1347,8 @@ export class OdooSyncService {
           if (!paymentData.payment_method_id || paymentData.payment_method_id <= 0) {
             issues.push(`Payment ${index + 1}: Invalid payment_method_id`);
           }
-          if (paymentData.amount <= 0) {
+          // Allow negative amounts for refund payments
+          if (paymentData.amount === 0 || paymentData.amount === null || paymentData.amount === undefined) {
             issues.push(`Payment ${index + 1}: Invalid amount`);
           }
         });
@@ -1418,6 +1496,8 @@ export class OdooSyncService {
         pack_lot_ids: packLotIds,
         // 🔄 Add tax_ids to prevent validation errors
         tax_ids: [[6, false, []]],
+        // 🔄 Include refund_reason if present on the line (goes to pos.order.line)
+        ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
       };
 
       // 🔄 COMPREHENSIVE logging for all line processing 
@@ -1531,7 +1611,7 @@ export class OdooSyncService {
       // discount_amount: safeDecimal(order.discountAmount || 0, 2),
       // subtotal_before_discount: safeDecimal(order.subtotalBeforeDiscount || 0, 2),
     };
-
+    
     // 💰 Log discount summary for the order
     const linesWithDiscount = lines.filter((line: any) => line[2].discount > 0);
     console.log(`💰 Discount Summary for order ${order.posReference}:`, {
@@ -1573,7 +1653,7 @@ export class OdooSyncService {
       }
     }
 
-    console.log('�📋 Native order data prepared:', {
+    console.log('📋 Native order data prepared:', {
       name: nativeOrderData.name,
       state: nativeOrderData.state,
       toInvoice: nativeOrderData.to_invoice,
@@ -1581,13 +1661,17 @@ export class OdooSyncService {
       paymentsCount: nativeOrderData.payment_ids.length,
       amountTotal: nativeOrderData.amount_total,
       partnerId: nativeOrderData.partner_id,
-      sequenceNumber: nativeOrderData.sequence_number, // Debug sequence number
+      sequenceNumber: nativeOrderData.sequence_number,
       sessionId: nativeOrderData.session_id,
       configId: nativeOrderData.config_id,
       userId: nativeOrderData.user_id,
       companyId: nativeOrderData.company_id,
-      pricelistId: 'default (not sent)', // Will use session's default
       validationPassed: validation.isValid,
+      // 🔄 Count lines with refund reasons
+      linesWithRefundReason: nativeOrderData.lines.filter((line: any) => {
+        const lineData = Array.isArray(line) && line.length >= 3 ? line[2] : line;
+        return lineData?.refund_reason;
+      }).length,
     });
 
     return nativeOrderData;
@@ -1615,7 +1699,28 @@ export class OdooSyncService {
       
       // Log the order data being sent for debugging (only on first attempt to avoid spam)
       if (retryAttempt === 0) {
-        console.log('📦 Order data being sent to Odoo:', JSON.stringify(orders[0], null, 2));
+        console.log('📦 Full order data structure being sent to Odoo sync_from_ui:');
+        console.log(JSON.stringify(orders[0], null, 2));
+        
+        // 🔄 Log refund reasons in order lines
+        const linesWithRefundReason = orders[0]?.lines?.filter((line: any) => {
+          const lineData = Array.isArray(line) && line.length >= 3 ? line[2] : line;
+          return lineData?.refund_reason;
+        }) || [];
+        
+        if (linesWithRefundReason.length > 0) {
+          console.log('🔄 Refund reason check:', {
+            linesWithRefundReason: linesWithRefundReason.length,
+            totalLines: orders[0]?.lines?.length || 0,
+            reasons: linesWithRefundReason.map((line: any) => {
+              const lineData = Array.isArray(line) && line.length >= 3 ? line[2] : line;
+              return {
+                product: lineData?.full_product_name || lineData?.name,
+                reason: lineData?.refund_reason,
+              };
+            }),
+          });
+        }
       }
 
       // Add timeout to prevent hanging requests
@@ -4674,6 +4779,16 @@ export class OdooSyncService {
     error?: string;
   }> {
     try {
+      // 🛡️ Validate order ID to prevent NaN errors
+      if (!orderId || orderId === 'undefined' || orderId === 'null' || orderId === 'NaN') {
+        console.error(`❌ Invalid order ID received: ${orderId}`);
+        return {
+          success: false,
+          message: 'Invalid order ID. Cannot sync this order.',
+          error: 'Invalid order ID',
+        };
+      }
+
       console.log(`🔄 Starting individual sync for order ID: ${orderId}`);
       
       // Check if this order is already being synced

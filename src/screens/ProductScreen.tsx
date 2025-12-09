@@ -898,6 +898,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         await FreeIssueService.fetchAndStoreFreeIssueData();
         console.log('✅ Free issue data synced');
 
+        console.log('💰 PHASE 7: Syncing customer outstanding balances...');
+        await CustomerService.syncCustomerOutstandingBalances();
+        console.log('✅ Customer outstanding balances synced');
+
         console.log('👥 Fetching customers from Odoo...');
         const customers = await CustomerService.fetchCustomers();
         console.log('✅ Customers fetched from Odoo:', {
@@ -1640,6 +1644,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       dispatch(clearOrder());
       await AsyncStorage.removeItem('currentOrderItems');
       await AsyncStorage.removeItem('currentSessionInfo');
+      
+      // Clear session not visit reasons (allows customers to be billed in next session)
+      await AsyncStorage.removeItem('session_not_visit_reasons');
+      console.log('🗑️ Cleared session not visit reasons');
 
       // 6. Clear all inventory data from WatermelonDB
       const clearResult = await clearInventoryData();
@@ -2953,6 +2961,16 @@ const ProductScreen = ({ route, navigation }: any) => {
                 </Text>
               </View>
             )}
+
+            <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('PaymentsPreview', { sessionId });
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payments Preview</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}

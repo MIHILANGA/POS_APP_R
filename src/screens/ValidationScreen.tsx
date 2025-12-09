@@ -18,8 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
-import { PaymentMethodService } from '../services/PaymentMethodService';
 import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
+import { PaymentMethodService } from '../services/PaymentMethodService';
+import CustomerService from '../services/CustomerService';
 import PaymentMethod from '../database/models/PaymentMethod';
 import {
   DollarSignIcon,
@@ -906,7 +907,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       // 🆕 Step 2: Update customer outstanding if there's credit payment
       if (customer && creditAmount > 0) {
         console.log('👤 Updating customer outstanding balance...');
+        // Update WatermelonDB customer
         await ProductUpdateService.updateCustomerOutstanding(customer.id, creditAmount);
+        // Update AsyncStorage customer
+        await CustomerService.updateCustomerOutstanding(customer.id, creditAmount);
       }
 
       // Enhanced order data with lot information
@@ -932,6 +936,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           has_lot: item.has_lot || false,
           tracking: item.tracking || 'none',
           pack_lot_ids: item.pack_lot_ids || [],
+          // 🔄 Include refund reason for refund items
+          refund_reason: item.refundReason || null,
         })),
         paymentDetails: paymentData,
         totalAmount: totalAmount,

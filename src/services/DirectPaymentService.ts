@@ -17,6 +17,8 @@ export interface DirectPaymentData {
   paymentType?: 'inbound' | 'outbound';
   partnerType?: 'customer' | 'supplier';
   checkImage?: string; // Base64 encoded image
+  checkDate?: string; // Check date in YYYY-MM-DD format
+  checkNo?: string; // Check number
 }
 
 export interface DirectPaymentResult {
@@ -410,6 +412,8 @@ export class DirectPaymentService {
             payment.paymentDate = Date.now();
             payment.description = paymentData.memo || '';
             payment.checkImage = paymentData.checkImage || '';
+            payment.checkDate = paymentData.checkDate || '';
+            payment.checkNo = paymentData.checkNo || '';
             payment.status = 'draft';
             payment.userId = parseInt(userId, 10);
             payment.userName = userName;
@@ -511,7 +515,7 @@ export class DirectPaymentService {
       });
 
       // Prepare payment data for Odoo account.payment model
-      const odooPaymentData = {
+      const odooPaymentData: any = {
         name: payment.reference, // Payslip reference in the name field
         partner_id: paymentData.customerId,
         amount: paymentData.amount,
@@ -520,11 +524,16 @@ export class DirectPaymentService {
         journal_id: paymentData.journalId,
         payment_method_line_id: paymentData.paymentMethodId,
         memo: paymentData.memo || payment.reference, // Use 'memo' field for payment reference/notes
-        date: new Date().toISOString().split('T')[0], // YYYY-MM-DD format
+        date: new Date().toISOString().split('T')[0], // Payment date - always current date
         check_image: paymentData.checkImage || false, // Add image data if available
+        check_no: paymentData.checkNo || false, // Add check number if available
+        check_date: paymentData.checkDate || false, // Check date - separate field for check date
       };
 
-      console.log('📤 Syncing payment to Odoo:', odooPaymentData);
+      console.log('📤 Syncing payment to Odoo:', {
+        ...odooPaymentData,
+        check_image: odooPaymentData.check_image ? '[image data]' : false,
+      });
 
       const response = await fetch(`${serverAddress}/web/dataset/call_kw`, {
         method: 'POST',
@@ -732,12 +741,19 @@ export class DirectPaymentService {
 
       for (const payment of unsyncedPayments) {
         try {
+          // Skip if already synced (prevent duplication)
+          if (payment.odooId && payment.isSynced) {
+            console.log(`⏭️ Skipping already synced payment ${payment.reference} (Odoo ID: ${payment.odooId})`);
+            continue;
+          }
+
           // Get journal for this payment
           const paymentMethod =
             await PaymentRepository.getPaymentMethodByOdooId(
               payment.paymentMethodId,
             );
           if (!paymentMethod) {
+            console.warn(`⚠️ Payment method ${payment.paymentMethodId} not found for payment ${payment.reference}`);
             continue;
           }
 
@@ -745,10 +761,11 @@ export class DirectPaymentService {
             paymentMethod.journalId,
           );
           if (!journal) {
+            console.warn(`⚠️ Journal ${paymentMethod.journalId} not found for payment ${payment.reference}`);
             continue;
           }
 
-          // Prepare payment data
+          // Prepare payment data with ALL fields including check details
           const paymentData: DirectPaymentData = {
             customerId: payment.customerId,
             customerName: payment.customerName,
@@ -756,7 +773,16 @@ export class DirectPaymentService {
             journalId: journal.odooId,
             paymentMethodId: payment.paymentMethodId,
             memo: payment.description || '',
+            checkImage: payment.checkImage || undefined,
+            checkDate: payment.checkDate || undefined,
+            checkNo: payment.checkNo || undefined,
           };
+
+          console.log(`🔄 Syncing payment ${payment.reference} with check data:`, {
+            hasCheckImage: !!paymentData.checkImage,
+            checkDate: paymentData.checkDate,
+            checkNo: paymentData.checkNo,
+          });
 
           // Sync to Odoo
           const odooId = await this.syncPaymentToOdoo(
@@ -776,7 +802,7 @@ export class DirectPaymentService {
           });
 
           syncedCount++;
-          console.log(`✅ Synced payment ${payment.reference}`);
+          console.log(`✅ Synced payment ${payment.reference} to Odoo ID: ${odooId}`);
         } catch (error) {
           console.error(
             `❌ Failed to sync payment ${payment.reference}:`,

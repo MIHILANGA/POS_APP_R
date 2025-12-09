@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_stock_quant_tree_inherit_refund_reason" model="ir.ui.view">
+        <field name="name">stock.quant.tree.refund.reason</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='quantity']" position="after">
+                <field name="refund_reason" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_inventory_editable_inherit_refund_reason" model="ir.ui.view">
+        <field name="name">stock.quant.inventory.list.editable.refund.reason</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_inventory_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='quantity']" position="after">
+                <field name="refund_reason" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_search_inherit_refund_reason" model="ir.ui.view">
+        <field name="name">stock.quant.search.refund.reason</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.quant_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="refund_reason"/>
+                <separator/>
+                <filter string="Has Refund Reason" name="has_refund_reason"
+                        domain="[('refund_reason', '!=', False)]"/>
+                <separator/>
+                <filter string="Expired" name="filter_expired"
+                        domain="[('refund_reason', '=', 'expired')]"/>
+                <filter string="Factory Damage" name="filter_factory_damage"
+                        domain="[('refund_reason', '=', 'factory_damage')]"/>
+                <filter string="Finished Good" name="filter_finished_good"
+                        domain="[('refund_reason', '=', 'finished_good')]"/>
+                <filter string="Transport Damage" name="filter_transport_damage"
+                        domain="[('refund_reason', '=', 'transport_damage')]"/>
+            </xpath>
+            <xpath expr="//group[@expand='0']" position="inside">
+                <filter string="Refund Reason" name="group_refund_reason"
+                        context="{'group_by': 'refund_reason'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_form_inherit_refund_reason" model="ir.ui.view">
+        <field name="name">stock.quant.form.refund.reason</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_form_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_id']" position="after">
+                <field name="refund_reason"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
