@@ -18,6 +18,7 @@ export interface Customer {
   email?: string;
   credit?: number;
   total_due?: number;
+  unpaid_invoices_count?: number;
   customer_rank: number;
   is_company?: boolean; // Individual or Company selection
   route_id?: number | [number, string];
@@ -191,8 +192,14 @@ class CustomerService {
     }
   }
 
-  async fetchCustomers(): Promise<Customer[]> {
+  async fetchCustomers(routeId?: number): Promise<Customer[]> {
     const { serverAddress, session_id } = await this.getSessionInfo();
+
+    // Build domain with route filter if provided
+    const domain: any[] = [['customer_rank', '>', 0]];
+    if (routeId) {
+      domain.push(['route_id', '=', routeId]);
+    }
 
     const payload = {
       jsonrpc: '2.0',
@@ -203,7 +210,7 @@ class CustomerService {
         args: [],
         kwargs: {
           fields: getOdooAPIFields(),
-          domain: [['customer_rank', '>', 0]],
+          domain: domain,
         },
       },
       id: new Date().getTime(),
@@ -590,7 +597,7 @@ class CustomerService {
     */ // END OF DISABLED CODE
   }
 
-  async syncWithServer(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
+  async syncWithServer(routeId?: number): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     // DISABLED: Customer sync is now handled by OdooSyncService
     console.log('⚠️ CustomerService.syncWithServer() - customer sync DISABLED, only fetching customers');
     
@@ -609,12 +616,20 @@ class CustomerService {
       const localData = await this.loadLocalData();
 
       // Then fetch all customers from server
-      console.log('📥 Fetching customers from server...');
-      const serverCustomers = await this.fetchCustomers();
+      console.log(`📥 Fetching customers from server${routeId ? ` (route ${routeId})` : ''}...`);
+      const serverCustomers = await this.fetchCustomers(routeId);
       
       // 🔄 CRITICAL FIX: Merge server customers with local offline-created customers
       console.log('🔄 Merging server customers with local offline-created customers...');
-      const mergedCustomers = this.mergeCustomersPreservingOffline(localData.customers, serverCustomers);
+      
+      // Get list of customer IDs with unsynced orders
+      const unsyncedCustomerIds = await this.getCustomerIdsWithUnsyncedOrders();
+      
+      const mergedCustomers = this.mergeCustomersPreservingOffline(
+        localData.customers, 
+        serverCustomers,
+        unsyncedCustomerIds
+      );
       
       if (mergedCustomers.length > 0) {
         await this.saveLocalData(mergedCustomers);
@@ -632,11 +647,17 @@ class CustomerService {
   }
 
   // 🆕 NEW: Merge server customers with local offline customers to prevent data loss
-  private mergeCustomersPreservingOffline(localCustomers: Customer[], serverCustomers: Customer[]): Customer[] {
-    console.log('🔄 Merging customers to preserve offline-created ones...');
+  private mergeCustomersPreservingOffline(
+    localCustomers: Customer[], 
+    serverCustomers: Customer[],
+    unsyncedCustomerIds: Set<number>
+  ): Customer[] {
+    console.log('🔄 Merging customers to preserve offline-created ones and local outstanding changes...');
+    console.log(`📋 Customers with unsynced orders: ${Array.from(unsyncedCustomerIds).join(', ')}`);
     
-    // Create a map of server customer IDs for quick lookup
+    // Create maps for quick lookup
     const serverCustomerIds = new Set(serverCustomers.map(c => c.id));
+    const localCustomerMap = new Map(localCustomers.map(c => [c.id, c]));
     
     // Keep offline-created customers that haven't been synced yet
     const offlineCustomersToKeep = localCustomers.filter(customer => 
@@ -649,8 +670,57 @@ class CustomerService {
       offlineCustomersToKeep.map(c => `${c.name} (ID: ${c.id})`)
     );
 
-    // Merge: server customers + preserved offline customers
-    const mergedCustomers = [...serverCustomers, ...offlineCustomersToKeep];
+    // 💰 CRITICAL: Preserve local outstanding changes ONLY for customers with unsynced orders
+    const mergedServerCustomers = serverCustomers.map(serverCustomer => {
+      const localCustomer = localCustomerMap.get(serverCustomer.id);
+      
+      if (localCustomer && unsyncedCustomerIds.has(serverCustomer.id)) {
+        // This customer has unsynced orders - ALWAYS preserve local values
+        const localOutstanding = localCustomer.total_due || 0;
+        const serverOutstanding = serverCustomer.total_due || 0;
+        const outstandingDiff = localOutstanding - serverOutstanding;
+        
+        const localUnpaidCount = localCustomer.unpaid_invoices_count || 0;
+        const serverUnpaidCount = serverCustomer.unpaid_invoices_count || 0;
+        const unpaidCountDiff = localUnpaidCount - serverUnpaidCount;
+        
+        console.log(`💰 Customer ${serverCustomer.name} (ID: ${serverCustomer.id}) HAS UNSYNCED ORDERS - preserving local values:`, {
+          outstandingDiff,
+          unpaidCountDiff,
+          localOutstanding,
+          serverOutstanding,
+          localUnpaidCount,
+          serverUnpaidCount,
+          willPreserve: true,
+        });
+        
+        // Always preserve local values when there are unsynced orders
+        return {
+          ...serverCustomer,
+          total_due: Math.max(localOutstanding, serverOutstanding),
+          unpaid_invoices_count: Math.max(localUnpaidCount, serverUnpaidCount),
+        };
+      } else if (localCustomer && !unsyncedCustomerIds.has(serverCustomer.id)) {
+        // No unsynced orders - trust server values (payments may have been made)
+        const localOutstanding = localCustomer.total_due || 0;
+        const serverOutstanding = serverCustomer.total_due || 0;
+        const localUnpaidCount = localCustomer.unpaid_invoices_count || 0;
+        const serverUnpaidCount = serverCustomer.unpaid_invoices_count || 0;
+        
+        if (localOutstanding !== serverOutstanding || localUnpaidCount !== serverUnpaidCount) {
+          console.log(`✅ Updating ${serverCustomer.name} (ID: ${serverCustomer.id}) with server values (no unsynced orders):`, {
+            outstanding: `${localOutstanding} → ${serverOutstanding}`,
+            unpaidCount: `${localUnpaidCount} → ${serverUnpaidCount}`,
+          });
+        }
+      }
+      
+      // Use server data as-is (either no local data, or no unsynced orders)
+      return serverCustomer;
+    });
+
+    // Merge: server customers (with preserved local changes) + offline customers
+    const mergedCustomers = [...mergedServerCustomers, ...offlineCustomersToKeep];
     
     // Sort by name for consistency
     mergedCustomers.sort((a, b) => a.name.localeCompare(b.name));
@@ -658,6 +728,37 @@ class CustomerService {
     console.log(`✅ Merged result: ${serverCustomers.length} server + ${offlineCustomersToKeep.length} offline = ${mergedCustomers.length} total customers`);
     
     return mergedCustomers;
+  }
+
+  // 🆕 Get customer IDs that have unsynced orders
+  private async getCustomerIdsWithUnsyncedOrders(): Promise<Set<number>> {
+    try {
+      const database = (await import('../database')).default;
+      const Order = (await import('../database/models/Order')).default;
+      const {Q} = await import('@nozbe/watermelondb');
+      
+      // Query orders that are not synced and have a partner_id
+      const unsyncedOrders = await database
+        .get<Order>('orders')
+        .query(
+          Q.where('is_synced', false),
+          Q.where('partner_id', Q.notEq(null))
+        )
+        .fetch();
+      
+      // Extract unique customer IDs
+      const customerIds = new Set<number>(
+        unsyncedOrders
+          .map(order => order.partnerId)
+          .filter((id): id is number => id !== null && id !== undefined)
+      );
+      
+      console.log(`📋 Found ${customerIds.size} customers with unsynced orders:`, Array.from(customerIds));
+      return customerIds;
+    } catch (error) {
+      console.error('❌ Error getting customer IDs with unsynced orders:', error);
+      return new Set<number>();
+    }
   }
 
   async initialize(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
@@ -857,16 +958,21 @@ class CustomerService {
           const customer = customers[customerIndex];
           const currentOutstanding = customer.total_due || 0;
           const newOutstanding = Math.max(0, currentOutstanding + amountChange);
+          
+          // 📊 Increment unpaid invoices count when adding credit (new unpaid order)
+          const currentUnpaidCount = customer.unpaid_invoices_count || 0;
+          const newUnpaidCount = amountChange > 0 ? currentUnpaidCount + 1 : currentUnpaidCount;
 
           customers[customerIndex] = {
             ...customer,
             total_due: newOutstanding,
+            unpaid_invoices_count: newUnpaidCount,
           };
 
           await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
 
           console.log(
-            `✅ Customer ${customerId} outstanding updated: ${currentOutstanding} → ${newOutstanding}`,
+            `✅ Customer ${customerId} outstanding updated: ${currentOutstanding} → ${newOutstanding}, unpaid orders: ${currentUnpaidCount} → ${newUnpaidCount}`,
           );
         } else {
           console.warn(`⚠️ Customer ${customerId} not found in local storage`);

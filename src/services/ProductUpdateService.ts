@@ -93,6 +93,15 @@ export class ProductUpdateService {
           await customer.update(record => {
             const newOutstanding = (record.credit || 0) + creditAmount;
             record.credit = newOutstanding;
+            
+            // 📊 Increment unpaid invoices count when adding credit (new unpaid order)
+            if (creditAmount > 0) {
+              const currentUnpaidCount = record.unpaid_invoices_count || 0;
+              record.unpaid_invoices_count = currentUnpaidCount + 1;
+              console.log(
+                `📋 Customer ${customerId} unpaid orders: ${currentUnpaidCount} → ${currentUnpaidCount + 1}`,
+              );
+            }
 
             console.log(
               `👤 Customer ${customerId}: ${

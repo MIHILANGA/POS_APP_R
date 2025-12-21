@@ -27,6 +27,22 @@ export class OrderReferenceService {
   }
 
   /**
+   * 🛡️ Check if a reference exists in the database
+   */
+  private static async checkReferenceExists(reference: string): Promise<boolean> {
+    try {
+      const existingOrders = await database.get<Order>('orders')
+        .query(Q.where('pos_reference', reference))
+        .fetchCount();
+      
+      return existingOrders > 0;
+    } catch (error) {
+      console.error('❌ Error checking reference existence:', error);
+      return false;
+    }
+  }
+
+  /**
    * Generate a custom order reference in the format: "Order 00043-001-0001-A3F2"
    * Format breakdown:
    * - "Order" prefix
@@ -34,43 +50,79 @@ export class OrderReferenceService {
    * - 3-digit day sequence (001, 002, etc.)
    * - 4-digit order sequence for that day (0001, 0002, etc.)
    * - 4-character unique device/random ID (for offline uniqueness)
+   * 
+   * 🛡️ Includes retry logic (up to 5 attempts) to ensure uniqueness
    */
   static async generateOrderReference(sessionId: number, configId: number): Promise<string> {
-    try {
-      console.log('🔢 Generating custom order reference for session:', sessionId, 'config:', configId);
+    const maxAttempts = 5;
+    const retryDelay = 50; // 50ms delay between retries
+    
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        console.log(`🔢 Generating custom order reference (attempt ${attempt}/${maxAttempts}) for session:`, sessionId, 'config:', configId);
 
-      // Get current date components
-      const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+        // Get current date components
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
 
-      // Part 1: Session/Register number (5 digits, padded with zeros)
-      const sessionNumber = String(sessionId).padStart(5, '0');
+        // Part 1: Session/Register number (5 digits, padded with zeros)
+        const sessionNumber = String(sessionId).padStart(5, '0');
 
-      // Part 2: Day sequence (3 digits) - how many days since app started using this format
-      const daySequence = await this.getDaySequence(today);
+        // Part 2: Day sequence (3 digits) - how many days since app started using this format
+        const daySequence = await this.getDaySequence(today);
 
-      // Part 3: Order sequence for today (4 digits) - orders created today
-      const orderSequence = await this.getTodayOrderSequence(today, tomorrow);
+        // Part 3: Order sequence for today (4 digits) - orders created today
+        const orderSequence = await this.getTodayOrderSequence(today, tomorrow);
 
-      // Part 4: Device ID (4 alphanumeric) + timestamp component (prevents duplicates in offline mode)
-      const deviceId = await this.getDeviceId();
-      const timeComponent = (Date.now() % 10000).toString(36).toUpperCase().padStart(2, '0');
-      const uniqueId = `${deviceId}${timeComponent}`.substring(0, 6);
+        // Part 4: Device ID (4 alphanumeric) + timestamp component (prevents duplicates in offline mode)
+        // Add attempt number to ensure different IDs on retry
+        const deviceId = await this.getDeviceId();
+        const timeComponent = (Date.now() % 10000 + attempt).toString(36).toUpperCase().padStart(2, '0');
+        const randomComponent = Math.random().toString(36).substring(2, 4).toUpperCase();
+        const uniqueId = `${deviceId}${timeComponent}${randomComponent}`.substring(0, 6);
 
-      // Generate the final reference with unique identifier
-      const orderReference = `Order ${sessionNumber}-${daySequence}-${orderSequence}-${uniqueId}`;
+        // Generate the final reference with unique identifier
+        const orderReference = `Order ${sessionNumber}-${daySequence}-${orderSequence}-${uniqueId}`;
 
-      console.log('✅ Generated order reference:', orderReference);
-      return orderReference;
+        // 🛡️ Check if reference already exists in database
+        const exists = await this.checkReferenceExists(orderReference);
+        
+        if (exists) {
+          console.log(`⚠️ Reference ${orderReference} already exists, retrying... (attempt ${attempt}/${maxAttempts})`);
+          
+          // Add delay before retry
+          if (attempt < maxAttempts) {
+            await new Promise(resolve => setTimeout(resolve, retryDelay));
+          }
+          continue;
+        }
 
-    } catch (error) {
-      console.error('❌ Error generating order reference:', error);
-      // Fallback to timestamp-based reference with random component
-      const timestamp = Date.now();
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-      return `Order ${timestamp}-${random}`;
+        console.log('✅ Generated unique order reference:', orderReference);
+        return orderReference;
+
+      } catch (error) {
+        console.error(`❌ Error generating order reference (attempt ${attempt}):`, error);
+        
+        // If this was the last attempt, use fallback
+        if (attempt === maxAttempts) {
+          console.log('⚠️ All attempts failed, using timestamp-based fallback');
+          const timestamp = Date.now();
+          const random = Math.random().toString(36).substring(2, 8).toUpperCase();
+          const deviceId = await this.getDeviceId();
+          return `Order ${timestamp}-${deviceId}-${random}`;
+        }
+        
+        // Add delay before retry
+        await new Promise(resolve => setTimeout(resolve, retryDelay));
+      }
     }
+    
+    // Fallback (should never reach here, but just in case)
+    console.error('❌ Failed to generate order reference after all attempts');
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).substring(2, 8).toUpperCase();
+    return `Order ${timestamp}-FALLBACK-${random}`;
   }
 
   /**

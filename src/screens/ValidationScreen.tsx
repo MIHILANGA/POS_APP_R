@@ -694,9 +694,30 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   };
 
-  const handleValidate = () => {
-    // Prevent multiple clicks while processing
-    if (processing) return;
+  const handleValidate = async () => {
+    // 🛡️ PROTECTION LAYER 1: Prevent multiple clicks while processing
+    if (processing) {
+      console.log('🚫 Order creation already in progress, ignoring duplicate click');
+      return;
+    }
+
+    // 🛡️ PROTECTION LAYER 2: Check transaction cooldown (5 seconds)
+    try {
+      const lastOrderTime = await AsyncStorage.getItem('last_order_creation_time');
+      if (lastOrderTime) {
+        const timeSinceLastOrder = Date.now() - parseInt(lastOrderTime, 10);
+        if (timeSinceLastOrder < 5000) { // 5 second cooldown
+          Alert.alert(
+            'Please Wait',
+            `Please wait ${Math.ceil((5000 - timeSinceLastOrder) / 1000)} seconds before creating another order.`
+          );
+          console.log('🚫 Transaction cooldown active, preventing rapid order creation');
+          return;
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error checking transaction cooldown:', error);
+    }
 
     // Allow validation when remaining amount is 0 or very close to 0 (for floating point precision)
     const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
@@ -712,8 +733,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           },
           {
             text: 'Confirm',
-            onPress: () => {
-              setProcessing(true); // 🆕 Set processing state when user confirms
+            onPress: async () => {
+              setProcessing(true); // 🛡️ Set processing state when user confirms
+              // 🛡️ PROTECTION LAYER 3: Set transaction cooldown timestamp
+              try {
+                await AsyncStorage.setItem('last_order_creation_time', Date.now().toString());
+              } catch (error) {
+                console.error('❌ Error setting transaction cooldown:', error);
+              }
               handlePaymentComplete();
             },
           },

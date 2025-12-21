@@ -218,19 +218,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
       return;
     }
 
-    // Calculate total selected quantity
-    const totalSelectedQty = getTotalSelectedQuantity();
-    
-    // Validate total quantity matches refund quantity
-    if (totalSelectedQty !== refundQuantity) {
-      Alert.alert(
-        'Quantity Mismatch',
-        `Total selected quantity (${totalSelectedQty}) must equal refund quantity (${refundQuantity}).`,
-        [{text: 'OK'}]
-      );
-      return;
-    }
-
+    // Allow any quantity selection - no validation needed
     onConfirm(Array.from(selectedItems.values()));
     setSelectedItems(new Map());
     setSearchQuery('');
@@ -259,11 +247,16 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
         isRefundedItem && styles.refundedProductItem,
       ]}>
         <View style={styles.productInfo}>
-          {item.image_128 && (
+          {item.image_128 ? (
             <Image
               source={{ uri: `data:image/png;base64,${item.image_128}` }}
               style={styles.productImage}
+              resizeMode="contain"
             />
+          ) : (
+            <View style={[styles.productImage, styles.placeholderImage]}>
+              <Text style={styles.placeholderText}>📦</Text>
+            </View>
           )}
           <View style={styles.productDetails}>
             <View style={styles.productNameRow}>
@@ -316,13 +309,16 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
               <Text style={styles.quantityText}>{selectedQty}</Text>
             )}
             <TouchableOpacity
-              style={styles.quantityButton}
+              style={[
+                styles.quantityButton,
+                selectedQty >= item.qty_available && styles.quantityButtonDisabled,
+              ]}
               onPress={() => handleQuantityChange(item, 1)}
               disabled={selectedQty >= item.qty_available}
             >
               <Text style={[
-                styles.quantityButton,
-                selectedQty >= item.qty_available && styles.quantityButtonDisabled,
+                styles.quantityButtonText,
+                selectedQty >= item.qty_available && styles.quantityButtonTextDisabled,
               ]}>+</Text>
             </TouchableOpacity>
           </View>
@@ -370,7 +366,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
             <Text style={styles.refundQtyValue}>{refundQuantity}</Text>
           </View>
           <Text style={styles.refundedItemNote}>
-            Select free replacement items with total quantity = {refundQuantity}
+            Select any quantity of free replacement items
           </Text>
         </View>
 
@@ -406,20 +402,21 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
         <View style={styles.footer}>
           <View style={styles.summaryContainer}>
             <Text style={styles.summaryText}>
-              Selected: {getTotalSelectedQuantity()} / {refundQuantity} items
+              Selected: {getTotalSelectedQuantity()} items
+            </Text>
+            <Text style={styles.summarySubtext}>
+              (Refund: {refundQuantity} items)
             </Text>
           </View>
           <TouchableOpacity
             style={[
               styles.confirmButton,
-              getTotalSelectedQuantity() !== refundQuantity && styles.confirmButtonDisabled,
+              selectedItems.size === 0 && styles.confirmButtonDisabled,
             ]}
             onPress={handleConfirm}
-            disabled={getTotalSelectedQuantity() !== refundQuantity}>
+            disabled={selectedItems.size === 0}>
             <Text style={styles.confirmButtonText}>
-              {getTotalSelectedQuantity() === refundQuantity
-                ? 'Confirm Selection'
-                : `Select ${refundQuantity - getTotalSelectedQuantity()} more`}
+              Confirm Selection ({selectedItems.size} product{selectedItems.size !== 1 ? 's' : ''})
             </Text>
           </TouchableOpacity>
         </View>
@@ -448,7 +445,7 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     fontSize: 16,
-    color: '#007AFF',
+    color: '#875A7B',
   },
   headerCenter: {
     flex: 1,
@@ -457,7 +454,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#875A7B',
   },
   headerSubtitle: {
     fontSize: 12,
@@ -496,12 +493,12 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   productItemSelected: {
-    borderColor: '#4CAF50',
-    backgroundColor: '#E8F5E9',
+    borderColor: '#C77BAD',
+    backgroundColor: '#F8E8F3',
   },
   refundedProductItem: {
-    borderColor: '#FF9800',
-    backgroundColor: '#FFF3E0',
+    borderColor: '#875A7B',
+    backgroundColor: '#F0E8ED',
   },
   productInfo: {
     flexDirection: 'row',
@@ -513,6 +510,16 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 8,
     marginRight: 12,
+  },
+  placeholderImage: {
+    backgroundColor: '#f0f0f0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  placeholderText: {
+    fontSize: 24,
   },
   productDetails: {
     flex: 1,
@@ -530,7 +537,7 @@ const styles = StyleSheet.create({
   },
   productPrice: {
     fontSize: 14,
-    color: '#4CAF50',
+    color: '#875A7B',
     fontWeight: '600',
   },
   productStock: {
@@ -550,7 +557,7 @@ const styles = StyleSheet.create({
     height: 36,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#875A7B',
     borderRadius: 6,
   },
   quantityButtonText: {
@@ -559,6 +566,9 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   quantityButtonDisabled: {
+    backgroundColor: '#ccc',
+  },
+  quantityButtonTextDisabled: {
     color: '#999',
   },
   quantityText: {
@@ -576,7 +586,7 @@ const styles = StyleSheet.create({
     minWidth: 50,
     textAlign: 'center',
     borderWidth: 1,
-    borderColor: '#FF9800',
+    borderColor: '#875A7B',
     borderRadius: 4,
     paddingVertical: 4,
     paddingHorizontal: 8,
@@ -584,7 +594,7 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   addButton: {
-    backgroundColor: '#4CAF50',
+    backgroundColor: '#875A7B',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
@@ -618,8 +628,14 @@ const styles = StyleSheet.create({
     color: '#333',
     textAlign: 'center',
   },
+  summarySubtext: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 4,
+  },
   confirmButton: {
-    backgroundColor: '#4CAF50',
+    backgroundColor: '#875A7B',
     padding: 15,
     borderRadius: 8,
     alignItems: 'center',
@@ -633,18 +649,18 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   refundedItemContainer: {
-    backgroundColor: '#FFF3CD',
+    backgroundColor: '#F8E8F3',
     padding: 12,
     marginHorizontal: 10,
     marginTop: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FFC107',
+    borderColor: '#C77BAD',
   },
   refundedItemLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#856404',
+    color: '#875A7B',
     marginBottom: 4,
   },
   refundedItemText: {
@@ -655,7 +671,7 @@ const styles = StyleSheet.create({
   },
   refundedItemNote: {
     fontSize: 12,
-    color: '#856404',
+    color: '#875A7B',
     fontStyle: 'italic',
     marginTop: 4,
   },
@@ -668,18 +684,18 @@ const styles = StyleSheet.create({
   refundQtyValue: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#FF9800',
+    color: '#875A7B',
     backgroundColor: '#FFF',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: '#FF9800',
+    borderColor: '#C77BAD',
     minWidth: 40,
     textAlign: 'center',
   },
   refundedBadge: {
-    backgroundColor: '#FF9800',
+    backgroundColor: '#875A7B',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,

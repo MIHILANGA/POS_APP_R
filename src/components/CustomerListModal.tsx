@@ -24,11 +24,12 @@ interface CustomerListModalProps {
   visible: boolean;
   onClose: () => void;
   onSelectCustomer: (customer: Customer) => void;
+  skipUnpaidOrderCheck?: boolean;
 }
 
-const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListModalProps) => {
-  const [searchInput, setSearchInput] = useState(''); // User's input text
-  const [searchQuery, setSearchQuery] = useState(''); // Actual search query applied
+const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrderCheck = false }: CustomerListModalProps) => {
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [pendingCustomers, setPendingCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -39,15 +40,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
   const [customerNotVisitReasons, setCustomerNotVisitReasons] = useState<Map<number, { reason: string; details?: string }>>(new Map());
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
   
-  // Animation for GPS loading
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
+  const syncRotateAnim = useRef(new Animated.Value(0)).current;
 
-  // Start pulse animation when GPS loading shows
   useEffect(() => {
     if (showGPSLoading) {
-      // Pulse animation
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -63,7 +63,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         ])
       ).start();
 
-      // Rotate animation
       Animated.loop(
         Animated.timing(rotateAnim, {
           toValue: 1,
@@ -77,16 +76,34 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [showGPSLoading, pulseAnim, rotateAnim]);
 
+  useEffect(() => {
+    if (isSyncing) {
+      Animated.loop(
+        Animated.timing(syncRotateAnim, {
+          toValue: 1,
+          duration: 1000,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      syncRotateAnim.stopAnimation();
+      syncRotateAnim.setValue(0);
+    }
+  }, [isSyncing, syncRotateAnim]);
+
   const spin = rotateAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
+
+  const syncSpin = syncRotateAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
   
-  // ⚡ Performance refs
   const dataLoadedRef = useRef(false);
   const customerSearchIndexRef = useRef<Map<number, string>>(new Map());
 
-  // ⚡ ULTRA-FAST session route loading with caching
   useEffect(() => {
     if (visible && !dataLoadedRef.current) {
       const loadSessionRoute = async () => {
@@ -101,18 +118,15 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [visible]);
 
-  // ⚡ Load not visit reasons for customers
   const loadNotVisitReasons = useCallback(async () => {
     try {
       const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
-      // Use session storage for display (persists until session close)
       const sessionReasons = await AsyncStorage.getItem('session_not_visit_reasons');
       
       if (sessionReasons) {
         const reasons = JSON.parse(sessionReasons);
         const reasonsMap = new Map<number, { reason: string; details?: string }>();
         
-        // Get all not visit reasons to map IDs to names
         const allReasons = await NotVisitReasonsService.getNotVisitingReasons();
         const reasonIdToName = new Map(allReasons.map(r => [r.id, r.name]));
         
@@ -131,52 +145,46 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, []);
 
-  // ⚡ OPTIMIZED data loading - refresh on every modal open for real-time updates
   useEffect(() => {
     if (visible) {
-      // Always reload data when modal becomes visible to show real-time updates
-      // This ensures customer outstanding balances are updated after payments
       loadData();
       loadNotVisitReasons();
       dataLoadedRef.current = true;
     }
   }, [visible, loadData, loadNotVisitReasons]);
 
-  // ⚡ INSTANT search for better responsiveness
   const handleSearchPress = useCallback(() => {
     setSearchQuery(searchInput);
   }, [searchInput]);
 
-  // Clear search
   const handleClearSearch = useCallback(() => {
     setSearchInput('');
     setSearchQuery('');
   }, []);
 
-  // ⚡ MEMOIZED sync function with smart caching
   const syncWithServer = useCallback(async () => {
-    if (!isOnline || loading) {
+    if (!isOnline || isSyncing) {
       return;
     }
 
-    setLoading(true);
+    setIsSyncing(true);
     try {
-      // 🔄 CRITICAL FIX: Integrate synced customers before refreshing to prevent data loss
-      console.log('🔄 Integrating synced customers before refresh...');
-      await OdooSyncService.integrateSyncedCustomersPublic();
+      console.log(`🔄 Quick sync starting${sessionRouteId ? ` for route ${sessionRouteId}` : ''}...`);
       
-      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer();
-      
-      // Clean up any synced customers after sync
-      await CustomerService.handleSyncedCustomers();
-      
-      // Get fresh data after cleanup
-      const { customers: cleanedCustomers, pendingCustomers: cleanedPending } = await CustomerService.loadLocalData();
-      
-      // ⚡ Batch state updates
+      // Direct sync with route filter if available
+      const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer(sessionRouteId || undefined);
+
+      console.log(`✅ Quick sync completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
+      console.log('📊 Sample customer data after sync:', serverCustomers.slice(0, 2).map(c => ({
+        id: c.id,
+        name: c.name,
+        total_due: c.total_due,
+        unpaid_invoices_count: c.unpaid_invoices_count,
+      })));
+
       React.startTransition(() => {
-        setCustomers(cleanedCustomers);
-        setPendingCustomers(cleanedPending.map(p => ({
+        setCustomers(serverCustomers);
+        setPendingCustomers(serverPending.map(p => ({
           ...p,
           id: parseInt(p.tempId.replace('temp_', ''), 10),
         })));
@@ -185,15 +193,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
       
-      console.log(`✅ Customer refresh completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
+      // Show success feedback
+      const routeInfo = sessionRouteId ? ' for current route' : '';
+      Alert.alert('Sync Complete', `Successfully synced ${serverCustomers.length} customers${routeInfo}`, [{ text: 'OK' }]);
     } catch (error) {
       console.error('Error syncing customers:', error);
+      Alert.alert('Sync Failed', 'Failed to sync customers. Please try again.', [{ text: 'OK' }]);
     } finally {
-      setLoading(false);
+      setIsSyncing(false);
     }
-  }, [isOnline, loading]);
+  }, [isOnline, isSyncing, sessionRouteId]);
 
-  // ⚡ OPTIMIZED network monitoring
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener(state => {
       const online = state.isConnected ?? false;
@@ -206,21 +216,18 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     });
 
     return () => unsubscribe();
-  }, [isOnline, loading, syncWithServer]);  // ⚡ FAST data loading with error boundaries
+  }, [isOnline, loading, syncWithServer]);
   const loadData = useCallback(async () => {
     if (loading) {
-      return; // Prevent concurrent loads
+      return;
     }
     
     setLoading(true);
     try {
-      // ⚡ Check data integrity first to prevent CursorWindow errors
       await CustomerService.checkAndRepairLocalData();
       
-      // ⚡ Clean up synced customers first, then load data
       const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.cleanupSyncedCustomers();
 
-      // ⚡ Batch state updates for better performance
       React.startTransition(() => {
         setCustomers(localCustomers);
         setPendingCustomers(localPending.map(p => ({
@@ -229,14 +236,12 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         })));
       });
 
-      // Get last sync time
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
     } catch (error) {
       console.error('Error loading customers:', error);
       Alert.alert('Error', 'Failed to load customers. The app will refresh the data.');
       
-      // Try to recover by clearing corrupted data
       try {
         await CustomerService.checkAndRepairLocalData();
         const { customers: recoveredCustomers, pendingCustomers: recoveredPending } = await CustomerService.loadLocalData();
@@ -255,7 +260,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     }
   }, [loading]);
 
-  // ⚡ OPTIMIZED customer creation with instant UI update
   const handleCustomerCreated = useCallback(async (newCustomer: Omit<Customer, 'id'>) => {
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
     
@@ -270,13 +274,10 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
           sync_status: createdCustomer.sync_status,
         });
         
-        // ⚡ Instant UI update - add to beginning of list
         setCustomers(prev => [createdCustomer, ...prev]);
         
-        // ⚡ Auto-select the newly created customer
         onSelectCustomer(createdCustomer);
         
-        // Close the create modal
         setShowCreateModal(false);
         
         console.log('✅ CustomerListModal - Customer selected and modal closed');
@@ -287,21 +288,27 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     } catch (error) {
       console.error('❌ CustomerListModal - Error in customer creation:', error);
       
-      // Don't close the create modal on error, let user retry
-      // setShowCreateModal(false); // Commented out to keep modal open
-      
-      // Re-throw error so CreateCustomerModal can handle it
       throw error;
     }
   }, [onSelectCustomer]);
 
-  // ⚡ ULTRA-FAST customer selection with location validation (works offline)
   const handleCustomerSelect = useCallback(async (customer: Customer) => {
     try {
       console.log('🔍 STARTING CHECK - Customer:', customer.name, 'ID:', customer.id);
-      
-      // FIRST: Check if customer has a not visit reason from SESSION storage
-      // This storage persists until session close (not removed after sync)
+
+      // FIRST: Block selection when customer has too many unpaid orders (unless skipped)
+      if (!skipUnpaidOrderCheck) {
+        const unpaidOrdersCount = customer.unpaid_invoices_count ?? 0;
+        if (unpaidOrdersCount >= 2) {
+          Alert.alert(
+            'Customer Blocked',
+            `Cannot bill this customer because they have ${unpaidOrdersCount} unpaid order${unpaidOrdersCount !== 1 ? 's' : ''}.\n\nPlease collect payment or clear the unpaid orders first.`,
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+      }
+
       const sessionReasonsData = await AsyncStorage.getItem('session_not_visit_reasons');
       console.log('📦 Session reasons RAW data:', sessionReasonsData);
       
@@ -309,8 +316,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         const sessionReasons = JSON.parse(sessionReasonsData);
         console.log('📋 Parsed session reasons:', JSON.stringify(sessionReasons, null, 2));
         console.log('🔎 Looking for customer ID:', customer.id, 'Type:', typeof customer.id);
-        
-        // Check each entry
+
         for (const entry of sessionReasons) {
           console.log(`Checking entry - customer_id: ${entry.customer_id} (${typeof entry.customer_id}) vs ${customer.id} (${typeof customer.id})`);
         }
@@ -325,7 +331,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         
         if (hasNotVisitReason) {
           console.log('🚫 BLOCKING CUSTOMER SELECTION - Has not visit reason');
-          // Find the reason details
           const reasonEntry = sessionReasons.find((entry: any) => entry.customer_id === customer.id);
           console.log('📄 Reason entry found:', reasonEntry);
           
@@ -338,7 +343,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             `Cannot bill this customer. They were marked as not visited during this session.\n\nReason: ${reasonName}${reasonEntry.addtional_details ? `\nDetails: ${reasonEntry.addtional_details}` : ''}`,
             [{ text: 'OK' }]
           );
-          return; // Stop here, don't proceed to GPS validation
+          return;
         } else {
           console.log('✅ No not visit reason found - proceeding to GPS validation');
         }
@@ -352,13 +357,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       // Show GPS loading modal
       setGpsLoadingMessage('🛰️ Acquiring GPS Signal...');
       setShowGPSLoading(true);
-      
-      // Add a small delay to show the initial message
-      await new Promise(resolve => setTimeout(resolve, 500));
-      setGpsLoadingMessage('📍 Checking Your Location...');
-      
-      // Validate customer location (50 meters radius)
-      // This works OFFLINE using device GPS only - no internet required
+
       const validation = await validateCustomerLocation(customer.google_location, 50);
       
       setShowGPSLoading(false);
@@ -368,19 +367,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.log(`✅ Location validated in ${modeText} mode, customer within range`);
         showLocationValidationAlert(validation, customer.name);
-        
-        // Allow customer selection
+
         onSelectCustomer(customer);
       } else {
-        // Location validation failed - no skip option
+        // Location validation failed
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.warn(`❌ Location validation failed in ${modeText} mode:`, validation.error);
-        
-        // Show detailed alert with retry option only
+
         showLocationValidationAlert(
           validation,
           customer.name,
-          () => handleCustomerSelect(customer) // Retry only
+          () => handleCustomerSelect(customer)
         );
       }
     } catch (error) {
@@ -397,20 +394,16 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         ]
       );
     }
-  }, [onSelectCustomer]);
+  }, [onSelectCustomer, skipUnpaidOrderCheck]);
 
-  // 🚀 SUPER-OPTIMIZED filtering with aggressive caching and early exit strategies
   const filteredCustomers = useMemo(() => {
     const startTime = performance.now();
     
-    // 🚀 OPTIMIZATION 1: Early exit for large datasets with no filters
     if (!searchQuery && !sessionRouteId) {
       const combined = [...customers, ...pendingCustomers];
-      // Limit display to first 1000 customers if no filters to prevent UI lag
       return combined.length > 1000 ? combined.slice(0, 1000) : combined;
     }
 
-    // 🚀 OPTIMIZATION 2: Pre-filter by route first (much smaller dataset)
     let baseCustomers = [...customers, ...pendingCustomers];
     if (sessionRouteId) {
       baseCustomers = baseCustomers.filter(customer => {
@@ -419,29 +412,23 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       });
     }
 
-    // 🚀 OPTIMIZATION 3: Early exit for route-only filter
     if (!searchQuery) {
       return baseCustomers;
     }
 
-    // 🚀 OPTIMIZATION 4: Limit search to smaller subset for performance
     if (baseCustomers.length > 2000) {
       baseCustomers = baseCustomers.slice(0, 2000);
     }
 
-    // 🚀 OPTIMIZATION 5: Build search index efficiently only for visible customers
     const query = searchQuery.toLowerCase().trim();
     const queryWords = query.split(' ').filter(word => word.length > 0);
 
-    // 🚀 OPTIMIZATION 6: Use more efficient filtering algorithm
     const filtered = [];
     for (let i = 0; i < baseCustomers.length && filtered.length < 500; i++) {
       const customer = baseCustomers[i];
-      
-      // Build search text on demand (not pre-cached to save memory)
+
       const searchText = `${customer.name || ''} ${customer.route_name || ''} ${customer.phone || ''} ${customer.street || ''}`.toLowerCase();
-      
-      // Simple includes check for single word, all-word check for multiple
+
       const matches = queryWords.length === 1 
         ? searchText.includes(query)
         : queryWords.every(word => searchText.includes(word));
@@ -451,32 +438,25 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       }
     }
 
-    // ⚡ Performance monitoring
     const endTime = performance.now();
     const duration = endTime - startTime;
-    if (duration > 100) { // Only warn if > 100ms
+    if (duration > 100) {
       console.warn(`Customer filtering took ${duration}ms for ${baseCustomers.length} customers -> ${filtered.length} results`);
     }
 
     return filtered;
-  }, [customers.length, pendingCustomers.length, sessionRouteId, searchQuery]); // More stable dependencies
+  }, [customers.length, pendingCustomers.length, sessionRouteId, searchQuery]);
 
-  // ⚡ Memoized customer count
   const customerCount = useMemo(() => filteredCustomers.length, [filteredCustomers.length]);
 
-  // ⚡ ULTRA-OPTIMIZED item renderer with React.memo equivalent
   const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const isOfflineCreated = item.is_offline_created;
     const syncStatus = item.sync_status;
     const notVisitReason = customerNotVisitReasons.get(item.id);
-    
-    // Don't show any badges for successfully synced customers
     const showOfflineBadge = isOfflineCreated && syncStatus === 'pending';
     const showSyncingBadge = isOfflineCreated && syncStatus === 'syncing';
     const showErrorBadge = isOfflineCreated && syncStatus === 'error';
-    
-    // ⚡ Optimized address building with custom fields
     const standardAddress = [item.street, item.street2, item.city].filter(Boolean);
     const customAddress = [
       item.address_code,
@@ -484,13 +464,11 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
       item.village_name,
       item.city_custom,
     ].filter(Boolean);
-    
-    // Use custom address if available, otherwise fall back to standard address
+
     const addressParts = customAddress.length > 0 ? customAddress : standardAddress;
     const hasAddress = addressParts.length > 0;
     const address = hasAddress ? addressParts.join(', ') : null;
     
-    // Build phone display
     const phoneNumbers = [item.phone, item.mobile].filter(Boolean);
     const phoneDisplay = phoneNumbers.length > 0 ? phoneNumbers.join(' / ') : null;
 
@@ -565,8 +543,15 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
         )}
         {(item.total_due || 0) > 0 && (
           <View style={styles.outstandingContainer}>
-            <Text style={styles.outstandingLabel}>Outstanding:</Text>
-            <Text style={styles.outstandingAmount}>LKR {item.total_due?.toFixed(2)}</Text>
+            <View style={styles.outstandingRow}>
+              <Text style={styles.outstandingLabel}>Outstanding:</Text>
+              <Text style={styles.outstandingAmount}>LKR {item.total_due?.toFixed(2)}</Text>
+            </View>
+            {(item.unpaid_invoices_count || 0) > 0 && (
+              <Text style={styles.unpaidOrdersCount}>
+                📋 {item.unpaid_invoices_count} unpaid order{item.unpaid_invoices_count !== 1 ? 's' : ''}
+              </Text>
+            )}
           </View>
         )}
         {notVisitReason && (
@@ -585,20 +570,17 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
     );
   }, [pendingCustomers, handleCustomerSelect, customerNotVisitReasons]);
 
-  // ⚡ OPTIMIZED key extractor
+
   const keyExtractor = useCallback((item: Customer) => `customer_${item.id}`, []);
 
-  // ⚡ OPTIMIZED modal close with cleanup
   const handleClose = useCallback(() => {
-    // ⚡ Reset data loaded flag for next time
+
     dataLoadedRef.current = false;
     
     onClose();
   }, [onClose]);
 
-  // ⚡ Cleanup search index when customers change
   useEffect(() => {
-    // Clear search index when customer data changes to rebuild it
     customerSearchIndexRef.current.clear();
   }, [customers.length, pendingCustomers.length]);
 
@@ -660,6 +642,20 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
               <Text style={styles.searchButtonText}>Search</Text>
             </TouchableOpacity>
 
+            <TouchableOpacity
+              style={styles.refreshButton}
+              onPress={syncWithServer}
+              disabled={isSyncing || !isOnline}
+            >
+              <Animated.View style={{ transform: [{ rotate: syncSpin }] }}>
+                <Icon 
+                  name="refresh" 
+                  size={24} 
+                  color={isSyncing || !isOnline ? '#ccc' : '#875A7B'} 
+                />
+              </Animated.View>
+            </TouchableOpacity>
+
             {!isOnline && (
               <View style={styles.offlineIndicator}>
                 <Icon name="cloud-off" size={16} color="#fff" />
@@ -692,7 +688,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
             />
           )}
 
-          {/* GPS Loading Modal */}
           {showGPSLoading && (
             <View style={styles.gpsLoadingOverlay}>
               <View style={styles.gpsLoadingModal}>
@@ -716,7 +711,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer }: CustomerListM
                 
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
-                  {'\n'}Please wait 5-13 seconds...
+                  {'\n'}Please wait 3-8 seconds...
                 </Text>
                 
                 <ActivityIndicator 
@@ -768,6 +763,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 8,
     color: '#2c3e50',
+  },
+  refreshButton: {
+    padding: 8,
+    marginRight: 8,
   },
   createButton: {
     backgroundColor: '#875A7B',
@@ -882,6 +881,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   outstandingContainer: {
+    marginBottom: 4,
+  },
+  outstandingRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -894,6 +896,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#e74c3c',
     fontWeight: '500',
+  },
+  unpaidOrdersCount: {
+    fontSize: 12,
+    color: '#95a5a6',
+    marginTop: 2,
+    fontStyle: 'italic',
   },
   loader: {
     marginTop: 20,

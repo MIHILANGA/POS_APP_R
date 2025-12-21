@@ -182,5 +182,17 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 31 to 32: Add unpaid_invoices_count field to customers table
+    {
+      toVersion: 32,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            {name: 'unpaid_invoices_count', type: 'number', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

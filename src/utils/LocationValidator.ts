@@ -11,13 +11,16 @@ import { simpleLocationService } from '../services/SimpleLocationService';
 export interface LocationCoordinates {
   latitude: number;
   longitude: number;
+  accuracy?: number;
 }
 
 /**
  * Parse Google Maps URL to extract coordinates
- * Supports formats:
+ * Supports ALL Google Maps formats:
  * - https://maps.google.com/?q=6.9271,79.8612
  * - https://www.google.com/maps?q=6.9271,79.8612
+ * - https://www.google.com/maps/place/Name/@6.9271,79.8612,15z/...
+ * - https://maps.app.goo.gl/shortlink (redirects to coordinates)
  * - Direct coordinates string: "6.9271,79.8612"
  */
 export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates | null {
@@ -29,29 +32,65 @@ export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates 
     // Remove whitespace
     const cleanUrl = googleLocation.trim();
 
-    // Try to extract coordinates from URL parameter
+    // Format 1: ?q=lat,lng (most common, used by app)
     const urlMatch = cleanUrl.match(/[?&]q=([0-9.-]+),([0-9.-]+)/);
     if (urlMatch) {
       const latitude = parseFloat(urlMatch[1]);
       const longitude = parseFloat(urlMatch[2]);
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
+        console.log('✅ Parsed coordinates from ?q= format:', { latitude, longitude });
         return { latitude, longitude };
       }
     }
 
-    // Try direct coordinate format "lat,lng"
+    // Format 2: /@lat,lng format (used in place URLs from Odoo backend)
+    // Example: https://www.google.com/maps/place/Name/@7.4928352,80.3548813,86m/...
+    const placeMatch = cleanUrl.match(/@([0-9.-]+),([0-9.-]+)(?:,|\/)/);
+    if (placeMatch) {
+      const latitude = parseFloat(placeMatch[1]);
+      const longitude = parseFloat(placeMatch[2]);
+      
+      if (!isNaN(latitude) && !isNaN(longitude)) {
+        console.log('✅ Parsed coordinates from /@lat,lng format:', { latitude, longitude });
+        return { latitude, longitude };
+      }
+    }
+
+    // Format 3: /maps/@lat,lng format (alternative place format)
+    const mapsAtMatch = cleanUrl.match(/\/maps\/@([0-9.-]+),([0-9.-]+)/);
+    if (mapsAtMatch) {
+      const latitude = parseFloat(mapsAtMatch[1]);
+      const longitude = parseFloat(mapsAtMatch[2]);
+      
+      if (!isNaN(latitude) && !isNaN(longitude)) {
+        console.log('✅ Parsed coordinates from /maps/@ format:', { latitude, longitude });
+        return { latitude, longitude };
+      }
+    }
+
+    // Format 4: Direct coordinate format "lat,lng"
     const coordMatch = cleanUrl.match(/^([0-9.-]+),\s*([0-9.-]+)$/);
     if (coordMatch) {
       const latitude = parseFloat(coordMatch[1]);
       const longitude = parseFloat(coordMatch[2]);
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
+        console.log('✅ Parsed coordinates from direct format:', { latitude, longitude });
         return { latitude, longitude };
       }
     }
 
+    // Format 5: Short links (maps.app.goo.gl) - Cannot be parsed directly
+    // These require network request to resolve, so we'll show helpful error
+    if (cleanUrl.includes('maps.app.goo.gl') || cleanUrl.includes('goo.gl')) {
+      console.warn('⚠️ Short link detected - cannot parse without network request:', googleLocation);
+      console.warn('💡 Solution: Open the link in browser and copy the full URL with coordinates');
+      return null;
+    }
+
     console.warn('⚠️ Could not parse coordinates from:', googleLocation);
+    console.warn('💡 Supported formats: ?q=lat,lng OR /@lat,lng OR direct lat,lng');
     return null;
   } catch (error) {
     console.error('❌ Error parsing Google Maps URL:', error);
@@ -103,6 +142,7 @@ export async function getCurrentLocationCoordinates(): Promise<LocationCoordinat
       return {
         latitude: result.coords.latitude,
         longitude: result.coords.longitude,
+        accuracy: result.coords.accuracy,
       };
     } else {
       console.error('❌ Failed to get current location:', result.error);
@@ -152,9 +192,18 @@ export async function validateCustomerLocation(
     // Parse customer location
     const customerCoords = parseGoogleMapsUrl(customerLocation);
     if (!customerCoords) {
+      // Check if it's a short link
+      if (customerLocation.includes('maps.app.goo.gl') || customerLocation.includes('goo.gl')) {
+        return {
+          isValid: false,
+          error: 'Short link format not supported. Please update customer location in Odoo:\n\n1. Open the short link in browser\n2. Copy the full URL with coordinates\n3. Update customer location in Odoo',
+          isOffline,
+        };
+      }
+      
       return {
         isValid: false,
-        error: 'Customer location format is invalid',
+        error: 'Customer location format is invalid or could not be parsed.\n\nSupported formats:\n• https://www.google.com/maps?q=LAT,LNG\n• https://www.google.com/maps/place/@LAT,LNG\n• Direct coordinates: LAT,LNG',
         isOffline,
       };
     }
@@ -165,6 +214,23 @@ export async function validateCustomerLocation(
       return {
         isValid: false,
         error: 'Unable to get your current location. Please enable GPS and try again.',
+        isOffline,
+      };
+    }
+
+    // If GPS accuracy is too poor, distance checks become meaningless.
+    // Require a reasonable accuracy relative to the allowed distance.
+    const accuracy = currentLocation.accuracy;
+    const requiredAccuracy = Math.max(75, maxDistanceMeters * 1.5);
+    if (typeof accuracy === 'number' && accuracy > requiredAccuracy) {
+      console.warn(
+        `⚠️ GPS accuracy too low for validation: ±${accuracy.toFixed(0)}m (required ≤ ${requiredAccuracy}m)`,
+      );
+      return {
+        isValid: false,
+        error: `GPS accuracy is too low (±${accuracy.toFixed(0)}m). Move to an open area and tap Retry to get a better signal.`,
+        currentLocation,
+        customerCoords,
         isOffline,
       };
     }

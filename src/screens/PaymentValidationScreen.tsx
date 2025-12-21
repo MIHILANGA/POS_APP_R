@@ -660,6 +660,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           setSelectedCustomer(customer);
           setShowCustomerModal(false);
         }}
+        skipUnpaidOrderCheck={true}
       />
 
       {/* Journal Selection Modal */}

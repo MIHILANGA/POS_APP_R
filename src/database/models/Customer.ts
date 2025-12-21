@@ -14,6 +14,7 @@ export default class Customer extends Model {
     @field('email') email?: string;
     @field('credit') credit?: number;
     @field('total_due') total_due?: number;
+    @field('unpaid_invoices_count') unpaid_invoices_count?: number;
     @field('route_id') route_id?: number;
     @field('is_company') is_company?: boolean;
     @field('discount_limit') discount_limit? : number;

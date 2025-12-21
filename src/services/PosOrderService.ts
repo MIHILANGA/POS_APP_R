@@ -4,13 +4,149 @@ import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
 import Customer from '../database/models/Customer';
 import { OrderReferenceService } from './OrderReferenceService';
-import CustomerService from './CustomerService';
 import {Q} from '@nozbe/watermelondb';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export class PosOrderService {
+  // 🛡️ Memory-based lock for order creation
+  private static orderCreationLocks = new Map<string, boolean>();
+  
+  // 🛡️ Lock key prefix for distributed locks
+  private static readonly LOCK_KEY_PREFIX = 'order_creation_lock_';
+  private static readonly LOCK_TIMEOUT = 10000; // 10 seconds
+
+  /**
+   * 🛡️ Acquire a distributed lock for order creation
+   */
+  private static async acquireLock(lockKey: string): Promise<boolean> {
+    const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
+    
+    // Check memory-based lock first
+    if (this.orderCreationLocks.get(lockKey)) {
+      console.log('🚫 Memory lock already held for:', lockKey);
+      return false;
+    }
+    
+    // Check AsyncStorage-based lock
+    try {
+      const existingLock = await AsyncStorage.getItem(fullLockKey);
+      if (existingLock) {
+        const lockTime = parseInt(existingLock, 10);
+        const lockAge = Date.now() - lockTime;
+        
+        // Check if lock has expired
+        if (lockAge < this.LOCK_TIMEOUT) {
+          console.log('🚫 Distributed lock already held for:', lockKey, `(age: ${lockAge}ms)`);
+          return false;
+        } else {
+          console.log('⚠️ Lock expired, cleaning up:', lockKey);
+        }
+      }
+      
+      // Acquire both locks
+      this.orderCreationLocks.set(lockKey, true);
+      await AsyncStorage.setItem(fullLockKey, Date.now().toString());
+      console.log('🔒 Lock acquired for:', lockKey);
+      return true;
+    } catch (error) {
+      console.error('❌ Error acquiring lock:', error);
+      return false;
+    }
+  }
+
+  /**
+   * 🛡️ Release a distributed lock for order creation
+   */
+  private static async releaseLock(lockKey: string): Promise<void> {
+    const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
+    
+    try {
+      // Release both locks
+      this.orderCreationLocks.delete(lockKey);
+      await AsyncStorage.removeItem(fullLockKey);
+      console.log('🔓 Lock released for:', lockKey);
+    } catch (error) {
+      console.error('❌ Error releasing lock:', error);
+    }
+  }
+
+  /**
+   * 🛡️ Check for duplicate orders based on session and amount
+   */
+  private static async checkForDuplicateOrder(sessionId: number, amountTotal: number): Promise<Order | null> {
+    try {
+      const fiveSecondsAgo = Date.now() - 5000;
+      
+      const recentOrders = await database.get<Order>('orders')
+        .query(
+          Q.where('session_id', sessionId),
+          Q.where('amount_total', amountTotal),
+          Q.where('created_at', Q.gte(fiveSecondsAgo))
+        )
+        .fetch();
+      
+      if (recentOrders.length > 0) {
+        console.log('🚫 Duplicate order detected:', {
+          sessionId,
+          amountTotal,
+          recentOrdersCount: recentOrders.length,
+          duplicateOrder: recentOrders[0].posReference,
+        });
+        return recentOrders[0];
+      }
+      
+      return null;
+    } catch (error) {
+      console.error('❌ Error checking for duplicate orders:', error);
+      return null;
+    }
+  }
+
+  /**
+   * 🛡️ Check if posReference already exists in database
+   */
+  private static async checkPosReferenceExists(posReference: string): Promise<boolean> {
+    try {
+      const existingOrders = await database.get<Order>('orders')
+        .query(Q.where('pos_reference', posReference))
+        .fetchCount();
+      
+      if (existingOrders > 0) {
+        console.log('🚫 posReference already exists:', posReference);
+        return true;
+      }
+      
+      return false;
+    } catch (error) {
+      console.error('❌ Error checking posReference:', error);
+      return false;
+    }
+  }
+
   static async createOrder(orderData: any): Promise<Order | null> {
+    const lockKey = `${orderData.sessionId}_${orderData.totalAmount}`;
+    
     try {
       console.log('💾 Creating order with lot information:', orderData);
+      
+      // 🛡️ PROTECTION LAYER 1: Acquire distributed lock
+      const lockAcquired = await this.acquireLock(lockKey);
+      if (!lockAcquired) {
+        console.error('❌ ORDER_CREATION_IN_PROGRESS: Could not acquire lock');
+        throw new Error('ORDER_CREATION_IN_PROGRESS');
+      }
+
+      // 🛡️ PROTECTION LAYER 2: Check for duplicate orders
+      const duplicateOrder = await this.checkForDuplicateOrder(
+        orderData.sessionId,
+        orderData.totalAmount
+      );
+      
+      if (duplicateOrder) {
+        console.error('❌ DUPLICATE_ORDER: Order already exists');
+        await this.releaseLock(lockKey);
+        throw new Error('DUPLICATE_ORDER');
+      }
 
       // Log the complete order data structure
       console.log('📊 Complete Order Data Structure:', {
@@ -55,11 +191,19 @@ export class PosOrderService {
       });
 
       const order = await database.write(async () => {
-        // Generate custom POS reference using new format: "Order 00043-001-0001"
+        // 🛡️ PROTECTION LAYER 3: Generate unique POS reference with retry logic
         const posReference = await OrderReferenceService.generateOrderReference(
           orderData.sessionId,
           orderData.configId
         );
+
+        // 🛡️ PROTECTION LAYER 4: Check if posReference already exists
+        const referenceExists = await this.checkPosReferenceExists(posReference);
+        if (referenceExists) {
+          console.error('❌ DUPLICATE_POS_REFERENCE: Reference already exists:', posReference);
+          await this.releaseLock(lockKey);
+          throw new Error('DUPLICATE_POS_REFERENCE');
+        }
 
         console.log(
           '📝 Creating main order record with custom reference:',
@@ -276,15 +420,27 @@ export class PosOrderService {
       });
 
       return order;
-    } catch (error) {
+    } catch (error: any) {
       console.error('❌ Error creating order:', error);
       console.error('❌ Order data that failed:', {
         sessionId: orderData?.sessionId,
         configId: orderData?.configId,
         itemsCount: orderData?.items?.length,
         paymentsCount: orderData?.paymentDetails?.length,
+        errorMessage: error?.message,
       });
+      
+      // Re-throw specific errors
+      if (error.message === 'ORDER_CREATION_IN_PROGRESS' ||
+          error.message === 'DUPLICATE_ORDER' ||
+          error.message === 'DUPLICATE_POS_REFERENCE') {
+        throw error;
+      }
+      
       return null;
+    } finally {
+      // 🛡️ Always release lock in finally block
+      await this.releaseLock(lockKey);
     }
   }
 
@@ -303,7 +459,7 @@ export class PosOrderService {
           database
             .get<PaymentLine>('payment_lines')
             .query(Q.where('order_id', orderId))
-            .fetch()
+            .fetch(),
         ]);
 
         return {
@@ -331,7 +487,7 @@ export class PosOrderService {
         return await database
           .get<Order>('orders')
           .query(
-            Q.where('needs_sync', true), 
+            Q.where('needs_sync', true),
             Q.where('is_synced', false),
             // 🆕 Additional safety check: exclude orders that already have Odoo IDs
             Q.or(

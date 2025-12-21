@@ -11,6 +11,10 @@ export class OdooSyncService {
   private static isSyncing = false; // Global sync lock
   private static readonly SYNC_LOCK_KEY = 'odoo_sync_in_progress';
   private static readonly SYNC_LOCK_TIMEOUT = 30 * 60 * 1000; // 30 minutes timeout
+  
+  // 🛡️ Track in-flight sync requests to prevent network switch duplicates
+  private static inFlightSyncRequests = new Map<string, { timestamp: number; abortController: AbortController }>();
+  private static readonly IN_FLIGHT_REQUEST_TIMEOUT = 120000; // 2 minutes
 
   static async syncUnsyncedOrders() {
     // Check if sync is already in progress using both memory and persistent storage
@@ -106,6 +110,31 @@ export class OdooSyncService {
             // 🆕 Mark this order as being synced to prevent concurrent processing
             await this.markOrderSyncInProgress(order.id, true);
 
+            // 🛡️ NETWORK SWITCH PROTECTION: Check if request already in-flight
+            const requestKey = `${order.posReference}_${order.sessionId}`;
+            if (this.inFlightSyncRequests.has(requestKey)) {
+              const inFlightRequest = this.inFlightSyncRequests.get(requestKey)!;
+              const requestAge = Date.now() - inFlightRequest.timestamp;
+              
+              if (requestAge < this.IN_FLIGHT_REQUEST_TIMEOUT) {
+                console.log(`🚫 NETWORK SWITCH PROTECTION: Order ${order.posReference} already has in-flight request (age: ${requestAge}ms), preventing duplicate`);
+                await this.markOrderSyncInProgress(order.id, false);
+                return { success: false, skipped: true, error: 'In-flight request exists' };
+              } else {
+                // Request is too old, clean it up and proceed
+                console.log(`⚠️ Cleaning up stale in-flight request for ${order.posReference}`);
+                this.inFlightSyncRequests.delete(requestKey);
+              }
+            }
+
+            // Register this request as in-flight
+            const abortController = new AbortController();
+            this.inFlightSyncRequests.set(requestKey, {
+              timestamp: Date.now(),
+              abortController,
+            });
+            console.log(`📝 Registered in-flight request for ${order.posReference}`);
+
             // Step 0: Final customer validation (most should already be handled by batch sync)
             const validatedOrder = await this.validateAndHandleCustomer(
               order,
@@ -134,6 +163,29 @@ export class OdooSyncService {
               state: nativeOrderData.state,
               toInvoice: nativeOrderData.to_invoice,
             });
+
+            // 🛡️ PRE-SYNC IDEMPOTENCY CHECK: Query Odoo to see if order already exists
+            console.log('🔍 Pre-sync idempotency check: Searching for existing order in Odoo...');
+            const existingOrderInOdoo = await this.searchOrderInOdoo(
+              serverAddress,
+              sessionId,
+              order.posReference
+            );
+            
+            if (existingOrderInOdoo) {
+              console.log(`✅ Order ${order.posReference} already exists in Odoo with ID ${existingOrderInOdoo.id}, skipping sync`);
+              
+              // Mark as synced locally and return success
+              await PosOrderService.markOrderAsSynced(order.id, existingOrderInOdoo.id);
+              await this.markOrderSyncInProgress(order.id, false);
+              
+              return { 
+                success: true, 
+                orderId: order.id, 
+                orderReference: order.posReference,
+                skippedDuplicate: true 
+              };
+            }
 
             // 🆕 CRITICAL: Validate all payment method IDs before sync
             console.log('🔍 Validating payment method IDs before sync...');
@@ -205,6 +257,10 @@ export class OdooSyncService {
             // 🆕 Clear the sync-in-progress flag
             await this.markOrderSyncInProgress(order.id, false);
             
+            // 🛡️ Clean up in-flight request tracking
+            this.inFlightSyncRequests.delete(requestKey);
+            console.log(`🧹 Cleaned up in-flight request for ${order.posReference}`);
+            
             return { success: true, orderId: order.id, orderReference: order.posReference };
           } catch (error) {
             console.error(`❌ Error syncing order ${order.posReference}:`, error);
@@ -215,6 +271,11 @@ export class OdooSyncService {
             } catch (clearError) {
               console.error(`❌ Error clearing sync flag for order ${order.posReference}:`, clearError);
             }
+            
+            // 🛡️ Clean up in-flight request tracking on error
+            const requestKey = `${order.posReference}_${order.sessionId}`;
+            this.inFlightSyncRequests.delete(requestKey);
+            console.log(`🧹 Cleaned up in-flight request (error) for ${order.posReference}`);
             
             return {
               success: false,
@@ -257,6 +318,9 @@ export class OdooSyncService {
         totalProcessingTime: `${Date.now() - Date.now()}ms`, // This would need actual timing
       });
       
+      // 🛡️ Clean up any remaining stale in-flight requests
+      this.cleanupStaleInFlightRequests();
+      
       return results;
     } catch (error) {
       console.error('❌ Error in sync process:', error);
@@ -266,6 +330,27 @@ export class OdooSyncService {
       this.isSyncing = false;
       await this.clearPersistentSyncLock();
       console.log('🔓 Both memory and persistent sync locks released');
+    }
+  }
+
+  /**
+   * 🛡️ Clean up stale in-flight requests (older than timeout)
+   */
+  private static cleanupStaleInFlightRequests(): void {
+    const now = Date.now();
+    let cleanedCount = 0;
+    
+    for (const [key, request] of this.inFlightSyncRequests.entries()) {
+      const age = now - request.timestamp;
+      if (age > this.IN_FLIGHT_REQUEST_TIMEOUT) {
+        console.log(`🧹 Cleaning up stale in-flight request: ${key} (age: ${age}ms)`);
+        this.inFlightSyncRequests.delete(key);
+        cleanedCount++;
+      }
+    }
+    
+    if (cleanedCount > 0) {
+      console.log(`🧹 Cleaned up ${cleanedCount} stale in-flight requests`);
     }
   }
 
@@ -1683,9 +1768,14 @@ export class OdooSyncService {
     sessionId: string,
     orders: any[],
     retryAttempt: number = 0,
+    requestFingerprint?: string,
   ): Promise<any> {
     const maxRetries = 3;
     const baseDelay = 2000; // 2 seconds base delay
+    
+    // 🛡️ Generate request fingerprint for deduplication
+    const fingerprint = requestFingerprint || `${orders[0]?.name}_${Date.now()}`;
+    console.log(`📋 Request fingerprint: ${fingerprint} (attempt ${retryAttempt + 1})`);
     
     try {
       console.log(`🔄 Calling Odoo's native sync_from_ui for ${orders.length} order(s)... (attempt ${retryAttempt + 1})`);
@@ -1723,10 +1813,14 @@ export class OdooSyncService {
         }
       }
 
-      // Add timeout to prevent hanging requests
+      // 🛡️ Add timeout to prevent hanging requests (increased to 60s for network switching)
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 45000); // 45 second timeout
+      const timeoutId = setTimeout(() => {
+        console.log(`⏰ Request timeout after 60s for ${orders[0]?.name} (may be due to network switch)`);
+        controller.abort();
+      }, 60000); // 60 second timeout (increased from 45s)
 
+      console.log(`📡 Sending sync request for ${orders[0]?.name} (fingerprint: ${fingerprint})`);
       const response = await fetch(
         `${serverAddress}/web/dataset/call_kw/pos.order/sync_from_ui`,
         {
@@ -1758,7 +1852,7 @@ export class OdooSyncService {
         
         if (retryAttempt < maxRetries) {
           console.log(`🔄 Server error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
         }
         
         throw new Error(errorMsg);
@@ -1771,7 +1865,7 @@ export class OdooSyncService {
         // Retry on certain HTTP errors that might be temporary
         if ((response.status === 502 || response.status === 503 || response.status === 504) && retryAttempt < maxRetries) {
           console.log(`🔄 HTTP error ${response.status} detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
         }
         
         throw new Error(errorMsg);
@@ -1799,7 +1893,7 @@ export class OdooSyncService {
           
           if (retryAttempt < maxRetries) {
             console.log(`🔄 Will retry sync after server stabilizes... (${retryAttempt + 1}/${maxRetries})`);
-            return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+            return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
           } else {
             return {
               success: false,
@@ -1862,6 +1956,26 @@ export class OdooSyncService {
         }
       }
       
+      // 🛡️ POST-SYNC VERIFICATION: If no order ID returned, check if order exists
+      if (!existingOrderId) {
+        console.log('⚠️ No order ID in sync result, performing post-sync verification...');
+        try {
+          const orderReference = orders[0]?.name;
+          if (orderReference) {
+            const verifiedOrder = await this.searchOrderInOdoo(serverAddress, sessionId, orderReference);
+            
+            if (verifiedOrder) {
+              console.log('✅ POST-SYNC VERIFICATION SUCCESS: Order found in Odoo!', verifiedOrder);
+              existingOrderId = verifiedOrder.id;
+            } else {
+              console.error('❌ POST-SYNC VERIFICATION FAILED: Order not found in Odoo');
+            }
+          }
+        } catch (verificationError) {
+          console.error('❌ Post-sync verification error:', verificationError);
+        }
+      }
+      
       return {
         success: true,
         data: result.result,
@@ -1880,7 +1994,28 @@ export class OdooSyncService {
       if (error.name === 'AbortError') {
         errorMessage = 'Request timed out - server may be overloaded or restarting';
         errorType = 'timeout';
-      } else if (error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError')) {
+        
+        // 🛡️ RECOVERY CHECK: After timeout, check if order was actually created
+        console.log('⏰ Timeout occurred, checking if order was created despite timeout...');
+        try {
+          const orderReference = orders[0]?.name;
+          if (orderReference) {
+            const existingOrder = await this.searchOrderInOdoo(serverAddress, sessionId, orderReference);
+            
+            if (existingOrder) {
+              console.log('✅ RECOVERY SUCCESS: Order was created despite timeout!', existingOrder);
+              return {
+                success: true,
+                data: { 'pos.order': [existingOrder] },
+                orderId: existingOrder.id,
+                recoveredAfterTimeout: true
+              };
+            }
+          }
+        } catch (recoveryError) {
+          console.error('❌ Recovery check failed:', recoveryError);
+        }
+      } else if (error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError') || error.message?.includes('Network request failed')) {
         errorMessage = 'Network connection failed - check internet connection';
         errorType = 'network';
       } else if (error.message?.includes('Server error 5')) {
@@ -1891,7 +2026,30 @@ export class OdooSyncService {
       // Retry logic for network errors
       if (canRetry && this.isRetryableError(errorType) && retryAttempt < maxRetries) {
         console.log(`🔄 Network error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-        return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1);
+        return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
+      }
+      
+      // 🛡️ FINAL RECOVERY CHECK: After all retries exhausted, check one more time
+      if (retryAttempt >= maxRetries) {
+        console.log('🔍 All retries exhausted, performing final recovery check...');
+        try {
+          const orderReference = orders[0]?.name;
+          if (orderReference) {
+            const existingOrder = await this.searchOrderInOdoo(serverAddress, sessionId, orderReference);
+            
+            if (existingOrder) {
+              console.log('✅ FINAL RECOVERY SUCCESS: Order exists in Odoo!', existingOrder);
+              return {
+                success: true,
+                data: { 'pos.order': [existingOrder] },
+                orderId: existingOrder.id,
+                recoveredAfterRetries: true
+              };
+            }
+          }
+        } catch (recoveryError) {
+          console.error('❌ Final recovery check failed:', recoveryError);
+        }
       }
       
       return {
@@ -4699,6 +4857,77 @@ export class OdooSyncService {
    */
   static async integrateSyncedCustomersPublic(): Promise<void> {
     await this.integrateSyncedCustomers();
+  }
+
+  /**
+   * 🛡️ Search for an order in Odoo by posReference (name field)
+   * Used for pre-sync idempotency checks to prevent duplicates
+   */
+  private static async searchOrderInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    posReference: string
+  ): Promise<{ id: number; name: string; state: string } | null> {
+    try {
+      console.log(`🔍 PRE-SYNC CHECK: Searching for order "${posReference}" in Odoo...`);
+      
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                domain: [['name', '=', posReference]],
+                fields: ['id', 'name', 'state', 'amount_total'],
+                limit: 1,
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+      
+      if (result.error) {
+        console.error('❌ Error searching for order in Odoo:', result.error);
+        return null;
+      }
+
+      const existingOrders = result.result || [];
+      
+      if (existingOrders.length > 0) {
+        const existingOrder = existingOrders[0];
+        console.log(`✅ DUPLICATE FOUND: Order "${posReference}" already exists in Odoo:`, {
+          id: existingOrder.id,
+          name: existingOrder.name,
+          state: existingOrder.state,
+          amount_total: existingOrder.amount_total
+        });
+        return {
+          id: existingOrder.id,
+          name: existingOrder.name,
+          state: existingOrder.state
+        };
+      }
+      
+      console.log(`📝 Order "${posReference}" does not exist in Odoo yet`);
+      return null;
+      
+    } catch (error) {
+      console.error('❌ Error searching for order in Odoo:', error);
+      return null;
+    }
   }
 
   /**

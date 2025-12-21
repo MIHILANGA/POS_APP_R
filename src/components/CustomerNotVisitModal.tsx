@@ -248,6 +248,7 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
         visible={showCustomerListModal}
         onClose={() => setShowCustomerListModal(false)}
         onSelectCustomer={handleCustomerSelect}
+        skipUnpaidOrderCheck={true}
       />
     </Modal>
   );

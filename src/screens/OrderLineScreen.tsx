@@ -262,7 +262,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           }
 
           // 🔄 Skip refund items - they should maintain their specific refund pricing
-          if (item.name.startsWith('[REFUND]') || item.quantity < 0) {
+          if (item.name.startsWith('[CASH-REFUND]') || item.name.startsWith('[ITEM-REFUND]') || item.quantity < 0) {
             return item;
           }
 
@@ -505,7 +505,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           const selectedItem = selectedItemIndex >= 0 ? memoizedItems[selectedItemIndex] : null;
           
           // If refund, always set negative quantity
-          if (inputMode === 'qty' && selectedItem && (selectedItem.quantity < 0 || (selectedItem.name && selectedItem.name.startsWith('[REFUND]')))) {
+          if (inputMode === 'qty' && selectedItem && (selectedItem.quantity < 0 || (selectedItem.name && (selectedItem.name.startsWith('[CASH-REFUND]') || selectedItem.name.startsWith('[ITEM-REFUND]'))))) {
             numValue = -Math.abs(numValue);
           }
           switch (inputMode) {
@@ -1230,13 +1230,55 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const handleFreeItemsConfirm = (selectedFreeItems: Array<{product: any, quantity: number}>) => {
+  const handleFreeItemsConfirm = async (selectedFreeItems: Array<{product: any, quantity: number}>) => {
     if (pendingRefundData && currentRefundReason) {
+      // 🔍 Automatically fetch lot numbers for items that need them
+      const itemsWithLots = await Promise.all(
+        selectedFreeItems.map(async (item) => {
+          // Check if product needs lot tracking
+          if (item.product.tracking && item.product.tracking !== 'none') {
+            try {
+              // Fetch available lots from database
+              const lotsCollection = database.collections.get('product_lots');
+              const lots = await lotsCollection
+                .query(Q.where('product_id', item.product.odoo_id))
+                .fetch();
+
+              if (lots.length > 0) {
+                // Sort lots by quantity (descending) to get the lot with most stock
+                const sortedLots = lots
+                  .map((lot: any) => ({
+                    id: lot._raw.odoo_id,
+                    name: lot._raw.name,
+                    quantity: lot._raw.quantity || 0,
+                  }))
+                  .sort((a, b) => b.quantity - a.quantity);
+
+                // Use the first available lot (highest stock)
+                const selectedLot = sortedLots[0];
+                console.log(`🔍 Auto-selected lot for ${item.product.name}:`, selectedLot);
+
+                return {
+                  ...item,
+                  lot_id: selectedLot.id,
+                  lot_name: selectedLot.name,
+                  lot_qty_available: selectedLot.quantity,
+                };
+              }
+            } catch (error) {
+              console.error(`❌ Error fetching lots for ${item.product.name}:`, error);
+            }
+          }
+          return item;
+        })
+      );
+
+      // Add refund item with free items (now with lot numbers)
       addRefundItemToOrder(
         pendingRefundData.product,
         pendingRefundData.lotNumber,
         pendingRefundData.quantity,
-        selectedFreeItems,
+        itemsWithLots,
         currentRefundReason
       );
       setPendingRefundData(null);
@@ -1263,16 +1305,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         hasRefundReason: !!refundReason,
       });
 
-      // 💰 Use full price for cash refund - no automatic discount
+      // 💰 Calculate refund value and free items value
       const refundPrice = product.lst_price;
+      const refundValue = quantity * refundPrice;
 
-      // Create the refund item with reason
+      // Create the refund item with full price (showing real price)
       const refundItem: OrderItem = {
         id: product.odoo_id,
-        name: `[REFUND] ${product.name}`,
+        name: refundType === 'cash' ? `[CASH-REFUND] ${product.name}` : `[ITEM-REFUND] ${product.name}`,
         quantity: -quantity, // Negative quantity for refund
-        lst_price: refundType === 'cash' ? refundPrice : 0, // Full price for cash refunds
-        total: refundType === 'cash' ? -(quantity * refundPrice) : 0, // Negative total for cash refunds
+        lst_price: refundPrice, // Show real price for both cash and item refunds
+        total: -(quantity * refundPrice), // Negative total
         image_128: product.image_128,
         lot_id: lotNumber ? Date.now() : null, // Generate a temporary lot ID
         lot_name: lotNumber || null,
@@ -1291,42 +1334,86 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         refundReason: refundItem.refundReason,
         refundReasonType: typeof refundItem.refundReason,
         hasRefundReason: !!refundItem.refundReason,
+        price: refundItem.lst_price,
+        total: refundItem.total,
       });
 
       let updatedItems = [...orderItems, refundItem];
-      let alertMessage = refundType === 'cash' 
-        ? `Cash refund for ${product.name} has been added to the order.\n\nRefund amount: Rs.${(quantity * refundPrice).toFixed(2)}`
-        : `Item refund for ${product.name} has been added to the order.`;
+      let alertMessage = '';
 
-      // 🆕 For ITEM REFUNDS: Add selected free items from modal
+      // 🆕 For ITEM REFUNDS: Add selected free items from modal with lot numbers
       if (refundType === 'item' && selectedFreeItems.length > 0) {
+        alertMessage = `Item refund for ${product.name} has been added to the order.`;
         console.log('🎁 Adding selected free items from modal:', selectedFreeItems);
+        
+        let totalFreeItemsValue = 0;
         
         for (const freeItemSelection of selectedFreeItems) {
           const freeProduct = freeItemSelection.product;
           const freeQty = freeItemSelection.quantity;
+          // Get lot information from the fetched data
+          const freeLotId = (freeItemSelection as any).lot_id;
+          const freeLotName = (freeItemSelection as any).lot_name;
+          const freeLotQty = (freeItemSelection as any).lot_qty_available;
+          
+          // Calculate free item value
+          const freeItemValue = freeQty * freeProduct.lst_price;
+          totalFreeItemsValue += freeItemValue;
           
           const freeItem: OrderItem = {
             id: freeProduct.odoo_id,
             name: `[FREE-REFUND] ${freeProduct.name}`,
             quantity: freeQty,
-            lst_price: 0,
-            total: 0,
+            lst_price: freeProduct.lst_price, // Show real price instead of 0
+            total: freeItemValue, // Show real total value
             image_128: freeProduct.image_128,
             isFreeItem: true,
             ruleDescription: `Item Refund Exchange for ${product.name}`,
-            lot_id: null,
-            lot_name: null,
-            lot_qty_available: null,
-            pack_lot_ids: undefined,
+            // 🔍 Add lot information if available
+            lot_id: freeLotId || null,
+            lot_name: freeLotName || null,
+            lot_qty_available: freeLotQty || null,
+            pack_lot_ids: freeLotId ? [{
+              lot_id: freeLotId,
+              lot_name: freeLotName,
+              quantity: freeQty,
+            }] : undefined,
+            has_lot: !!freeLotId,
+            tracking: freeProduct.tracking || 'none',
           };
           
           updatedItems.push(freeItem);
-          console.log(`✅ Added free item: ${freeProduct.name} x${freeQty}`);
+          console.log(`✅ Added free item: ${freeProduct.name} x${freeQty} = Rs.${freeItemValue.toFixed(2)}${freeLotName ? ` (Lot: ${freeLotName})` : ''}`);
         }
+        
+        // Calculate price difference (refund value - free items value)
+        const priceDifference = refundValue - totalFreeItemsValue;
         
         const totalFreeQty = selectedFreeItems.reduce((sum, item) => sum + item.quantity, 0);
         alertMessage += `\n\n🎁 ${selectedFreeItems.length} FREE ITEM(S) ADDED (${totalFreeQty} total qty)`;
+        alertMessage += `\n\n💰 Refund Value: Rs.${refundValue.toFixed(2)}`;
+        alertMessage += `\n💰 Free Items Value: Rs.${totalFreeItemsValue.toFixed(2)}`;
+        
+        if (priceDifference > 0) {
+          alertMessage += `\n✅ Bill Deduction: Rs.${priceDifference.toFixed(2)}`;
+        } else if (priceDifference < 0) {
+          alertMessage += `\n⚠️ Free Items Exceed Refund by: Rs.${Math.abs(priceDifference).toFixed(2)}`;
+        } else {
+          alertMessage += `\n✅ Equal Exchange - No Additional Charge`;
+        }
+        
+        console.log('💰 Item Refund Calculation:', {
+          refundValue,
+          totalFreeItemsValue,
+          priceDifference,
+          deduction: priceDifference > 0 ? priceDifference : 0,
+        });
+      } else if (refundType === 'cash') {
+        // For cash refunds, show simple message
+        alertMessage = `Cash refund for ${product.name} has been added to the order.\n\nRefund amount: Rs.${refundValue.toFixed(2)}`;
+      } else {
+        // For item refunds without free items
+        alertMessage = `Item refund for ${product.name} has been added to the order.`;
       }
 
       // Update the order with all items (refund + free if applicable)

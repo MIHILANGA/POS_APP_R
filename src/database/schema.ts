@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 31, // 🔄 Increment version for check_date and check_no fields in customer_payments
+  version: 32, // 🔄 Increment version for unpaid_invoices_count field in customers
   tables: [
     tableSchema({
       name: 'journals',
@@ -35,6 +35,7 @@ export default appSchema({
         {name: 'email', type: 'string', isOptional: true},
         {name: 'credit', type: 'number', isOptional: true},
         {name: 'total_due', type: 'number', isOptional: true},
+        {name: 'unpaid_invoices_count', type: 'number', isOptional: true},
         {name: 'route_id', type: 'number'},
         {name: 'is_company', type: 'boolean', isOptional: true},
         {name: 'discount_limit', type: 'number'},

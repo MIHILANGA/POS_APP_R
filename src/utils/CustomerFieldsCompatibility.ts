@@ -156,7 +156,7 @@ export const getOdooAPIFields = (): string[] => {
   return [
     // Standard partner fields
     'id', 'name', 'street', 'street2', 'city', 'phone', 'mobile', 'email',
-    'credit', 'total_due', 'customer_rank', 'is_company', 'route_id',
+    'credit', 'total_due', 'unpaid_invoices_count', 'customer_rank', 'is_company', 'route_id',
     'allowed_assortment_id', 'property_product_pricelist',
 
     // Custom fields from pos_app_config addon
