@@ -1068,10 +1068,21 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
         console.log('Sync errors:', syncResult.errors);
         
-        // 🆕 Show sync failure notification
+        // 🆕 Show sync failure notification with better formatting
+        const errorMessages = syncResult.errors.slice(0, 3).map((error, index) => {
+          // Extract order reference from error if present
+          const orderMatch = error.match(/Order ([A-Z0-9-]+):/);
+          if (orderMatch) {
+            return `Order ${orderMatch[1]}: ${error.split(':').slice(1).join(':').trim()}`;
+          }
+          return error;
+        });
+        
         Alert.alert(
           'Sync Issues',
-          `Failed to sync ${syncResult.failed} orders.\n\nErrors:\n${syncResult.errors.slice(0, 2).join('\n')}`,
+          `Failed to sync ${syncResult.failed} order${syncResult.failed > 1 ? 's' : ''}.\n\n` +
+          `Errors:\n${errorMessages.map((msg, idx) => `${idx + 1}. ${msg}`).join('\n\n')}` +
+          (syncResult.failed > 3 ? `\n\n...and ${syncResult.failed - 3} more` : ''),
           [
             { text: 'Retry', onPress: () => performAutoSync() },
             { text: 'OK' }

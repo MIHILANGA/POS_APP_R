@@ -121,8 +121,14 @@ export class OdooSyncService {
                 await this.markOrderSyncInProgress(order.id, false);
                 return { success: false, skipped: true, error: 'In-flight request exists' };
               } else {
-                // Request is too old, clean it up and proceed
+                // Request is too old, abort it and clean it up
                 console.log(`⚠️ Cleaning up stale in-flight request for ${order.posReference}`);
+                try {
+                  inFlightRequest.abortController.abort();
+                  console.log(`✅ Aborted stale request for ${order.posReference}`);
+                } catch (abortError) {
+                  console.log(`⚠️ Error aborting stale request: ${abortError}`);
+                }
                 this.inFlightSyncRequests.delete(requestKey);
               }
             }
@@ -164,8 +170,39 @@ export class OdooSyncService {
               toInvoice: nativeOrderData.to_invoice,
             });
 
-            // 🛡️ PRE-SYNC IDEMPOTENCY CHECK: Query Odoo to see if order already exists
-            console.log('🔍 Pre-sync idempotency check: Searching for existing order in Odoo...');
+            // 🆕 STEP 1: Validate session and find open session if needed
+            console.log('🔍 Step 1: Validating session availability...');
+            const sessionValidation = await this.validateAndGetOpenSession(
+              serverAddress,
+              sessionId, // API session ID for authentication
+              order.sessionId, // POS session ID to check
+              order.configId // POS config ID to find alternative sessions
+            );
+            
+            if (!sessionValidation) {
+              console.error(`❌ No open session available for order ${order.posReference}`);
+              await this.markOrderSyncInProgress(order.id, false);
+              
+              // Clean up in-flight request tracking
+              const requestKey = `${order.posReference}_${order.sessionId}`;
+              this.inFlightSyncRequests.delete(requestKey);
+              
+              return {
+                success: false,
+                orderId: order.id,
+                orderReference: order.posReference,
+                error: `Order ${order.posReference}: No open session available. Please open a new session to capture the order.`
+              };
+            }
+            
+            // Update nativeOrderData with the valid session if it was replaced
+            if (sessionValidation.wasReplaced) {
+              console.log(`🔄 Replacing closed session ${order.sessionId} with open session ${sessionValidation.sessionId} (${sessionValidation.sessionName})`);
+              nativeOrderData.session_id = sessionValidation.sessionId;
+            }
+            
+            // 🛡️ STEP 2: PRE-SYNC IDEMPOTENCY CHECK: Query Odoo to see if order already exists
+            console.log('🔍 Step 2: Pre-sync idempotency check: Searching for existing order in Odoo...');
             const existingOrderInOdoo = await this.searchOrderInOdoo(
               serverAddress,
               sessionId,
@@ -178,6 +215,10 @@ export class OdooSyncService {
               // Mark as synced locally and return success
               await PosOrderService.markOrderAsSynced(order.id, existingOrderInOdoo.id);
               await this.markOrderSyncInProgress(order.id, false);
+              
+              // 🛡️ Clean up in-flight request tracking
+              const requestKey = `${order.posReference}_${order.sessionId}`;
+              this.inFlightSyncRequests.delete(requestKey);
               
               return { 
                 success: true, 
@@ -212,6 +253,9 @@ export class OdooSyncService {
               serverAddress,
               sessionId,
               [nativeOrderData], // Array of orders
+              0, // retry attempt
+              undefined, // fingerprint
+              abortController // Pass abort controller for proper cancellation
             );
 
             // If sync failed, try to fix the issues and retry
@@ -222,7 +266,9 @@ export class OdooSyncService {
                 orderDetails, 
                 syncResult, 
                 serverAddress, 
-                sessionId
+                sessionId,
+                1,
+                abortController // Pass abort controller to retries
               );
               
               if (!syncResult || !syncResult.success) {
@@ -277,9 +323,13 @@ export class OdooSyncService {
             this.inFlightSyncRequests.delete(requestKey);
             console.log(`🧹 Cleaned up in-flight request (error) for ${order.posReference}`);
             
+            // Format error message to include order reference
+            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+            const formattedError = `Order ${order.posReference}: ${errorMessage}`;
+            
             return {
               success: false,
-              error: error instanceof Error ? error.message : 'Unknown error',
+              error: formattedError,
               orderReference: order.posReference,
             };
           }
@@ -296,12 +346,13 @@ export class OdooSyncService {
               results.success++;
             } else if (!orderResult.skipped) {
               results.failed++;
-              results.errors.push(`${orderResult.orderReference}: ${orderResult.error}`);
+              // Error is already formatted with order reference
+              results.errors.push(orderResult.error);
             }
           } else {
             results.failed++;
             const order = orderBatch[index];
-            results.errors.push(`${order.posReference}: ${result.reason}`);
+            results.errors.push(`Order ${order.posReference}: ${result.reason}`);
           }
         });
 
@@ -1769,6 +1820,7 @@ export class OdooSyncService {
     orders: any[],
     retryAttempt: number = 0,
     requestFingerprint?: string,
+    externalAbortController?: AbortController,
   ): Promise<any> {
     const maxRetries = 3;
     const baseDelay = 2000; // 2 seconds base delay
@@ -1814,7 +1866,8 @@ export class OdooSyncService {
       }
 
       // 🛡️ Add timeout to prevent hanging requests (increased to 60s for network switching)
-      const controller = new AbortController();
+      // Use external abort controller if provided (for in-flight request tracking), otherwise create new one
+      const controller = externalAbortController || new AbortController();
       const timeoutId = setTimeout(() => {
         console.log(`⏰ Request timeout after 60s for ${orders[0]?.name} (may be due to network switch)`);
         controller.abort();
@@ -1852,7 +1905,7 @@ export class OdooSyncService {
         
         if (retryAttempt < maxRetries) {
           console.log(`🔄 Server error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
         }
         
         throw new Error(errorMsg);
@@ -1865,7 +1918,7 @@ export class OdooSyncService {
         // Retry on certain HTTP errors that might be temporary
         if ((response.status === 502 || response.status === 503 || response.status === 504) && retryAttempt < maxRetries) {
           console.log(`🔄 HTTP error ${response.status} detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
         }
         
         throw new Error(errorMsg);
@@ -1893,7 +1946,7 @@ export class OdooSyncService {
           
           if (retryAttempt < maxRetries) {
             console.log(`🔄 Will retry sync after server stabilizes... (${retryAttempt + 1}/${maxRetries})`);
-            return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
+            return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
           } else {
             return {
               success: false,
@@ -2026,7 +2079,7 @@ export class OdooSyncService {
       // Retry logic for network errors
       if (canRetry && this.isRetryableError(errorType) && retryAttempt < maxRetries) {
         console.log(`🔄 Network error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
-        return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint);
+        return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
       }
       
       // 🛡️ FINAL RECOVERY CHECK: After all retries exhausted, check one more time
@@ -2189,7 +2242,8 @@ export class OdooSyncService {
     error: any,
     serverAddress: string,
     sessionId: string,
-    attempt: number = 1
+    attempt: number = 1,
+    abortController?: AbortController,
   ): Promise<any> {
     console.log(`🛠️ Handling sync failure for order ${order.posReference} (attempt ${attempt})`);
     
@@ -2207,7 +2261,7 @@ export class OdooSyncService {
           console.log('🔢 Fixing sequence number conflict...');
           // Generate new sequence number
           const newOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, [newOrderData]);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, [newOrderData], 0, undefined, abortController);
           
         case 'duplicate':
           console.log('🔄 Checking for existing order...');
@@ -2226,7 +2280,7 @@ export class OdooSyncService {
             order, orderDetails, serverAddress, sessionId
           );
           if (fixedOrderData) {
-            return await this.callOdooSyncFromUI(serverAddress, sessionId, [fixedOrderData]);
+            return await this.callOdooSyncFromUI(serverAddress, sessionId, [fixedOrderData], 0, undefined, abortController);
           }
           break;
           
@@ -2234,7 +2288,7 @@ export class OdooSyncService {
           console.log('🔍 Fixing field validation issues...');
           // Clean and validate all fields
           const cleanedOrderData = await this.cleanOrderDataForSync(order, orderDetails);
-          return await this.callOdooSyncFromUI(serverAddress, sessionId, [cleanedOrderData]);
+          return await this.callOdooSyncFromUI(serverAddress, sessionId, [cleanedOrderData], 0, undefined, abortController);
           
         default:
           console.log(`⚠️ No specific fix available for error type: ${errorType}`);
@@ -2246,7 +2300,7 @@ export class OdooSyncService {
         console.log(`🔄 Retrying sync for order ${order.posReference} (attempt ${attempt + 1})`);
         await new Promise(resolve => setTimeout(resolve, 1000 * attempt)); // Exponential backoff
         const retryOrderData = await this.prepareNativeOdooOrderData(order, orderDetails);
-        return await this.handleSyncFailure(order, orderDetails, error, serverAddress, sessionId, attempt + 1);
+        return await this.handleSyncFailure(order, orderDetails, error, serverAddress, sessionId, attempt + 1, abortController);
       }
       
     } catch (fixError) {
@@ -4857,6 +4911,114 @@ export class OdooSyncService {
    */
   static async integrateSyncedCustomersPublic(): Promise<void> {
     await this.integrateSyncedCustomers();
+  }
+
+  /**
+   * 🆕 Validate if a session is open and find an alternative if needed
+   * This prevents "No open session available" errors
+   */
+  private static async validateAndGetOpenSession(
+    serverAddress: string,
+    apiSessionId: string, // For API authentication
+    posSessionId: number, // POS session ID to check
+    configId: number // POS config ID to find alternatives
+  ): Promise<{ sessionId: number; sessionName: string; wasReplaced: boolean } | null> {
+    try {
+      console.log(`🔍 Validating POS session ${posSessionId} for config ${configId} is open...`);
+      
+      // First, check if the current session is still open
+      const checkSessionResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.session/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${apiSessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.session',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                domain: [
+                  ['id', '=', posSessionId],
+                  ['state', 'in', ['opened', 'opening_control']]
+                ],
+                fields: ['id', 'name', 'state'],
+                limit: 1,
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const checkResult = await checkSessionResponse.json();
+      
+      if (checkResult.result && checkResult.result.length > 0) {
+        const currentSession = checkResult.result[0];
+        console.log(`✅ Current session ${currentSession.id} (${currentSession.name}) is open (state: ${currentSession.state})`);
+        return {
+          sessionId: currentSession.id,
+          sessionName: currentSession.name,
+          wasReplaced: false
+        };
+      }
+      
+      // Current session is closed, try to find an open session for the same config
+      console.log(`⚠️ POS session ${posSessionId} is not open, searching for alternative open session for config ${configId}...`);
+      
+      const findSessionResponse = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.session/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${apiSessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.session',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                domain: [
+                  ['config_id', '=', configId],
+                  ['state', 'in', ['opened', 'opening_control']]
+                ],
+                fields: ['id', 'name', 'state'],
+                limit: 1,
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const findResult = await findSessionResponse.json();
+      
+      if (findResult.result && findResult.result.length > 0) {
+        const openSession = findResult.result[0];
+        console.log(`✅ Found open session ${openSession.id} (${openSession.name}) for config ${configId}`);
+        return {
+          sessionId: openSession.id,
+          sessionName: openSession.name,
+          wasReplaced: true
+        };
+      }
+      
+      console.error(`❌ No open session found for config ${configId}`);
+      return null;
+      
+    } catch (error) {
+      console.error('❌ Error validating session:', error);
+      return null;
+    }
   }
 
   /**
