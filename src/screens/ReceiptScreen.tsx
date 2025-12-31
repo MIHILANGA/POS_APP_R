@@ -46,6 +46,7 @@ import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { EmployeeProfile } from '../services/EmployeeService';
+import { formatSriLankanDateTime } from '../utils/dateUtils';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -716,7 +717,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="order-details">
             <div class="order-ref">${displayData.posReference}</div>
             <div class="order-date">
-              ${new Date(displayData.dateOrder).toLocaleDateString()} ${new Date(displayData.dateOrder).toLocaleTimeString()}
+              ${formatSriLankanDateTime(displayData.dateOrder)}
             </div>
           </div>
 
@@ -915,7 +916,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </div>
               <div class="content">
                 <p>Thank you for your purchase!</p>
-                <p><strong>Order Date:</strong> ${new Date(displayData.dateOrder).toLocaleDateString()}</p>
+                <p><strong>Order Date:</strong> ${formatSriLankanDateTime(displayData.dateOrder)}</p>
                 <p><strong>Sales Officer:</strong> ${getSalesRepName()}</p>
                 ${getSalesRepContact() ? `<p><strong>Sales Rep Contact:</strong> ${getSalesRepContact()}</p>` : ''}
                 <p><strong>Customer:</strong> ${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</p>
@@ -987,6 +988,25 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       setAutoSyncStatus(prev => ({ ...prev, isChecking: true }));
 
       console.log('🔍 Receipt screen loaded - checking for orders to sync...');
+
+      // Check manual offline mode first
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        if (networkService.getManualOfflineMode()) {
+          console.log('🔧 Manual offline mode active - skipping ReceiptScreen auto-sync');
+          setAutoSyncStatus(prev => ({
+            ...prev,
+            isChecking: false,
+            syncResult: { success: 0, failed: 0, errors: [] },
+          }));
+          return;
+        }
+      } catch (error) {
+        console.error('❌ Error checking manual offline mode:', error);
+      }
 
       // Check if there are orders to sync
       const syncStatus = await OdooSyncService.getSyncStatus();
@@ -1068,21 +1088,40 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
         console.log('Sync errors:', syncResult.errors);
         
-        // 🆕 Show sync failure notification with better formatting
+        // 🔍 Check if errors are session-related
+        const hasSessionErrors = syncResult.errors.some(error => 
+          error.includes('No open session') || 
+          error.includes('session available')
+        );
+        
+        const hasMaxRetryErrors = syncResult.errors.some(error =>
+          error.includes('Max retry attempts')
+        );
+        
+        // 🆕 Show sync failure notification with better formatting and actionable advice
         const errorMessages = syncResult.errors.slice(0, 3).map((error, index) => {
           // Extract order reference from error if present
           const orderMatch = error.match(/Order ([A-Z0-9-]+):/);
           if (orderMatch) {
-            return `Order ${orderMatch[1]}: ${error.split(':').slice(1).join(':').trim()}`;
+            return `${orderMatch[1]}: ${error.split(':').slice(1).join(':').trim()}`;
           }
           return error;
         });
+        
+        // Build error message with helpful advice
+        let errorAdvice = '';
+        if (hasSessionErrors) {
+          errorAdvice = '\n\n💡 Solution: Open a new POS session in Odoo to sync these orders.';
+        } else if (hasMaxRetryErrors) {
+          errorAdvice = '\n\n💡 Suggestion: Check your internet connection and try syncing from Order List screen.';
+        }
         
         Alert.alert(
           'Sync Issues',
           `Failed to sync ${syncResult.failed} order${syncResult.failed > 1 ? 's' : ''}.\n\n` +
           `Errors:\n${errorMessages.map((msg, idx) => `${idx + 1}. ${msg}`).join('\n\n')}` +
-          (syncResult.failed > 3 ? `\n\n...and ${syncResult.failed - 3} more` : ''),
+          (syncResult.failed > 3 ? `\n\n...and ${syncResult.failed - 3} more errors` : '') +
+          errorAdvice,
           [
             { text: 'Retry', onPress: () => performAutoSync() },
             { text: 'OK' }
@@ -1634,7 +1673,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.orderDetailsSection}>
               <Text style={styles.orderRef}>{displayData.posReference}</Text>
               <Text style={styles.orderDate}>
-                {new Date(displayData.dateOrder).toLocaleDateString()} {new Date(displayData.dateOrder).toLocaleTimeString()}
+                {formatSriLankanDateTime(displayData.dateOrder)}
               </Text>
             </View>
 

@@ -55,6 +55,25 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
     }
 
     try {
+      // Check manual offline mode first
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        if (networkService.getManualOfflineMode()) {
+          console.log('🔧 Manual offline mode active - blocking payment sync');
+          Alert.alert(
+            'Offline Mode Active',
+            'Cannot sync payments while in offline mode. Please switch to Auto mode first.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+      } catch (error) {
+        console.error('❌ Error checking manual offline mode:', error);
+      }
+
       // Sync both types of payments
       await Promise.all([
         CustomerPaymentService.syncPaymentsToOdoo(),

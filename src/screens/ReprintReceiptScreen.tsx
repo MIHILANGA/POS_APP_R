@@ -27,6 +27,7 @@ import { NetworkService } from '../services/NetworkService';
 import { captureRef } from 'react-native-view-shot';
 import RNPrint from 'react-native-print';
 import OrderRepository from '../database/repo/OrderRepository';
+import { formatSriLankanDateTime } from '../utils/dateUtils';
 
 type Props = StackScreenProps<RootStackParamList, 'ReprintReceipt'>;
 
@@ -927,8 +928,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     };
 
     const formatDate = (dateString: string): string => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        // Use Sri Lankan timezone formatting
+        return formatSriLankanDateTime(dateString);
     };
 
     // Helper function to get lot numbers offline-friendly

@@ -50,29 +50,8 @@ const useDebounce = (value: string, delay: number) => {
     return debouncedValue;
 };
 
-// Utility function to convert UTC datetime to Sri Lankan timezone (UTC+5:30)
-const convertToSriLankanTime = (utcDateString: string): Date => {
-    const utcDate = new Date(utcDateString);
-    // Sri Lanka is UTC+5:30 (5 hours and 30 minutes ahead of UTC)
-    const sriLankanOffset = 5.5 * 60 * 60 * 1000; // 5.5 hours in milliseconds
-    return new Date(utcDate.getTime() + sriLankanOffset);
-};
-
-// Helper function to format Sri Lankan date and time
-const formatSriLankanDateTime = (utcDateString: string): string => {
-    const sriLankanDate = convertToSriLankanTime(utcDateString);
-    const dateStr = sriLankanDate.toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-    });
-    const timeStr = sriLankanDate.toLocaleTimeString('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-    });
-    return `${dateStr} ${timeStr}`;
-};
+// Use utility from dateUtils
+import { formatSriLankanDateTime } from '../utils/dateUtils';
 
 const FilterButton = React.memo(({
     type,
@@ -167,8 +146,18 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         .fetch();
 
                 // Convert WatermelonDB Order objects to POSOrder format
-                return unsyncedOrdersQuery.map((order: Order) => ({
-                    id: order.odooId || parseInt(order.id, 10),
+                return unsyncedOrdersQuery.map((order: Order) => {
+                    // Parse the ID safely, defaulting to 0 if invalid
+                    let orderId = 0;
+                    if (order.odooId) {
+                        orderId = order.odooId;
+                    } else {
+                        const parsedId = parseInt(order.id, 10);
+                        orderId = isNaN(parsedId) ? 0 : parsedId;
+                    }
+                    
+                    return {
+                    id: orderId,
                     name: order.posReference,
                     pos_reference: order.posReference,
                     partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
@@ -189,7 +178,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     // Mark as unsynced for UI differentiation
                     _isUnsynced: true,
                     _needsSync: order.needsSync,
-                } as POSOrder & { _isUnsynced?: boolean; _needsSync?: boolean }));
+                    // Store the WatermelonDB ID for syncing
+                    _watermelonId: order.id,
+                } as POSOrder & { _isUnsynced?: boolean; _needsSync?: boolean; _watermelonId?: string };
+                });
             });
 
             console.log(`✅ Loaded ${unsyncedOrders.length} unsynced orders from local database`);
@@ -246,15 +238,38 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     // Memoized date boundaries for filtering (only recalculate when filterType changes)
     const dateBoundaries = useMemo(() => {
         const now = new Date();
-        // Convert current time to Sri Lankan timezone for comparison
-        const sriLankanNow = new Date(now.getTime() + (5.5 * 60 * 60 * 1000));
         
-        // Create proper date boundaries
-        const todayStart = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), sriLankanNow.getDate());
-        const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1); // End of today
+        // Sri Lankan timezone offset (UTC+5:30)
+        const SL_OFFSET = 5.5 * 60 * 60 * 1000;
+        
+        // Get current date/time in Sri Lankan timezone
+        const nowUtcMs = now.getTime();
+        const nowSlMs = nowUtcMs + SL_OFFSET;
+        const nowSl = new Date(nowSlMs);
+        
+        // Get start of today in Sri Lankan time (midnight 00:00 SLT)
+        // This represents the UTC timestamp for when "today" starts in Sri Lanka
+        const todayStartSl = new Date(Date.UTC(
+            nowSl.getUTCFullYear(),
+            nowSl.getUTCMonth(),
+            nowSl.getUTCDate(),
+            0, 0, 0, 0
+        ));
+        
+        // Convert back to UTC: subtract the SL offset
+        const todayStart = new Date(todayStartSl.getTime() - SL_OFFSET);
+        const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
         
         const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
-        const monthStart = new Date(sriLankanNow.getFullYear(), sriLankanNow.getMonth(), 1);
+        
+        // Start of current month in Sri Lankan time
+        const monthStartSl = new Date(Date.UTC(
+            nowSl.getUTCFullYear(),
+            nowSl.getUTCMonth(),
+            1,
+            0, 0, 0, 0
+        ));
+        const monthStart = new Date(monthStartSl.getTime() - SL_OFFSET);
 
         return {
             todayStart,
@@ -308,15 +323,20 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         // Apply date filter using Sri Lankan timezone
         if (filterType !== 'all') {
             filtered = filtered.filter(order => {
-                const orderDate = convertToSriLankanTime(order.date_order);
+                // Odoo sends dates in UTC format "2024-12-30 05:53:00"
+                // Parse as UTC by adding 'Z' to treat it correctly
+                const dateStr = order.date_order.replace(' ', 'T') + 'Z';
+                const orderDate = new Date(dateStr);
+                const orderDateMs = orderDate.getTime();
                 
                 switch (filterType) {
                     case 'today':
-                        return orderDate >= dateBoundaries.todayStart && orderDate <= dateBoundaries.todayEnd;
+                        return orderDateMs >= dateBoundaries.todayStart.getTime() && 
+                               orderDateMs <= dateBoundaries.todayEnd.getTime();
                     case 'week':
-                        return orderDate >= dateBoundaries.weekStart;
+                        return orderDateMs >= dateBoundaries.weekStart.getTime();
                     case 'month':
-                        return orderDate >= dateBoundaries.monthStart;
+                        return orderDateMs >= dateBoundaries.monthStart.getTime();
                     default:
                         return true;
                 }
@@ -353,23 +373,45 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             return;
         }
 
+        // 🔧 Check if manual offline mode is active
+        try {
+            const { NetworkService } = require('../services/NetworkService');
+            const networkService = NetworkService.getInstance();
+            await networkService.ensureInitialized();
+            
+            if (networkService.getManualOfflineMode()) {
+                Alert.alert(
+                    'Offline Mode Active',
+                    'Cannot sync orders while in offline mode. Please switch to Auto mode first.',
+                    [{ text: 'OK' }]
+                );
+                return;
+            }
+        } catch (error) {
+            console.error('❌ Error checking offline mode:', error);
+        }
+
         try {
             setSyncingOrderIds(prev => new Set(prev).add(orderKey));
             
             console.log(`🔄 Starting sync for order: ${order.pos_reference}`);
             
-            // 🛡️ Validate order ID before sync
-            if (!order.id || order.id === 'undefined' || order.id === 'null') {
+            // Determine the correct order ID to use
+            // For unsynced orders from WatermelonDB, use the _watermelonId
+            const orderIdToSync = (order as any)._watermelonId || order.id?.toString();
+            
+            // Validate the order ID before attempting sync
+            if (!orderIdToSync || orderIdToSync === 'NaN' || orderIdToSync === '0') {
                 Alert.alert(
                     'Invalid Order',
-                    'This order has an invalid ID and cannot be synced.',
+                    'This order has an invalid ID and cannot be synced. Please contact support.',
                     [{ text: 'OK' }]
                 );
                 return;
             }
             
             // Use the enhanced syncSingleOrder method with better error handling
-            const result = await OdooSyncService.syncSingleOrder(order.id.toString());
+            const result = await OdooSyncService.syncSingleOrder(orderIdToSync);
             
             if (result.success) {
                 Alert.alert(
@@ -403,8 +445,12 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         }
     }, [syncingOrderIds, loadOrders]);
 
-    // Optimized keyExtractor
-    const keyExtractor = useCallback((item: POSOrder) => `order-${item.id}`, []);
+    // Optimized keyExtractor - use pos_reference as fallback to avoid duplicate keys
+    const keyExtractor = useCallback((item: POSOrder) => {
+        // Use pos_reference as primary key since it's always unique
+        // Fall back to id only if pos_reference is not available
+        return `order-${item.pos_reference || item.id || Math.random()}`;
+    }, []);
 
     // Render order item with React.memo optimization
     const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {

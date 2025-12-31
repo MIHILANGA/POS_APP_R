@@ -280,6 +280,19 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     setIsCreating(true);
 
     try {
+      // Check manual offline mode
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        if (networkService.getManualOfflineMode()) {
+          console.log('🔧 Manual offline mode: Payment will be stored locally');
+        }
+      } catch (error) {
+        console.error('❌ Error checking manual offline mode:', error);
+      }
+
       const paymentData: DirectPaymentData = {
         customerId: selectedCustomer.odoo_id || (typeof selectedCustomer.id === 'string' ? parseInt(selectedCustomer.id, 10) : selectedCustomer.id),
         customerName: selectedCustomer.name || 'Unknown Customer',
@@ -360,6 +373,25 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
   const handleSyncPayments = async () => {
     try {
+      // Check manual offline mode first
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        if (networkService.getManualOfflineMode()) {
+          console.log('🔧 Manual offline mode active - blocking payment sync');
+          Alert.alert(
+            'Offline Mode Active',
+            'Cannot sync payments while in offline mode. Please switch to Auto mode first.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+      } catch (error) {
+        console.error('❌ Error checking manual offline mode:', error);
+      }
+
       const syncedCount = await DirectPaymentService.syncUnsyncedPayments();
       if (syncedCount > 0) {
         Alert.alert('Success', `${syncedCount} payments synced successfully`);

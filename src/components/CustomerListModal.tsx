@@ -264,6 +264,19 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
     
     try {
+      // Check manual offline mode
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        if (networkService.getManualOfflineMode()) {
+          console.log('🔧 Manual offline mode: Customer will be created locally only');
+        }
+      } catch (error) {
+        console.error('❌ Error checking manual offline mode:', error);
+      }
+
       const createdCustomer = await CustomerService.createCustomer(newCustomer);
       
       if (createdCustomer) {

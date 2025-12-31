@@ -148,6 +148,19 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
         setIsCreating(true);
 
         try {
+            // Check manual offline mode
+            try {
+                const { NetworkService } = await import('../services/NetworkService');
+                const networkService = NetworkService.getInstance();
+                await networkService.ensureInitialized();
+                
+                if (networkService.getManualOfflineMode()) {
+                    console.log('🔧 Manual offline mode: Payment will be created locally and synced later');
+                }
+            } catch (error) {
+                console.error('❌ Error checking manual offline mode:', error);
+            }
+
             const paymentData: DirectPaymentData = {
                 customerId: selectedCustomer.odoo_id || (typeof selectedCustomer.id === 'string' ? parseInt(selectedCustomer.id, 10) : selectedCustomer.id),
                 customerName: selectedCustomer.name || 'Unknown Customer',

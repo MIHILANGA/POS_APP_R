@@ -707,6 +707,24 @@ const ProductScreen = ({ route, navigation }: any) => {
       return;
     }
 
+    // Check manual offline mode first
+    try {
+      const { NetworkService } = await import('../services/NetworkService');
+      const networkService = NetworkService.getInstance();
+      await networkService.ensureInitialized();
+      
+      if (networkService.getManualOfflineMode()) {
+        console.log('📵 Manual offline mode active - sync blocked');
+        setAutoSyncToast('Cannot sync in offline mode - switch to Auto mode first');
+        setTimeout(() => {
+          setAutoSyncToast(null);
+        }, 3000);
+        return;
+      }
+    } catch (error) {
+      console.error('❌ Error checking manual offline mode:', error);
+    }
+
     // Check if online first
     if (!isOnline) {
       setAutoSyncToast('No internet connection - sync canceled');
@@ -1025,6 +1043,30 @@ const ProductScreen = ({ route, navigation }: any) => {
   useEffect(() => {
     // Removed session closing check and blocking Alert for customer outstanding
     // Default back behavior restored
+  }, []);
+
+  // Load manual offline mode state from NetworkService on mount
+  useEffect(() => {
+    const loadManualOfflineState = async () => {
+      try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const networkService = NetworkService.getInstance();
+        await networkService.ensureInitialized();
+        
+        const isManualOffline = networkService.getManualOfflineMode();
+        if (isManualOffline) {
+          console.log('🔧 Manual offline mode is active on mount');
+          // Note: In ProductScreen, we don't have explicit manualMode state
+          // The mode control would be in a different part of the UI
+          // For now, just ensure the network is marked offline if manual mode is on
+          setIsOnline(false);
+        }
+      } catch (error) {
+        console.error('❌ Error loading manual offline mode state:', error);
+      }
+    };
+    
+    loadManualOfflineState();
   }, []);
 
   // Initial load - run when component mounts or session changes

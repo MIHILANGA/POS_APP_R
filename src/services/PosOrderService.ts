@@ -573,4 +573,113 @@ export class PosOrderService {
       return [];
     }
   }
+
+  /**
+   * 🧹 Clean up duplicate orders from database
+   * Keeps the most recent order and removes duplicates based on pos_reference
+   */
+  static async cleanupDuplicateOrders(): Promise<{
+    duplicatesFound: number;
+    duplicatesRemoved: number;
+  }> {
+    try {
+      console.log('🧹 Starting duplicate order cleanup...');
+      
+      const allOrders = await database.get<Order>('orders').query().fetch();
+      
+      // Group orders by pos_reference
+      const ordersByReference = new Map<string, Order[]>();
+      
+      allOrders.forEach(order => {
+        const reference = order.posReference;
+        if (!ordersByReference.has(reference)) {
+          ordersByReference.set(reference, []);
+        }
+        ordersByReference.get(reference)!.push(order);
+      });
+      
+      // Find duplicates
+      const duplicateGroups = Array.from(ordersByReference.entries())
+        .filter(([_, orders]) => orders.length > 1);
+      
+      if (duplicateGroups.length === 0) {
+        console.log('✅ No duplicate orders found');
+        return { duplicatesFound: 0, duplicatesRemoved: 0 };
+      }
+      
+      console.log(`⚠️ Found ${duplicateGroups.length} order references with duplicates`);
+      
+      let totalDuplicates = 0;
+      let removedCount = 0;
+      
+      // Remove duplicates, keeping the synced one or the most recent
+      await database.write(async () => {
+        for (const [reference, orders] of duplicateGroups) {
+          totalDuplicates += orders.length - 1;
+          
+          console.log(`🔍 Processing duplicates for ${reference}:`, {
+            count: orders.length,
+            orderIds: orders.map(o => o.id),
+          });
+          
+          // Sort orders: synced first, then by creation date (newest first)
+          orders.sort((a, b) => {
+            // Prioritize synced orders
+            if (a.isSynced && !b.isSynced) return -1;
+            if (!a.isSynced && b.isSynced) return 1;
+            
+            // Then by creation date (newest first)
+            return b.dateOrder.getTime() - a.dateOrder.getTime();
+          });
+          
+          // Keep the first order (best one), remove the rest
+          const orderToKeep = orders[0];
+          const ordersToRemove = orders.slice(1);
+          
+          console.log(`✅ Keeping order: ${orderToKeep.id} (synced: ${orderToKeep.isSynced})`);
+          
+          for (const orderToRemove of ordersToRemove) {
+            try {
+              // Delete associated order lines
+              const orderLines = await database.get<OrderLine>('order_lines')
+                .query(Q.where('order_id', orderToRemove.id))
+                .fetch();
+              
+              for (const line of orderLines) {
+                await line.markAsDeleted();
+              }
+              
+              // Delete associated payment lines
+              const paymentLines = await database.get<PaymentLine>('payment_lines')
+                .query(Q.where('order_id', orderToRemove.id))
+                .fetch();
+              
+              for (const line of paymentLines) {
+                await line.markAsDeleted();
+              }
+              
+              // Delete the order itself
+              await orderToRemove.markAsDeleted();
+              removedCount++;
+              
+              console.log(`🗑️ Removed duplicate order: ${orderToRemove.id}`);
+            } catch (deleteError) {
+              console.error(`❌ Error removing order ${orderToRemove.id}:`, deleteError);
+            }
+          }
+        }
+      });
+      
+      console.log(`✅ Duplicate cleanup completed: ${removedCount}/${totalDuplicates} duplicates removed`);
+      
+      return {
+        duplicatesFound: totalDuplicates,
+        duplicatesRemoved: removedCount,
+      };
+      
+    } catch (error) {
+      console.error('❌ Error during duplicate cleanup:', error);
+      return { duplicatesFound: 0, duplicatesRemoved: 0 };
+    }
+  }
 }

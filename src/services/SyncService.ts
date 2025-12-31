@@ -6,6 +6,7 @@ import {PosOrderService} from './PosOrderService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Q} from '@nozbe/watermelondb';
 import {OrderWithDetails} from '../database/repo/OrderRepository';
+import NetInfo from '@react-native-community/netinfo';
 
 export class OdooSyncService {
   private static isSyncing = false; // Global sync lock
@@ -15,6 +16,46 @@ export class OdooSyncService {
   // 🛡️ Track in-flight sync requests to prevent network switch duplicates
   private static inFlightSyncRequests = new Map<string, { timestamp: number; abortController: AbortController }>();
   private static readonly IN_FLIGHT_REQUEST_TIMEOUT = 120000; // 2 minutes
+
+  /**
+   * 📡 Check network stability by testing connection quality multiple times
+   * Prevents sync during unstable network conditions (signal drops, weak connection)
+   */
+  private static async checkNetworkStability(): Promise<boolean> {
+    const CHECK_COUNT = 3;
+    const CHECK_INTERVAL = 500; // 500ms between checks
+    const MIN_SUCCESSFUL_CHECKS = 2;
+
+    let successfulChecks = 0;
+
+    for (let i = 0; i < CHECK_COUNT; i++) {
+      try {
+        const state = await NetInfo.fetch();
+        
+        // Check if connected and has good connection quality
+        const isConnected = state.isConnected && state.isInternetReachable;
+        
+        if (isConnected) {
+          successfulChecks++;
+          console.log(`📡 Network check ${i + 1}/${CHECK_COUNT}: Connected ✅`);
+        } else {
+          console.log(`📡 Network check ${i + 1}/${CHECK_COUNT}: Disconnected ❌`);
+        }
+
+        // Wait before next check (except for last iteration)
+        if (i < CHECK_COUNT - 1) {
+          await new Promise(resolve => setTimeout(resolve, CHECK_INTERVAL));
+        }
+      } catch (error) {
+        console.error(`📡 Network check ${i + 1}/${CHECK_COUNT} failed:`, error);
+      }
+    }
+
+    const isStable = successfulChecks >= MIN_SUCCESSFUL_CHECKS;
+    console.log(`📡 Network stability check: ${successfulChecks}/${CHECK_COUNT} successful checks - ${isStable ? 'STABLE ✅' : 'UNSTABLE ❌'}`);
+    
+    return isStable;
+  }
 
   static async syncUnsyncedOrders() {
     // Check if sync is already in progress using both memory and persistent storage
@@ -29,6 +70,19 @@ export class OdooSyncService {
       console.log('🔄 Sync already in progress (persistent lock), skipping duplicate request...');
       return {success: 0, failed: 0, errors: ['Sync already in progress']};
     }
+
+    // 📡 NEW: Check network stability before starting sync
+    console.log('📡 Checking network stability before sync...');
+    const isStable = await this.checkNetworkStability();
+    if (!isStable) {
+      console.log('⚠️ Network connection unstable - delaying sync to prevent data corruption');
+      return {
+        success: 0,
+        failed: 0,
+        errors: ['Network connection unstable - sync delayed for safety']
+      };
+    }
+    console.log('✅ Network is stable, proceeding with sync...');
 
     // Set both memory and persistent sync locks
     this.isSyncing = true;
@@ -75,11 +129,46 @@ export class OdooSyncService {
       // 🆕 STEP 1: Sync all pending customers BEFORE syncing orders
       console.log('👥 Step 1: Syncing all pending customers first...');
       const customerSyncResult = await this.syncAllPendingCustomers(serverAddress, sessionId);
-      console.log('👥 Customer sync completed:', customerSyncResult);
+      console.log('\n📊 ============ CUSTOMER SYNC SUMMARY ============');
+      console.log(`✅ Successfully synced: ${customerSyncResult.synced} customers`);
+      console.log(`❌ Failed: ${customerSyncResult.failed} customers`);
+      console.log(`⏭️ Skipped: ${customerSyncResult.skipped} customers`);
+      if (customerSyncResult.errors.length > 0) {
+        console.log(`⚠️ Errors encountered:`);
+        customerSyncResult.errors.forEach(err => console.log(`   - ${err}`));
+      }
+      console.log('================================================\n');
 
       // 🆕 STEP 2: Update orders with real customer IDs after customer sync
       console.log('🔄 Step 2: Updating orders with real customer IDs...');
       await this.updateOrdersWithRealCustomerIds(unsyncedOrders);
+      
+      // 📡 NEW: Verify customer ID mapping completed successfully
+      const unmappedOrders = unsyncedOrders.filter(order => 
+        order.partnerId && order.partnerId > 1000000000
+      );
+      
+      if (unmappedOrders.length > 0) {
+        console.warn(`⚠️ ${unmappedOrders.length} orders still have temp customer IDs after mapping!`);
+        console.log('🔄 Attempting retry for customer ID mapping...');
+        
+        // Retry mapping once more
+        await this.updateOrdersWithRealCustomerIds(unmappedOrders);
+        
+        const stillUnmapped = unmappedOrders.filter(order => 
+          order.partnerId && order.partnerId > 1000000000
+        );
+        
+        if (stillUnmapped.length > 0) {
+          console.error(`❌ ${stillUnmapped.length} orders STILL have temp IDs after retry - these may fail to sync`);
+          console.error('📝 Orders with unmapped customers:', stillUnmapped.map(o => ({
+            reference: o.posReference,
+            tempCustomerId: o.partnerId
+          })));
+        } else {
+          console.log('✅ Retry successful - all customer IDs mapped!');
+        }
+      }
 
       // 🆕 STEP 3: Clean up and integrate synced customers to prevent data loss during refresh
       console.log('🔄 Step 3: Integrating synced customers to prevent data loss...');
@@ -278,6 +367,27 @@ export class OdooSyncService {
 
             console.log(`✅ Native sync completed successfully for order ${order.posReference}`);
             console.log('📊 Sync result details:', syncResult.data);
+
+            // 🔒 POST-SYNC VERIFICATION: Double-check that order was created only once
+            console.log('🔍 POST-SYNC: Verifying order uniqueness in Odoo...');
+            const postSyncCheck = await this.verifyOrderUniquenessInOdoo(
+              serverAddress,
+              sessionId,
+              order.posReference
+            );
+            
+            if (postSyncCheck.duplicateCount > 1) {
+              console.error(`⚠️ DUPLICATE DETECTED: Found ${postSyncCheck.duplicateCount} orders with reference ${order.posReference} in Odoo!`);
+              console.error('🛠️ This indicates a sync race condition. Attempting cleanup...');
+              
+              // Keep only the first order, mark others as cancelled
+              await this.cleanupDuplicateOrdersInOdoo(
+                serverAddress,
+                sessionId,
+                order.posReference,
+                postSyncCheck.orderIds
+              );
+            }
 
             // 🆕 Handle the case where Odoo ignored the sync (order already exists and is invoiced)
             if (syncResult.wasIgnored) {
@@ -811,69 +921,115 @@ export class OdooSyncService {
     try {
       console.log('🔄 Updating orders with real customer IDs...');
       
-      // Load the updated customer data
+      // Load the updated customer data from both sources
       const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
       if (!pendingCustomersJson) {
-        console.log('🔄 No pending customers data found - skipping order updates');
-        return;
+        console.log('🔄 No pending customers data found - checking database customers...');
       }
       
-      const pendingCustomers = JSON.parse(pendingCustomersJson);
-      const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
-      
-      if (syncedCustomers.length === 0) {
-        console.log('🔄 No synced customers found - skipping order updates');
-        return;
-      }
-      
-      console.log(`🔄 Found ${syncedCustomers.length} synced customers to map to orders`);
-      
-      // Create a mapping of temp IDs to real Odoo IDs
+      // Build customer ID mapping from multiple sources
       const tempIdToRealId = new Map<number, number>();
-      syncedCustomers.forEach((customer: any) => {
-        if (customer.tempId && customer.odooId) {
-          const tempIdNumber = parseInt(customer.tempId.replace('temp_', ''), 10);
-          tempIdToRealId.set(tempIdNumber, customer.odooId);
-          console.log(`🔄 Customer mapping: temp_${tempIdNumber} -> Odoo_${customer.odooId} (${customer.name})`);
-        }
-      });
+      const tempIdToName = new Map<number, string>();
+      
+      // Source 1: Pending customers in AsyncStorage
+      if (pendingCustomersJson) {
+        const pendingCustomers = JSON.parse(pendingCustomersJson);
+        const syncedCustomers = pendingCustomers.filter((c: any) => c.status === 'synced' && c.odooId);
+        
+        syncedCustomers.forEach((customer: any) => {
+          if (customer.tempId && customer.odooId) {
+            const tempIdNumber = parseInt(customer.tempId.replace('temp_', ''), 10);
+            tempIdToRealId.set(tempIdNumber, customer.odooId);
+            tempIdToName.set(tempIdNumber, customer.name || 'Unknown');
+            console.log(`📝 Customer mapping from AsyncStorage: temp_${tempIdNumber} -> Odoo_${customer.odooId} (${customer.name})`);
+          }
+        });
+      }
+      
+      // Source 2: Check local database for synced customers
+      try {
+        const dbCustomers = await database.read(async () => {
+          return await database.collections.get('customers').query().fetch();
+        });
+        
+        dbCustomers.forEach((customer: any) => {
+          const odooId = customer._raw.odoo_id;
+          const localId = parseInt(customer._raw.id, 10);
+          
+          // If local ID looks like a temp ID and we have an Odoo ID
+          if (localId > 1000000000 && odooId && odooId > 0 && odooId < 1000000000) {
+            if (!tempIdToRealId.has(localId)) {
+              tempIdToRealId.set(localId, odooId);
+              tempIdToName.set(localId, customer._raw.name || 'Unknown');
+              console.log(`📝 Customer mapping from Database: temp_${localId} -> Odoo_${odooId} (${customer._raw.name})`);
+            }
+          }
+        });
+      } catch (dbError) {
+        console.warn('⚠️ Could not load customers from database:', dbError);
+      }
       
       if (tempIdToRealId.size === 0) {
-        console.log('🔄 No valid customer mappings found - skipping order updates');
+        console.log('🔄 No customer ID mappings found - orders will sync with their current customer IDs');
         return;
       }
       
-      // Update orders with real customer IDs
-      let updatedCount = 0;
-      const ordersToUpdate = orders.filter(order => 
-        order.partnerId && 
-        order.partnerId > 1000000000 && 
-        tempIdToRealId.has(order.partnerId)
-      );
+      console.log(`✅ Built customer ID mapping with ${tempIdToRealId.size} entries`);
+      
+      // Find and update orders with temp customer IDs
+      const ordersToUpdate = orders.filter(order => {
+        const hasTempId = order.partnerId && order.partnerId > 1000000000;
+        const hasMapping = hasTempId && tempIdToRealId.has(order.partnerId!);
+        
+        if (hasTempId && !hasMapping) {
+          console.warn(`⚠️ Order ${order.posReference} has temp customer ID ${order.partnerId} but no mapping found!`);
+        }
+        
+        return hasMapping;
+      });
       
       if (ordersToUpdate.length === 0) {
-        console.log('🔄 No orders found with temp customer IDs that need updating');
+        console.log('✅ No orders need customer ID updates - all orders have valid customer IDs');
         return;
       }
       
-      console.log(`🔄 Found ${ordersToUpdate.length} orders to update with real customer IDs`);
+      console.log(`🔄 Updating ${ordersToUpdate.length} orders with real customer IDs...`);
       
       // Update orders in database
+      let updatedCount = 0;
       await database.write(async () => {
         for (const order of ordersToUpdate) {
           const realCustomerId = tempIdToRealId.get(order.partnerId!);
+          const customerName = tempIdToName.get(order.partnerId!);
+          
           if (realCustomerId) {
-            await order.update((orderRecord) => {
-              const oldId = orderRecord.partnerId;
-              orderRecord.partnerId = realCustomerId;
-              console.log(`🔄 Order ${orderRecord.posReference}: customer ID ${oldId} -> ${realCustomerId}`);
-            });
-            updatedCount++;
+            try {
+              await order.update((orderRecord) => {
+                const oldId = orderRecord.partnerId;
+                orderRecord.partnerId = realCustomerId;
+                console.log(`✅ Order ${orderRecord.posReference}: customer "${customerName}" ID updated ${oldId} -> ${realCustomerId}`);
+              });
+              updatedCount++;
+            } catch (updateError) {
+              console.error(`❌ Failed to update order ${order.posReference}:`, updateError);
+            }
           }
         }
       });
       
-      console.log(`✅ Updated ${updatedCount} orders with real customer IDs`);
+      console.log(`✅ Successfully updated ${updatedCount}/${ordersToUpdate.length} orders with real customer IDs`);
+      
+      // Log any orders that still have temp IDs after update
+      const remainingTempIdOrders = orders.filter(order => 
+        order.partnerId && order.partnerId > 1000000000
+      );
+      
+      if (remainingTempIdOrders.length > 0) {
+        console.warn(`⚠️ ${remainingTempIdOrders.length} orders still have temp customer IDs:`);
+        remainingTempIdOrders.forEach(order => {
+          console.warn(`   - ${order.posReference}: temp customer ID ${order.partnerId}`);
+        });
+      }
       
     } catch (error) {
       console.error('❌ Error updating orders with real customer IDs:', error);
@@ -5050,8 +5206,8 @@ export class OdooSyncService {
               args: [],
               kwargs: {
                 domain: [['name', '=', posReference]],
-                fields: ['id', 'name', 'state', 'amount_total'],
-                limit: 1,
+                fields: ['id', 'name', 'state', 'amount_total', 'create_date'],
+                limit: 10, // 🔧 Increased to detect multiple duplicates
               },
             },
             id: Date.now().toString(),
@@ -5070,11 +5226,19 @@ export class OdooSyncService {
       
       if (existingOrders.length > 0) {
         const existingOrder = existingOrders[0];
+        
+        // ⚠️ Warn if multiple orders found with same reference
+        if (existingOrders.length > 1) {
+          console.error(`⚠️ CRITICAL: Found ${existingOrders.length} orders with reference "${posReference}" in Odoo!`);
+          console.error('📊 Duplicate order IDs:', existingOrders.map((o: any) => o.id));
+        }
+        
         console.log(`✅ DUPLICATE FOUND: Order "${posReference}" already exists in Odoo:`, {
           id: existingOrder.id,
           name: existingOrder.name,
           state: existingOrder.state,
-          amount_total: existingOrder.amount_total
+          amount_total: existingOrder.amount_total,
+          totalFound: existingOrders.length
         });
         return {
           id: existingOrder.id,
@@ -5131,32 +5295,156 @@ export class OdooSyncService {
       );
 
       const result = await response.json();
-
+      
       if (result.error) {
         console.error('❌ Error checking order existence:', result.error);
         return { exists: false };
       }
 
-      if (result.result && result.result.length > 0) {
-        const existingOrder = result.result[0];
-        console.log(`✅ Order ${orderName} exists in Odoo:`, {
-          id: existingOrder.id,
-          state: existingOrder.state,
-        });
-        
+      const orders = result.result || [];
+      
+      if (orders.length > 0) {
+        const order = orders[0];
+        console.log(`✅ Order ${orderName} exists in Odoo (ID: ${order.id}, State: ${order.state})`);
         return {
           exists: true,
-          orderId: existingOrder.id,
-          state: existingOrder.state,
+          orderId: order.id,
+          state: order.state,
         };
       }
-
-      console.log(`ℹ️ Order ${orderName} does not exist in Odoo`);
+      
+      console.log(`📝 Order ${orderName} does not exist in Odoo yet`);
       return { exists: false };
-
+      
     } catch (error) {
       console.error('❌ Error checking order existence:', error);
       return { exists: false };
+    }
+  }
+
+  /**
+   * 🔒 Verify order uniqueness in Odoo after sync
+   */
+  private static async verifyOrderUniquenessInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    posReference: string
+  ): Promise<{ duplicateCount: number; orderIds: number[] }> {
+    try {
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/search_read`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'pos.order',
+              method: 'search_read',
+              args: [],
+              kwargs: {
+                domain: [['name', '=', posReference]],
+                fields: ['id', 'name', 'state', 'create_date'],
+                limit: 100, // Check for many duplicates
+              },
+            },
+            id: Date.now().toString(),
+          }),
+        },
+      );
+
+      const result = await response.json();
+      
+      if (result.error) {
+        console.error('❌ Error verifying order uniqueness:', result.error);
+        return { duplicateCount: 0, orderIds: [] };
+      }
+
+      const orders = result.result || [];
+      const orderIds = orders.map((o: any) => o.id);
+      
+      console.log(`📊 Uniqueness check for "${posReference}": Found ${orders.length} order(s)`);
+      
+      return {
+        duplicateCount: orders.length,
+        orderIds: orderIds,
+      };
+      
+    } catch (error) {
+      console.error('❌ Error verifying order uniqueness:', error);
+      return { duplicateCount: 0, orderIds: [] };
+    }
+  }
+
+  /**
+   * 🧹 Clean up duplicate orders in Odoo backend
+   */
+  private static async cleanupDuplicateOrdersInOdoo(
+    serverAddress: string,
+    sessionId: string,
+    posReference: string,
+    orderIds: number[]
+  ): Promise<void> {
+    try {
+      if (orderIds.length <= 1) {
+        console.log('✅ No duplicates to clean up');
+        return;
+      }
+
+      console.log(`🧹 Cleaning up ${orderIds.length - 1} duplicate orders for "${posReference}"...`);
+      
+      // Keep the first order (oldest), cancel the rest
+      const orderToKeep = orderIds[0];
+      const ordersToCancel = orderIds.slice(1);
+      
+      console.log(`✅ Keeping order ID: ${orderToKeep}`);
+      console.log(`🗑️ Cancelling duplicate order IDs: ${ordersToCancel.join(', ')}`);
+      
+      // Cancel duplicate orders
+      for (const orderId of ordersToCancel) {
+        try {
+          const cancelResponse = await fetch(
+            `${serverAddress}/web/dataset/call_kw/pos.order/write`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Cookie: `session_id=${sessionId}`,
+              },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                method: 'call',
+                params: {
+                  model: 'pos.order',
+                  method: 'write',
+                  args: [[orderId], { state: 'cancel' }],
+                  kwargs: {},
+                },
+                id: Date.now().toString(),
+              }),
+            },
+          );
+
+          const result = await cancelResponse.json();
+          
+          if (result.error) {
+            console.error(`❌ Failed to cancel duplicate order ${orderId}:`, result.error);
+          } else {
+            console.log(`✅ Successfully cancelled duplicate order ${orderId}`);
+          }
+        } catch (error) {
+          console.error(`❌ Error cancelling order ${orderId}:`, error);
+        }
+      }
+      
+      console.log(`✅ Duplicate cleanup completed for "${posReference}"`);
+      
+    } catch (error) {
+      console.error('❌ Error during duplicate cleanup:', error);
     }
   }
 
