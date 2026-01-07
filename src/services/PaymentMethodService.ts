@@ -207,18 +207,21 @@ export class PaymentMethodService {
   }
 
   // Get active payment methods for a session from WatermelonDB
-  static async getActivePaymentMethods(sessionId: number): Promise<PaymentMethod[]> {
+  static async getActivePaymentMethods(sessionId: number | string): Promise<PaymentMethod[]> {
     try {
+      // Convert string to number to ensure consistent database query
+      const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
+      
       const paymentMethods = await database.collections
         .get<PaymentMethod>('payment_methods')
         .query(
-          Q.where('session_id', sessionId),
+          Q.where('session_id', numericSessionId),
           Q.where('is_active', true),
           Q.sortBy('name')
         )
         .fetch();
 
-      console.log(`📋 Found ${paymentMethods.length} active payment methods for session ${sessionId}`);
+      console.log(`📋 Found ${paymentMethods.length} active payment methods for session ${numericSessionId}`);
       return paymentMethods;
     } catch (error) {
       console.error('❌ Error getting payment methods from DB:', error);
@@ -472,10 +475,13 @@ export class PaymentMethodService {
   }
 
   // �🚀 Enhanced method to get payment methods with automatic fallback
-  static async getPaymentMethodsWithFallback(sessionId: number): Promise<PaymentMethod[]> {
+  static async getPaymentMethodsWithFallback(sessionId: number | string): Promise<PaymentMethod[]> {
     try {
+      // Convert to number for consistent handling
+      const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
+      
       // Try to get from local database first
-      let methods = await this.getActivePaymentMethods(sessionId);
+      let methods = await this.getActivePaymentMethods(numericSessionId);
       
       if (methods.length === 0) {
         console.log('⚠️ No local payment methods found, checking network connectivity...');
@@ -488,19 +494,19 @@ export class PaymentMethodService {
           console.log('📶 Online: Attempting to fetch from Odoo...');
           try {
             // Try to fetch from Odoo
-            methods = await this.fetchAndStorePaymentMethods(sessionId);
+            methods = await this.fetchAndStorePaymentMethods(numericSessionId);
           } catch (odooError) {
             console.log('⚠️ Odoo fetch failed, creating default methods...');
             // If Odoo fails, create default methods
-            methods = await this.ensureDefaultPaymentMethods(sessionId);
+            methods = await this.ensureDefaultPaymentMethods(numericSessionId);
           }
         } else {
           console.log('📵 OFFLINE: Creating default payment methods for offline operation...');
           // 🔧 OFFLINE FIX: Directly create default methods without trying server
-          methods = await this.ensureDefaultPaymentMethods(sessionId);
+          methods = await this.ensureDefaultPaymentMethods(numericSessionId);
         }
       } else {
-        console.log(`✅ Found ${methods.length} local payment methods for session ${sessionId}`);
+        console.log(`✅ Found ${methods.length} local payment methods for session ${numericSessionId}`);
       }
 
       return methods;
@@ -510,8 +516,9 @@ export class PaymentMethodService {
       
       // Last resort: try to create default methods
       try {
+        const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
         console.log('🆘 Last resort: Creating default payment methods...');
-        return await this.ensureDefaultPaymentMethods(sessionId);
+        return await this.ensureDefaultPaymentMethods(numericSessionId);
       } catch (defaultError) {
         console.error('❌ Failed to create default payment methods:', defaultError);
         return []; // Return empty array as last fallback

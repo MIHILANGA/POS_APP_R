@@ -103,7 +103,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const items = route.params?.items || [];
   const cashierName = route.params?.cashierName || 'Unknown';
   const register = route.params?.register;
-  const sessionId = route.params?.sessionId;
+  // Convert sessionId to number to ensure consistent type for database queries
+  const sessionId = typeof route.params?.sessionId === 'string' 
+    ? parseInt(route.params.sessionId, 10) 
+    : route.params?.sessionId;
   const customer = route.params?.customer; // 🆕 Extract customer data
   const discountInfo = route.params?.discountInfo; // 💰 Extract customer discount information
   const orderTotals = route.params?.orderTotals; // 💰 Extract order totals with discount
@@ -970,11 +973,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         totalAmount: totalAmount,
         partnerId: customer?.id || null,
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer',
-        // 💰 Add manual discount fields for pos_order_discount addon
-        discount_type: manualDiscount?.type === 'percentage' ? 'percentage' : 'amount',
-        discount_percentage: manualDiscount?.percentage || 0,
-        discount_amount: manualDiscount?.amount || 0,
-        subtotal_before_discount: subtotalBeforeDiscounts || totalAmount,
+        // 💰 Add manual discount fields for pos_order_discount addon (only if discount exists)
+        ...(manualDiscount && manualDiscount.amount > 0 ? {
+          discount_type: manualDiscount.type,
+          discount_percentage: manualDiscount.percentage,
+          discount_amount: manualDiscount.amount,
+          subtotal_before_discount: subtotalBeforeDiscounts || totalAmount,
+        } : {}),
       };
 
         console.log('💾 Complete Order Data Being Created:', {

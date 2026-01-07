@@ -732,22 +732,34 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           <!-- Total Section with Discount Details -->
           <div class="total-section">
-            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
+            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 || orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
               <!-- Subtotal -->
               <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px;">
                 <span>Subtotal</span>
-                <span>LKR ${(displayData.amountTotal + orderDetails.discountInfo.discountAmount).toFixed(2)}</span>
+                <span>LKR ${(displayData.amountTotal + (orderDetails?.discountInfo?.discountAmount || 0) + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</span>
               </div>
-              
-              <!-- Discount -->
+            ` : ''}
+            
+            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
+              <!-- Customer Discount -->
               <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 4px 8px; border-left: 3px solid #000;">
                 <span style="color: #000; font-weight: 500;">Customer Discount (${orderDetails.discountInfo.discountPercentage.toFixed(1)}%)</span>
                 <span style="color: #000; font-weight: bold;">-LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</span>
               </div>
-              
-              <!-- You Saved -->
+            ` : ''}
+            
+            ${orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
+              <!-- Bill Discount -->
+              <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 4px 8px; border-left: 3px solid #2196f3;">
+                <span style="color: #000; font-weight: 500;">Bill Discount (${orderDetails.manualDiscount.percentage.toFixed(1)}%)</span>
+                <span style="color: #000; font-weight: bold;">-LKR ${orderDetails.manualDiscount.amount.toFixed(2)}</span>
+              </div>
+            ` : ''}
+            
+            ${(orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0) || (orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0) ? `
+              <!-- Total Savings -->
               <div style="text-align: center; padding: 4px 8px; border-radius: 4px; margin-bottom: 8px;">
-                <span style="color: #000; font-weight: bold; font-size: 12px;">You Saved: LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</span>
+                <span style="color: #000; font-weight: bold; font-size: 12px;">You Saved: LKR ${((orderDetails?.discountInfo?.discountAmount || 0) + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</span>
               </div>
             ` : ''}
             

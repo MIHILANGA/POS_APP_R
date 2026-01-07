@@ -1792,7 +1792,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           </TouchableOpacity>
           
           {/* 💰 Manual Discount button - for total bill discount */}
-          {/*<TouchableOpacity
+          <TouchableOpacity
             style={[
               styles.actionButtonContainer,
               styles.smallButton,
@@ -1809,7 +1809,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             ]}>
               {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
-          </TouchableOpacity>*/}
+          </TouchableOpacity>
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
