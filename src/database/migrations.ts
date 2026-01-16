@@ -194,5 +194,23 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Migration from version 32 to 33: Add app_order_id and app_payment_id fields
+    {
+      toVersion: 33,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'app_order_id', type: 'string', isOptional: true},
+          ],
+        }),
+        addColumns({
+          table: 'customer_payments',
+          columns: [
+            {name: 'app_payment_id', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

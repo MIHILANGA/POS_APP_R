@@ -35,5 +35,6 @@ export const ORDER_FIELDS = [
   'amount_paid',
   'amount_return',
   'pos_reference',
+  'app_order_id',
   'lines',
 ] as const;

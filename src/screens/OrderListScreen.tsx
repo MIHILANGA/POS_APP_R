@@ -160,6 +160,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     id: orderId,
                     name: order.posReference,
                     pos_reference: order.posReference,
+                    app_order_id: order.appOrderId,
                     partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
                     session_id: [order.sessionId, `Session ${order.sessionId}`],
                     config_id: [order.configId, `Config ${order.configId}`],
@@ -476,6 +477,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                                 </View>
                             )}
                         </View>
+                        {(item as any).app_order_id && (
+                            <Text style={styles.appOrderId}>ID: {(item as any).app_order_id}</Text>
+                        )}
                         <Text style={styles.orderDate}>
                             {formatSriLankanDateTime(item.date_order)}
                         </Text>
@@ -865,6 +869,12 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         color: '#212529',
         marginBottom: 4,
+    },
+    appOrderId: {
+        fontSize: 11,
+        color: '#875A7B',
+        fontWeight: '600',
+        marginBottom: 2,
     },
     orderDate: {
         fontSize: 14,

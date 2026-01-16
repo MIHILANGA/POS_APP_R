@@ -6,6 +6,7 @@ import PaymentRepository from '../database/repo/PaymentRepository';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
 import Customer from '../database/models/Customer';
+import {generateAppPaymentId} from '../utils/generateUUID';
 
 export interface DirectPaymentData {
   customerId: number;
@@ -398,12 +399,17 @@ export class DirectPaymentService {
         Date.now(),
       ).slice(-6)}`;
 
+      // 🆔 Generate unique app_payment_id for duplicate prevention in Odoo
+      const appPaymentId = generateAppPaymentId(paymentData.journalId, parseInt(userId, 10));
+      console.log('🆔 Generated app_payment_id:', appPaymentId);
+
       // Create local payment record first
       const localPayment = await database.write(async () => {
         return await database.collections
           .get<CustomerPayment>('customer_payments')
           .create(payment => {
             payment.reference = reference;
+            payment.appPaymentId = appPaymentId; // 🆔 Store unique app payment ID
             payment.customerId = paymentData.customerId;
             payment.customerName = paymentData.customerName;
             payment.amount = paymentData.amount;
@@ -517,6 +523,7 @@ export class DirectPaymentService {
       // Prepare payment data for Odoo account.payment model
       const odooPaymentData: any = {
         name: payment.reference, // Payslip reference in the name field
+        app_payment_id: payment.appPaymentId, // 🆔 Unique ID for duplicate prevention
         partner_id: paymentData.customerId,
         amount: paymentData.amount,
         payment_type: paymentData.paymentType || 'inbound',

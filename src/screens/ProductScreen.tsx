@@ -1086,22 +1086,11 @@ const ProductScreen = ({ route, navigation }: any) => {
     useCallback(() => {
       console.log('📱 ProductScreen focused - checking data freshness...');
       
-      // Check if we have products but no quantities (common issue in production builds)
-      const hasProducts = products.length > 0;
-      const hasValidQuantities = products.some(p => (p.qty_available || 0) > 0);
-      
-      if (hasProducts && !hasValidQuantities) {
-        console.log('⚠️ Products exist but no quantities found - forcing reload...');
-        setIsDataLoaded(false);
-        loadData();
-      } else if (!hasProducts && !loadingProducts) {
-        console.log('⚠️ No products found - forcing reload...');
-        setIsDataLoaded(false);
-        loadData();
-      } else {
-        console.log('✅ Data appears fresh:', { hasProducts, hasValidQuantities });
-      }
-    }, [products, loadingProducts, loadData])
+      // 🔄 ALWAYS reload products when returning to screen to reflect any refund updates
+      console.log('🔄 Reloading products to reflect any inventory changes (e.g., from refunds)...');
+      setIsDataLoaded(false);
+      loadData();
+    }, [loadData])
   );
 
   const onRefresh = React.useCallback(async () => {
@@ -1533,18 +1522,18 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   // Handle closing register with sync validation
   const handleCloseRegister = async () => {
-        // Prevent closing session before 5pm
-        const now = new Date();
-        const currentHour = now.getHours();
-        if (currentHour < 17) {
-          Alert.alert(
-            'Session Closing Restricted',
-            'You cannot close the session before 5:00 PM.',
-            [{ text: 'OK' }]
-          );
-          setClosing(false);
-          return;
-        }
+        // Time restriction disabled - allow closing session at any time
+        // const now = new Date();
+        // const currentHour = now.getHours();
+        // if (currentHour < 17) {
+        //   Alert.alert(
+        //     'Session Closing Restricted',
+        //     'You cannot close the session before 5:00 PM.',
+        //     [{ text: 'OK' }]
+        //   );
+        //   setClosing(false);
+        //   return;
+        // }
     setClosing(true);
     try {
       // 1. Check internet connection first
@@ -1682,31 +1671,95 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 6. Clear the current order items and session info from Redux and AsyncStorage
-      dispatch(clearOrder());
-      await AsyncStorage.removeItem('currentOrderItems');
-      await AsyncStorage.removeItem('currentSessionInfo');
+      // 6. Clear ALL app cache and data
+      console.log('🗑️ Starting comprehensive data cleanup...');
       
-      // Clear session not visit reasons (allows customers to be billed in next session)
-      await AsyncStorage.removeItem('session_not_visit_reasons');
-      console.log('🗑️ Cleared session not visit reasons');
+      // 6.1. Clear Redux state
+      dispatch(clearOrder());
+      
+      // 6.2. Clear all session-related AsyncStorage data
+      const sessionKeys = [
+        'currentOrderItems',
+        'currentSessionInfo',
+        'session_not_visit_reasons',
+        'pos_session_id',
+        'config_id',
+        'session_route_id',
+        'pendingCustomers',
+        'pendingOrders',
+        'pendingPayments',
+        'pos_categories',
+        'last_sync_timestamp',
+        'product_sync_timestamp',
+        'customer_sync_timestamp',
+        'order_sync_timestamp',
+        'lastSyncTime',
+      ];
+      
+      await Promise.all(sessionKeys.map(key => AsyncStorage.removeItem(key)));
+      console.log(`✅ Cleared ${sessionKeys.length} session-related items from AsyncStorage`);
 
-      // 6. Clear all inventory data from WatermelonDB
+      // 6.3. Clear all inventory data from WatermelonDB
       const clearResult = await clearInventoryData();
       if (!clearResult.success) {
         console.warn('⚠️ Failed to clear inventory data, but session was closed successfully');
+      }
+      
+      // 6.4. Clear additional WatermelonDB data (customers, orders, payments, pricelists)
+      if (database) {
+        try {
+          await database.write(async () => {
+            const customersCollection = database.collections.get('customers');
+            const ordersCollection = database.collections.get('orders');
+            const orderLinesCollection = database.collections.get('order_lines');
+            const paymentsCollection = database.collections.get('payments');
+            const pricelistsCollection = database.collections.get('pricelists');
+            const pricelistItemsCollection = database.collections.get('pricelist_items');
+
+            const [customers, orders, orderLines, payments, pricelists, pricelistItems] = await Promise.all([
+              customersCollection.query().fetch(),
+              ordersCollection.query().fetch(),
+              orderLinesCollection.query().fetch(),
+              paymentsCollection.query().fetch(),
+              pricelistsCollection.query().fetch(),
+              pricelistItemsCollection.query().fetch(),
+            ]);
+
+            const additionalDeleteOps = [
+              ...customers.map(item => item.prepareDestroyPermanently()),
+              ...orders.map(item => item.prepareDestroyPermanently()),
+              ...orderLines.map(item => item.prepareDestroyPermanently()),
+              ...payments.map(item => item.prepareDestroyPermanently()),
+              ...pricelists.map(item => item.prepareDestroyPermanently()),
+              ...pricelistItems.map(item => item.prepareDestroyPermanently()),
+            ];
+
+            if (additionalDeleteOps.length > 0) {
+              await database.batch(additionalDeleteOps);
+            }
+
+            console.log(`✅ Cleared ${additionalDeleteOps.length} additional records from WatermelonDB`);
+          });
+        } catch (dbError) {
+          console.warn('⚠️ Error clearing additional database records:', dbError);
+        }
+      } else {
+        console.log('ℹ️ Database not available, skipping additional database cleanup');
       }
 
       setShowCloseModal(false);
       setClosing(false);
 
-      Alert.alert('Success', 'Session closed successfully. All data has been synced and cleared.', [
+      Alert.alert('Success', 'Session closed successfully. All data has been synced and cleared. Dashboard will fully sync when reopened.', [
         {
           text: 'OK',
-          onPress: () => navigation.reset({
-            index: 0,
-            routes: [{ name: 'Dashboard' }],
-          }),
+          onPress: () => {
+            // Navigate to dashboard with reset to ensure fresh state
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'Dashboard' }],
+            });
+          },
         },
       ]);
 
@@ -1988,36 +2041,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         )}
 
-        <View style={styles.qtyRow}>
-          <TouchableOpacity
-            onPress={handleMinusPress}
-            style={[
-              styles.qtyButton,
-              !isAvailable && styles.disabledButton,
-            ]}
-            disabled={!isAvailable}
-          >
-            <MinusIcon width={16} height={16} color={!isAvailable ? '#ccc' : '#875A7B'} />
-          </TouchableOpacity>
-
-          <Text style={[
-            styles.qtyText,
-            !isAvailable && styles.disabledText,
-          ]}>
-            {quantity % 1 === 0 ? quantity.toString() : quantity.toFixed(2)}
-          </Text>
-
-          <TouchableOpacity
-            onPress={handlePlusPress}
-            style={[
-              styles.qtyButton,
-              !isAvailable && styles.disabledButton,
-            ]}
-            disabled={!isAvailable}
-          >
-            <PlusIcon width={16} height={16} color={!isAvailable ? '#ccc' : '#875A7B'} />
-          </TouchableOpacity>
-        </View>
+        {isSelected && (
+          <View style={styles.selectedBadge}>
+            <Text style={styles.selectedBadgeText}>
+              ✓ Selected ({quantity % 1 === 0 ? quantity.toString() : quantity.toFixed(2)})
+            </Text>
+          </View>
+        )}
       </TouchableOpacity>
     );
   }, (prevProps, nextProps) => {
@@ -2536,18 +2566,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           
           {/* Right Section: Status & Actions */}
           <View style={styles.headerRight}>
-            {/* Online/Offline Status Indicator */}
-            <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
-              <View style={[
-                styles.connectionDot, 
-                { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
-              ]} />
-              {!isSmallScreen && (
-                <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
-                  {isOnline ? 'Online' : 'Offline'}
-                </Text>
-              )}
-            </View>
+            
             
             <TouchableOpacity
               style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
@@ -2574,6 +2593,18 @@ const ProductScreen = ({ route, navigation }: any) => {
         {/* Products Title with Elegant Design */}
         <View style={styles.titleContainer}>
           <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>🛍️ Products</Text>
+          {/* Online/Offline Status Indicator */}
+          <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
+            <View style={[
+              styles.connectionDot, 
+              { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
+            ]} />
+            {!isSmallScreen && (
+              <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
+                {isOnline ? 'Online' : 'Offline'}
+              </Text>
+            )}
+          </View>
         </View>
       {/* <Text style={styles.info}>Register: {register.name}</Text>
       <Text style={styles.info}>Session ID: {sessionId}</Text> */}
@@ -3696,29 +3727,37 @@ const styles = StyleSheet.create({
   connectionIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    marginRight: 8,
-    borderWidth: 1,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
     borderColor: '#e9ecef',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
   connectionIndicatorSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginRight: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   connectionDot: {
-    width: 9,
-    height: 9,
+    width: 10,
+    height: 10,
     borderRadius: 5,
-    marginRight: 5,
+    marginRight: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 1,
+    elevation: 2,
   },
   connectionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.3,
   },
   closeSessionButtonSmall: {
     paddingVertical: 6,
@@ -3758,6 +3797,9 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   titleContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     backgroundColor: '#ffffff',
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -4028,6 +4070,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f0f0',
     borderColor: '#C77BAD',
     borderWidth: 2,
+  },
+  selectedBadge: {
+    backgroundColor: '#C77BAD',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    marginTop: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedBadgeText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   disabledProduct: {
     backgroundColor: '#f8f9fa',

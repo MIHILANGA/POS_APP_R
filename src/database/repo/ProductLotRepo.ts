@@ -107,3 +107,111 @@ export const deleteAllProductLots = async () => {
     }
   });
 };
+
+/**
+ * 🔄 Update lot quantity by lot name and product ID
+ * This is used when refunds with 'finished_good' reason return items to inventory
+ * @param productId - The Odoo product ID
+ * @param lotName - The lot/serial number name
+ * @param quantityToAdd - The quantity to add (can be positive or negative)
+ * @returns Updated lot or null if not found
+ */
+export const updateLotQuantityByName = async (
+  productId: number,
+  lotName: string,
+  quantityToAdd: number,
+  productNewQty?: number, // Total product quantity after update
+): Promise<ProductLot | null> => {
+  try {
+    console.log('🔄 Updating lot quantity:', { productId, lotName, quantityToAdd, productNewQty });
+    
+    const lotsCollection = database.collections.get<ProductLot>('product_lots');
+    
+    // Find lot by product_id and name
+    const lots = await lotsCollection
+      .query(
+        Q.where('product_id', productId),
+        Q.where('name', lotName)
+      )
+      .fetch();
+    
+    if (lots.length === 0) {
+      console.warn('⚠️ Lot not found:', { productId, lotName });
+      console.log('Creating new lot entry for refunded item...');
+      
+      // Get all existing lots for this product to calculate total
+      const allLots = await lotsCollection
+        .query(Q.where('product_id', productId))
+        .fetch();
+      
+      const existingLotsTotal = allLots.reduce((sum, lot) => sum + (lot.quantity || 0), 0);
+      console.log('📊 Existing lots total for product:', { productId, existingLotsTotal, lotsCount: allLots.length });
+      
+      // Calculate the correct quantity for the new lot
+      // If productNewQty is provided, use it to ensure lot total matches product quantity
+      let newLotQuantity = quantityToAdd;
+      if (productNewQty !== undefined) {
+        // New lot should have: productNewQty - existingLotsTotal
+        newLotQuantity = productNewQty - existingLotsTotal;
+        console.log('📊 Calculated new lot quantity:', {
+          productNewQty,
+          existingLotsTotal,
+          newLotQuantity,
+          reason: 'Ensuring lot total matches product quantity',
+        });
+      }
+      
+      // Create new lot entry if not found - must be inside database.write()
+      const newLot = await database.write(async () => {
+        return await lotsCollection.create((lot: ProductLot) => {
+          lot.odoo_id = Date.now(); // Temporary ID
+          lot.name = lotName;
+          lot.product_id = productId;
+          lot.product_name = '';
+          lot.quantity = newLotQuantity;
+          lot.location_id = 0;
+          lot.location_name = '';
+          lot.expiration_date = '';
+          lot.use_date = '';
+          lot.removal_date = '';
+          lot.alert_date = '';
+        });
+      });
+      
+      console.log('✅ Created new lot entry:', {
+        lotName,
+        quantity: newLotQuantity,
+        totalLotsAfter: existingLotsTotal + newLotQuantity,
+        shouldMatchProductQty: productNewQty,
+      });
+      
+      return newLot;
+    }
+    
+    const lot = lots[0];
+    const currentQty = lot.quantity || 0;
+    const newQty = currentQty + quantityToAdd;
+    
+    console.log('📊 Lot quantity update:', {
+      lotId: lot.id,
+      lotName: lot.name,
+      productId: lot.product_id,
+      currentQty,
+      quantityToAdd,
+      newQty,
+    });
+    
+    // Update the lot quantity
+    await database.write(async () => {
+      await lot.update(l => {
+        l.quantity = newQty;
+      });
+    });
+    
+    console.log('✅ Lot quantity updated successfully');
+    return lot;
+  } catch (error) {
+    console.error('❌ Error updating lot quantity:', error);
+    throw error;
+  }
+};

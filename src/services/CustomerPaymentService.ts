@@ -207,6 +207,7 @@ export class CustomerPaymentService {
     return {
       id: payment.id,
       reference: payment.reference,
+      appPaymentId: payment.appPaymentId,
       customerName: payment.customerName,
       amount: payment.amount.toFixed(2),
       paymentMethodName: payment.paymentMethodName,

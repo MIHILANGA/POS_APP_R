@@ -1,5 +1,6 @@
 import database from '../index';
 import Product from '../models/Product';
+import { Q } from '@nozbe/watermelondb';
 
 const productsCollection = database.collections.get<Product>('products');
 
@@ -124,4 +125,74 @@ export const deleteAllProducts = async () => {
       await product.markAsDeleted();
     }
   });
+};
+
+/**
+ * 🔄 Update product quantity by Odoo ID
+ * This is used when refunds with 'finished_good' reason return items to inventory
+ * @param odooId - The Odoo product ID
+ * @param quantityToAdd - The quantity to add (can be positive or negative)
+ * @param lotName - Optional lot name if the product uses lot tracking
+ * @returns Updated product or null if not found
+ */
+export const updateProductQuantityByOdooId = async (
+  odooId: number,
+  quantityToAdd: number,
+  lotName?: string | null,
+): Promise<Product | null> => {
+  try {
+    console.log('🔄 Updating product quantity:', { odooId, quantityToAdd, lotName });
+    
+    // Find product by odoo_id
+    const products = await productsCollection
+      .query(Q.where('odoo_id', odooId))
+      .fetch();
+    
+    if (products.length === 0) {
+      console.warn('⚠️ Product not found with odoo_id:', odooId);
+      return null;
+    }
+    
+    const product = products[0];
+    const currentQty = product.qty_available || 0;
+    const newQty = currentQty + quantityToAdd;
+    
+    console.log('📊 Product quantity update:', {
+      productId: product.id,
+      odooId: product.odoo_id,
+      productName: product.name,
+      currentQty,
+      quantityToAdd,
+      newQty,
+      hasLot: !!lotName,
+    });
+    
+    // Update the product quantity
+    await database.write(async () => {
+      await product.update(p => {
+        p.qty_available = newQty;
+      });
+    });
+    
+    console.log('✅ Product quantity updated successfully');
+    
+    // 🔄 If lot name is provided, also update the lot quantity
+    if (lotName) {
+      console.log('🔄 Product has lot tracking, updating lot quantity as well...');
+      try {
+        // Import here to avoid circular dependency
+        const { updateLotQuantityByName } = require('./ProductLotRepo');
+        // Pass the new product quantity so lot creation can ensure consistency
+        await updateLotQuantityByName(odooId, lotName, quantityToAdd, newQty);
+      } catch (lotError) {
+        console.error('❌ Error updating lot quantity:', lotError);
+        // Don't fail the whole operation if lot update fails
+      }
+    }
+    
+    return product;
+  } catch (error) {
+    console.error('❌ Error updating product quantity:', error);
+    throw error;
+  }
 };

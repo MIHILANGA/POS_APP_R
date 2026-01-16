@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 32, // 🔄 Increment version for unpaid_invoices_count field in customers
+  version: 33, // 🔄 Increment version for app_order_id and app_payment_id fields
   tables: [
     tableSchema({
       name: 'journals',
@@ -102,6 +102,7 @@ export default appSchema({
       columns: [
         {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for Odoo sync
         {name: 'pos_reference', type: 'string', isIndexed: true}, // 🚀 Add index for reference lookup
+        {name: 'app_order_id', type: 'string', isOptional: true, isIndexed: true}, // 🆔 Unique app order ID for duplicate prevention
         {name: 'partner_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for customer lookup
         {name: 'session_id', type: 'number', isIndexed: true}, // 🚀 Add index for session filtering
         {name: 'config_id', type: 'number'},
@@ -234,6 +235,7 @@ export default appSchema({
       columns: [
         {name: 'odoo_id', type: 'number', isOptional: true},
         {name: 'reference', type: 'string'},
+        {name: 'app_payment_id', type: 'string', isOptional: true, isIndexed: true}, // 🆔 Unique app payment ID for duplicate prevention
         {name: 'customer_id', type: 'number', isIndexed: true},
         {name: 'customer_name', type: 'string'},
         {name: 'amount', type: 'number'},

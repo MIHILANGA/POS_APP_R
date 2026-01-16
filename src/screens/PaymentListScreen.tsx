@@ -162,6 +162,10 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
           </View>
         </View>
 
+        {formattedPayment.appPaymentId && (
+          <Text style={styles.appPaymentId}>ID: {formattedPayment.appPaymentId}</Text>
+        )}
+
         <View style={styles.cardBody}>
           <View style={styles.customerInfo}>
             <PersonIcon width={16} height={16} color="#666" />
@@ -337,6 +341,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
+  },
+  appPaymentId: {
+    fontSize: 11,
+    color: '#875A7B',
+    fontWeight: '600',
+    marginTop: 2,
   },
   unsyncedBadge: {
     backgroundColor: '#FF9800',

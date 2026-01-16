@@ -1499,6 +1499,7 @@ export class OdooSyncService {
     // Return the order data with all required fields
     const orderData = {
       pos_reference: order.posReference,
+      app_order_id: order.appOrderId, // 🆔 Unique ID for duplicate prevention
       partner_id: this.validatePartnerId(order.partnerId),
       session_id: order.sessionId,
       config_id: order.configId,
@@ -1857,6 +1858,7 @@ export class OdooSyncService {
       name: order.posReference,
       uuid: this.generateUniqueUUID(order.posReference, order.sessionId), // Generate proper unique UUID
       pos_reference: order.posReference,
+      app_order_id: order.appOrderId, // 🆔 Unique ID for duplicate prevention
       
       // Relations
       partner_id: order.partnerId || false,

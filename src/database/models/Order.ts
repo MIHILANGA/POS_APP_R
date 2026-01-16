@@ -15,6 +15,7 @@ export default class Order extends Model {
 
   @field('odoo_id') odooId!: number | null;
   @field('pos_reference') posReference!: string;
+  @field('app_order_id') appOrderId!: string | null; // 🆔 Unique app order ID for duplicate prevention
   @field('partner_id') partnerId!: number | null;
   @field('session_id') sessionId!: number;
   @field('config_id') configId!: number;

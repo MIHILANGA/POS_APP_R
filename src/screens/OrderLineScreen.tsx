@@ -37,6 +37,7 @@ import FreeIssueService from '../services/FreeIssueService';
 import CustomerDiscountService, { CustomerDiscountRule } from '../services/CustomerDiscountService';
 import { findBestDiscountRule, hasDiscountApplied, updateOrderItemsWithDiscount, restoreOriginalPrices } from '../utils/discountUtils';
 import { debugDiscountService, testDiscountCalculation } from '../utils/discountDebug';
+import { updateProductQuantityByOdooId } from '../database/repo/ProductRepo';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -1420,6 +1421,45 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       React.startTransition(() => {
         dispatch(setCurrentItems(updatedItems));
       });
+
+      // 🔄 UPDATE LOCAL INVENTORY: If refund reason is 'finished_good', add the quantity back to local product inventory
+      if (refundReason === 'finished_good') {
+        try {
+          console.log('🔄 Refund reason is "finished_good" - updating local inventory:', {
+            productId: product.odoo_id,
+            productName: product.name,
+            quantityToAdd: quantity,
+            lotNumber: lotNumber || 'N/A',
+          });
+          
+          // Pass lot number to update both product and lot quantities
+          const updatedProduct = await updateProductQuantityByOdooId(
+            product.odoo_id, 
+            quantity,
+            lotNumber // Pass lot number for lot-tracked products
+          );
+          
+          if (updatedProduct) {
+            console.log('✅ Local inventory updated successfully:', {
+              productId: updatedProduct.odoo_id,
+              productName: updatedProduct.name,
+              newQuantity: updatedProduct.qty_available,
+              lotNumber: lotNumber || 'N/A',
+            });
+            if (lotNumber) {
+              alertMessage += `\n\n📦 Local inventory updated: +${quantity} ${product.name} (Lot: ${lotNumber})`;
+            } else {
+              alertMessage += `\n\n📦 Local inventory updated: +${quantity} ${product.name}`;
+            }
+          } else {
+            console.warn('⚠️ Product not found in local inventory - quantity not updated');
+          }
+        } catch (error) {
+          console.error('❌ Error updating local inventory:', error);
+          // Don't block the refund process if inventory update fails
+          alertMessage += `\n\n⚠️ Note: Local inventory update failed. Will sync with server.`;
+        }
+      }
 
       // Reset states
       setSelectedRefundProduct(null);

@@ -13,6 +13,7 @@ export default class CustomerPayment extends Model {
 
   @field('odoo_id') odooId?: number;
   @field('reference') reference!: string;
+  @field('app_payment_id') appPaymentId?: string; // 🆔 Unique app payment ID for duplicate prevention
   @field('customer_id') customerId!: number;
   @field('customer_name') customerName!: string;
   @field('amount') amount!: number;

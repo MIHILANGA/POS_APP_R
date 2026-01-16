@@ -6,6 +6,7 @@ import Customer from '../database/models/Customer';
 import { OrderReferenceService } from './OrderReferenceService';
 import {Q} from '@nozbe/watermelondb';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {generateAppOrderId} from '../utils/generateUUID';
 
 export class PosOrderService {
   // 🛡️ Memory-based lock for order creation
@@ -210,6 +211,10 @@ export class PosOrderService {
           posReference,
         );
 
+        // 🆔 Generate unique app_order_id for duplicate prevention in Odoo
+        const appOrderId = generateAppOrderId(orderData.sessionId, posReference);
+        console.log('🆔 Generated app_order_id:', appOrderId);
+
         // 🚀 Calculate customer outstanding amount if partnerId exists
         let dayOutstanding = 0;
         if (orderData.partnerId) {
@@ -227,6 +232,7 @@ export class PosOrderService {
         // Create the main order
         const newOrder = await database.get<Order>('orders').create(orderRecord => {
           orderRecord.posReference = posReference;
+          orderRecord.appOrderId = appOrderId; // 🆔 Store unique app order ID
           orderRecord.partnerId = orderData.partnerId;
           orderRecord.sessionId = orderData.sessionId;
           orderRecord.configId = orderData.configId;

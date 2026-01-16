@@ -5,7 +5,7 @@ import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
+import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo, clearOrder } from '../store/orderSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import DashboardStatsService, { DashboardStats } from '../services/DashboardStatsService';
@@ -27,6 +27,7 @@ import FreeIssueService from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
 import DataAvailabilityService from '../services/DataAvailabilityService';
 import CustomerService from '../services/CustomerService';
+import database from '../database';
 
 
 
@@ -784,193 +785,267 @@ const DashboardScreen = ({ navigation }: any) => {
     }, [onRefresh])
   );
 
-  // 🚀 AUTO-NAVIGATION: Check for opened session and auto-navigate
-  useEffect(() => {
-    const checkAutoNavigation = async () => {
-      try {
-        console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
-        
-        // Show loading during auto-navigation check
-        setLoading(true);
-        setLoadingMessage('Checking for active session...');
-        
-        // Check network status first
-        const netInfo = await NetInfo.fetch();
-        console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
-        
-        if (netInfo.isConnected && registers.length > 0) {
-          // ONLINE: Use fetched registers data
-          console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
-          
-          const openedRegister = registers.find(register => 
-            register.current_session_id && 
-            register.current_session_state === 'opened'
-          );
-          
-          if (openedRegister) {
-            console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
-              registerName: openedRegister.name,
-              sessionId: openedRegister.current_session_id[0],
-              sessionState: openedRegister.current_session_state
-            });
-            
-            // Store session info in Redux
-            const sessionInfo = {
-              sessionId: openedRegister.current_session_id[0].toString(),
-              register: openedRegister
-            };
-            dispatch(setSessionInfo(sessionInfo));
-            
-            const hasLocalData = await DataAvailabilityService.hasMinimumData();
-            
-            if (hasLocalData) {
-              console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
-              setLoadingMessage('Verifying payment methods...');
-              
-              // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
-              (async () => {
-                try {
-                  const sessionIdNum = openedRegister.current_session_id[0];
-                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                  console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
-                } catch (paymentError) {
-                  console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
-                }
-                
-                setLoadingMessage('Navigating to POS...');
-                
-                // Small delay to show the navigation message
-                setTimeout(() => {
-                  navigation.navigate('Product', {
-                    sessionId: openedRegister.current_session_id[0],
-                    register: openedRegister,
-                  });
-                }, 500);
-              })();
-            } else {
-              console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
-            }
-          } else {
-            console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
-            setLoading(false);
-            setLoadingMessage('');
-          }
-        } else {
-          // OFFLINE: Check saved session info from AsyncStorage/Redux
-          console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
-          
-          // Try to get saved session from Redux first
-          const savedSessionInfo = savedSession;
-          let sessionToUse = null;
-          
-          if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
-            console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
-              sessionId: savedSessionInfo.sessionId,
-              registerName: savedSessionInfo.register?.name
-            });
-            sessionToUse = savedSessionInfo;
-          } else {
-            // Try to get session info from AsyncStorage as fallback
-            console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
-            
-            const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
-              AsyncStorage.getItem('pos_session_id'),
-              AsyncStorage.getItem('config_id'),
-              AsyncStorage.getItem('session_route_id')
-            ]);
-            
-            if (storedSessionId && storedConfigId) {
-              console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
-                sessionId: storedSessionId,
-                configId: storedConfigId,
-                routeId: storedSessionRouteId
-              });
-              
-              // Create minimal register object from stored data
-              const mockRegister = {
-                id: parseInt(storedConfigId),
-                name: 'Saved Session',
-                current_session_id: [parseInt(storedSessionId), `POS/${storedSessionId}`],
-                current_session_state: 'opened', // Assume opened since it was saved
-                cash_control: false,
-                session_route_id: storedSessionRouteId ? [parseInt(storedSessionRouteId), 'Saved Route'] : false
-              };
-              
-              sessionToUse = {
-                sessionId: storedSessionId,
-                register: mockRegister
-              };
-              
-              // Store in Redux for future use
-              dispatch(setSessionInfo(sessionToUse));
-            }
-          }
-          
-          if (sessionToUse) {
-            const hasLocalData = await DataAvailabilityService.hasMinimumData();
-            
-            console.log('📊 AUTO-NAVIGATION: Offline status check:', {
-              hasSession: !!sessionToUse,
-              hasLocalData: hasLocalData,
-              sessionId: sessionToUse.sessionId
-            });
-            
-            if (hasLocalData) {
-              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
-              setLoadingMessage('Verifying offline payment methods...');
-              
-              // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
-              (async () => {
-                try {
-                  const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
-                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                  console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
-                } catch (paymentError) {
-                  console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
-                }
-                
-                setLoadingMessage('Navigating to POS...');
-                
-                // Small delay to show the navigation message
-                setTimeout(() => {
-                  navigation.navigate('Product', {
-                    sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
-                    register: sessionToUse.register,
-                  });
-                }, 500);
-              })();
-            } else {
-              console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
-              setLoading(false);
-              setLoadingMessage('');
-            }
-          } else {
-            console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
-            setLoading(false);
-            setLoadingMessage('');
-          }
-        }
-      } catch (error) {
-        console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
-        setLoading(false);
-        setLoadingMessage('');
-      }
-    };
-    
-    // Run check after initial load
-    if (!loading && !refreshing) {
-      // Add small delay to ensure UI is ready
-      const timeoutId = setTimeout(() => {
-        checkAutoNavigation();
-      }, 1500); // Slightly longer delay for offline scenarios
-      
-      return () => clearTimeout(timeoutId);
-    }
-  }, [registers, loading, refreshing, savedSession, navigation, dispatch]);
+  // � AUTO-NAVIGATION: DISABLED - User must manually continue session
+  // useEffect(() => {
+  //   const checkAutoNavigation = async () => {
+  //     try {
+  //       console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
+  //       
+  //       // Show loading during auto-navigation check
+  //       setLoading(true);
+  //       setLoadingMessage('Checking for active session...');
+  //       
+  //       // Check network status first
+  //       const netInfo = await NetInfo.fetch();
+  //       console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
+  //       
+  //       if (netInfo.isConnected && registers.length > 0) {
+  //         // ONLINE: Use fetched registers data
+  //         console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
+  //         
+  //         const openedRegister = registers.find(register => 
+  //           register.current_session_id && 
+  //           register.current_session_state === 'opened'
+  //         );
+  //         
+  //         if (openedRegister) {
+  //           console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
+  //             registerName: openedRegister.name,
+  //             sessionId: openedRegister.current_session_id[0],
+  //             sessionState: openedRegister.current_session_state
+  //           });
+  //           
+  //           // Store session info in Redux
+  //           const sessionInfo = {
+  //             sessionId: openedRegister.current_session_id[0].toString(),
+  //             register: openedRegister
+  //           };
+  //           dispatch(setSessionInfo(sessionInfo));
+  //           
+  //           const hasLocalData = await DataAvailabilityService.hasMinimumData();
+  //           
+  //           if (hasLocalData) {
+  //             console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
+  //             setLoadingMessage('Verifying payment methods...');
+  //             
+  //             // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
+  //             (async () => {
+  //               try {
+  //                 const sessionIdNum = openedRegister.current_session_id[0];
+  //                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+  //                 console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
+  //               } catch (paymentError) {
+  //                 console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
+  //               }
+  //               
+  //               setLoadingMessage('Navigating to POS...');
+  //               
+  //               // Small delay to show the navigation message
+  //               setTimeout(() => {
+  //                 navigation.navigate('Product', {
+  //                   sessionId: openedRegister.current_session_id[0],
+  //                   register: openedRegister,
+  //                 });
+  //               }, 500);
+  //             })();
+  //           } else {
+  //             console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
+  //           }
+  //         } else {
+  //           console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
+  //           setLoading(false);
+  //           setLoadingMessage('');
+  //         }
+  //       } else {
+  //         // OFFLINE: Check saved session info from AsyncStorage/Redux
+  //         console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
+  //         
+  //         // Try to get saved session from Redux first
+  //         const savedSessionInfo = savedSession;
+  //         let sessionToUse = null;
+  //         
+  //         if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
+  //           console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
+  //             sessionId: savedSessionInfo.sessionId,
+  //             registerName: savedSessionInfo.register?.name
+  //           });
+  //           sessionToUse = savedSessionInfo;
+  //         } else {
+  //           // Try to get session info from AsyncStorage as fallback
+  //           console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
+  //           
+  //           const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
+  //             AsyncStorage.getItem('pos_session_id'),
+  //             AsyncStorage.getItem('config_id'),
+  //             AsyncStorage.getItem('session_route_id')
+  //           ]);
+  //           
+  //           if (storedSessionId && storedConfigId) {
+  //             console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
+  //               sessionId: storedSessionId,
+  //               configId: storedConfigId,
+  //               routeId: storedSessionRouteId
+  //             });
+  //             
+  //             // Create minimal register object from stored data
+  //             const mockRegister = {
+  //               id: parseInt(storedConfigId),
+  //               name: 'Saved Session',
+  //               current_session_id: [parseInt(storedSessionId), `POS/${storedSessionId}`],
+  //               current_session_state: 'opened', // Assume opened since it was saved
+  //               cash_control: false,
+  //               session_route_id: storedSessionRouteId ? [parseInt(storedSessionRouteId), 'Saved Route'] : false
+  //             };
+  //             
+  //             sessionToUse = {
+  //               sessionId: storedSessionId,
+  //               register: mockRegister
+  //             };
+  //             
+  //             // Store in Redux for future use
+  //             dispatch(setSessionInfo(sessionToUse));
+  //           }
+  //         }
+  //         
+  //         if (sessionToUse) {
+  //           const hasLocalData = await DataAvailabilityService.hasMinimumData();
+  //           
+  //           console.log('📊 AUTO-NAVIGATION: Offline status check:', {
+  //             hasSession: !!sessionToUse,
+  //             hasLocalData: hasLocalData,
+  //             sessionId: sessionToUse.sessionId
+  //           });
+  //           
+  //           if (hasLocalData) {
+  //             console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
+  //             setLoadingMessage('Verifying offline payment methods...');
+  //             
+  //             // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
+  //             (async () => {
+  //               try {
+  //                 const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
+  //                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+  //                 console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
+  //               } catch (paymentError) {
+  //                 console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
+  //               }
+  //               
+  //               setLoadingMessage('Navigating to POS...');
+  //               
+  //               // Small delay to show the navigation message
+  //               setTimeout(() => {
+  //                 navigation.navigate('Product', {
+  //                   sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
+  //                   register: sessionToUse.register,
+  //                 });
+  //               }, 500);
+  //             })();
+  //           } else {
+  //             console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
+  //             setLoading(false);
+  //             setLoadingMessage('');
+  //           }
+  //         } else {
+  //           console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
+  //           setLoading(false);
+  //           setLoadingMessage('');
+  //         }
+  //       }
+  //     } catch (error) {
+  //       console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
+  //       setLoading(false);
+  //       setLoadingMessage('');
+  //     }
+  //   };
+  //   
+  //   // Run check after initial load
+  //   if (!loading && !refreshing) {
+  //     // Add small delay to ensure UI is ready
+  //     const timeoutId = setTimeout(() => {
+  //       checkAutoNavigation();
+  //     }, 1500); // Slightly longer delay for offline scenarios
+  //     
+  //     return () => clearTimeout(timeoutId);
+  //   }
+  // }, [registers, loading, refreshing, savedSession, navigation, dispatch]);
 
   const handleLogout = async () => {
-    await AsyncStorage.removeItem('username');
-    dispatch(logout());
+    try {
+      console.log('🚪 Starting logout process - clearing all data...');
+      
+      // 1. Clear all AsyncStorage data
+      console.log('🗑️ Clearing AsyncStorage...');
+      const allKeys = await AsyncStorage.getAllKeys();
+      await AsyncStorage.multiRemove(allKeys);
+      console.log(`✅ Cleared ${allKeys.length} items from AsyncStorage`);
+
+      // 2. Clear all WatermelonDB data
+      if (database) {
+        console.log('🗑️ Clearing WatermelonDB...');
+        try {
+          await database.write(async () => {
+            // Get all collections
+            const productsCollection = database.collections.get('products');
+            const lotsCollection = database.collections.get('product_lots');
+            const customersCollection = database.collections.get('customers');
+            const ordersCollection = database.collections.get('orders');
+            const orderLinesCollection = database.collections.get('order_lines');
+            const paymentsCollection = database.collections.get('payments');
+            const pricelistsCollection = database.collections.get('pricelists');
+            const pricelistItemsCollection = database.collections.get('pricelist_items');
+
+            // Fetch all records
+            const [products, lots, customers, orders, orderLines, payments, pricelists, pricelistItems] = await Promise.all([
+              productsCollection.query().fetch(),
+              lotsCollection.query().fetch(),
+              customersCollection.query().fetch(),
+              ordersCollection.query().fetch(),
+              orderLinesCollection.query().fetch(),
+              paymentsCollection.query().fetch(),
+              pricelistsCollection.query().fetch(),
+              pricelistItemsCollection.query().fetch(),
+            ]);
+
+            // Prepare all delete operations
+            const deleteOperations = [
+              ...products.map(item => item.prepareDestroyPermanently()),
+              ...lots.map(item => item.prepareDestroyPermanently()),
+              ...customers.map(item => item.prepareDestroyPermanently()),
+              ...orders.map(item => item.prepareDestroyPermanently()),
+              ...orderLines.map(item => item.prepareDestroyPermanently()),
+              ...payments.map(item => item.prepareDestroyPermanently()),
+              ...pricelists.map(item => item.prepareDestroyPermanently()),
+              ...pricelistItems.map(item => item.prepareDestroyPermanently()),
+            ];
+
+            // Execute batch delete
+            if (deleteOperations.length > 0) {
+              await database.batch(deleteOperations);
+            }
+
+            console.log(`✅ Cleared ${deleteOperations.length} records from WatermelonDB`);
+          });
+        } catch (dbError) {
+          console.warn('⚠️ Error clearing WatermelonDB:', dbError);
+        }
+      } else {
+        console.log('ℹ️ Database not available, skipping WatermelonDB cleanup');
+      }
+
+      // 3. Clear Redux state
+      console.log('🗑️ Clearing Redux state...');
+      dispatch(clearOrder());
+      dispatch(logout());
+
+      console.log('✅ Logout complete - all data cleared');
+      
+      Alert.alert('Logged Out', 'All app data has been cleared successfully.');
+    } catch (error) {
+      console.error('❌ Error during logout:', error);
+      // Still perform basic logout even if cleanup fails
+      dispatch(logout());
+      Alert.alert('Logged Out', 'Logged out but some data may not have been cleared.');
+    }
   };
 
   // Helper function to load essential data from server
