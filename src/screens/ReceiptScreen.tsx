@@ -186,6 +186,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   } | null>(null);
   const [offlineCustomers, setOfflineCustomers] = useState<any[]>([]);
   const [loadingOfflineCustomers, setLoadingOfflineCustomers] = useState(false);
+  const [cashierPhone, setCashierPhone] = useState<string | null>(null);
   
   // Add user profile hook to get employee data
   const { employee, company, companyLogo, loading: profileLoading } = useUserProfile();
@@ -197,12 +198,35 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Helper function to get sales rep contact number
   const getSalesRepContact = (): string | null => {
-    if (!employee) return null;
+    // First try cashierPhone from backend
+    if (cashierPhone) {
+      console.log('📱 Using fetched cashier phone:', cashierPhone);
+      return cashierPhone;
+    }
+    
+    // Fallback to employee profile
+    if (!employee) {
+      console.log('📞 No employee data available for phone');
+      return null;
+    }
+    
+    console.log('📞 Employee data:', {
+      name: employee.name,
+      mobile_phone: employee.mobile_phone,
+      work_phone: employee.work_phone,
+    });
     
     // Prefer mobile phone, then work phone
-    if (employee.mobile_phone) return employee.mobile_phone;
-    if (employee.work_phone) return employee.work_phone;
+    if (employee.mobile_phone) {
+      console.log('📱 Using mobile phone:', employee.mobile_phone);
+      return employee.mobile_phone;
+    }
+    if (employee.work_phone) {
+      console.log('☎️ Using work phone:', employee.work_phone);
+      return employee.work_phone;
+    }
     
+    console.log('⚠️ No phone number found in employee data');
     return null;
   };
 
@@ -211,20 +235,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     if (employee?.name) return employee.name;
     return displayData?.cashierName || 'Unknown';
   };
-
-  // Add debug logging for customer data
-  useEffect(() => {
-    console.log('📄 ReceiptScreen - Customer data received:', orderDetails?.customer);
-    if (orderDetails?.customer) {
-      console.log('📄 ReceiptScreen - Customer details:', {
-        id: orderDetails.customer.id,
-        name: orderDetails.customer.name,
-        address: orderDetails.customer.address,
-        total_due: orderDetails.customer.total_due,
-        total_dueType: typeof orderDetails.customer.total_due,
-      });
-    }
-  }, [orderDetails?.customer]);
 
   // Load complete order details from WatermelonDB
   const loadOrderFromDatabase = useCallback(async () => {
@@ -267,6 +277,73 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     loadOrderFromDatabase();
   }, [loadOrderFromDatabase]);
+
+  // Fetch cashier phone number from backend
+  useEffect(() => {
+    const fetchCashierPhone = async () => {
+      try {
+        // Get user ID from AsyncStorage
+        const userIdStr = await AsyncStorage.getItem('user_id');
+        if (!userIdStr) {
+          console.log('⚠️ No user ID found in AsyncStorage');
+          return;
+        }
+
+        const userId = parseInt(userIdStr);
+        console.log('📞 Fetching phone for user ID:', userId);
+
+        // Get session info
+        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+        const session_id = await AsyncStorage.getItem('session_id');
+
+        if (!serverAddress || !session_id) {
+          console.log('⚠️ No server address or session ID');
+          return;
+        }
+
+        const userPayload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'res.users',
+            method: 'read',
+            args: [userId],
+            kwargs: {
+              fields: ['phone', 'mobile'],
+            },
+          },
+          id: new Date().getTime(),
+        };
+
+        const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.users/read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(userPayload),
+          credentials: 'include',
+        });
+
+        const data = await response.json();
+        if (!data.error && data.result && data.result[0]) {
+          const phone = data.result[0].mobile || data.result[0].phone;
+          if (phone) {
+            console.log('✅ Fetched cashier phone:', phone);
+            setCashierPhone(phone);
+          } else {
+            console.log('⚠️ No phone found in user data');
+          }
+        } else {
+          console.log('⚠️ Error fetching user phone:', data.error);
+        }
+      } catch (error) {
+        console.error('❌ Error fetching cashier phone:', error);
+      }
+    };
+
+    fetchCashierPhone();
+  }, []);
 
   // Load offline customers from AsyncStorage
   useEffect(() => {
@@ -354,7 +431,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     if (dbOrderDetails.order) {
       return {
         posReference: dbOrderDetails.order.posReference,
-        dateOrder: dbOrderDetails.order.dateOrder, // This is already a Date object from DB
+        // 🔧 Convert Date object to ISO string for consistent formatting
+        dateOrder: dbOrderDetails.order.dateOrder instanceof Date 
+          ? dbOrderDetails.order.dateOrder.toISOString()
+          : dbOrderDetails.order.dateOrder,
         cashierName: dbOrderDetails.order.cashierName,
         amountTotal: dbOrderDetails.order.amountTotal,
         amountPaid: dbOrderDetails.order.amountPaid,
@@ -389,8 +469,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Fallback to route params
       return {
         posReference: orderDetails?.posReference || orderDetails?.orderId || 'N/A',
-        // 🔧 Convert string back to Date object for display
-        dateOrder: orderDetails?.dateOrder ? new Date(orderDetails.dateOrder) : new Date(),
+        // 🔧 Ensure date is always a string (orderDetails.dateOrder is already typed as string)
+        dateOrder: orderDetails?.dateOrder || new Date().toISOString(),
         cashierName: orderDetails?.cashierName || 'Unknown',
         amountTotal: orderDetails?.totalAmount || 0,
         amountPaid: orderDetails?.totalAmount || 0,
@@ -407,6 +487,36 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const displayData = getDisplayData();
+
+  // Add debug logging for customer data and employee profile
+  useEffect(() => {
+    console.log('📄 ReceiptScreen - Customer data received:', orderDetails?.customer);
+    if (orderDetails?.customer) {
+      console.log('📄 ReceiptScreen - Customer details:', {
+        id: orderDetails.customer.id,
+        name: orderDetails.customer.name,
+        address: orderDetails.customer.address,
+        total_due: orderDetails.customer.total_due,
+        total_dueType: typeof orderDetails.customer.total_due,
+      });
+    }
+    
+    // Debug employee profile loading
+    console.log('👤 ReceiptScreen - Employee profile:', {
+      hasEmployee: !!employee,
+      employeeName: employee?.name,
+      mobilePhone: employee?.mobile_phone,
+      workPhone: employee?.work_phone,
+      profileLoading,
+    });
+    
+    // Debug date display
+    console.log('📅 ReceiptScreen - Date display:', {
+      dateOrder: displayData?.dateOrder,
+      dateOrderType: typeof displayData?.dateOrder,
+      formatted: displayData?.dateOrder ? formatSriLankanDateTime(displayData.dateOrder) : 'N/A',
+    });
+  }, [orderDetails?.customer, employee, profileLoading, displayData?.dateOrder]);
 
   // Debug payment methods to check for credit payments
   useEffect(() => {
@@ -469,6 +579,22 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // 🆕 Generate HTML receipt content
   const generateReceiptHTML = () => {
+    // Format date BEFORE using it in template strings
+    let formattedDate = 'Date not available';
+    try {
+      console.log('📅 Date formatting - displayData.dateOrder:', displayData?.dateOrder, 'Type:', typeof displayData?.dateOrder);
+      if (displayData?.dateOrder) {
+        formattedDate = formatSriLankanDateTime(displayData.dateOrder);
+        console.log('✅ Date formatted successfully:', formattedDate);
+      } else {
+        console.warn('⚠️ No dateOrder in displayData');
+      }
+    } catch (error) {
+      console.error('❌ Error formatting date:', error);
+      console.error('❌ Date value was:', displayData?.dateOrder);
+      formattedDate = 'Date error';
+    }
+    
     // Debug logo data
     console.log('🖨️ Generating receipt HTML with company data:', {
       hasCompanyData: !!companyData,
@@ -715,9 +841,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           <!-- Order Details -->
           <div class="order-details">
-            <div class="order-ref">${displayData.posReference}</div>
+            <div class="order-ref">${displayData?.posReference || 'N/A'}</div>
             <div class="order-date">
-              ${formatSriLankanDateTime(displayData.dateOrder)}
+              ${formattedDate}
             </div>
           </div>
 
@@ -881,6 +1007,17 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       console.log('📧 Starting email send process...');
 
+      // Format date BEFORE using it in email template
+      let formattedDate = 'Date not available';
+      try {
+        if (displayData?.dateOrder) {
+          formattedDate = formatSriLankanDateTime(displayData.dateOrder);
+        }
+      } catch (error) {
+        console.error('❌ Error formatting date for email:', error);
+        formattedDate = 'Date error';
+      }
+
       const receiptHTML = generateReceiptHTML();
 
       const emailHTML = `
@@ -928,7 +1065,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </div>
               <div class="content">
                 <p>Thank you for your purchase!</p>
-                <p><strong>Order Date:</strong> ${formatSriLankanDateTime(displayData.dateOrder)}</p>
+                <p><strong>Order Date:</strong> ${formattedDate}</p>
                 <p><strong>Sales Officer:</strong> ${getSalesRepName()}</p>
                 ${getSalesRepContact() ? `<p><strong>Sales Rep Contact:</strong> ${getSalesRepContact()}</p>` : ''}
                 <p><strong>Customer:</strong> ${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</p>
@@ -1023,7 +1160,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       // Check if there are orders to sync
       const syncStatus = await OdooSyncService.getSyncStatus();
 
-      if (syncStatus.unsyncedOrders === 0) {
+      if (syncStatus.orders.unsyncedOrders === 0) {
         console.log('✅ No orders to sync');
         setAutoSyncStatus(prev => ({
           ...prev,
@@ -1078,7 +1215,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       }
 
       // Perform auto sync
-      console.log(`🔄 Auto-syncing ${syncStatus.unsyncedOrders} orders...`);
+      console.log(`🔄 Auto-syncing ${syncStatus.orders.unsyncedOrders} orders...`);
       setAutoSyncStatus(prev => ({ ...prev, isChecking: false, isSyncing: true }));
 
       const syncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -1657,13 +1794,20 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               <Text style={styles.infoValue}>{getSalesRepName()}</Text>
             </View>
 
-            {/* Sales Rep Contact (only show if available) */}
-            {getSalesRepContact() && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Sales rep contact</Text>
-                <Text style={styles.infoValue}>{getSalesRepContact()}</Text>
-              </View>
-            )}
+            {/* Sales Rep Contact */}
+            {(() => {
+              const phone = getSalesRepContact();
+              console.log('📞 Rendering phone section:', { hasPhone: !!phone, phone });
+              if (phone) {
+                return (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Phone</Text>
+                    <Text style={styles.infoValue}>{phone}</Text>
+                  </View>
+                );
+              }
+              return null;
+            })()}
 
             {/* Customer Info */}
             {orderDetails?.customer ? (
@@ -1683,9 +1827,22 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {/* Order Reference and Date */}
             <View style={styles.orderDetailsSection}>
-              <Text style={styles.orderRef}>{displayData.posReference}</Text>
+              <Text style={styles.orderRef}>{displayData?.posReference || 'N/A'}</Text>
               <Text style={styles.orderDate}>
-                {formatSriLankanDateTime(displayData.dateOrder)}
+                {(() => {
+                  try {
+                    if (!displayData || !displayData.dateOrder) {
+                      console.warn('⚠️ No date order in displayData:', displayData);
+                      return 'Date not available';
+                    }
+                    const formatted = formatSriLankanDateTime(displayData.dateOrder);
+                    console.log('📅 Formatted date successfully:', formatted);
+                    return formatted;
+                  } catch (error) {
+                    console.error('❌ Date formatting error:', error);
+                    return 'Date error';
+                  }
+                })()}
               </Text>
             </View>
 

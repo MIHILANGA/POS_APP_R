@@ -110,6 +110,51 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                 const orderData = data.result[0];
 
+                // Fetch user/cashier phone number if user_id exists
+                let userPhone = null;
+                if (orderData.user_id || orderData.create_uid) {
+                    try {
+                        const userId = Array.isArray(orderData.create_uid) 
+                            ? orderData.create_uid[0] 
+                            : (Array.isArray(orderData.user_id) ? orderData.user_id[0] : orderData.user_id);
+                        
+                        const userPayload = {
+                            jsonrpc: '2.0',
+                            method: 'call',
+                            params: {
+                                model: 'res.users',
+                                method: 'read',
+                                args: [userId],
+                                kwargs: {
+                                    fields: ['phone', 'mobile'],
+                                },
+                            },
+                            id: new Date().getTime(),
+                        };
+
+                        const userResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.users/read`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Cookie': `session_id=${session_id}`,
+                            },
+                            body: JSON.stringify(userPayload),
+                            credentials: 'include',
+                        });
+
+                        const userData = await userResponse.json();
+                        if (!userData.error && userData.result && userData.result[0]) {
+                            userPhone = userData.result[0].mobile || userData.result[0].phone;
+                            console.log('📱 Fetched user phone:', userPhone);
+                        }
+                    } catch (error) {
+                        console.warn('⚠️ Could not fetch user phone:', error);
+                    }
+                }
+
+                // Store phone in order data
+                orderData.cashier_phone = userPhone;
+
                 // If order has lines, fetch line details
                 let fetchedOrderLines = [];
                 if (orderData.lines && orderData.lines.length > 0) {
@@ -647,21 +692,21 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         loadOrderData();
     }, [order]);
 
+// Unified Print Function - Uses existing receipt design
     const handlePrint = async () => {
         setPrinting(true);
         try {
-            console.log('🖨️ Starting HTML-based print...');
-
+            // TODO: Bluetooth printer support - BluetoothPrinterService not yet implemented
+            // For now, always use HTML print dialog
             const htmlContent = generateReceiptHTML();
-
             await RNPrint.print({
                 html: htmlContent,
                 isLandscape: false,
                 jobName: `Receipt_${order.pos_reference || order.name || 'Order'}`,
             });
+            Alert.alert('Success', 'Print dialog opened');
 
-            console.log('✅ Print dialog opened successfully');
-            Alert.alert('Success', 'Receipt printed successfully');
+            console.log('✅ Print completed successfully');
         } catch (error) {
             console.error('❌ Print error:', error);
             Alert.alert('Print Error', 'Failed to print receipt. Please try again.');
@@ -827,6 +872,11 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             ? fetchedOrderData.create_uid[1]
                             : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown')}</span>
                     </div>
+                    ${fetchedOrderData?.cashier_phone ? `
+                    <div class="info-row">
+                        <span style="font-weight: 500;">Phone</span>
+                        <span>${fetchedOrderData.cashier_phone}</span>
+                    </div>` : ''}
                     <div class="info-row">
                         <span style="font-weight: 500;">Customer</span>
                         <span>${order.partner_id && Array.isArray(order.partner_id)
@@ -838,7 +888,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                     <!-- Order Details -->
                     <div class="order-details">
-                        <div class="order-ref">${order.pos_reference || order.name}</div>
+                        <div class="order-ref">${order.pos_reference || order.name || 'N/A'}</div>
                         <div class="order-date">${formatDate(order.date_order)}</div>
                     </div>
 
@@ -1087,7 +1137,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <Text style={styles.summaryTitle}>Order Details</Text>
                     <View style={styles.summaryRow}>
                         <Text style={styles.summaryLabel}>Order #:</Text>
-                        <Text style={styles.summaryValue}>{order.pos_reference || order.name}</Text>
+                        <Text style={styles.summaryValue}>{order.pos_reference || order.name || 'N/A'}</Text>
                     </View>
                     <View style={styles.summaryRow}>
                         <Text style={styles.summaryLabel}>Date:</Text>
@@ -1166,6 +1216,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </Text>
                         </View>
 
+                        {/* Sales Officer Phone */}
+                        {fetchedOrderData?.cashier_phone && (
+                            <View style={styles.infoRow}>
+                                <Text style={styles.infoLabel}>Phone</Text>
+                                <Text style={styles.infoValue}>{fetchedOrderData.cashier_phone}</Text>
+                            </View>
+                        )}
+
                         {/* Customer Info */}
                         {order.partner_id && Array.isArray(order.partner_id) ? (
                             <View style={styles.infoRow}>
@@ -1184,7 +1242,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                         {/* Order Reference and Date */}
                         <View style={styles.orderDetailsSection}>
-                            <Text style={styles.orderRef}>{order.pos_reference || order.name}</Text>
+                            <Text style={styles.orderRef}>{order.pos_reference || order.name || 'N/A'}</Text>
                             <Text style={styles.orderDate}>
                                 {formatDate(order.date_order)}
                             </Text>
@@ -1624,9 +1682,21 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
         borderTopWidth: 1,
         borderTopColor: '#e9ecef',
+        flexDirection: 'row',
+        gap: 10,
     },
     printButton: {
+        flex: 1,
         backgroundColor: '#875A7B',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 16,
+        borderRadius: 8,
+    },
+    bluetoothPrintButton: {
+        flex: 1,
+        backgroundColor: '#2196F3',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',

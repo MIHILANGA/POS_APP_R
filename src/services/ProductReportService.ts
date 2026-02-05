@@ -340,12 +340,17 @@ class ProductReportService {
         }
       }
 
-      console.log('� Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
+      console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
+      console.log('🔍 Sample product quantities:', Object.entries(productQuantityMap).slice(0, 5).map(([id, qty]) => `${id}: ${qty}`).join(', '));
 
       // Convert to the same format as ProductScreen
       const convertedProducts = dbProducts.map((p: any) => {
         const productId = p._raw.odoo_id || p._raw.id;
         const totalQuantityFromLots = productQuantityMap[productId] || 0;
+        const originalQty = p._raw.qty_available || 0;
+        
+        // ✅ SAME LOGIC AS PRODUCTSCREEN: Use lot quantities, but fallback to original if lots are empty
+        const finalQuantity = totalQuantityFromLots > 0 ? totalQuantityFromLots : originalQty;
 
         return {
           id: productId,
@@ -354,14 +359,16 @@ class ProductReportService {
           lst_price: p._raw.lst_price || 0,
           standard_price: p._raw.standard_price || 0,
           categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-          qty_available: totalQuantityFromLots, // ✅ Same logic as ProductScreen
-          original_qty_available: p._raw.qty_available || 0,
+          qty_available: finalQuantity, // ✅ Same logic as ProductScreen with fallback
+          original_qty_available: originalQty,
           barcode: p._raw.barcode || '',
           default_code: p._raw.default_code || '',
         };
       });
 
       console.log('✅ Mobile app products loaded with correct quantities:', convertedProducts.length);
+      console.log('📊 Products with stock > 0:', convertedProducts.filter((p: any) => p.qty_available > 0).length);
+      console.log('🔍 Sample products with stock:', convertedProducts.filter((p: any) => p.qty_available > 0).slice(0, 3).map((p: any) => `${p.name}: ${p.qty_available}`).join(', '));
       return convertedProducts;
       
     } catch (error) {
@@ -536,45 +543,45 @@ class ProductReportService {
         <style>
             body {
                 font-family: 'Courier New', monospace;
-                font-size: 11px;
-                line-height: 1.3;
+                font-size: 10px;
+                line-height: 1.0;
                 margin: 0;
-                padding: 10px;
+                padding: 3px;
                 width: 80mm;
                 max-width: 80mm;
             }
             .header {
                 text-align: center;
-                margin-bottom: 15px;
+                margin-bottom: 4px;
             }
             .title {
-                font-size: 16px;
+                font-size: 14px;
                 font-weight: bold;
-                margin-bottom: 8px;
+                margin-bottom: 2px;
                 text-decoration: underline;
             }
             .sub-heading {
-                font-size: 12px;
-                margin-bottom: 4px;
+                font-size: 10px;
+                margin-bottom: 1px;
             }
             .summary {
                 border: 1px solid #000;
-                padding: 8px;
-                margin-bottom: 15px;
+                padding: 3px;
+                margin-bottom: 4px;
                 background-color: #f9f9f9;
             }
             .summary-title {
                 font-weight: bold;
-                font-size: 12px;
-                margin-bottom: 8px;
+                font-size: 11px;
+                margin-bottom: 2px;
                 text-align: center;
                 text-decoration: underline;
             }
             .summary-item {
                 display: flex;
                 justify-content: space-between;
-                margin-bottom: 3px;
-                padding: 1px 0;
+                margin-bottom: 1px;
+                padding: 0;
             }
             .summary-label {
                 font-weight: 500;
@@ -583,84 +590,85 @@ class ProductReportService {
                 font-weight: bold;
             }
             .products-section {
-                margin-top: 15px;
+                margin-top: 4px;
             }
             .section-title {
                 font-weight: bold;
-                font-size: 12px;
-                margin-bottom: 10px;
+                font-size: 11px;
+                margin-bottom: 3px;
                 text-align: center;
                 text-decoration: underline;
             }
             .product-item {
                 border-bottom: 1px dashed #888;
-                padding: 8px 0;
-                margin-bottom: 6px;
+                padding: 2px 0;
+                margin-bottom: 1px;
             }
             .product-header {
                 display: flex;
                 justify-content: space-between;
                 align-items: flex-start;
-                margin-bottom: 4px;
+                margin-bottom: 1px;
             }
             .product-name {
                 font-weight: bold;
-                font-size: 11px;
+                font-size: 10px;
                 flex: 1;
-                margin-right: 8px;
-                line-height: 1.2;
+                margin-right: 5px;
+                line-height: 1.0;
             }
             .product-code {
-                font-size: 10px;
+                font-size: 9px;
                 color: #666;
                 text-align: right;
                 white-space: nowrap;
             }
             .product-details {
-                font-size: 10px;
+                font-size: 9px;
                 color: #333;
-                margin-bottom: 4px;
+                margin-bottom: 1px;
             }
             .product-quantities {
                 display: flex;
                 justify-content: space-between;
                 flex-wrap: wrap;
-                font-size: 10px;
-                gap: 4px;
+                font-size: 9px;
+                gap: 1px;
             }
             .qty-item {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                min-width: 50px;
+                min-width: 45px;
             }
             .qty-label {
                 font-size: 9px;
-                color: #666;
-                margin-bottom: 1px;
+                color: #000;
+                margin-bottom: 0;
+                font-weight: bold;
             }
             .qty-value {
                 font-weight: bold;
-                font-size: 11px;
+                font-size: 10px;
             }
             .footer {
-                margin-top: 20px;
+                margin-top: 5px;
                 text-align: center;
-                font-size: 10px;
+                font-size: 9px;
                 color: #666;
                 border-top: 1px solid #ccc;
-                padding-top: 10px;
+                padding-top: 3px;
             }
             .category {
-                font-size: 10px;
+                font-size: 9px;
                 color: #666;
                 font-style: italic;
-                margin-bottom: 2px;
+                margin-bottom: 0;
             }
             .price-info {
-                font-size: 10px;
+                font-size: 9px;
                 color: #666;
-                margin-bottom: 4px;
+                margin-bottom: 1px;
             }
         </style>
     </head>

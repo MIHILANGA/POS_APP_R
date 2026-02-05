@@ -1520,20 +1520,22 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
+
+
   // Handle closing register with sync validation
   const handleCloseRegister = async () => {
-        // Time restriction disabled - allow closing session at any time
-        // const now = new Date();
-        // const currentHour = now.getHours();
-        // if (currentHour < 17) {
-        //   Alert.alert(
-        //     'Session Closing Restricted',
-        //     'You cannot close the session before 5:00 PM.',
-        //     [{ text: 'OK' }]
-        //   );
-        //   setClosing(false);
-        //   return;
-        // }
+        // Time restriction - allow closing session only after 5:00 PM
+        const now = new Date();
+        const currentHour = now.getHours();
+        if (currentHour < 17) {
+          Alert.alert(
+            'Session Closing Restricted',
+            'You cannot close the session before 5:00 PM.',
+            [{ text: 'OK' }]
+          );
+          setClosing(false);
+          return;
+        }
     setClosing(true);
     try {
       // 1. Check internet connection first
@@ -3094,6 +3096,16 @@ const ProductScreen = ({ route, navigation }: any) => {
               }}
             >
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              onPress={() => {
+                setShowActionModal(false);
+                navigation.navigate('PrinterSettings');
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>🖨️ Printer Settings</Text>
             </TouchableOpacity>
 
             <TouchableOpacity

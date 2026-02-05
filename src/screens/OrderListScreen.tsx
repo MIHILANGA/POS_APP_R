@@ -171,7 +171,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     amount_paid: order.amountPaid || 0,
                     amount_return: order.amountReturn || 0,
                     state: order.isSynced ? 'paid' : 'draft',
-                    date_order: order.dateOrder.toISOString(),
+                    date_order: order.dateOrder.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ''),
                     sequence_number: order.sequenceNumber,
                     note: order.note,
                     lines: [], // We can load these if needed
@@ -205,7 +205,16 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             console.log(`✅ Combined total: ${allOrders.length} orders (${syncedOrders.length} synced + ${unsyncedOrders.length} unsynced)`);
 
             // Sort by date descending (newest first)
-            allOrders.sort((a, b) => new Date(b.date_order).getTime() - new Date(a.date_order).getTime());
+            allOrders.sort((a, b) => {
+                try {
+                    const dateA = new Date(a.date_order.replace(' ', 'T') + (a.date_order.includes('Z') ? '' : 'Z'));
+                    const dateB = new Date(b.date_order.replace(' ', 'T') + (b.date_order.includes('Z') ? '' : 'Z'));
+                    return dateB.getTime() - dateA.getTime();
+                } catch (error) {
+                    console.error('Error sorting orders by date:', error);
+                    return 0;
+                }
+            });
             setOrders(allOrders);
         } catch (error) {
             console.error('Error loading orders:', error);
@@ -324,22 +333,43 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         // Apply date filter using Sri Lankan timezone
         if (filterType !== 'all') {
             filtered = filtered.filter(order => {
-                // Odoo sends dates in UTC format "2024-12-30 05:53:00"
-                // Parse as UTC by adding 'Z' to treat it correctly
-                const dateStr = order.date_order.replace(' ', 'T') + 'Z';
-                const orderDate = new Date(dateStr);
-                const orderDateMs = orderDate.getTime();
-                
-                switch (filterType) {
-                    case 'today':
-                        return orderDateMs >= dateBoundaries.todayStart.getTime() && 
-                               orderDateMs <= dateBoundaries.todayEnd.getTime();
-                    case 'week':
-                        return orderDateMs >= dateBoundaries.weekStart.getTime();
-                    case 'month':
-                        return orderDateMs >= dateBoundaries.monthStart.getTime();
-                    default:
-                        return true;
+                try {
+                    // Normalize date format to ISO for consistent parsing
+                    // Handle both "2024-12-30 05:53:00" and ISO formats
+                    let dateStr = order.date_order;
+                    
+                    // If date has space (Odoo format), convert to ISO with Z
+                    if (dateStr.includes(' ') && !dateStr.includes('T')) {
+                        dateStr = dateStr.replace(' ', 'T') + 'Z';
+                    }
+                    // If already in ISO format but missing Z, add it
+                    else if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
+                        dateStr = dateStr + 'Z';
+                    }
+                    
+                    const orderDate = new Date(dateStr);
+                    const orderDateMs = orderDate.getTime();
+                    
+                    // Check if date is valid
+                    if (isNaN(orderDateMs)) {
+                        console.warn(`Invalid date for order ${order.pos_reference}: ${order.date_order}`);
+                        return true; // Include order if date parsing fails
+                    }
+                    
+                    switch (filterType) {
+                        case 'today':
+                            return orderDateMs >= dateBoundaries.todayStart.getTime() && 
+                                   orderDateMs <= dateBoundaries.todayEnd.getTime();
+                        case 'week':
+                            return orderDateMs >= dateBoundaries.weekStart.getTime();
+                        case 'month':
+                            return orderDateMs >= dateBoundaries.monthStart.getTime();
+                        default:
+                            return true;
+                    }
+                } catch (error) {
+                    console.error(`Error parsing date for order ${order.pos_reference}:`, error);
+                    return true; // Include order if any error occurs
                 }
             });
         }

@@ -129,17 +129,17 @@ export class OrderService {
 
   async syncWithServer(): Promise<void> {
     try {
-      // Get current date and first day of month for filtering
+      // Get current date and date from 6 months ago for filtering
       const today = new Date();
-      const firstDayOfMonth = new Date(
+      const sixMonthsAgo = new Date(
         today.getFullYear(),
-        today.getMonth(),
-        1,
+        today.getMonth() - 6,
+        today.getDate(),
       );
 
       // Format dates for Odoo (YYYY-MM-DD format)
       const startDate =
-        firstDayOfMonth.toISOString().split('T')[0] + ' 00:00:00';
+        sixMonthsAgo.toISOString().split('T')[0] + ' 00:00:00';
       const endDate = today.toISOString().split('T')[0] + ' 23:59:59';
 
       // Fetch orders from server
