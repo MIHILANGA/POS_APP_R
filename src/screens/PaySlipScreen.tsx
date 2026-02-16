@@ -24,6 +24,7 @@ import { captureRef } from 'react-native-view-shot';
 import RNPrint from 'react-native-print';
 import { CompanyService } from '../services/CompanyService';
 import DirectPaymentService from '../services/DirectPaymentService';
+import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
 
 type Props = StackScreenProps<RootStackParamList, 'PaySlip'>;
 
@@ -48,6 +49,14 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     const [loading, setLoading] = useState(true);
     const [printing, setPrinting] = useState(false);
     const [paymentData, setPaymentData] = useState<PaySlipData | null>(null);
+    
+    // 🖨️ Bluetooth Printer States
+    const [showPrinterModal, setShowPrinterModal] = useState(false);
+    const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
+    const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
+    const [scanningPrinters, setScanningPrinters] = useState(false);
+    const [connectingPrinter, setConnectingPrinter] = useState(false);
+    const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
     const [companyData, setCompanyData] = useState<{
         name: string;
         address: string[];
@@ -108,9 +117,84 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         const loadData = async () => {
             await loadPaymentData();
             await loadCompanyData();
+            await loadPrinterStatus();
         };
         loadData();
     }, [loadPaymentData]);
+    
+    // 🖨️ Load printer status
+    const loadPrinterStatus = async () => {
+        try {
+            const status = await bluetoothPrinterService.getPrinterStatus();
+            setPrinterStatus(status);
+            
+            if (!status.isConnected) {
+                await bluetoothPrinterService.autoConnect();
+                const newStatus = await bluetoothPrinterService.getPrinterStatus();
+                setPrinterStatus(newStatus);
+            }
+        } catch (error) {
+            console.error('❌ Error loading printer status:', error);
+        }
+    };
+    
+    // 🖨️ Scan for Bluetooth printers
+    const handleScanPrinters = async () => {
+        setScanningPrinters(true);
+        try {
+            const printers = await bluetoothPrinterService.scanDevices();
+            setAvailablePrinters(printers);
+            if (printers.length === 0) {
+                Alert.alert('No Printers Found', 'Make sure your Bluetooth printer is turned on and in pairing mode.');
+            }
+        } catch (error) {
+            console.error('❌ Error scanning printers:', error);
+            Alert.alert('Scan Error', 'Failed to scan for printers. Please try again.');
+        } finally {
+            setScanningPrinters(false);
+        }
+    };
+    
+    // 🖨️ Connect to a printer
+    const handleConnectPrinter = async (printer: BluetoothPrinter) => {
+        setConnectingPrinter(true);
+        try {
+            const success = await bluetoothPrinterService.connectPrinter(printer);
+            if (success) {
+                const status = await bluetoothPrinterService.getPrinterStatus();
+                setPrinterStatus(status);
+                Alert.alert('Success', `Connected to ${printer.name}`);
+            }
+        } catch (error) {
+            console.error('❌ Error connecting to printer:', error);
+            Alert.alert('Connection Error', 'Failed to connect to printer.');
+        } finally {
+            setConnectingPrinter(false);
+        }
+    };
+    
+    // 🖨️ Disconnect printer
+    const handleDisconnectPrinter = async () => {
+        try {
+            await bluetoothPrinterService.disconnectPrinter();
+            const status = await bluetoothPrinterService.getPrinterStatus();
+            setPrinterStatus(status);
+            Alert.alert('Disconnected', 'Printer disconnected successfully');
+        } catch (error) {
+            console.error('❌ Error disconnecting printer:', error);
+        }
+    };
+    
+    // 🖨️ Test print
+    const handleTestPrint = async () => {
+        try {
+            await bluetoothPrinterService.testPrint();
+            Alert.alert('Test Print', 'Test page sent to printer');
+        } catch (error) {
+            console.error('❌ Test print error:', error);
+            Alert.alert('Test Print Error', 'Failed to send test print.');
+        }
+    };
 
     const loadCompanyData = async () => {
         try {
@@ -172,7 +256,8 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             .company-address {
               text-align: center;
               font-size: 12px;
-              margin-bottom: 3px;
+              margin-bottom: 0;
+              line-height: 1.2;
             }
             .company-details {
               text-align: center;
@@ -242,10 +327,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="receipt">
             ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
             <div class="company-name">${companyData?.name || 'Your Company Name'}</div>
-            ${companyData?.address && companyData.address.length > 0 ? `
-              <div class="company-address">${companyData.address.slice(0, Math.ceil(companyData.address.length / 2)).join(', ')}</div>
-              ${companyData.address.length > 1 ? `<div class="company-address">${companyData.address.slice(Math.ceil(companyData.address.length / 2)).join(', ')}</div>` : ''}
-            ` : '<div class="company-address">Your Company Address</div>'}
+            ${companyData?.address && companyData.address.length > 0 
+              ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="company-address">${line.trim()}</div>`).join('')
+              : '<div class="company-address">Your Company Address</div>'}
             ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
             ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@company.com</div>'}
             
@@ -321,6 +405,74 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             setPrinting(false);
         }
     };
+    
+    // 🖨️ Print via Bluetooth
+    const handleBluetoothPrint = async () => {
+        setBluetoothPrinting(true);
+        try {
+            const status = await bluetoothPrinterService.getPrinterStatus();
+            if (!status.isConnected) {
+                Alert.alert(
+                    'Printer Not Connected',
+                    'Please connect to a Bluetooth printer first.\n\nTap "Printer Settings" to connect.',
+                    [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Settings', onPress: () => setShowPrinterModal(true) }
+                    ]
+                );
+                setBluetoothPrinting(false);
+                return;
+            }
+
+            if (!paymentData || !companyData) {
+                Alert.alert('Error', 'Payment data not available');
+                setBluetoothPrinting(false);
+                return;
+            }
+
+            console.log('🖨️ Printing pay slip to Bluetooth printer...');
+
+            const receiptData = {
+                companyName: companyData?.name || 'Company Name',
+                companyAddress: companyData?.address?.join(', '),
+                companyPhone: companyData?.phone || undefined,
+                companyEmail: companyData?.email || undefined,
+                companyWebsite: companyData?.website || undefined,
+                orderNumber: paymentData.reference,
+                orderDate: new Date(paymentData.paymentDate).toLocaleDateString() + ' ' + new Date(paymentData.paymentDate).toLocaleTimeString(),
+                cashierName: paymentData.userName,
+                cashierPhone: undefined,
+                customerName: paymentData.customerName,
+                items: [{
+                    name: `Payment - ${paymentData.paymentMethodName}`,
+                    quantity: 1,
+                    price: paymentData.amount,
+                    total: paymentData.amount,
+                    isFreeItem: false,
+                    hideQuantityLine: true,
+                    lot_name: paymentData.journalName || undefined,
+                }],
+                subtotal: paymentData.amount,
+                total: paymentData.amount,
+                payments: [{
+                    methodName: paymentData.paymentMethodName,
+                    amount: paymentData.amount,
+                    methodType: 'payment',
+                }],
+            };
+
+            const success = await bluetoothPrinterService.printReceipt(receiptData);
+            
+            if (success) {
+                Alert.alert('Print Successful', 'Pay slip printed successfully');
+            }
+        } catch (error) {
+            console.error('❌ Bluetooth print error:', error);
+            Alert.alert('Print Error', 'Failed to print via Bluetooth. Please try again.');
+        } finally {
+            setBluetoothPrinting(false);
+        }
+    };
 
     const handleShare = async () => {
         try {
@@ -391,9 +543,20 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                     <ArrowLeftIcon width={24} height={24} color="#fff" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Pay Slip</Text>
-                <TouchableOpacity style={styles.headerButton} onPress={handleShare}>
-                    <ShareIcon width={24} height={24} color="#fff" />
-                </TouchableOpacity>
+                <View style={styles.headerRightButtons}>
+                    <TouchableOpacity 
+                        style={[styles.headerButton, styles.printerButton]} 
+                        onPress={() => setShowPrinterModal(true)}
+                    >
+                        <PrintIcon width={24} height={24} color="#fff" />
+                        {printerStatus.isConnected && (
+                            <View style={styles.printerConnectedDot} />
+                        )}
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.headerButton} onPress={handleShare}>
+                        <ShareIcon width={24} height={24} color="#fff" />
+                    </TouchableOpacity>
+                </View>
             </View>
 
             <ScrollView 
@@ -524,10 +687,109 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                         <PrintIcon width={20} height={20} color="#fff" />
                     )}
                     <Text style={styles.printButtonText}>
-                        {printing ? 'Printing...' : 'Print Pay Slip'}
+                        {printing ? 'Printing...' : 'Print (HTML)'}
+                    </Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity
+                    style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
+                    onPress={handleBluetoothPrint}
+                    disabled={bluetoothPrinting}
+                >
+                    {bluetoothPrinting ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                        <PrintIcon width={20} height={20} color="#fff" />
+                    )}
+                    <Text style={styles.printButtonText}>
+                        {bluetoothPrinting ? 'Printing...' : 'Bluetooth Print'}
                     </Text>
                 </TouchableOpacity>
             </View>
+            
+            {/* Printer Settings Modal */}
+            {showPrinterModal && (
+                <View style={styles.printerModalOverlay}>
+                    <View style={styles.printerModal}>
+                        <View style={styles.printerModalHeader}>
+                            <Text style={styles.printerModalTitle}>Printer Settings</Text>
+                            <TouchableOpacity onPress={() => setShowPrinterModal(false)}>
+                                <Text style={styles.closeModalButton}>×</Text>
+                            </TouchableOpacity>
+                        </View>
+                        
+                        {/* Printer Status */}
+                        <View style={styles.printerStatusSection}>
+                            <Text style={styles.sectionTitle}>Printer Status</Text>
+                            {printerStatus.isConnected ? (
+                                <View style={styles.connectedPrinterInfo}>
+                                    <Text style={styles.connectedPrinterText}>Connected to:</Text>
+                                    <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
+                                    <View style={styles.printerActions}>
+                                        <TouchableOpacity style={styles.testPrintButton} onPress={handleTestPrint}>
+                                            <Text style={styles.testPrintButtonText}>Test Print</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity style={styles.disconnectButton} onPress={handleDisconnectPrinter}>
+                                            <Text style={styles.disconnectButtonText}>Disconnect</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            ) : (
+                                <Text style={styles.notConnectedText}>No printer connected</Text>
+                            )}
+                        </View>
+                        
+                        {/* Available Printers */}
+                        <View style={styles.availablePrintersSection}>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>Available Printers</Text>
+                                <TouchableOpacity 
+                                    style={styles.scanButton} 
+                                    onPress={handleScanPrinters}
+                                    disabled={scanningPrinters}
+                                >
+                                    <Text style={styles.scanButtonText}>
+                                        {scanningPrinters ? 'Scanning...' : 'Scan'}
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                            <ScrollView style={styles.printerList}>
+                                {availablePrinters.length === 0 ? (
+                                    <Text style={styles.noPrintersText}>No printers found. Tap "Scan" to search.</Text>
+                                ) : (
+                                    availablePrinters.map((printer, index) => (
+                                        <TouchableOpacity
+                                            key={index}
+                                            style={styles.printerItem}
+                                            onPress={() => handleConnectPrinter(printer)}
+                                            disabled={connectingPrinter}
+                                        >
+                                            <View>
+                                                <Text style={styles.printerItemName}>{printer.name}</Text>
+                                                <Text style={styles.printerItemAddress}>{printer.address}</Text>
+                                            </View>
+                                            <Text style={styles.connectText}>
+                                                {connectingPrinter ? 'Connecting...' : 'Connect'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))
+                                )}
+                            </ScrollView>
+                        </View>
+                        
+                        {/* Instructions */}
+                        <View style={styles.instructionsSection}>
+                            <Text style={styles.instructionsTitle}>Instructions:</Text>
+                            <Text style={styles.instructionsText}>
+                                1. Turn on your Bluetooth printer{"\n"}
+                                2. Tap "Scan" to find available printers{"\n"}
+                                3. Tap on a printer to connect{"\n"}
+                                4. Use "Test Print" to verify connection
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            )}
         </SafeAreaView>
     );
 };
@@ -553,6 +815,25 @@ const styles = StyleSheet.create({
     },
     headerButton: {
         padding: 8,
+    },
+    headerRightButtons: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    printerButton: {
+        position: 'relative',
+    },
+    printerConnectedDot: {
+        position: 'absolute',
+        top: 4,
+        right: 4,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: '#28a745',
+        borderWidth: 1,
+        borderColor: 'white',
     },
     headerTitle: {
         color: '#fff',
@@ -739,9 +1020,23 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
         borderTopWidth: 1,
         borderTopColor: '#ddd',
+        flexDirection: 'row',
+        gap: 10,
     },
     printButton: {
+        flex: 1,
         backgroundColor: '#875A7B',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 15,
+        borderRadius: 8,
+        gap: 10,
+        marginRight: 8,
+    },
+    bluetoothPrintButton: {
+        flex: 1,
+        backgroundColor: '#2196f3',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -756,6 +1051,192 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 16,
         fontWeight: 'bold',
+    },
+    printerModalOverlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        zIndex: 1000,
+    },
+    printerModal: {
+        backgroundColor: 'white',
+        borderRadius: 12,
+        padding: 20,
+        width: '90%',
+        maxHeight: '80%',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
+        elevation: 5,
+    },
+    printerModalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 20,
+        borderBottomWidth: 1,
+        borderBottomColor: '#e0e0e0',
+        paddingBottom: 12,
+    },
+    printerModalTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#875A7B',
+    },
+    closeModalButton: {
+        fontSize: 28,
+        color: '#666',
+        fontWeight: 'bold',
+        paddingHorizontal: 8,
+    },
+    printerStatusSection: {
+        marginBottom: 20,
+    },
+    sectionTitle: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#333',
+        marginBottom: 12,
+    },
+    connectedPrinterInfo: {
+        padding: 12,
+        backgroundColor: '#d4edda',
+        borderRadius: 6,
+        borderLeftWidth: 4,
+        borderLeftColor: '#28a745',
+    },
+    connectedPrinterText: {
+        fontSize: 14,
+        color: '#155724',
+        fontWeight: '600',
+        marginBottom: 4,
+    },
+    printerNameText: {
+        fontSize: 15,
+        color: '#155724',
+        fontWeight: 'bold',
+        marginBottom: 12,
+    },
+    notConnectedText: {
+        fontSize: 14,
+        color: '#721c24',
+        padding: 12,
+        backgroundColor: '#f8d7da',
+        borderRadius: 6,
+        borderLeftWidth: 4,
+        borderLeftColor: '#dc3545',
+    },
+    printerActions: {
+        flexDirection: 'row',
+        gap: 10,
+    },
+    testPrintButton: {
+        flex: 1,
+        backgroundColor: '#875A7B',
+        padding: 10,
+        borderRadius: 6,
+        alignItems: 'center',
+    },
+    testPrintButtonText: {
+        color: 'white',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    disconnectButton: {
+        flex: 1,
+        backgroundColor: '#dc3545',
+        padding: 10,
+        borderRadius: 6,
+        alignItems: 'center',
+    },
+    disconnectButtonText: {
+        color: 'white',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    availablePrintersSection: {
+        marginBottom: 20,
+    },
+    sectionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 12,
+    },
+    scanButton: {
+        backgroundColor: '#875A7B',
+        paddingVertical: 8,
+        paddingHorizontal: 16,
+        borderRadius: 6,
+    },
+    scanButtonText: {
+        color: 'white',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    printerList: {
+        maxHeight: 200,
+        borderWidth: 1,
+        borderColor: '#e0e0e0',
+        borderRadius: 6,
+        padding: 8,
+    },
+    noPrintersText: {
+        fontSize: 14,
+        color: '#666',
+        textAlign: 'center',
+        padding: 20,
+        fontStyle: 'italic',
+    },
+    printerItem: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 12,
+        marginBottom: 8,
+        backgroundColor: '#f8f9fa',
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: '#e0e0e0',
+    },
+    printerItemName: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#333',
+        marginBottom: 4,
+    },
+    printerItemAddress: {
+        fontSize: 13,
+        color: '#666',
+    },
+    connectText: {
+        fontSize: 14,
+        color: '#875A7B',
+        fontWeight: '600',
+    },
+    instructionsSection: {
+        padding: 12,
+        backgroundColor: '#e7f3ff',
+        borderRadius: 6,
+        borderLeftWidth: 4,
+        borderLeftColor: '#2196F3',
+    },
+    instructionsTitle: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#0d47a1',
+        marginBottom: 8,
+    },
+    instructionsText: {
+        fontSize: 13,
+        color: '#1565c0',
+        lineHeight: 20,
     },
 });
 

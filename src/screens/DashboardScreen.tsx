@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, Platform } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo, clearOrder } from '../store/orderSlice';
+import { setCurrentItems, setSessionInfo, selectCurrentItems, selectSessionInfo } from '../store/orderSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import OrderService from '../services/OrderService';
 import DashboardStatsService, { DashboardStats } from '../services/DashboardStatsService';
@@ -26,8 +26,10 @@ import { OrderReferenceService } from '../services/OrderReferenceService';
 import FreeIssueService from '../services/FreeIssueService';
 import PricelistService from '../services/PricelistService';
 import DataAvailabilityService from '../services/DataAvailabilityService';
-import CustomerService from '../services/CustomerService';
-import database from '../database';
+import { formatSriLankanDateTime } from '../utils/dateUtils';
+import { CompanyService } from '../services/CompanyService';
+import { EmployeeService } from '../services/EmployeeService';
+import { JournalService } from '../services/JournalService';
 
 
 
@@ -93,6 +95,9 @@ const DashboardScreen = ({ navigation }: any) => {
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
+  
+  // Use ref to track if auto-navigation has already been attempted
+  const autoNavigationAttempted = useRef(false);
 
   // Use memoized selectors
   const currentItems = useSelector(selectCurrentItems);
@@ -189,13 +194,14 @@ const DashboardScreen = ({ navigation }: any) => {
           const sessionInfo = JSON.parse(savedSessionInfo);
           dispatch(setSessionInfo(sessionInfo));
 
-          // If we have items and session info, navigate to ProductScreen
-          if (savedItems && sessionInfo.sessionId && sessionInfo.register) {
-            navigation.replace('Product', {
-              sessionId: sessionInfo.sessionId,
-              register: sessionInfo.register,
-            });
-          }
+          // 🔒 DISABLED: Auto-navigation to ProductScreen
+          // User must click "Continue Session" or "New Session" button to navigate
+          // if (savedItems && sessionInfo.sessionId && sessionInfo.register) {
+          //   navigation.replace('Product', {
+          //     sessionId: sessionInfo.sessionId,
+          //     register: sessionInfo.register,
+          //   });
+          // }
         }
 
         // 🆕 Fetch and store pricelists when dashboard loads
@@ -342,6 +348,33 @@ const DashboardScreen = ({ navigation }: any) => {
   const handleRegisterAction = async (register: any) => {
     setActioning(register.id);
     try {
+      // Check network quality before starting session
+      const netInfo = await NetInfo.fetch();
+      const connectionType = netInfo.type;
+      const effectiveType = (netInfo.details as any)?.cellularGeneration;
+      
+      // Block session start if connection is poor (2G or unknown cellular)
+      if (connectionType === 'cellular') {
+        if (effectiveType === '2g' || !effectiveType) {
+          Alert.alert(
+            'Poor Network Connection',
+            'Session cannot be started with 2G or weak signal. Please ensure you have at least 3G, 4G, or 5G connection to properly sync products, customers, payment methods, and session details.',
+            [{ text: 'OK' }]
+          );
+          setActioning(null);
+          return;
+        }
+        console.log('✅ Network quality check passed:', effectiveType);
+      } else if (connectionType === 'none' || connectionType === 'unknown') {
+        Alert.alert(
+          'No Internet Connection',
+          'Session cannot be started without internet connection. Please connect to mobile data (3G+) or WiFi to sync data properly.',
+          [{ text: 'OK' }]
+        );
+        setActioning(null);
+        return;
+      }
+      
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
 
@@ -353,7 +386,7 @@ const DashboardScreen = ({ navigation }: any) => {
       await AsyncStorage.setItem('config_id', register.id.toString());
 
       // Store the session_route_id if available
-      if (register.session_route_id) {
+      if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
         console.log('✅ Stored session_route_id:', register.session_route_id[0]);
       } else {
@@ -466,6 +499,19 @@ const DashboardScreen = ({ navigation }: any) => {
 
       // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
       console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      
+      // Clear blocked customers from previous session before setting new session
+      try {
+        const previousSessionId = await AsyncStorage.getItem('pos_session_id');
+        if (previousSessionId && previousSessionId !== sessionId.toString()) {
+          console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+          const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+          await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
+        }
+      } catch (error) {
+        console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+      }
+      
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
       
       // �🚀 ALWAYS LOAD FRESH DATA FROM SERVER FOR NEW SESSION
@@ -512,6 +558,37 @@ const DashboardScreen = ({ navigation }: any) => {
     setActioning(pendingSession.register.id);
 
     try {
+      // Check network quality before proceeding
+      const netInfo = await NetInfo.fetch();
+      const connectionType = netInfo.type;
+      const effectiveType = (netInfo.details as any)?.cellularGeneration;
+      
+      // Block session start if connection is poor (2G or unknown cellular)
+      if (connectionType === 'cellular') {
+        if (effectiveType === '2g' || !effectiveType) {
+          Alert.alert(
+            'Poor Network Connection',
+            'Session cannot be started with 2G or weak signal. Please ensure you have at least 3G, 4G, or 5G connection to properly sync products, customers, payment methods, and session details.',
+            [{ text: 'OK' }]
+          );
+          setActioning(null);
+          setPendingSession(null);
+          setShowCashModal(true); // Show modal again so user can retry
+          return;
+        }
+        console.log('✅ Network quality check passed:', effectiveType);
+      } else if (connectionType === 'none' || connectionType === 'unknown') {
+        Alert.alert(
+          'No Internet Connection',
+          'Session cannot be started without internet connection. Please connect to mobile data (3G+) or WiFi to sync data properly.',
+          [{ text: 'OK' }]
+        );
+        setActioning(null);
+        setPendingSession(null);
+        setShowCashModal(true); // Show modal again so user can retry
+        return;
+      }
+      
       const { serverAddress, session_id } = await getSessionInfo();
       const { sessionId, register } = pendingSession;
 
@@ -583,6 +660,19 @@ const DashboardScreen = ({ navigation }: any) => {
 
       // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
       console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      
+      // Clear blocked customers from previous session before setting new session
+      try {
+        const previousSessionId = await AsyncStorage.getItem('pos_session_id');
+        if (previousSessionId && previousSessionId !== sessionId.toString()) {
+          console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+          const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+          await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
+        }
+      } catch (error) {
+        console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+      }
+      
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
       
       // �🚀 LOAD ALL ESSENTIAL DATA FROM SERVER (Fresh data for new session)
@@ -785,266 +875,245 @@ const DashboardScreen = ({ navigation }: any) => {
     }, [onRefresh])
   );
 
-  // � AUTO-NAVIGATION: DISABLED - User must manually continue session
-  // useEffect(() => {
-  //   const checkAutoNavigation = async () => {
-  //     try {
-  //       console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
-  //       
-  //       // Show loading during auto-navigation check
-  //       setLoading(true);
-  //       setLoadingMessage('Checking for active session...');
-  //       
-  //       // Check network status first
-  //       const netInfo = await NetInfo.fetch();
-  //       console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
-  //       
-  //       if (netInfo.isConnected && registers.length > 0) {
-  //         // ONLINE: Use fetched registers data
-  //         console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
-  //         
-  //         const openedRegister = registers.find(register => 
-  //           register.current_session_id && 
-  //           register.current_session_state === 'opened'
-  //         );
-  //         
-  //         if (openedRegister) {
-  //           console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
-  //             registerName: openedRegister.name,
-  //             sessionId: openedRegister.current_session_id[0],
-  //             sessionState: openedRegister.current_session_state
-  //           });
-  //           
-  //           // Store session info in Redux
-  //           const sessionInfo = {
-  //             sessionId: openedRegister.current_session_id[0].toString(),
-  //             register: openedRegister
-  //           };
-  //           dispatch(setSessionInfo(sessionInfo));
-  //           
-  //           const hasLocalData = await DataAvailabilityService.hasMinimumData();
-  //           
-  //           if (hasLocalData) {
-  //             console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
-  //             setLoadingMessage('Verifying payment methods...');
-  //             
-  //             // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
-  //             (async () => {
-  //               try {
-  //                 const sessionIdNum = openedRegister.current_session_id[0];
-  //                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-  //                 console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
-  //               } catch (paymentError) {
-  //                 console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
-  //               }
-  //               
-  //               setLoadingMessage('Navigating to POS...');
-  //               
-  //               // Small delay to show the navigation message
-  //               setTimeout(() => {
-  //                 navigation.navigate('Product', {
-  //                   sessionId: openedRegister.current_session_id[0],
-  //                   register: openedRegister,
-  //                 });
-  //               }, 500);
-  //             })();
-  //           } else {
-  //             console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
-  //           }
-  //         } else {
-  //           console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
-  //           setLoading(false);
-  //           setLoadingMessage('');
-  //         }
-  //       } else {
-  //         // OFFLINE: Check saved session info from AsyncStorage/Redux
-  //         console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
-  //         
-  //         // Try to get saved session from Redux first
-  //         const savedSessionInfo = savedSession;
-  //         let sessionToUse = null;
-  //         
-  //         if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
-  //           console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
-  //             sessionId: savedSessionInfo.sessionId,
-  //             registerName: savedSessionInfo.register?.name
-  //           });
-  //           sessionToUse = savedSessionInfo;
-  //         } else {
-  //           // Try to get session info from AsyncStorage as fallback
-  //           console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
-  //           
-  //           const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
-  //             AsyncStorage.getItem('pos_session_id'),
-  //             AsyncStorage.getItem('config_id'),
-  //             AsyncStorage.getItem('session_route_id')
-  //           ]);
-  //           
-  //           if (storedSessionId && storedConfigId) {
-  //             console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
-  //               sessionId: storedSessionId,
-  //               configId: storedConfigId,
-  //               routeId: storedSessionRouteId
-  //             });
-  //             
-  //             // Create minimal register object from stored data
-  //             const mockRegister = {
-  //               id: parseInt(storedConfigId),
-  //               name: 'Saved Session',
-  //               current_session_id: [parseInt(storedSessionId), `POS/${storedSessionId}`],
-  //               current_session_state: 'opened', // Assume opened since it was saved
-  //               cash_control: false,
-  //               session_route_id: storedSessionRouteId ? [parseInt(storedSessionRouteId), 'Saved Route'] : false
-  //             };
-  //             
-  //             sessionToUse = {
-  //               sessionId: storedSessionId,
-  //               register: mockRegister
-  //             };
-  //             
-  //             // Store in Redux for future use
-  //             dispatch(setSessionInfo(sessionToUse));
-  //           }
-  //         }
-  //         
-  //         if (sessionToUse) {
-  //           const hasLocalData = await DataAvailabilityService.hasMinimumData();
-  //           
-  //           console.log('📊 AUTO-NAVIGATION: Offline status check:', {
-  //             hasSession: !!sessionToUse,
-  //             hasLocalData: hasLocalData,
-  //             sessionId: sessionToUse.sessionId
-  //           });
-  //           
-  //           if (hasLocalData) {
-  //             console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
-  //             setLoadingMessage('Verifying offline payment methods...');
-  //             
-  //             // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
-  //             (async () => {
-  //               try {
-  //                 const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
-  //                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-  //                 console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
-  //               } catch (paymentError) {
-  //                 console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
-  //               }
-  //               
-  //               setLoadingMessage('Navigating to POS...');
-  //               
-  //               // Small delay to show the navigation message
-  //               setTimeout(() => {
-  //                 navigation.navigate('Product', {
-  //                   sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
-  //                   register: sessionToUse.register,
-  //                 });
-  //               }, 500);
-  //             })();
-  //           } else {
-  //             console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
-  //             setLoading(false);
-  //             setLoadingMessage('');
-  //           }
-  //         } else {
-  //           console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
-  //           setLoading(false);
-  //           setLoadingMessage('');
-  //         }
-  //       }
-  //     } catch (error) {
-  //       console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
-  //       setLoading(false);
-  //       setLoadingMessage('');
-  //     }
-  //   };
-  //   
-  //   // Run check after initial load
-  //   if (!loading && !refreshing) {
-  //     // Add small delay to ensure UI is ready
-  //     const timeoutId = setTimeout(() => {
-  //       checkAutoNavigation();
-  //     }, 1500); // Slightly longer delay for offline scenarios
-  //     
-  //     return () => clearTimeout(timeoutId);
-  //   }
-  // }, [registers, loading, refreshing, savedSession, navigation, dispatch]);
+  // � DISABLED: Auto-navigation check
+  // User must manually click "Continue Session" or "New Session" button
+  /*
+  useEffect(() => {
+    const checkAutoNavigation = async () => {
+      // Prevent repeated checks
+      if (autoNavigationAttempted.current) {
+        console.log('🚫 AUTO-NAVIGATION: Already attempted, skipping...');
+        return;
+      }
+      
+      try {
+        autoNavigationAttempted.current = true;
+        console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
+        
+        // Show loading during auto-navigation check
+        setLoading(true);
+        setLoadingMessage('Checking for active session...');
+        
+        // Check network status first
+        const netInfo = await NetInfo.fetch();
+        console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
+        
+        if (netInfo.isConnected && registers.length > 0) {
+          // ONLINE: Use fetched registers data
+          console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
+          
+          const openedRegister = registers.find(register => 
+            register.current_session_id && 
+            register.current_session_state === 'opened'
+          );
+          
+          if (openedRegister) {
+            console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
+              registerName: openedRegister.name,
+              sessionId: openedRegister.current_session_id[0],
+              sessionState: openedRegister.current_session_state
+            });
+            
+            // Store session info in Redux
+            const sessionInfo = {
+              sessionId: openedRegister.current_session_id[0].toString(),
+              register: openedRegister
+            };
+            dispatch(setSessionInfo(sessionInfo));
+            
+            const hasLocalData = await DataAvailabilityService.hasMinimumData();
+            
+            if (hasLocalData) {
+              console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
+              setLoadingMessage('Verifying payment methods...');
+              
+              // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
+              try {
+                const sessionIdNum = openedRegister.current_session_id[0];
+                const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
+              } catch (paymentError) {
+                console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
+              }
+              
+              setLoadingMessage('Navigating to POS...');
+              
+              // Small delay to show the navigation message
+              setTimeout(() => {
+                setLoading(false);
+                navigation.navigate('Product', {
+                  sessionId: openedRegister.current_session_id[0],
+                  register: openedRegister,
+                });
+              }, 500);
+            } else {
+              console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
+              setLoading(false);
+              setLoadingMessage('');
+            }
+          } else {
+            console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
+            setLoading(false);
+            setLoadingMessage('');
+          }
+        } else {
+          // OFFLINE: Check saved session info from AsyncStorage/Redux
+          console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
+          
+          // Try to get saved session from Redux first
+          const savedSessionInfo = savedSession;
+          let sessionToUse = null;
+          
+          if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
+            console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
+              sessionId: savedSessionInfo.sessionId,
+              registerName: savedSessionInfo.register?.name
+            });
+            sessionToUse = savedSessionInfo;
+          } else {
+            // Try to get session info from AsyncStorage as fallback
+            console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
+            
+            const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
+              AsyncStorage.getItem('pos_session_id'),
+              AsyncStorage.getItem('config_id'),
+              AsyncStorage.getItem('session_route_id')
+            ]);
+            
+            if (storedSessionId && storedConfigId) {
+              console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
+                sessionId: storedSessionId,
+                configId: storedConfigId,
+                routeId: storedSessionRouteId
+              });
+              
+              // Create minimal register object from stored data
+              const mockRegister = {
+                id: parseInt(storedConfigId),
+                name: 'Saved Session',
+                current_session_id: [parseInt(storedSessionId), `POS/${storedSessionId}`],
+                current_session_state: 'opened', // Assume opened since it was saved
+                cash_control: false,
+                session_route_id: storedSessionRouteId ? [parseInt(storedSessionRouteId), 'Saved Route'] : false
+              };
+              
+              sessionToUse = {
+                sessionId: storedSessionId,
+                register: mockRegister
+              };
+              
+              // Store in Redux for future use
+              dispatch(setSessionInfo(sessionToUse));
+            }
+          }
+          
+          if (sessionToUse) {
+            const hasLocalData = await DataAvailabilityService.hasMinimumData();
+            
+            console.log('📊 AUTO-NAVIGATION: Offline status check:', {
+              hasSession: !!sessionToUse,
+              hasLocalData: hasLocalData,
+              sessionId: sessionToUse.sessionId
+            });
+            
+            if (hasLocalData) {
+              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
+              setLoadingMessage('Verifying offline payment methods...');
+              
+              // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
+              try {
+                const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
+                const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
+              } catch (paymentError) {
+                console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
+              }
+              
+              setLoadingMessage('Navigating to POS...');
+              
+              // Small delay to show the navigation message
+              setTimeout(() => {
+                setLoading(false);
+                navigation.navigate('Product', {
+                  sessionId: sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0,
+                  register: sessionToUse.register,
+                });
+              }, 500);
+            } else {
+              console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
+              setLoading(false);
+              setLoadingMessage('');
+            }
+          } else {
+            console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
+            setLoading(false);
+            setLoadingMessage('');
+          }
+        }
+      } catch (error) {
+        console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
+        setLoading(false);
+        setLoadingMessage('');
+      }
+    };
+    
+    // Run check after initial load and when registers are available
+    // Only run once by checking registers length as the trigger
+    if (registers.length > 0 || savedSession) {
+      // Add small delay to ensure UI is ready
+      const timeoutId = setTimeout(() => {
+        checkAutoNavigation();
+      }, 1500);
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [registers, savedSession, navigation, dispatch]); // Removed 'loading' and 'refreshing' from dependencies
+  */
 
   const handleLogout = async () => {
     try {
-      console.log('🚪 Starting logout process - clearing all data...');
-      
-      // 1. Clear all AsyncStorage data
-      console.log('🗑️ Clearing AsyncStorage...');
-      const allKeys = await AsyncStorage.getAllKeys();
-      await AsyncStorage.multiRemove(allKeys);
-      console.log(`✅ Cleared ${allKeys.length} items from AsyncStorage`);
+      setLoading(true);
+      setLoadingMessage('Clearing cached data...');
 
-      // 2. Clear all WatermelonDB data
-      if (database) {
-        console.log('🗑️ Clearing WatermelonDB...');
-        try {
-          await database.write(async () => {
-            // Get all collections
-            const productsCollection = database.collections.get('products');
-            const lotsCollection = database.collections.get('product_lots');
-            const customersCollection = database.collections.get('customers');
-            const ordersCollection = database.collections.get('orders');
-            const orderLinesCollection = database.collections.get('order_lines');
-            const paymentsCollection = database.collections.get('payments');
-            const pricelistsCollection = database.collections.get('pricelists');
-            const pricelistItemsCollection = database.collections.get('pricelist_items');
+      const keysToRemove = [
+        'username',
+        'user_id',
+        'company_id',
+        'session_id',
+        'password',
+        'employee_profile',
+        'company_details',
+        'config_id',
+        'pos_session_id',
+        'session_route_id',
+        'lastServerAddress',
+        'lastDatabase',
+        'lastOrderSync',
+        '@pos_orders',
+        'currentOrderItems',
+        'currentSessionInfo',
+        'auto_sync_enabled',
+        'manual_offline_mode',
+        'serverHistory',
+        'usernameHistory',
+      ];
 
-            // Fetch all records
-            const [products, lots, customers, orders, orderLines, payments, pricelists, pricelistItems] = await Promise.all([
-              productsCollection.query().fetch(),
-              lotsCollection.query().fetch(),
-              customersCollection.query().fetch(),
-              ordersCollection.query().fetch(),
-              orderLinesCollection.query().fetch(),
-              paymentsCollection.query().fetch(),
-              pricelistsCollection.query().fetch(),
-              pricelistItemsCollection.query().fetch(),
-            ]);
+      await AsyncStorage.multiRemove(keysToRemove);
 
-            // Prepare all delete operations
-            const deleteOperations = [
-              ...products.map(item => item.prepareDestroyPermanently()),
-              ...lots.map(item => item.prepareDestroyPermanently()),
-              ...customers.map(item => item.prepareDestroyPermanently()),
-              ...orders.map(item => item.prepareDestroyPermanently()),
-              ...orderLines.map(item => item.prepareDestroyPermanently()),
-              ...payments.map(item => item.prepareDestroyPermanently()),
-              ...pricelists.map(item => item.prepareDestroyPermanently()),
-              ...pricelistItems.map(item => item.prepareDestroyPermanently()),
-            ];
+      await Promise.all([
+        CompanyService.clearCompanyData().catch(() => {}),
+        EmployeeService.clearEmployeeProfile().catch(() => {}),
+        JournalService.clearPaymentData().catch(() => {}),
+      ]);
 
-            // Execute batch delete
-            if (deleteOperations.length > 0) {
-              await database.batch(deleteOperations);
-            }
-
-            console.log(`✅ Cleared ${deleteOperations.length} records from WatermelonDB`);
-          });
-        } catch (dbError) {
-          console.warn('⚠️ Error clearing WatermelonDB:', dbError);
-        }
-      } else {
-        console.log('ℹ️ Database not available, skipping WatermelonDB cleanup');
-      }
-
-      // 3. Clear Redux state
-      console.log('🗑️ Clearing Redux state...');
-      dispatch(clearOrder());
-      dispatch(logout());
-
-      console.log('✅ Logout complete - all data cleared');
-      
-      Alert.alert('Logged Out', 'All app data has been cleared successfully.');
+      dispatch(setCurrentItems([]));
     } catch (error) {
-      console.error('❌ Error during logout:', error);
-      // Still perform basic logout even if cleanup fails
+      console.warn('Logout cleanup failed:', error);
+    } finally {
+      setLoading(false);
+      setLoadingMessage('');
       dispatch(logout());
-      Alert.alert('Logged Out', 'Logged out but some data may not have been cleared.');
+      navigation.replace('Login');
     }
   };
 
@@ -1080,17 +1149,6 @@ const DashboardScreen = ({ navigation }: any) => {
       console.log('💰 Loading pricelists...');
       await fetchAndStorePricelists();
 
-      // Load customer outstanding balances
-      setLoadingMessage('Syncing customer outstanding balances...');
-      console.log('💰 Syncing customer outstanding balances...');
-      try {
-        await CustomerService.syncCustomerOutstandingBalances();
-        console.log('✅ Customer outstanding balances synced successfully');
-      } catch (error) {
-        console.error('❌ Failed to sync customer outstanding balances:', error);
-        // Don't fail the entire session load if this fails
-      }
-
       setLoadingMessage('Finalizing setup...');
       console.log('✅ All data loaded successfully');
     } catch (error) {
@@ -1105,6 +1163,42 @@ const DashboardScreen = ({ navigation }: any) => {
   const handleContinueSelling = async () => {
     if (!savedSession.sessionId || !savedSession.register) {
       Alert.alert('No active session', 'Please start a new session.');
+      return;
+    }
+
+    // Show route confirmation for continue button too
+    const routeDisplayName = savedSession.register.session_route_id && Array.isArray(savedSession.register.session_route_id) && savedSession.register.session_route_id.length > 1
+      ? savedSession.register.session_route_id[1]
+      : 'No Route Assigned';
+
+    Alert.alert(
+      'Continue Selling',
+      `Assigned Route: ${routeDisplayName}\n\nIs this the correct route?`,
+      [
+        {
+          text: 'Wrong Route - Refresh Page',
+          style: 'destructive',
+          onPress: async () => {
+            console.log('🔄 Refreshing dashboard to reload routes...');
+            await onRefresh();
+            Alert.alert('Page Refreshed', 'Dashboard has been refreshed. Please select the correct route.');
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'OK - Continue',
+          style: 'default',
+          onPress: async () => {
+            await proceedWithContinueSelling();
+          },
+        },
+      ],
+      { cancelable: false }
+    );
+  };
+
+  const proceedWithContinueSelling = async () => {
+    if (!savedSession.sessionId || !savedSession.register) {
       return;
     }
 
@@ -1197,6 +1291,11 @@ const DashboardScreen = ({ navigation }: any) => {
       ? `Last balance: LKR ${register.last_session_closing_cash.toFixed(2)}`
       : 'No previous session';
 
+    // Get route name from session_route_id
+    const routeName = register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 1
+      ? register.session_route_id[1]
+      : 'No Route Assigned';
+
     const getSessionStatusText = () => {
       if (hasActiveSession) {
         if (register.current_session_state === 'opened') {
@@ -1236,6 +1335,12 @@ const DashboardScreen = ({ navigation }: any) => {
               Session ID: {register.current_session_id[0]}
             </Text>
           )}
+          <View style={styles.routeContainer}>
+            <Text style={styles.routeLabel}>Route:</Text>
+            <Text style={[styles.routeText, !register.session_route_id && styles.noRouteText]}>
+              {routeName}
+            </Text>
+          </View>
         </View>
         <TouchableOpacity
           style={[
@@ -1244,12 +1349,52 @@ const DashboardScreen = ({ navigation }: any) => {
             actioning === register.id && styles.buttonLoading,
           ]}
           onPress={async () => {
-            if (hasActiveSession && register.current_session_id) {
+            // Show route confirmation dialog
+            const routeDisplayName = register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 1
+              ? register.session_route_id[1]
+              : 'No Route Assigned';
+
+            Alert.alert(
+              hasActiveSession ? 'Continue Session' : 'Start New Session',
+              `Assigned Route: ${routeDisplayName}\n\nIs this the correct route?`,
+              [
+                {
+                  text: 'Wrong Route - Refresh Page',
+                  style: 'destructive',
+                  onPress: async () => {
+                    console.log('🔄 Refreshing dashboard to reload routes...');
+                    await onRefresh();
+                    Alert.alert('Page Refreshed', 'Dashboard has been refreshed. Please select the correct route.');
+                  },
+                },
+                {
+                  text: 'Cancel',
+                  style: 'cancel',
+                },
+                {
+                  text: 'OK - Continue',
+                  style: 'default',
+                  onPress: async () => {
+                    // Original button logic
+                    if (hasActiveSession && register.current_session_id) {
+              // Clear blocked customers from previous session if session ID changed
+              try {
+                const previousSessionId = await AsyncStorage.getItem('pos_session_id');
+                const newSessionId = register.current_session_id[0].toString();
+                if (previousSessionId && previousSessionId !== newSessionId) {
+                  console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+                  const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+                  await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
+                }
+              } catch (error) {
+                console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+              }
+              
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
 
               // Store the session_route_id when continuing a session
-              if (register.session_route_id) {
+              if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
                 await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
@@ -1290,8 +1435,13 @@ const DashboardScreen = ({ navigation }: any) => {
                 });
               }
             } else {
-              await handleRegisterAction(register);
-            }
+                      await handleRegisterAction(register);
+                    }
+                  },
+                },
+              ],
+              { cancelable: false }
+            );
           }}
           disabled={loading || actioning === register.id}
         >
@@ -1433,7 +1583,7 @@ const DashboardScreen = ({ navigation }: any) => {
           </View>
           {lastOrderSync && (
             <Text style={styles.syncText}>
-              Last sync: {new Date(lastOrderSync).toLocaleTimeString()}
+              Last sync: {formatSriLankanDateTime(lastOrderSync, 'time')}
             </Text>
           )}
         </View>
@@ -1666,6 +1816,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#888',
     marginTop: 4,
+  },
+  routeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e9ecef',
+  },
+  routeLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#875A7B',
+    marginRight: 8,
+  },
+  routeText: {
+    fontSize: 14,
+    color: '#444',
+    fontWeight: '500',
+  },
+  noRouteText: {
+    color: '#dc3545',
+    fontStyle: 'italic',
   },
   sessionButton: {
     padding: 16,

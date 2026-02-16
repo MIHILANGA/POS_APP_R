@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <record id="customer_not_visit_reasons_view_tree" model="ir.ui.view">
+        <field name="name">customer_not_visit_reasons.view.tree</field>
+        <field name="model">not.visiting.reasons</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="name"/>
+                <field name="create_uid" string="Created by" />
+            </list>
+        </field>
+    </record>
+
+    <record id="customer_not_visit_reasons_action" model="ir.actions.act_window">
+        <field name="name">Customer Not Visit Reasons</field>
+        <field name="res_model">not.visiting.reasons</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

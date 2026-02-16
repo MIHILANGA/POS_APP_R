@@ -1,0 +1,9 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+pos_current_usage,access_pos_current_usage,model_pos_current_usage,base.group_user,1,1,1,1
+customer_not_visit_reasons,access_customer_not_visit_reasons,model_customer_not_visit_reasons,base.group_user,1,1,1,1
+not_visiting_reasons,access_not_visiting_reasons,model_not_visiting_reasons,base.group_user,1,1,1,1
+pos_free_issue_line,access_pos_free_issue_line,model_pos_free_issue_line,base.group_user,1,1,1,1
+pos_free_issue,access_pos_free_issue,model_pos_free_issue,base.group_user,1,1,1,1
+pos_session_route,access_pos_session_route,model_pos_session_route,base.group_user,1,1,1,1
+res_route,access_res_route,model_res_route,base.group_user,1,1,1,1
+sales_discount_lines,access_sales_discount_lines,model_sales_discount_lines,base.group_user,1,1,1,1

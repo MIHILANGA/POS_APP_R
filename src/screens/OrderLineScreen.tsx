@@ -10,6 +10,7 @@ import {
   StatusBar,
   Platform,
   TextInput,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -1552,6 +1553,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         ]}
         onPress={handlePress}
       >
+        {item.image_128 && (
+          <Image
+            source={{ uri: `data:image/png;base64,${item.image_128}` }}
+            style={styles.productImage}
+          />
+        )}
         <View style={styles.itemDetails}>
           <View style={styles.itemNameContainer}>
             <Text style={styles.itemName}>
@@ -2217,6 +2224,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   selectedOrderItem: {
+    backgroundColor: '#f0f0f0',
+  },
+  productImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+    marginRight: 10,
     backgroundColor: '#f0f0f0',
   },
   itemDetails: {

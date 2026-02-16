@@ -18,6 +18,7 @@ import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
 import PerformanceService from '../services/PerformanceService';
 import ProductReportService from '../services/ProductReportService';
+import { CompanyService } from '../services/CompanyService';
 import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import DirectPaymentService from '../services/DirectPaymentService';
@@ -32,11 +33,14 @@ import {
   ChevronDownIcon,
   PackageIcon,
   TrashIcon,
+  SearchIcon,
+  PrintIcon,
 } from '../components/common/SvgIcons';
 import CustomerNotVisitModal from '../components/CustomerNotVisitModal';
 import database from '../database';
 import Product from '../database/models/Product';
 import {Q} from '@nozbe/watermelondb'; // 🚀 Add Q import
+import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -95,7 +99,18 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false); // Payment button feedback
   const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0); // Track pending submissions
   
-  // 💳 Customer and Payment Method preloading states
+  // Search states
+  const [showSearchBar, setShowSearchBar] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  
+  // �️ Bluetooth Printer States
+  const [showPrinterModal, setShowPrinterModal] = useState(false);
+  const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
+  const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
+  const [scanningPrinters, setScanningPrinters] = useState(false);
+  const [connectingPrinter, setConnectingPrinter] = useState(false);
+  
+  // �💳 Customer and Payment Method preloading states
   const [customersPreloaded, setCustomersPreloaded] = useState(false);
   const [paymentMethodsPreloaded, setPaymentMethodsPreloaded] = useState(false);
   const [preloadingStatus, setPreloadingStatus] = useState<string | null>(null);
@@ -391,6 +406,28 @@ const ProductScreen = ({ route, navigation }: any) => {
   useEffect(() => {
     dispatch(setSessionInfo({ sessionId, register }));
   }, [dispatch, sessionId, register]);
+
+  // 🖨️ Auto-connect to saved Bluetooth printer on app start
+  useEffect(() => {
+    const autoConnectPrinter = async () => {
+      try {
+        console.log('🔄 Attempting to auto-connect to saved printer...');
+        const success = await bluetoothPrinterService.autoConnect();
+        
+        if (success) {
+          const status = await bluetoothPrinterService.getPrinterStatus();
+          setPrinterStatus(status);
+          console.log('✅ Auto-connected to saved printer:', status.printerName);
+        } else {
+          console.log('ℹ️ No saved printer found or connection failed');
+        }
+      } catch (error) {
+        console.error('❌ Error auto-connecting to printer:', error);
+      }
+    };
+
+    autoConnectPrinter();
+  }, []);
 
   // Update pending count when action modal opens or after customer not visit modal closes
   useEffect(() => {
@@ -1357,6 +1394,18 @@ const ProductScreen = ({ route, navigation }: any) => {
   // Filter products by selected category
   const filteredProducts = useMemo(() => {
     let filtered = products;
+    
+    // Filter by search text
+    if (searchText.trim()) {
+      const searchLower = searchText.toLowerCase().trim();
+      filtered = filtered.filter(product =>
+        product.display_name?.toLowerCase().includes(searchLower) ||
+        product.name?.toLowerCase().includes(searchLower) ||
+        product.default_code?.toLowerCase().includes(searchLower)
+      );
+    }
+    
+    // Filter by category
     if (selectedCategory) {
       const category = categories.find(c => c.id === selectedCategory);
       if (category) {
@@ -1367,14 +1416,15 @@ const ProductScreen = ({ route, navigation }: any) => {
           return [categoryId, ...category.child_ids.flatMap(childId => getChildCategories(childId))];
         };
         const categoryIds = getChildCategories(selectedCategory);
-        filtered = products.filter(product =>
+        filtered = filtered.filter(product =>
           product.pos_categ_ids?.some(catId => categoryIds.includes(catId))
         );
       }
     }
+    
     // Sort by available quantity descending
     return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
-  }, [products, selectedCategory, categories]);
+  }, [products, selectedCategory, categories, searchText]);
 
   const handlePayment = useCallback(() => {
     // Provide immediate visual feedback
@@ -1515,6 +1565,77 @@ const ProductScreen = ({ route, navigation }: any) => {
         'An unexpected error occurred while generating the stock report. Please try again.',
         [{ text: 'OK' }]
       );
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+  
+  // 🖨️ Handle Bluetooth stock report printing
+  const handleBluetoothStockReport = async () => {
+    setDownloadingReport(true);
+    try {
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      if (!status.isConnected) {
+        Alert.alert(
+          'Printer Not Connected',
+          'Please connect to a Bluetooth printer first.\n\nTap the Printer icon to connect.',
+          [{ text: 'OK' }]
+        );
+        setDownloadingReport(false);
+        return;
+      }
+
+      console.log('📊 Generating Bluetooth stock report...');
+      
+      // Import ProductReportService dynamically to get product data
+      const ProductReportService = (await import('../services/ProductReportService')).default;
+      const reportService = ProductReportService.getInstance();
+      
+      // Fetch product data (using the same method as HTML report)
+      const reportData = await (reportService as any).fetchProductReportData();
+      const availableProducts = reportData.filter((p: any) => p.qty_available > 0);
+      
+      if (availableProducts.length === 0) {
+        Alert.alert('No Data', 'No products with available stock to print.');
+        setDownloadingReport(false);
+        return;
+      }
+
+      // Get sales rep name
+      const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
+
+      // Calculate summary totals
+      const totalOnHand = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
+      const totalSales = availableProducts.reduce((sum: number, item: any) => sum + item.sold_quantity, 0);
+      const totalReturned = availableProducts.reduce((sum: number, item: any) => sum + item.returned_quantity, 0);
+      const totalFreeIssue = availableProducts.reduce((sum: number, item: any) => sum + item.free_issue_quantity, 0);
+
+      // Format data for stock report (matching original template exactly)
+      const stockReportData = {
+        products: availableProducts.map((product: any) => ({
+          name: product.name,
+          default_code: product.default_code,
+          qty_available: product.qty_available,
+          sold_quantity: product.sold_quantity,
+          returned_quantity: product.returned_quantity,
+          free_issue_quantity: product.free_issue_quantity,
+        })),
+        salesRepName: salesRepName,
+        totalOnHand: totalOnHand,
+        totalSales: totalSales,
+        totalReturned: totalReturned,
+        totalFreeIssue: totalFreeIssue,
+      };
+
+      // Print using the new stock report method
+      const success = await bluetoothPrinterService.printStockReport(stockReportData);
+      
+      if (success) {
+        Alert.alert('Success', 'Stock report printed successfully via Bluetooth!');
+      }
+    } catch (error) {
+      console.error('❌ Error printing stock report via Bluetooth:', error);
+      Alert.alert('Print Error', 'Failed to print stock report via Bluetooth. Please try again.');
     } finally {
       setDownloadingReport(false);
     }
@@ -2509,6 +2630,94 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [showCloseModal, calculateClosingBalance]);
 
+  // 🖨️ Bluetooth Printer Handlers
+  const handleScanPrinters = async () => {
+    try {
+      setScanningPrinters(true);
+      console.log('🔍 Scanning for Bluetooth printers...');
+      const devices = await bluetoothPrinterService.scanDevices();
+      setAvailablePrinters(devices);
+      console.log(`✅ Found ${devices.length} Bluetooth devices`);
+      
+      if (devices.length === 0) {
+        Alert.alert('No Devices Found', 'Make sure Bluetooth is enabled and your printer is paired in device settings.');
+      }
+    } catch (error) {
+      console.error('❌ Error scanning for printers:', error);
+      Alert.alert('Scan Error', 'Failed to scan for Bluetooth devices. Please check permissions.');
+    } finally {
+      setScanningPrinters(false);
+    }
+  };
+
+  const handleConnectPrinter = async (printer: { name: string; address: string }) => {
+    try {
+      setConnectingPrinter(true);
+      console.log(`📱 Connecting to printer: ${printer.name} (${printer.address})`);
+      
+      const success = await bluetoothPrinterService.connectPrinter(printer);
+      
+      if (success) {
+        setPrinterStatus({
+          isConnected: true,
+          printerName: printer.name,
+          printerAddress: printer.address,
+        });
+        console.log(`✅ Connected to printer: ${printer.name}`);
+        Alert.alert('Connected', `Successfully connected to ${printer.name}`);
+      } else {
+        Alert.alert('Connection Failed', 'Could not connect to the printer. Please try again.');
+      }
+    } catch (error) {
+      console.error('❌ Error connecting to printer:', error);
+      Alert.alert('Connection Error', 'Failed to connect to printer.');
+    } finally {
+      setConnectingPrinter(false);
+    }
+  };
+
+  const handleDisconnectPrinter = async () => {
+    try {
+      console.log('🔌 Disconnecting printer...');
+      await bluetoothPrinterService.disconnectPrinter();
+      setPrinterStatus({ isConnected: false });
+      console.log('✅ Printer disconnected');
+      Alert.alert('Disconnected', 'Printer has been disconnected.');
+    } catch (error) {
+      console.error('❌ Error disconnecting printer:', error);
+      Alert.alert('Error', 'Failed to disconnect printer.');
+    }
+  };
+
+  const handleTestPrint = async () => {
+    try {
+      console.log('🖨️ Printing test receipt...');
+      await bluetoothPrinterService.testPrint();
+      console.log('✅ Test print completed');
+      Alert.alert('Success', 'Test receipt printed successfully!');
+    } catch (error) {
+      console.error('❌ Error printing test receipt:', error);
+      Alert.alert('Print Error', 'Failed to print test receipt. Please check printer connection.');
+    }
+  };
+
+  // 🖨️ Refresh printer status when modal opens
+  useEffect(() => {
+    const refreshPrinterStatus = async () => {
+      if (showPrinterModal) {
+        try {
+          const status = await bluetoothPrinterService.getPrinterStatus();
+          setPrinterStatus(status);
+          console.log('🔄 Printer status refreshed:', status);
+        } catch (error) {
+          console.error('❌ Error refreshing printer status:', error);
+        }
+      }
+    };
+
+    refreshPrinterStatus();
+  }, [showPrinterModal]);
+
   return (
     <SafeAreaView style={[styles.safeArea, {
       paddingTop: Platform.OS === 'android' ? insets.top : 0,
@@ -2595,19 +2804,77 @@ const ProductScreen = ({ route, navigation }: any) => {
         {/* Products Title with Elegant Design */}
         <View style={styles.titleContainer}>
           <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>🛍️ Products</Text>
-          {/* Online/Offline Status Indicator */}
-          <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
-            <View style={[
-              styles.connectionDot, 
-              { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
-            ]} />
-            {!isSmallScreen && (
-              <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
-                {isOnline ? 'Online' : 'Offline'}
-              </Text>
-            )}
+          <View style={styles.headerRightSection}>
+            {/* Search Icon */}
+            <TouchableOpacity
+              style={[styles.searchIconButton, isSmallScreen && styles.searchIconButtonSmall]}
+              onPress={() => {
+                setShowSearchBar(!showSearchBar);
+                if (showSearchBar) {
+                  setSearchText('');
+                }
+              }}
+              activeOpacity={0.7}
+            >
+              <SearchIcon 
+                width={isSmallScreen ? 18 : 20} 
+                height={isSmallScreen ? 18 : 20} 
+                color="#875A7B" 
+              />
+            </TouchableOpacity>
+            {/* 🖨️ Printer Settings Icon */}
+            <TouchableOpacity
+              style={[styles.printerIconButton, isSmallScreen && styles.printerIconButtonSmall]}
+              onPress={() => setShowPrinterModal(true)}
+              activeOpacity={0.7}
+            >
+              <PrintIcon 
+                width={isSmallScreen ? 18 : 20} 
+                height={isSmallScreen ? 18 : 20} 
+                color={printerStatus.isConnected ? '#28a745' : '#875A7B'} 
+              />
+              {printerStatus.isConnected && (
+                <View style={styles.printerConnectedDot} />
+              )}
+            </TouchableOpacity>
+            {/* Online/Offline Status Indicator */}
+            <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
+              <View style={[
+                styles.connectionDot, 
+                { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
+              ]} />
+              {!isSmallScreen && (
+                <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
+                  {isOnline ? 'Online' : 'Offline'}
+                </Text>
+              )}
+            </View>
           </View>
         </View>
+        
+        {/* Search Bar */}
+        {showSearchBar && (
+          <View style={[styles.searchBarContainer, isSmallScreen && styles.searchBarContainerSmall]}>
+            <SearchIcon width={16} height={16} color="#6c757d" />
+            <TextInput
+              style={[styles.searchInput, isSmallScreen && styles.searchInputSmall]}
+              placeholder="Search products by name or code..."
+              placeholderTextColor="#adb5bd"
+              value={searchText}
+              onChangeText={setSearchText}
+              autoFocus
+            />
+            {searchText.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearchText('')}
+                style={styles.clearButton}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.clearButtonText}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       {/* <Text style={styles.info}>Register: {register.name}</Text>
       <Text style={styles.info}>Session ID: {sessionId}</Text> */}
 
@@ -2981,7 +3248,18 @@ const ProductScreen = ({ route, navigation }: any) => {
               disabled={downloadingReport || closing}
             >
               <Text style={styles.reportButtonText}>
-                {downloadingReport ? 'Generating PDF...' : 'Download Stock Report'}
+                {downloadingReport ? 'Generating PDF...' : 'Download Stock Report (PDF)'}
+              </Text>
+            </TouchableOpacity>
+            
+            {/* Bluetooth Stock Report Button */}
+            <TouchableOpacity
+              style={[styles.reportButton, { backgroundColor: '#2196f3', marginBottom: 12 }]}
+              onPress={handleBluetoothStockReport}
+              disabled={downloadingReport || closing}
+            >
+              <Text style={styles.reportButtonText}>
+                {downloadingReport ? 'Printing...' : 'Print Stock Report (Bluetooth)'}
               </Text>
             </TouchableOpacity>
             
@@ -3098,15 +3376,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
-              onPress={() => {
-                setShowActionModal(false);
-                navigation.navigate('PrinterSettings');
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>🖨️ Printer Settings</Text>
-            </TouchableOpacity>
 
             <TouchableOpacity
               style={{
@@ -3554,6 +3823,90 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       )}
 
+      {/* 🖨️ Bluetooth Printer Settings Modal */}
+      {showPrinterModal && (
+        <View style={styles.printerModalOverlay}>
+          <View style={styles.printerModal}>
+            <View style={styles.printerModalHeader}>
+              <Text style={styles.printerModalTitle}>Bluetooth Printer Settings</Text>
+              <TouchableOpacity onPress={() => setShowPrinterModal(false)}>
+                <Text style={styles.closeModalButton}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Current Printer Status */}
+            <View style={styles.printerStatusSection}>
+              <Text style={styles.printerSectionTitle}>Current Status</Text>
+              {printerStatus.isConnected ? (
+                <View style={styles.connectedPrinterInfo}>
+                  <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
+                  <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
+                  <View style={styles.printerActions}>
+                    <TouchableOpacity 
+                      style={styles.testPrintButton}
+                      onPress={handleTestPrint}
+                    >
+                      <Text style={styles.testPrintButtonText}>Test Print</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={styles.disconnectButton}
+                      onPress={handleDisconnectPrinter}
+                    >
+                      <Text style={styles.disconnectButtonText}>Disconnect</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <Text style={styles.notConnectedText}>❌ No printer connected</Text>
+              )}
+            </View>
+
+            {/* Available Printers */}
+            <View style={styles.availablePrintersSection}>
+              <View style={styles.printerSectionHeader}>
+                <Text style={styles.printerSectionTitle}>Available Devices</Text>
+                <TouchableOpacity 
+                  style={styles.scanButton}
+                  onPress={handleScanPrinters}
+                  disabled={scanningPrinters}
+                >
+                  <Text style={styles.scanButtonText}>
+                    {scanningPrinters ? '🔄 Scanning...' : '🔍 Scan'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={styles.printerList}>
+                {availablePrinters.length === 0 ? (
+                  <Text style={styles.noPrintersText}>
+                    No printers found. Tap "Scan" to search for Bluetooth devices.
+                  </Text>
+                ) : (
+                  availablePrinters.map((printer) => (
+                    <TouchableOpacity
+                      key={printer.address}
+                      style={styles.printerItem}
+                      onPress={() => handleConnectPrinter(printer)}
+                      disabled={connectingPrinter}
+                    >
+                      <View>
+                        <Text style={styles.printerItemName}>{printer.name}</Text>
+                        <Text style={styles.printerItemAddress}>{printer.address}</Text>
+                      </View>
+                      {connectingPrinter ? (
+                        <ActivityIndicator size="small" color="#875A7B" />
+                      ) : (
+                        <Text style={styles.connectText}>Connect →</Text>
+                      )}
+                    </TouchableOpacity>
+                  ))
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </View>
+      )}
+
       </View>
     </SafeAreaView>
   );
@@ -3817,6 +4170,96 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
+  },
+  headerRightSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8f9fa',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#e9ecef',
+  },
+  searchIconButtonSmall: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  printerIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8f9fa',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#e9ecef',
+    position: 'relative',
+  },
+  printerIconButtonSmall: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  printerConnectedDot: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#28a745',
+    borderWidth: 1,
+    borderColor: 'white',
+  },
+  searchBarContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e9ecef',
+    gap: 8,
+  },
+  searchBarContainerSmall: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    fontSize: 14,
+    color: '#212529',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  searchInputSmall: {
+    height: 36,
+    fontSize: 13,
+    paddingHorizontal: 12,
+  },
+  clearButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#6c757d',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  clearButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '600',
   },
   titleSmall: {
     fontSize: 18,
@@ -4520,6 +4963,198 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
     fontWeight: '500',
+  },
+  
+  // 🖨️ Bluetooth Printer Modal Styles
+  printerModalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  printerModal: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 20,
+    width: '90%',
+    maxHeight: '80%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  printerModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    paddingBottom: 12,
+  },
+  printerModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#875A7B',
+  },
+  closeModalButton: {
+    fontSize: 28,
+    color: '#666',
+    fontWeight: 'bold',
+    paddingHorizontal: 8,
+  },
+  printerStatusSection: {
+    marginBottom: 20,
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+  },
+  printerSectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  connectedPrinterInfo: {
+    padding: 12,
+    backgroundColor: '#d4edda',
+    borderRadius: 6,
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
+  },
+  connectedPrinterText: {
+    fontSize: 14,
+    color: '#155724',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  printerNameText: {
+    fontSize: 15,
+    color: '#155724',
+    fontWeight: 'bold',
+    marginBottom: 12,
+  },
+  notConnectedText: {
+    fontSize: 14,
+    color: '#721c24',
+    padding: 12,
+    backgroundColor: '#f8d7da',
+    borderRadius: 6,
+    borderLeftWidth: 4,
+    borderLeftColor: '#dc3545',
+  },
+  printerActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  testPrintButton: {
+    flex: 1,
+    backgroundColor: '#875A7B',
+    padding: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  testPrintButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  disconnectButton: {
+    flex: 1,
+    backgroundColor: '#dc3545',
+    padding: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  disconnectButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  availablePrintersSection: {
+    marginBottom: 20,
+  },
+  printerSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  scanButton: {
+    backgroundColor: '#875A7B',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+  },
+  scanButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  printerList: {
+    maxHeight: 200,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderRadius: 6,
+    padding: 8,
+  },
+  noPrintersText: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    padding: 20,
+    fontStyle: 'italic',
+  },
+  printerItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    marginBottom: 8,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  printerItemName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 4,
+  },
+  printerItemAddress: {
+    fontSize: 13,
+    color: '#666',
+  },
+  connectText: {
+    fontSize: 14,
+    color: '#875A7B',
+    fontWeight: '600',
+  },
+  instructionsSection: {
+    padding: 12,
+    backgroundColor: '#e7f3ff',
+    borderRadius: 6,
+    borderLeftWidth: 4,
+    borderLeftColor: '#2196F3',
+  },
+  instructionsTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0d47a1',
+    marginBottom: 8,
+  },
+  instructionsText: {
+    fontSize: 13,
+    color: '#1565c0',
+    lineHeight: 20,
   },
 });
 

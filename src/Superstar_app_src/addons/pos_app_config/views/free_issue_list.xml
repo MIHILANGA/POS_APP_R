@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+
+    <record id="pos_free_issue_view_form" model="ir.ui.view">
+        <field name="name">pos_free_issue.view.form</field>
+        <field name="model">pos.free.issue</field>
+        <field name="arch" type="xml">
+            <form string="">
+                <sheet>
+                    <group>
+                        <div class="oe_title">
+                            <h1><field name="name" placeholder="Name (Ex: Buy 10 Get 1 Free)"/></h1>
+                        </div>
+                    </group>
+                    <notebook>
+                        <page name="free_lines" string="Free Issue Lines">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="name" />
+                                    <field name="product_ids" widget="many2many_tags" />
+                                    <field name="qualify_product_ids" widget="many2many_tags" />
+                                    <field name="quantity" />
+                                    <field name="free_quantity" />
+                                </list>
+                            </field>
+                        </page>
+                        <page name="free_notes" string="Notes">
+                            <group>
+                                <field name="note" />
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="pos_free_issue_view_tree" model="ir.ui.view">
+        <field name="name">pos_free_issue.view.tree</field>
+        <field name="model">pos.free.issue</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name" />
+                <field name="create_uid" string="Created by" />
+                <field name="create_date" string="Created at" />
+            </list>
+        </field>
+    </record>
+
+    <record id="free_issue_list_action" model="ir.actions.act_window">
+        <field name="name">Free Issue List</field>
+        <field name="res_model">pos.free.issue</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

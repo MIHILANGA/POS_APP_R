@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <menuitem
+        id="session_control_menu"
+        name="Session Controll"
+        parent="point_of_sale.menu_point_root"
+        sequence="2"/>
+
+    <menuitem
+        id="customer_visit_menu"
+        name="Customer Visit"
+        parent="point_of_sale.menu_point_root"
+        sequence="3"/>
+
+    <menuitem
+        id="customer_not_visit_reasons_menu"
+        name="Customer Not Visit Reasons"
+        action="pos_app_config.customer_not_visit_reasons_user_action"
+        parent="pos_app_config.customer_visit_menu"
+        sequence="4"/>
+
+    <menuitem
+        id="not_visiting_reasons_menu"
+        name="Not Visiting Reasons"
+        action="pos_app_config.customer_not_visit_reasons_action"
+        parent="pos_app_config.customer_visit_menu"
+        sequence="5"/>
+
+    <menuitem
+        id="route_assign_menu"
+        name="Route Assignment"
+        action="pos_app_config.session_assign_action"
+        parent="pos_app_config.session_control_menu"
+        sequence="10"/>
+    
+    <menuitem
+        id="current_session_usage_menu"
+        name="Current Session Usage"
+        action="pos_app_config.action_refresh_usage"
+        parent="pos_app_config.session_control_menu"
+        sequence="11"/>
+
+    <menuitem
+        id="session_assign_history_menu"
+        name="Session Assign History"
+        action="pos_app_config.session_assign_history_menu_item_action"
+        parent="pos_app_config.session_control_menu"
+        sequence="12"/>
+
+    <menuitem
+        id="app_free_issue_menu"
+        name="Free Issue List"
+        action="pos_app_config.free_issue_list_action"
+        parent="point_of_sale.pos_config_menu_catalog"
+        sequence="60"/>
+</odoo>

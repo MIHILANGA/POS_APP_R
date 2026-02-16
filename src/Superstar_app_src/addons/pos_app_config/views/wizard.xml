@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <record id="pos_session_route_view_form" model="ir.ui.view">
+        <field name="name">pos_session_route.view.form</field>
+        <field name="model">pos.session.route</field>
+        <field name="arch" type="xml">
+            <form string="">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="session_id" />
+                        </group>
+                        <group>
+                            <field name="route_id" />
+                        </group>
+                    </group>
+                </sheet>
+                <footer>
+                    <button string="Assign" type="object" class="btn btn-primary" name="assign_session_route" />
+                    <button string="Cancel" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="session_assign_action" model="ir.actions.act_window">
+        <field name="name">Assign Session</field>
+        <field name="res_model">pos.session.route</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

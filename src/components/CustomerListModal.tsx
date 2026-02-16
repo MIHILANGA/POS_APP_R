@@ -367,9 +367,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       // SECOND: If no not visit reason, proceed with GPS validation
       console.log('📍 Validating customer location before selection:', customer.name);
       
-      // Show GPS loading modal
-      setGpsLoadingMessage('🛰️ Acquiring GPS Signal...');
+      // Show GPS loading modal with updated message
+      setGpsLoadingMessage('🛰️ Acquiring GPS satellites...');
       setShowGPSLoading(true);
+
+      // Update message after initial delay
+      setTimeout(() => {
+        setGpsLoadingMessage('📡 Getting high accuracy GPS fix...');
+      }, 3000);
 
       const validation = await validateCustomerLocation(customer.google_location, 50);
       
@@ -400,7 +405,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       
       Alert.alert(
         'Selection Error',
-        'An error occurred while validating customer location. Please try again.\n\n📴 Note: Location validation works offline using GPS.',
+        'An error occurred while validating customer location. Please try again.\n\n📴 Note: Location validation works offline using GPS.\n\n💡 Tips:\n• Move to an open outdoor area\n• Enable "High accuracy" GPS mode\n• Wait 10-15 seconds for GPS to stabilize\n• Ensure device has clear view of sky',
         [
           { text: 'Retry', onPress: () => handleCustomerSelect(customer) },
           { text: 'Cancel', style: 'cancel' },
@@ -719,12 +724,16 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
                 </Animated.View>
                 
                 <Text style={styles.gpsLoadingText}>
-                  Checking GPS Location
+                  🎯 Checking GPS Location
                 </Text>
                 
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
-                  {'\n'}Please wait 3-8 seconds...
+                  {'\n'}
+                  {'\n'}📶 For best accuracy:
+                  {'\n'}• Move to an open area
+                  {'\n'}• Wait 10-15 seconds
+                  {'\n'}• Ensure clear sky view
                 </Text>
                 
                 <ActivityIndicator 

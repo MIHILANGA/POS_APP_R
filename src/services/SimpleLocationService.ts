@@ -17,9 +17,11 @@ export interface LocationResult {
 class SimpleLocationService {
   private isGettingLocation = false;
 
-  // If GPS accuracy is worse than this, we'll try to improve it briefly.
-  private readonly desiredAccuracyMeters = 30;
-  private readonly maxImproveWaitMs = 8000;
+  // 🎯 Improved accuracy thresholds for better GPS positioning
+  private readonly desiredAccuracyMeters = 20; // Target: 20m (increased from 30m)
+  private readonly acceptableAccuracyMeters = 40; // Accept: 40m (reasonable for customer validation)
+  private readonly maxImproveWaitMs = 15000; // Wait up to 15s for accuracy improvement (increased from 8s)
+  private readonly gpsWarmupWaitMs = 3000; // Initial 3s warmup for GPS to stabilize
 
   /**
    * Request location permissions for Android
@@ -127,31 +129,65 @@ class SimpleLocationService {
   }
 
   /**
-   * Use navigator.geolocation API with high accuracy for customer registration
-   * Now with multiple fallback attempts for better device compatibility
+   * 🎯 IMPROVED: Multi-stage GPS acquisition with accuracy optimization
+   * Stage 1: GPS warmup (allow satellites to lock)
+   * Stage 2: High accuracy acquisition with extended timeout
+   * Stage 3: Continuous improvement via watchPosition
+   * Stage 4: Balanced fallback if GPS completely fails
    */
   private async getLocationWithNavigator(): Promise<LocationResult> {
-    // Prefer HIGH accuracy first (GPS). If the fix is poor, briefly watch for a better accuracy.
+    // 🌟 Stage 1: GPS Warmup - Allow GPS to stabilize before main capture
+    console.log('🛰️ Stage 1: GPS warmup (3 seconds)...');
     try {
-      console.log('📍 Attempt 1: Getting HIGH accuracy GPS location...');
-      const highResult = await this.attemptLocationCapture(true, 10000);
+      // Start watchPosition early to warm up GPS satellites
+      const warmupPromise = this.quickGPSWarmup();
+      await warmupPromise;
+      console.log('✅ GPS warmup complete');
+    } catch (warmupError) {
+      console.warn('⚠️ GPS warmup had issues, continuing anyway:', warmupError);
+    }
+
+    // 🎯 Stage 2: Primary HIGH accuracy capture with extended timeout
+    try {
+      console.log('📍 Stage 2: Getting HIGH accuracy GPS location (15s timeout)...');
+      const highResult = await this.attemptLocationCapture(true, 15000);
 
       if (highResult.success && highResult.coords) {
         const accuracy = highResult.coords.accuracy;
 
-        if (accuracy !== undefined && accuracy > this.desiredAccuracyMeters) {
+        // Check if accuracy is excellent (≤20m)
+        if (accuracy !== undefined && accuracy <= this.desiredAccuracyMeters) {
+          console.log(`✅ Excellent GPS accuracy: ±${accuracy.toFixed(0)}m`);
+          return highResult;
+        }
+
+        // Check if accuracy is acceptable (≤40m) - good enough for validation
+        if (accuracy !== undefined && accuracy <= this.acceptableAccuracyMeters) {
+          console.log(`✅ Good GPS accuracy: ±${accuracy.toFixed(0)}m (acceptable)`);
+          return highResult;
+        }
+
+        // Accuracy is poor (>40m) - try to improve it
+        if (accuracy !== undefined && accuracy > this.acceptableAccuracyMeters) {
           console.warn(
-            `⚠️ GPS accuracy is ±${accuracy.toFixed(0)}m (target ≤ ${this.desiredAccuracyMeters}m). Watching for improvement...`,
+            `⚠️ GPS accuracy is ±${accuracy.toFixed(0)}m (target ≤ ${this.desiredAccuracyMeters}m). Trying to improve...`,
           );
 
+          // 🎯 Stage 3: Try to improve accuracy with continuous monitoring
           const improved = await this.tryImproveAccuracyWithWatch(
             this.maxImproveWaitMs,
-            this.desiredAccuracyMeters,
+            this.acceptableAccuracyMeters, // Accept 40m or better
           );
 
           if (improved.success) {
-            console.log('✅ Improved GPS accuracy via watchPosition');
+            console.log('✅ Improved GPS accuracy via continuous monitoring');
             return improved;
+          }
+
+          // If improvement failed but we have a reading, use it if not too bad
+          if (accuracy < 100) {
+            console.warn(`⚠️ Using initial reading with ±${accuracy.toFixed(0)}m accuracy`);
+            return highResult;
           }
         }
 
@@ -159,42 +195,42 @@ class SimpleLocationService {
         return highResult;
       }
 
-      console.warn('⚠️ High accuracy failed, trying to improve using watchPosition...');
+      console.warn('⚠️ Initial high accuracy failed, trying extended watchPosition...');
 
-      // If getCurrentPosition(high) fails (often TIMEOUT indoors), try watchPosition(high)
-      // to allow the GPS to warm up and still produce a usable fix.
+      // If getCurrentPosition(high) fails (often TIMEOUT indoors), try extended watchPosition
+      // to allow the GPS to warm up and produce a usable fix
       const watchResult = await this.tryImproveAccuracyWithWatch(
-        this.maxImproveWaitMs,
-        this.desiredAccuracyMeters,
+        this.maxImproveWaitMs * 1.5, // Extra time for difficult conditions (22.5s)
+        this.acceptableAccuracyMeters, // Accept 40m or better
       );
 
       if (watchResult.success) {
-        console.log('✅ Location captured via watchPosition fallback');
+        console.log('✅ Location captured via extended watchPosition');
         return watchResult;
       }
 
-      console.warn('⚠️ watchPosition fallback failed, trying balanced mode...');
+      console.warn('⚠️ Extended watchPosition failed, trying balanced mode...');
     } catch (error) {
       console.warn('⚠️ High accuracy attempt error:', error);
     }
 
-    // Fallback: Balanced mode (network). This may be less accurate.
+    // 🎯 Stage 4: Final fallback - Balanced mode (network-assisted)
     try {
-      console.log('📍 Attempt 2: Getting BALANCED (network) location...');
-      const balancedResult = await this.attemptLocationCapture(false, 12000);
+      console.log('📍 Stage 4: FINAL FALLBACK - Getting BALANCED (network) location...');
+      const balancedResult = await this.attemptLocationCapture(false, 15000);
       if (balancedResult.success) {
         const accuracy = balancedResult.coords?.accuracy;
-        if (typeof accuracy === 'number' && accuracy > 250) {
-          // This reading is too imprecise to be useful for shop/customer validation.
+        if (typeof accuracy === 'number' && accuracy > 200) {
+          // This reading is too imprecise to be useful for customer validation.
           console.warn(`⚠️ Balanced location accuracy is very poor: ±${accuracy.toFixed(0)}m`);
           return {
             success: false,
             error:
-              `GPS accuracy is too low (±${accuracy.toFixed(0)}m). Please move outdoors, turn on Precise location, and try again.`,
+              `GPS accuracy is extremely low (±${accuracy.toFixed(0)}m).\n\n📱 Troubleshooting:\n• Move to an open outdoor area\n• Enable "High accuracy" location mode in device settings\n• Wait 10-15 seconds for GPS to stabilize\n• Ensure clear view of the sky\n• Restart device if GPS not working`,
           };
         }
 
-        console.log('✅ Location captured in balanced mode');
+        console.log(`✅ Location captured in balanced mode with ±${accuracy?.toFixed(0)}m accuracy`);
         return balancedResult;
       }
     } catch (error) {
@@ -204,12 +240,48 @@ class SimpleLocationService {
     return {
       success: false,
       error:
-        'Unable to get a reliable GPS location. Please ensure Location is ON, allow Precise location, and try in an open outdoor area.',
+        'Unable to get GPS location after all attempts.\n\n📱 Please:\n• Enable Location/GPS in device settings\n• Grant "Precise location" permission\n• Move to an open outdoor area\n• Wait 10-15 seconds\n• Ensure device has GPS capability\n• Restart the app and try again',
     };
   }
 
   /**
-   * Watch briefly for a better GPS fix and return the best reading.
+   * 🛰️ GPS Warmup: Start watchPosition briefly to help satellites lock
+   */
+  private quickGPSWarmup(): Promise<void> {
+    return new Promise(resolve => {
+      let watchId: number | null = null;
+      const timeout = setTimeout(() => {
+        if (watchId !== null) {
+          try {
+            Geolocation.clearWatch(watchId);
+          } catch {
+            // ignore
+          }
+        }
+        resolve();
+      }, this.gpsWarmupWaitMs);
+
+      watchId = Geolocation.watchPosition(
+        (position: any) => {
+          // GPS is responding, warmup successful
+          console.log('🛰️ GPS satellites locked');
+        },
+        (error: any) => {
+          // Warmup failed but continue anyway
+          console.warn('⚠️ GPS warmup error (continuing):', error?.message);
+        },
+        {
+          enableHighAccuracy: true,
+          distanceFilter: 0,
+          timeout: this.gpsWarmupWaitMs,
+        },
+      );
+    });
+  }
+
+  /**
+   * 🎯 IMPROVED: Continuously monitor GPS for better fix and return the best reading
+   * Now with smarter accuracy tracking and longer patience for difficult conditions
    */
   private tryImproveAccuracyWithWatch(
     maxWaitMs: number,
@@ -237,6 +309,7 @@ class SimpleLocationService {
         clearTimeout(timeout);
         if (bestPosition?.coords) {
           const { latitude, longitude, accuracy } = bestPosition.coords;
+          console.log(`⏱️ Timeout reached. Best accuracy achieved: ±${accuracy?.toFixed(0) || '?'}m`);
           finish({
             success: true,
             coords: { latitude, longitude, accuracy: accuracy || undefined },
@@ -246,7 +319,7 @@ class SimpleLocationService {
         }
         finish({
           success: false,
-          error: 'Unable to improve GPS accuracy. Please try again in an open area.',
+          error: 'Unable to get GPS fix. Please move to an open area and ensure GPS is enabled.',
         });
       }, maxWaitMs);
 
@@ -268,8 +341,21 @@ class SimpleLocationService {
           }
 
           if (typeof accuracy === 'number') {
-            console.log(`📏 watchPosition accuracy: ±${accuracy.toFixed(0)}m`);
+            console.log(`📏 GPS reading: ±${accuracy.toFixed(0)}m (target: ≤${desiredAccuracyMeters}m)`);
+            
+            // Accept reading if it meets desired accuracy
             if (accuracy <= desiredAccuracyMeters) {
+              clearTimeout(timeout);
+              const { latitude, longitude } = position.coords;
+              console.log(`✅ Excellent accuracy achieved: ±${accuracy.toFixed(0)}m`);
+              finish({
+                success: true,
+                coords: { latitude, longitude, accuracy },
+                googleMapsUrl: `https://www.google.com/maps?q=${latitude},${longitude}`,
+              });
+            } else if (accuracy <= desiredAccuracyMeters * 1.5) {
+              // If we get close to target (within 1.5x), it's good enough
+              console.log(`✅ Good accuracy achieved: ±${accuracy.toFixed(0)}m (acceptable)`);
               clearTimeout(timeout);
               const { latitude, longitude } = position.coords;
               finish({
@@ -294,14 +380,15 @@ class SimpleLocationService {
   }
 
   /**
-   * Attempt to capture location with specific settings
+   * 🎯 IMPROVED: Attempt to capture location with optimized settings
    */
   private attemptLocationCapture(enableHighAccuracy: boolean, timeout: number): Promise<LocationResult> {
     return new Promise((resolve) => {
       const options = {
         enableHighAccuracy,
         timeout,
-        maximumAge: 0, // Don't use cached location
+        maximumAge: 0, // Never use cached location - always get fresh GPS reading
+        distanceFilter: 0, // Report all location updates
       };
 
       const accuracyLabel = enableHighAccuracy ? 'HIGH' : 'LOW';
@@ -312,15 +399,19 @@ class SimpleLocationService {
           console.log(`✅ ${accuracyLabel} accuracy success:`, position.coords);
           const { latitude, longitude, accuracy } = position.coords;
           
-          // Log accuracy for monitoring
+          // Log accuracy with detailed quality assessment
           if (accuracy) {
             console.log(`📏 GPS Accuracy: ±${accuracy.toFixed(1)} meters`);
             if (accuracy > 100) {
-              console.warn('⚠️ Very low accuracy GPS reading:', accuracy.toFixed(1), 'meters');
+              console.warn('⚠️ Very poor GPS accuracy:', accuracy.toFixed(1), 'meters - May not be reliable');
             } else if (accuracy > 50) {
-              console.warn('⚠️ Low accuracy GPS reading:', accuracy.toFixed(1), 'meters');
+              console.warn('⚠️ Poor GPS accuracy:', accuracy.toFixed(1), 'meters - Move to open area for better signal');
+            } else if (accuracy > 30) {
+              console.log('📍 Acceptable GPS accuracy:', accuracy.toFixed(1), 'meters');
             } else if (accuracy <= 20) {
               console.log('✅ Excellent GPS accuracy:', accuracy.toFixed(1), 'meters');
+            } else {
+              console.log('✅ Good GPS accuracy:', accuracy.toFixed(1), 'meters');
             }
           }
           

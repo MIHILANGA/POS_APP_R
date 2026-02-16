@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    
+    <record id="account_journal_form_id_pos_app_config" model="ir.ui.view">
+        <field name="name">account.journal.view.form.inherit</field>
+        <field name="model">account.journal</field>
+        <field name="inherit_id" ref="account.view_account_journal_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='type']" position="after">
+                <field name="is_allow_for_app"/>
+                <field name="allowed_users" widget="many2many_tags" options="{'no_create': True}" invisible="is_allow_for_app == False" />
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

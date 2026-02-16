@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <record id="pos_order_inherit_view_form" model="ir.ui.view">
+        <field name="name">pos.order.view.form.inherit</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_pos_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="day_outstanding" readonly="1" />
+                <!-- 🔄 Add refunded_order_id field for mobile app refunds -->
+                <field name="refunded_order_id" readonly="1" 
+                       invisible="not refunded_order_id" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

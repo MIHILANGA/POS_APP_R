@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <record id="res_partner_inherit_from_view" model="ir.ui.view">
+        <field name="name">res.partner.view.form.inherit</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+
+            <xpath expr="//div[@class='oe_title mb24']" position="after">
+                <div class="o_row" invisible="customer_rank == 0">
+                    <field name="customer_code" readonly="1" string="Customer Code"/>
+                </div>
+            </xpath>
+
+            <xpath expr="//field[@name='vat']" position="after">
+                <field name="route_id" />
+                <field name="allowed_assortment_id" />
+            </xpath>
+
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="discount_precentage" />
+            </xpath>
+
+            <xpath expr="//div[@class='o_address_format']" position="replace">
+                <div class="o_address_format">
+                    <field name="address_code" placeholder="Address Code" class="o_address_street"/>
+                    <field name="street_custom" placeholder="Street" class="o_address_street"/>
+                    <field name="village_name" placeholder="Village Name" class="o_address_street"/>
+                    <field name="city_custom" placeholder="City" class="o_address_city"/>
+                    <field name="state_id" class="o_address_state" placeholder="State"
+                           options="{'no_open': True, 'no_quick_create': True}"
+                           context="{'country_id': country_id, 'default_country_id': country_id, 'zip': zip}"/>
+                    <field name="zip" placeholder="ZIP" class="o_address_zip"/>
+                    <div class="o_address_country">
+                        <field name="country_id" placeholder="Country" class="o_address_country"
+                               options='{"no_open": True, "no_create": True}'/>
+                    </div>
+                </div>
+            </xpath>
+
+            <xpath expr="//div[@class='o_address_format']" position="after">
+                <field name="google_location" placeholder="Google Location URL"/>
+            </xpath>
+
+            <xpath expr="//notebook" position="inside">
+                <page name="sales_discounts" string="Sales Discounts">
+                    <field name="sales_discount_line_ids">
+                        <list editable="bottom">
+                            <field name="required_amount" />
+                            <field name="formula" />
+                            <field name="discount_percentage" />
+                        </list>
+                    </field>
+                </page>
+
+                <page string="Shop Details" invisible="customer_rank == 0">
+                    <group>
+                        <group string="Shop Information">
+                            <field name="shop_front_photo" widget="image" class="oe_avatar"/>
+                            <field name="shop_front_photo_filename" invisible="1"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_inherit_customer_code" model="ir.ui.view">
+        <field name="name">res.partner.tree.inherit.customer.code</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='complete_name']" position="after">
+                <field name="customer_code" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

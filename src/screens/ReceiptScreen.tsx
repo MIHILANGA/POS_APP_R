@@ -47,6 +47,7 @@ import { Q } from '@nozbe/watermelondb';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { EmployeeProfile } from '../services/EmployeeService';
 import { formatSriLankanDateTime } from '../utils/dateUtils';
+import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
 
 type Props = StackScreenProps<RootStackParamList, 'Receipt'>;
 
@@ -188,6 +189,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   const [loadingOfflineCustomers, setLoadingOfflineCustomers] = useState(false);
   const [cashierPhone, setCashierPhone] = useState<string | null>(null);
   
+  // 🖨️ Bluetooth Printer States
+  const [showPrinterModal, setShowPrinterModal] = useState(false);
+  const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
+  const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
+  const [scanningPrinters, setScanningPrinters] = useState(false);
+  const [connectingPrinter, setConnectingPrinter] = useState(false);
+  const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
+  
   // Add user profile hook to get employee data
   const { employee, company, companyLogo, loading: profileLoading } = useUserProfile();
 
@@ -195,6 +204,178 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Get safe area insets for proper padding
   const insets = useSafeAreaInsets();
+
+  // 🖨️ Load printer status on mount
+  useEffect(() => {
+    loadPrinterStatus();
+  }, []);
+
+  // 🖨️ Load printer status
+  const loadPrinterStatus = async () => {
+    try {
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      setPrinterStatus(status);
+      
+      // Try to auto-connect if not connected
+      if (!status.isConnected) {
+        await bluetoothPrinterService.autoConnect();
+        const newStatus = await bluetoothPrinterService.getPrinterStatus();
+        setPrinterStatus(newStatus);
+      }
+    } catch (error) {
+      console.error('❌ Error loading printer status:', error);
+    }
+  };
+
+  // 🖨️ Scan for Bluetooth printers
+  const handleScanPrinters = async () => {
+    setScanningPrinters(true);
+    try {
+      const printers = await bluetoothPrinterService.scanDevices();
+      setAvailablePrinters(printers);
+      
+      if (printers.length === 0) {
+        Alert.alert(
+          'No Devices Found',
+          'No paired Bluetooth devices found.\n\nPlease:\n• Pair your printer in Bluetooth settings\n• Turn on your printer\n• Try scanning again'
+        );
+      }
+    } catch (error) {
+      console.error('❌ Error scanning printers:', error);
+    } finally {
+      setScanningPrinters(false);
+    }
+  };
+
+  // 🖨️ Connect to a printer
+  const handleConnectPrinter = async (printer: BluetoothPrinter) => {
+    setConnectingPrinter(true);
+    try {
+      const success = await bluetoothPrinterService.connectPrinter(printer);
+      if (success) {
+        const status = await bluetoothPrinterService.getPrinterStatus();
+        setPrinterStatus(status);
+        setShowPrinterModal(false);
+        Alert.alert('Connected', `Successfully connected to ${printer.name}`);
+      }
+    } catch (error) {
+      console.error('❌ Error connecting to printer:', error);
+    } finally {
+      setConnectingPrinter(false);
+    }
+  };
+
+  // 🖨️ Disconnect printer
+  const handleDisconnectPrinter = async () => {
+    try {
+      await bluetoothPrinterService.disconnectPrinter();
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      setPrinterStatus(status);
+      Alert.alert('Disconnected', 'Printer disconnected successfully');
+    } catch (error) {
+      console.error('❌ Error disconnecting printer:', error);
+    }
+  };
+
+  // 🖨️ Test print
+  const handleTestPrint = async () => {
+    try {
+      await bluetoothPrinterService.testPrint();
+      Alert.alert('Test Print', 'Test page sent to printer');
+    } catch (error) {
+      console.error('❌ Test print error:', error);
+    }
+  };
+
+  // 🖨️ Print via Bluetooth
+  const handleBluetoothPrint = async () => {
+    setBluetoothPrinting(true);
+    try {
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      if (!status.isConnected) {
+        Alert.alert(
+          'Printer Not Connected',
+          'Please connect to a Bluetooth printer first.\n\nTap "Printer Settings" to connect.'
+        );
+        setBluetoothPrinting(false);
+        setShowPrinterModal(true);
+        return;
+      }
+
+      console.log('🖨️ Printing to Bluetooth printer...');
+
+      // Calculate outstanding amounts
+      const todayOutstanding = displayData?.payments
+        ?.filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
+        .reduce((sum, payment) => sum + payment.amount, 0) || 0;
+      
+      const previousOutstanding = dbOrderDetails?.order?.dayOutstanding || 0;
+
+      console.log('🖨️ Outstanding details for Bluetooth print:', {
+        todayOutstanding,
+        previousOutstanding,
+        totalOutstanding: todayOutstanding + previousOutstanding,
+        willShowOutstanding: todayOutstanding > 0,
+        payments: displayData?.payments?.map(p => ({ name: p.methodName, type: p.methodType, amount: p.amount })),
+      });
+
+      // Prepare receipt data matching new template format
+      const receiptData = {
+        companyName: companyData?.name || 'Company Name',
+        companyAddress: companyData?.address?.join(', '),
+        companyPhone: companyData?.phone || undefined,
+        companyEmail: companyData?.email || undefined,
+        companyWebsite: companyData?.website || undefined,
+        orderNumber: displayData?.posReference || 'N/A',
+        orderDate: displayData?.dateOrder ? formatSriLankanDateTime(displayData.dateOrder) : 'N/A',
+        cashierName: displayData?.cashierName || 'Unknown',
+        cashierPhone: getSalesRepContact() || undefined,
+        customerName: displayData?.customerName || undefined,
+        previousOutstanding: todayOutstanding > 0 ? previousOutstanding : undefined,
+        todayOutstanding: todayOutstanding > 0 ? todayOutstanding : undefined,
+        items: (displayData?.items || []).map(item => {
+          // Calculate price before discount if discount exists
+          const hasDiscount = (item as any).discount && (item as any).discount > 0;
+          const priceBeforeDiscount = hasDiscount 
+            ? item.price / (1 - (item as any).discount / 100)
+            : item.price;
+          
+          return {
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+            priceBeforeDiscount: hasDiscount ? priceBeforeDiscount : undefined,
+            discount: hasDiscount ? (item as any).discount : undefined,
+            total: item.total,
+            isFreeItem: item.isFreeItem,
+            lot_name: item.lot_name || undefined,
+          };
+        }),
+        subtotal: displayData?.subtotal || 0,
+        customerDiscount: displayData?.customerDiscount,
+        customerDiscountPercentage: displayData?.customerDiscountPercentage,
+        billDiscount: displayData?.manualDiscount,
+        billDiscountPercentage: displayData?.manualDiscountPercentage,
+        total: displayData?.amountTotal || 0,
+        payments: displayData?.payments?.map(payment => ({
+          methodName: payment.methodName,
+          amount: payment.amount,
+          methodType: payment.methodType,
+        })),
+      };
+
+      const success = await bluetoothPrinterService.printReceipt(receiptData);
+      
+      if (success) {
+        Alert.alert('Print Successful', 'Receipt printed successfully');
+      }
+    } catch (error) {
+      console.error('❌ Bluetooth print error:', error);
+      Alert.alert('Print Error', 'Failed to print via Bluetooth. Please try again.');
+    } finally {
+      setBluetoothPrinting(false);
+    }
+  };
 
   // Helper function to get sales rep contact number
   const getSalesRepContact = (): string | null => {
@@ -429,6 +610,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   // Get display data (prefer database, fallback to route params)
   const getDisplayData = () => {
     if (dbOrderDetails.order) {
+      // Calculate subtotal from order lines
+      const calculatedSubtotal = dbOrderDetails.orderLines.reduce((sum, line) => sum + line.priceSubtotal, 0);
+      
+      // Determine discount type and amounts
+      const hasDiscount = dbOrderDetails.order.discountAmount > 0;
+      const isCustomerDiscount = dbOrderDetails.order.discountType === 'customer_based';
+      const isManualDiscount = dbOrderDetails.order.discountType === 'percentage' || dbOrderDetails.order.discountType === 'amount';
+      
       return {
         posReference: dbOrderDetails.order.posReference,
         // 🔧 Convert Date object to ISO string for consistent formatting
@@ -444,6 +633,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         needsSync: dbOrderDetails.order.needsSync,
         isSynced: dbOrderDetails.order.isSynced,
         odooId: dbOrderDetails.order.odooId,
+        // Add customer name from route params
+        customerName: orderDetails?.customer?.name || null,
+        // Add subtotal and discount information
+        subtotal: dbOrderDetails.order.subtotalBeforeDiscount || calculatedSubtotal,
+        customerDiscount: isCustomerDiscount ? dbOrderDetails.order.discountAmount : 0,
+        customerDiscountPercentage: isCustomerDiscount ? dbOrderDetails.order.discountPercentage : 0,
+        manualDiscount: isManualDiscount ? dbOrderDetails.order.discountAmount : 0,
+        manualDiscountPercentage: isManualDiscount ? dbOrderDetails.order.discountPercentage : 0,
         items: dbOrderDetails.orderLines.map(line => ({
           name: line.productName,
           quantity: line.qty,
@@ -467,6 +664,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       };
     } else {
       // Fallback to route params
+      const calculatedSubtotal = (orderDetails?.items || []).reduce((sum, item) => sum + item.total, 0);
+      const customerDiscount = orderDetails?.discountInfo?.discountAmount || 0;
+      const billDiscount = orderDetails?.manualDiscount?.amount || 0;
+      
       return {
         posReference: orderDetails?.posReference || orderDetails?.orderId || 'N/A',
         // 🔧 Ensure date is always a string (orderDetails.dateOrder is already typed as string)
@@ -480,6 +681,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         needsSync: true,
         isSynced: false,
         odooId: null,
+        // Add customer name
+        customerName: orderDetails?.customer?.name || null,
+        // Add discount and subtotal info
+        subtotal: calculatedSubtotal,
+        customerDiscount: customerDiscount,
+        customerDiscountPercentage: orderDetails?.discountInfo?.discountPercentage || 0,
+        manualDiscount: billDiscount,
+        manualDiscountPercentage: orderDetails?.manualDiscount?.percentage || 0,
         items: orderDetails?.items || [],
         payments: orderDetails?.paymentDetails || [],
       };
@@ -604,17 +813,25 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       logoPrefix: companyData?.logo?.substring(0, 50),
     });
     
-    const items = displayData.items.map(item => `
+    const items = displayData.items.map(item => {
+      const hasDiscount = (item as any).discount && (item as any).discount > 0;
+      const priceBeforeDiscount = hasDiscount ? item.price / (1 - (item as any).discount / 100) : item.price;
+      
+      return `
       <div style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span style="font-weight: 500; flex: 1;">${item.name}${item.isFreeItem ? ' (free)' : ''}</span>
           <span style="font-weight: bold;">LKR ${item.total.toFixed(2)}</span>
         </div>
         <div style="font-size: 12px; color: #666; font-style: italic;">
-          ${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units
+          ${hasDiscount 
+            ? `${item.quantity.toFixed(2)} Units × LKR ${priceBeforeDiscount.toFixed(2)} -${(item as any).discount.toFixed(1)}% => LKR ${item.price.toFixed(2)}`
+            : `${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units`
+          }
         </div>
       </div>
-    `).join('');
+      `;
+    }).join('');
 
     const payments = displayData.payments.map(payment => `
       <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -623,32 +840,30 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       </div>
     `).join('');
 
-    const customerOutstanding = orderDetails?.customer ? `
+    // Calculate outstanding amounts
+    const todayOutstandingAmount = displayData.payments
+      .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    
+    const previousOutstandingAmount = dbOrderDetails.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
+    const totalOutstandingAmount = todayOutstandingAmount + previousOutstandingAmount;
+
+    // Show outstanding section if there's any credit payment
+    const customerOutstanding = todayOutstandingAmount > 0 ? `
       <div style="border-top: 1px solid #ddd; margin: 16px 0; padding-top: 12px;">
         <div style="font-weight: bold; margin-bottom: 8px;">Outstanding Details</div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Today Outstanding</span>
-          <span style="font-weight: 500;">
-            LKR ${displayData.payments
-        .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
-        .reduce((sum, payment) => sum + payment.amount, 0)
-        .toFixed(2)}
-          </span>
+          <span style="font-weight: 500;">LKR ${todayOutstandingAmount.toFixed(2)}</span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>Previous Outstanding</span>
-          <span style="font-weight: 500;">LKR ${(dbOrderDetails.order?.dayOutstanding || orderDetails.customer.total_due || 0).toFixed(2)}</span>
+          <span style="font-weight: 500;">LKR ${previousOutstandingAmount.toFixed(2)}</span>
         </div>
         <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-weight: bold;">Total Outstanding</span>
-            <span style="font-weight: bold;">
-              LKR ${((dbOrderDetails.order?.dayOutstanding || orderDetails.customer.total_due || 0) +
-        displayData.payments
-          .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
-          .reduce((sum, payment) => sum + payment.amount, 0)
-      ).toFixed(2)}
-            </span>
+            <span style="font-weight: bold;">LKR ${totalOutstandingAmount.toFixed(2)}</span>
           </div>
         </div>
       </div>
@@ -686,7 +901,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             .address-line {
               font-size: 10px;
               color: #666;
-              margin-bottom: 1px;
+              margin-bottom: 0;
+              line-height: 1.2;
             }
             .company-details {
               font-size: 10px;
@@ -810,14 +1026,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="receipt-header">
             ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
             <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
-            ${companyData?.address && companyData.address.length > 0 ? (() => {
-        const firstHalf = companyData.address.slice(0, Math.ceil(companyData.address.length / 2));
-        const secondHalf = companyData.address.slice(Math.ceil(companyData.address.length / 2));
-        return `<div class="address-line">${firstHalf.join(', ')}</div>` +
-          (secondHalf.length > 0 ? `<div class="address-line">${secondHalf.join(', ')}</div>` : '');
-      })() : ''}
+            ${companyData?.address && companyData.address.length > 0 
+              ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="address-line">${line.trim()}</div>`).join('')
+              : ''}
             ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
-            ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@malindudairy.com</div>'}
+            ${companyData?.email ? `<div class="company-details" style="margin-bottom: 6px;">${companyData.email}</div>` : '<div class="company-details" style="margin-bottom: 6px;">info@malindudairy.com</div>'}
             ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : '<div class="company-details">http://www.malindudairy.com</div>'}
           </div>
 
@@ -836,8 +1049,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             ` : ''}
             <div class="info-row">
               <span style="font-weight: 500;">Customer</span>
-              <span>${orderDetails?.customer ? orderDetails.customer.name : 'Walk-in Customer'}</span>
-            </div>          <div class="divider"></div>
+              <span>${displayData?.customerName || 'Walk-in Customer'}</span>
+            </div>
+            
+          <div class="divider"></div>
 
           <!-- Order Details -->
           <div class="order-details">
@@ -858,34 +1073,34 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           <!-- Total Section with Discount Details -->
           <div class="total-section">
-            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 || orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
+            ${displayData.customerDiscount > 0 || displayData.manualDiscount > 0 ? `
               <!-- Subtotal -->
               <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px;">
                 <span>Subtotal</span>
-                <span>LKR ${(displayData.amountTotal + (orderDetails?.discountInfo?.discountAmount || 0) + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</span>
+                <span>LKR ${displayData.subtotal.toFixed(2)}</span>
               </div>
             ` : ''}
             
-            ${orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 ? `
+            ${displayData.customerDiscount > 0 ? `
               <!-- Customer Discount -->
               <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 4px 8px; border-left: 3px solid #000;">
-                <span style="color: #000; font-weight: 500;">Customer Discount (${orderDetails.discountInfo.discountPercentage.toFixed(1)}%)</span>
-                <span style="color: #000; font-weight: bold;">-LKR ${orderDetails.discountInfo.discountAmount.toFixed(2)}</span>
+                <span style="color: #000; font-weight: 500;">Customer Discount (${displayData.customerDiscountPercentage.toFixed(1)}%)</span>
+                <span style="color: #000; font-weight: bold;">-LKR ${displayData.customerDiscount.toFixed(2)}</span>
               </div>
             ` : ''}
             
-            ${orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 ? `
+            ${displayData.manualDiscount > 0 ? `
               <!-- Bill Discount -->
               <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 4px 8px; border-left: 3px solid #2196f3;">
-                <span style="color: #000; font-weight: 500;">Bill Discount (${orderDetails.manualDiscount.percentage.toFixed(1)}%)</span>
-                <span style="color: #000; font-weight: bold;">-LKR ${orderDetails.manualDiscount.amount.toFixed(2)}</span>
+                <span style="color: #000; font-weight: 500;">Bill Discount (${displayData.manualDiscountPercentage.toFixed(1)}%)</span>
+                <span style="color: #000; font-weight: bold;">-LKR ${displayData.manualDiscount.toFixed(2)}</span>
               </div>
             ` : ''}
             
-            ${(orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0) || (orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0) ? `
+            ${displayData.customerDiscount > 0 || displayData.manualDiscount > 0 ? `
               <!-- Total Savings -->
               <div style="text-align: center; padding: 4px 8px; border-radius: 4px; margin-bottom: 8px;">
-                <span style="color: #000; font-weight: bold; font-size: 12px;">You Saved: LKR ${((orderDetails?.discountInfo?.discountAmount || 0) + (orderDetails?.manualDiscount?.amount || 0)).toFixed(2)}</span>
+                <span style="color: #000; font-weight: bold; font-size: 12px;">You Saved: LKR ${(displayData.customerDiscount + displayData.manualDiscount).toFixed(2)}</span>
               </div>
             ` : ''}
             
@@ -2043,6 +2258,22 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       {/* Actions - Remove all the loading/ready states */}
       <View style={styles.actions}>
+        {/* 🖨️ Bluetooth Print Button */}
+        <TouchableOpacity
+          style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
+          onPress={handleBluetoothPrint}
+          disabled={bluetoothPrinting}
+        >
+          {bluetoothPrinting ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <PrintIcon width={20} height={20} color="#fff" />
+          )}
+          <Text style={styles.buttonText}>
+            {bluetoothPrinting ? 'Printing...' : '🔵 Bluetooth Print'}
+          </Text>
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={[styles.printButton, printing && styles.disabledButton]}
           onPress={handlePrintReceipt}
@@ -2080,11 +2311,106 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           </TouchableOpacity>
         </View>
 
+        {/* 🖨️ Printer Settings Button */}
+        <TouchableOpacity 
+          style={styles.printerSettingsButton} 
+          onPress={() => setShowPrinterModal(true)}
+        >
+          <Text style={styles.buttonText}>⚙️ Printer Settings</Text>
+          {printerStatus.isConnected && (
+            <Text style={styles.printerStatusText}>✅ Connected</Text>
+          )}
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.newOrderButton} onPress={handleNewOrder}>
           <ShoppingCartIcon width={20} height={20} color="#fff" />
           <Text style={styles.buttonText}>New Order</Text>
         </TouchableOpacity>
       </View>
+
+      {/* 🖨️ Bluetooth Printer Settings Modal */}
+      {showPrinterModal && (
+        <View style={styles.modalOverlay}>
+          <View style={styles.printerModal}>
+            <View style={styles.printerModalHeader}>
+              <Text style={styles.printerModalTitle}>Bluetooth Printer Settings</Text>
+              <TouchableOpacity onPress={() => setShowPrinterModal(false)}>
+                <Text style={styles.closeModalButton}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Current Printer Status */}
+            <View style={styles.printerStatusSection}>
+              <Text style={styles.sectionTitle}>Current Status</Text>
+              {printerStatus.isConnected ? (
+                <View style={styles.connectedPrinterInfo}>
+                  <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
+                  <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
+                  <View style={styles.printerActions}>
+                    <TouchableOpacity 
+                      style={styles.testPrintButton}
+                      onPress={handleTestPrint}
+                    >
+                      <Text style={styles.testPrintButtonText}>Test Print</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={styles.disconnectButton}
+                      onPress={handleDisconnectPrinter}
+                    >
+                      <Text style={styles.disconnectButtonText}>Disconnect</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <Text style={styles.notConnectedText}>❌ No printer connected</Text>
+              )}
+            </View>
+
+            {/* Available Printers */}
+            <View style={styles.availablePrintersSection}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Available Devices</Text>
+                <TouchableOpacity 
+                  style={styles.scanButton}
+                  onPress={handleScanPrinters}
+                  disabled={scanningPrinters}
+                >
+                  <Text style={styles.scanButtonText}>
+                    {scanningPrinters ? '🔄 Scanning...' : '🔍 Scan'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={styles.printerList}>
+                {availablePrinters.length === 0 ? (
+                  <Text style={styles.noPrintersText}>
+                    No printers found. Tap "Scan" to search for Bluetooth devices.
+                  </Text>
+                ) : (
+                  availablePrinters.map((printer) => (
+                    <TouchableOpacity
+                      key={printer.address}
+                      style={styles.printerItem}
+                      onPress={() => handleConnectPrinter(printer)}
+                      disabled={connectingPrinter}
+                    >
+                      <View>
+                        <Text style={styles.printerItemName}>{printer.name}</Text>
+                        <Text style={styles.printerItemAddress}>{printer.address}</Text>
+                      </View>
+                      {connectingPrinter ? (
+                        <ActivityIndicator size="small" color="#875A7B" />
+                      ) : (
+                        <Text style={styles.connectText}>Connect →</Text>
+                      )}
+                    </TouchableOpacity>
+                  ))
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -2562,6 +2888,204 @@ const styles = StyleSheet.create({
     color: '#155724',
     fontWeight: 'bold',
     textAlign: 'center',
+  },
+  // 🖨️ Bluetooth Printer Styles
+  bluetoothPrintButton: {
+    backgroundColor: '#2196f3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  printerSettingsButton: {
+    backgroundColor: '#6c757d',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  printerStatusText: {
+    color: '#fff',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  printerModal: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    width: '90%',
+    maxHeight: '80%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  printerModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dee2e6',
+    paddingBottom: 12,
+  },
+  printerModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  closeModalButton: {
+    fontSize: 24,
+    color: '#666',
+    padding: 4,
+  },
+  printerStatusSection: {
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+  },
+  connectedPrinterInfo: {
+    backgroundColor: '#d4edda',
+    padding: 12,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
+  },
+  connectedPrinterText: {
+    fontSize: 14,
+    color: '#155724',
+    fontWeight: '500',
+    marginBottom: 4,
+  },
+  printerNameText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#155724',
+    marginBottom: 12,
+  },
+  printerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  testPrintButton: {
+    flex: 1,
+    backgroundColor: '#17a2b8',
+    padding: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  testPrintButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  disconnectButton: {
+    flex: 1,
+    backgroundColor: '#dc3545',
+    padding: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  disconnectButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  notConnectedText: {
+    fontSize: 14,
+    color: '#dc3545',
+    fontStyle: 'italic',
+  },
+  availablePrintersSection: {
+    marginBottom: 20,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  scanButton: {
+    backgroundColor: '#875A7B',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  scanButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  printerList: {
+    maxHeight: 200,
+  },
+  noPrintersText: {
+    fontSize: 14,
+    color: '#666',
+    fontStyle: 'italic',
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  printerItem: {
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#dee2e6',
+  },
+  printerItemName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 4,
+  },
+  printerItemAddress: {
+    fontSize: 12,
+    color: '#666',
+  },
+  connectText: {
+    fontSize: 14,
+    color: '#875A7B',
+    fontWeight: '600',
+  },
+  instructionsSection: {
+    backgroundColor: '#e7f3ff',
+    padding: 12,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#2196f3',
+  },
+  instructionsTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0d47a1',
+    marginBottom: 8,
+  },
+  instructionsText: {
+    fontSize: 13,
+    color: '#1565c0',
+    lineHeight: 20,
   },
 });
 

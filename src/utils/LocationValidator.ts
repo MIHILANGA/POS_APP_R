@@ -218,17 +218,20 @@ export async function validateCustomerLocation(
       };
     }
 
+    // 🎯 IMPROVED: GPS accuracy validation with more lenient thresholds
     // If GPS accuracy is too poor, distance checks become meaningless.
-    // Require a reasonable accuracy relative to the allowed distance.
+    // We now accept accuracy up to 60m (increased from 75m max) to be more practical
+    // while still ensuring reasonable validation.
     const accuracy = currentLocation.accuracy;
-    const requiredAccuracy = Math.max(75, maxDistanceMeters * 1.5);
+    const requiredAccuracy = Math.min(60, maxDistanceMeters * 1.2); // Max 60m, or 1.2x distance limit
+    
     if (typeof accuracy === 'number' && accuracy > requiredAccuracy) {
       console.warn(
-        `⚠️ GPS accuracy too low for validation: ±${accuracy.toFixed(0)}m (required ≤ ${requiredAccuracy}m)`,
+        `⚠️ GPS accuracy insufficient for validation: ±${accuracy.toFixed(0)}m (required ≤ ${requiredAccuracy.toFixed(0)}m)`,
       );
       return {
         isValid: false,
-        error: `GPS accuracy is too low (±${accuracy.toFixed(0)}m). Move to an open area and tap Retry to get a better signal.`,
+        error: `GPS accuracy is too low (±${accuracy.toFixed(0)}m).\n\n📱 To improve:\n• Move to an open outdoor area\n• Wait 10-15 seconds for better signal\n• Ensure clear view of the sky\n• Enable "High accuracy" GPS mode\n\nTap Retry after moving to a better location.`,
         currentLocation,
         customerCoords,
         isOffline,
@@ -237,7 +240,8 @@ export async function validateCustomerLocation(
 
     // Calculate distance
     const distance = calculateDistance(currentLocation, customerCoords);
-    console.log(`📏 Distance to customer: ${distance.toFixed(2)} meters (${isOffline ? 'OFFLINE' : 'ONLINE'} mode)`);
+    const accuracyInfo = accuracy ? ` (±${accuracy.toFixed(0)}m accuracy)` : '';
+    console.log(`📏 Distance to customer: ${distance.toFixed(2)} meters${accuracyInfo} (${isOffline ? 'OFFLINE' : 'ONLINE'} mode)`);
 
     // Validate distance
     if (distance <= maxDistanceMeters) {
@@ -249,12 +253,16 @@ export async function validateCustomerLocation(
         isOffline,
       };
     } else {
+      const accuracyWarning = accuracy && accuracy > 30 
+        ? `\n\n⚠️ Note: GPS accuracy is ±${accuracy.toFixed(0)}m. Actual distance may vary.`
+        : '';
+      
       return {
         isValid: false,
         distance,
         currentLocation,
         customerCoords,
-        error: `Customer is ${distance.toFixed(0)} meters away. Must be within ${maxDistanceMeters} meters to place order.`,
+        error: `Customer is ${distance.toFixed(0)} meters away.\n\nYou must be within ${maxDistanceMeters} meters to place an order.${accuracyWarning}`,
         isOffline,
       };
     }
@@ -274,7 +282,7 @@ export async function validateCustomerLocation(
 }
 
 /**
- * Show location validation alert with detailed information
+ * 📍 Show location validation alert with detailed information and accuracy feedback
  * Includes offline mode indicators
  * Skip validation option removed - validation is mandatory
  */
@@ -283,22 +291,31 @@ export function showLocationValidationAlert(
   customerName: string,
   onRetry?: () => void
 ): void {
-  const offlineIndicator = validation.isOffline ? ' (Offline Mode - GPS Only)' : '';
+  const offlineIndicator = validation.isOffline ? ' (📴 Offline - GPS Only)' : '';
+  const accuracy = validation.currentLocation?.accuracy;
   
   if (validation.isValid) {
-    // Success - show brief confirmation with offline indicator
+    // Success - show brief confirmation with accuracy info
+    const accuracyInfo = accuracy 
+      ? ` (±${accuracy.toFixed(0)}m accuracy)`
+      : '';
+    const qualityBadge = accuracy && accuracy <= 20 ? '🎯' : accuracy && accuracy <= 40 ? '✅' : '📍';
+    
     Alert.alert(
-      `✅ Location Verified${offlineIndicator}`,
-      `You are ${validation.distance?.toFixed(0) || 0} meters from ${customerName}'s location.${
+      `${qualityBadge} Location Verified${offlineIndicator}`,
+      `You are ${validation.distance?.toFixed(0) || 0} meters from ${customerName}'s location${accuracyInfo}.${
         validation.isOffline ? '\n\n📴 Validated offline using GPS only.' : ''
       }`,
       [{ text: 'OK' }]
     );
   } else {
-    // Failed - show detailed error with retry option only
+    // Failed - show detailed error with retry option and accuracy info
     const message = validation.error || 'Unknown error';
     const distanceInfo = validation.distance 
-      ? `\n\nDistance: ${validation.distance.toFixed(0)} meters`
+      ? `\n\n📏 Distance: ${validation.distance.toFixed(0)} meters`
+      : '';
+    const accuracyInfo = accuracy
+      ? `\n📶 GPS Accuracy: ±${accuracy.toFixed(0)}m`
       : '';
     
     const offlineNote = validation.isOffline 
@@ -315,7 +332,7 @@ export function showLocationValidationAlert(
 
     Alert.alert(
       `❌ Location Validation Failed${offlineIndicator}`,
-      `Cannot select ${customerName}\n\n${message}${distanceInfo}\n\nYou must be within 50 meters of the customer's location to place an order.${offlineNote}`,
+      `Cannot select ${customerName}\n\n${message}${distanceInfo}${accuracyInfo}\n\nYou must be within 50 meters of the customer's location to place an order.${offlineNote}`,
       buttons
     );
   }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="account_payment_inherit_form_view" model="ir.ui.view">
+        <field name="name">account.payment.view.form.inherit</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='memo']" position="after">
+                <field name="ref" />
+                <field name="check_no" />
+                <field name="check_date" />
+                <field name="bank" />
+                <field name="check_image" widget="image" class="oe_avatar" options="{'size': [200, 200]}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

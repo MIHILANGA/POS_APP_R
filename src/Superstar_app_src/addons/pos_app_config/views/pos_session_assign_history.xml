@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<odoo>
+    <record id="session_assign_history_view_tree" model="ir.ui.view">
+        <field name="name">pos_session_assign.view.tree</field>
+        <field name="model">pos.session.route</field>
+        <field name="arch" type="xml">
+            <list create="false" delete="false" edit="false" default_order="create_date desc">
+                <field name="session_id" />
+                <field name="route_id" />
+                <field name="create_uid" string="Assigned by" />
+                <field name="create_date" string="Assigned date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="session_assign_history_menu_item_action" model="ir.actions.act_window">
+        <field name="name">Session Assign History</field>
+        <field name="res_model">pos.session.route</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>
