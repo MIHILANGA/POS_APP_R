@@ -1384,8 +1384,13 @@ const ProductScreen = ({ route, navigation }: any) => {
   const handleBluetoothStockReport = async () => {
     setDownloadingReport(true);
     try {
+      console.log('🖨️ Bluetooth stock report button pressed');
+      
       const status = await bluetoothPrinterService.getPrinterStatus();
+      console.log('📱 Printer status:', status);
+      
       if (!status.isConnected) {
+        console.log('❌ Printer not connected');
         Alert.alert(
           'Printer Not Connected',
           'Please connect to a Bluetooth printer first.\n\nTap the Printer icon to connect.',
@@ -1398,19 +1403,34 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('📊 Generating Bluetooth stock report...');
       const ProductReportService = (await import('../services/ProductReportService')).default;
       const reportService = ProductReportService.getInstance();
+      console.log('📦 Fetching product report data...');
       const reportData = await (reportService as any).fetchProductReportData();
+      console.log('📊 Report data fetched:', { totalProducts: reportData?.length });
+      
       const availableProducts = reportData.filter((p: any) => p.qty_available > 0);
+      console.log('📦 Available products filtered:', { count: availableProducts.length });
       
       if (availableProducts.length === 0) {
+        console.log('⚠️ No products with available stock');
         Alert.alert('No Data', 'No products with available stock to print.');
         setDownloadingReport(false);
         return;
       }
+      
       const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
+      console.log('👤 Sales rep:', salesRepName);
+      
       const totalOnHand = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
       const totalSales = availableProducts.reduce((sum: number, item: any) => sum + item.sold_quantity, 0);
       const totalReturned = availableProducts.reduce((sum: number, item: any) => sum + item.returned_quantity, 0);
       const totalFreeIssue = availableProducts.reduce((sum: number, item: any) => sum + item.free_issue_quantity, 0);
+
+      console.log('📊 Report totals:', {
+        totalOnHand,
+        totalSales,
+        totalReturned,
+        totalFreeIssue,
+      });
 
       const stockReportData = {
         products: availableProducts.map((product: any) => ({
@@ -1428,15 +1448,22 @@ const ProductScreen = ({ route, navigation }: any) => {
         totalFreeIssue: totalFreeIssue,
       };
 
+      console.log('🖨️ Sending to printer...');
       const success = await bluetoothPrinterService.printStockReport(stockReportData);
+      console.log('✅ Print result:', success);
       
       if (success) {
         Alert.alert('Success', 'Stock report printed successfully via Bluetooth!');
       }
     } catch (error) {
       console.error('❌ Error printing stock report via Bluetooth:', error);
-      Alert.alert('Print Error', 'Failed to print stock report via Bluetooth. Please try again.');
+      console.error('❌ Error details:', {
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      Alert.alert('Print Error', `Failed to print stock report via Bluetooth.\n\nError: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
+      console.log('🏁 Setting downloadingReport to false');
       setDownloadingReport(false);
     }
   };

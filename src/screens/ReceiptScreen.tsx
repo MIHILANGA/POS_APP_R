@@ -288,13 +288,16 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         ?.filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
         .reduce((sum, payment) => sum + payment.amount, 0) || 0;
       
-      const previousOutstanding = dbOrderDetails?.order?.dayOutstanding || 0;
+      // Get previous outstanding from customer's total_due
+      const previousOutstanding = dbOrderDetails?.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
 
       console.log('🖨️ Outstanding details for Bluetooth print:', {
         todayOutstanding,
         previousOutstanding,
         totalOutstanding: todayOutstanding + previousOutstanding,
         willShowOutstanding: todayOutstanding > 0,
+        customerTotalDue: orderDetails?.customer?.total_due,
+        orderDayOutstanding: dbOrderDetails?.order?.dayOutstanding,
         payments: displayData?.payments?.map(p => ({ name: p.methodName, type: p.methodType, amount: p.amount })),
       });
 
@@ -813,7 +816,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               font-family: Arial, sans-serif;
               max-width: 280px;
               margin: 0 auto;
-              padding: 16px;
+              padding: 16px 24px 16px 16px;
               font-size: 12px;
               line-height: 1.3;
             }
@@ -2318,7 +2321,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   receipt: {
-    padding: 14,
+    paddingTop: 14,
+    paddingRight: 20,
+    paddingBottom: 14,
+    paddingLeft: 14,
   },
 
   receiptHeader: {
