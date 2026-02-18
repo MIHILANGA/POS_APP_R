@@ -5,7 +5,6 @@ import ProductLot from '../database/models/Lot';
 import {Q} from '@nozbe/watermelondb';
 
 export class ProductUpdateService {
-  // Update inventory quantities for multiple products
   static async updateInventoryBatch(
     inventoryItems: Array<{
       productId: number;
@@ -22,7 +21,6 @@ export class ProductUpdateService {
         'items',
       );
 
-      // Debug database content first
       await this.debugDatabaseContent();
 
       await database.write(async () => {
@@ -32,7 +30,6 @@ export class ProductUpdateService {
               `📦 Updating inventory for product ${item.productId}, quantity: ${item.quantity}`,
             );
 
-            // Use the enhanced findProductById method
             const product = await this.findProductById(item.productId);
 
             if (product) {
@@ -70,7 +67,6 @@ export class ProductUpdateService {
     }
   }
 
-  // Update customer outstanding balance
   static async updateCustomerOutstanding(
     customerId: number,
     creditAmount: number,
@@ -81,7 +77,6 @@ export class ProductUpdateService {
       );
 
       await database.write(async () => {
-        // Find the customer by odoo_id using Q.where
         const customers = await database
           .get<Customer>('customers')
           .query(Q.where('odoo_id', customerId))
@@ -94,7 +89,6 @@ export class ProductUpdateService {
             const newOutstanding = (record.credit || 0) + creditAmount;
             record.credit = newOutstanding;
             
-            // 📊 Increment unpaid invoices count when adding credit (new unpaid order)
             if (creditAmount > 0) {
               const currentUnpaidCount = record.unpaid_invoices_count || 0;
               record.unpaid_invoices_count = currentUnpaidCount + 1;
@@ -125,7 +119,6 @@ export class ProductUpdateService {
     }
   }
 
-  // Update single product inventory
   static async updateProductInventory(
     productId: number,
     quantityUsed: number,
@@ -136,7 +129,6 @@ export class ProductUpdateService {
       );
 
       await database.write(async () => {
-        // Find the product by odoo_id
         const products = await database
           .get<Product>('products')
           .query(Q.where('odoo_id', productId))
@@ -166,8 +158,6 @@ export class ProductUpdateService {
       throw error;
     }
   }
-
-  // Get customer current outstanding
   static async getCustomerOutstanding(customerId: number): Promise<number> {
     try {
       const customers = await database
@@ -186,10 +176,8 @@ export class ProductUpdateService {
     }
   }
 
-  // Helper method to find product by ID (supporting both Odoo ID and WatermelonDB ID)
   static async findProductById(productId: number): Promise<Product | null> {
     try {
-      // First try by odoo_id
       let products = await database
         .get<Product>('products')
         .query(Q.where('odoo_id', productId))
@@ -200,13 +188,11 @@ export class ProductUpdateService {
         return products[0];
       }
 
-      // If not found, try by WatermelonDB id (in case the productId is actually a WatermelonDB ID)
       try {
         const product = await database.get<Product>('products').find(productId.toString());
         console.log(`✅ Found product by WatermelonDB id: ${productId}`);
         return product;
       } catch {
-        // Product not found by WatermelonDB ID either
       }
 
       console.warn(`⚠️ Product with ID ${productId} not found`);
@@ -217,10 +203,8 @@ export class ProductUpdateService {
     }
   }
 
-  // Helper method to find lot by ID (supporting both Odoo ID and WatermelonDB ID)
   static async findLotById(lotId: number): Promise<ProductLot | null> {
     try {
-      // First try by odoo_id
       let lots = await database
         .get<ProductLot>('product_lots')
         .query(Q.where('odoo_id', lotId))
@@ -231,13 +215,11 @@ export class ProductUpdateService {
         return lots[0];
       }
 
-      // If not found, try by WatermelonDB id (in case the lotId is actually a WatermelonDB ID)
       try {
         const lot = await database.get<ProductLot>('product_lots').find(lotId.toString());
         console.log(`✅ Found lot by WatermelonDB id: ${lotId}`);
         return lot;
       } catch {
-        // Lot not found by WatermelonDB ID either
       }
 
       console.warn(`⚠️ Lot with ID ${lotId} not found`);
@@ -248,7 +230,6 @@ export class ProductUpdateService {
     }
   }
 
-  // Debug method to check database content
   static async debugDatabaseContent(): Promise<void> {
     try {
       const products = await database.get<Product>('products').query().fetch();
@@ -276,7 +257,6 @@ export class ProductUpdateService {
     }
   }
 
-  // Update lot quantities for products with lot tracking
   static async updateLotQuantities(
     lotUpdates: Array<{
       lotId: number;
@@ -292,7 +272,6 @@ export class ProductUpdateService {
       );
       console.log('📦 Lot updates input data:', JSON.stringify(lotUpdates, null, 2));
 
-      // Debug database content first
       await this.debugDatabaseContent();
 
       await database.write(async () => {
@@ -302,10 +281,7 @@ export class ProductUpdateService {
               `� Processing lot update: lotId=${lotUpdate.lotId}, productId=${lotUpdate.productId}, quantity=${lotUpdate.quantity}`,
             );
 
-            // Enhanced lot searching with multiple approaches and detailed logging
             let lot: ProductLot | null = null;
-
-            // Method 1: Try by odoo_id first (most likely)
             console.log(`🔍 Method 1: Searching by odoo_id = ${lotUpdate.lotId}`);
             const lotsByOdooId = await database
               .get<ProductLot>('product_lots')
@@ -317,16 +293,12 @@ export class ProductUpdateService {
               console.log(`✅ Found lot by odoo_id: ${lot.name} (ID: ${lot.id}, OdooID: ${lot.odoo_id})`);
             } else {
               console.log(`❌ No lot found by odoo_id = ${lotUpdate.lotId}`);
-
-              // Method 2: Try by WatermelonDB id as fallback
               console.log(`🔍 Method 2: Searching by WatermelonDB id = ${lotUpdate.lotId}`);
               try {
                 lot = await database.get<ProductLot>('product_lots').find(lotUpdate.lotId.toString());
                 console.log(`✅ Found lot by WatermelonDB id: ${lot.name} (ID: ${lot.id}, OdooID: ${lot.odoo_id})`);
               } catch {
                 console.log(`❌ No lot found by WatermelonDB id = ${lotUpdate.lotId}`);
-
-                // Method 3: Search all lots for this product and log them
                 console.log(`🔍 Method 3: Searching all lots for product ${lotUpdate.productId}`);
                 const productLots = await database
                   .get<ProductLot>('product_lots')
@@ -337,16 +309,13 @@ export class ProductUpdateService {
                 productLots.forEach((productLot, index) => {
                   console.log(`  ${index + 1}. Lot: Name="${productLot.name}", WatermelonID="${productLot.id}", OdooID="${productLot.odoo_id}", Qty=${productLot.quantity}, ProductID=${productLot.product_id}`);
                 });
-
-                // Try to find a match by checking if any lot's odoo_id matches our lotId
                 const matchingLot = productLots.find(pl => pl.odoo_id === lotUpdate.lotId);
                 if (matchingLot) {
                   lot = matchingLot;
                   console.log(`✅ Found matching lot by searching all product lots: ${lot.name}`);
                 } else {
                   console.log(`❌ No matching lot found even after checking all lots for product ${lotUpdate.productId}`);
-                  
-                  // Method 4: Show all lots in database for debugging
+            
                   const allLots = await database
                     .get<ProductLot>('product_lots')
                     .query()

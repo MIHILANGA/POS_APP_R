@@ -1,8 +1,3 @@
-/**
- * LocationValidator Tests
- * Tests all supported Google Maps URL formats
- */
-
 import { parseGoogleMapsUrl } from '../LocationValidator';
 
 describe('LocationValidator - parseGoogleMapsUrl', () => {

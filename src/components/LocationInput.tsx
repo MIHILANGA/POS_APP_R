@@ -11,10 +11,6 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Geolocation from '@react-native-community/geolocation';
 
-/**
- * Simple Location Input Component
- * Drop-in replacement for location functionality that works on ALL devices
- */
 interface LocationInputProps {
   value: string;
   onLocationChange: (location: string) => void;
@@ -35,7 +31,6 @@ export const LocationInput: React.FC<LocationInputProps> = ({
 
     setIsGettingLocation(true);
 
-    // Use React Native Geolocation
     Geolocation.getCurrentPosition(
       (position: any) => {
         const { latitude, longitude } = position.coords;
@@ -58,15 +53,15 @@ export const LocationInput: React.FC<LocationInputProps> = ({
         let troubleshooting = '';
         
         switch (error.code) {
-          case 1: // PERMISSION_DENIED
+          case 1:
             errorMessage = 'Location permission denied.';
             troubleshooting = 'Please enable location permission for this app in your device settings.';
             break;
-          case 2: // POSITION_UNAVAILABLE
+          case 2:
             errorMessage = 'Location information is unavailable.';
             troubleshooting = 'Please ensure GPS is enabled and move to an open area with clear sky view.';
             break;
-          case 3: // TIMEOUT
+          case 3:
             errorMessage = 'Location request timed out.';
             troubleshooting = 'Please try again. If the issue persists, restart the app or check your GPS settings.';
             break;
@@ -86,9 +81,9 @@ export const LocationInput: React.FC<LocationInputProps> = ({
         );
       },
       {
-        enableHighAccuracy: false, // Use network location for better compatibility
-        timeout: 20000, // 20 second timeout
-        maximumAge: 300000, // Accept 5 minute old location
+        enableHighAccuracy: false,
+        timeout: 20000,
+        maximumAge: 300000,
       }
     );
   };

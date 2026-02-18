@@ -19,21 +19,17 @@ const UserProfileCard: React.FC = () => {
     try {
       setLoading(true);
 
-      // Load employee profile
       const employeeProfile = await EmployeeService.getStoredEmployeeProfile();
       setEmployee(employeeProfile);
 
-      // Load company details
       const companyDetails = await CompanyService.getStoredCompanyDetails();
       setCompany(companyDetails);
 
-      // Load employee avatar
       if (employeeProfile) {
         const avatar = await EmployeeService.getEmployeeAvatar('256');
         setEmployeeAvatar(avatar);
       }
 
-      // Load company logo
       const logo = await CompanyService.getCompanyLogo();
       setCompanyLogo(logo);
 
@@ -48,8 +44,6 @@ const UserProfileCard: React.FC = () => {
   const refreshData = async () => {
     try {
       setLoading(true);
-      
-      // Get user ID from AsyncStorage
       const userIdStr = await AsyncStorage.getItem('user_id');
       const companyIdStr = await AsyncStorage.getItem('company_id');
       
@@ -57,13 +51,8 @@ const UserProfileCard: React.FC = () => {
         const userId = parseInt(userIdStr);
         const companyId = parseInt(companyIdStr);
         
-        // Refresh employee data
         await EmployeeService.fetchAndStoreEmployeeProfile(userId);
-        
-        // Refresh company data
         await CompanyService.fetchAndStoreCompanyDetails(companyId);
-        
-        // Reload the data
         await loadUserData();
         
         Alert.alert('Success', 'Profile data refreshed successfully');
@@ -84,7 +73,6 @@ const UserProfileCard: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Company Header */}
       {company && (
         <View style={styles.companyHeader}>
           {companyLogo && (
@@ -98,7 +86,6 @@ const UserProfileCard: React.FC = () => {
         </View>
       )}
 
-      {/* Employee Profile */}
       {employee && (
         <View style={styles.employeeCard}>
           <View style={styles.employeeHeader}>
@@ -136,12 +123,10 @@ const UserProfileCard: React.FC = () => {
         </View>
       )}
 
-      {/* Refresh Button */}
       <TouchableOpacity style={styles.refreshButton} onPress={refreshData}>
         <Text style={styles.refreshButtonText}>Refresh Profile Data</Text>
       </TouchableOpacity>
 
-      {/* Debug Info */}
       {!employee && !company && (
         <View style={styles.noDataContainer}>
           <Text style={styles.noDataText}>No profile data found</Text>

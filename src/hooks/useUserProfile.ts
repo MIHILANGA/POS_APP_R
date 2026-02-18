@@ -116,7 +116,6 @@ export const useUserProfile = () => {
   };
 };
 
-// Utility functions for easy access to specific data
 export const getUserDisplayName = (employee: EmployeeProfile | null): string => {
   if (!employee) return 'Unknown User';
   return employee.name || 'Unknown User';

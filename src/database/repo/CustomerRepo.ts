@@ -19,7 +19,6 @@ export const createCustomer = async (data: {
   discount_precentage?: number;
   property_product_pricelist?: number;
   pricelist_name?: string;
-  // Custom fields from pos_app_config addon
   customer_code?: string;
   address_code?: string;
   street_custom?: string;
@@ -46,7 +45,6 @@ export const createCustomer = async (data: {
       customer.discount_precentage = data.discount_precentage;
       customer.propertyProductPricelist = data.property_product_pricelist;
       customer.pricelistName = data.pricelist_name;
-      // Set custom fields from pos_app_config addon
       customer.customer_code = data.customer_code;
       customer.address_code = data.address_code;
       customer.street_custom = data.street_custom;
@@ -61,11 +59,8 @@ export const createCustomer = async (data: {
 
 export const replaceAllCustomers = async (customers: any[]) => {
   await database.write(async () => {
-    // Batch delete all existing customers
     const allCustomers = await customersCollection.query().fetch();
     const deleteOperations = allCustomers.map(customer => customer.prepareDestroyPermanently());
-
-    // Batch create new customers
     const newCustomers = customers.map(data =>
       customersCollection.prepareCreate(cust => {
         cust.odoo_id = data.id;
@@ -83,7 +78,6 @@ export const replaceAllCustomers = async (customers: any[]) => {
         cust.discount_precentage = data.discount_precentage || 0;
         cust.propertyProductPricelist = data.property_product_pricelist || null;
         cust.pricelistName = data.pricelist_name || null;
-        // Set custom fields from pos_app_config addon
         cust.customer_code = data.customer_code || '';
         cust.address_code = data.address_code || '';
         cust.street_custom = data.street_custom || '';
@@ -95,7 +89,6 @@ export const replaceAllCustomers = async (customers: any[]) => {
       })
     );
 
-    // Execute all operations in a single batch
     await database.batch(...deleteOperations, ...newCustomers);
   });
 };

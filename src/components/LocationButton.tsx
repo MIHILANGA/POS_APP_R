@@ -11,10 +11,6 @@ interface LocationButtonProps {
   style?: any;
 }
 
-/**
- * Simple, reliable location button that works on all mobile devices
- * Uses multiple fallback strategies for maximum compatibility
- */
 export const LocationButton: React.FC<LocationButtonProps> = ({
   onLocationCaptured,
   onLocationStart,
@@ -31,7 +27,6 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
 
     setIsGettingLocation(true);
     
-    // Notify parent that location capture started
     if (onLocationStart) {
       onLocationStart();
     }
@@ -50,15 +45,12 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
         console.log('📍 LocationButton: Location captured and passed to parent');
       } else {
         console.error('📍 LocationButton: Location capture failed:', result.error);
-        // Notify parent of error
         if (onLocationError) {
           onLocationError();
         }
-        // The universalLocationService.getCurrentLocationWithUI() already shows error alerts
       }
     } catch (error) {
       console.error('📍 LocationButton: Unexpected error:', error);
-      // Notify parent of error
       if (onLocationError) {
         onLocationError();
       }

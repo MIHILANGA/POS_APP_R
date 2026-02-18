@@ -47,7 +47,6 @@ export class StorageService {
     }
   }
 
-  // Specific methods for POS orders
   async getOrders<T>(): Promise<T[]> {
     const orders = await this.getItem<T[]>(this.STORAGE_KEYS.ORDERS);
     return orders || [];

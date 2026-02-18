@@ -1,10 +1,6 @@
-// Test script to validate customer discount functionality
-// Run this in a React Native test environment or simulator
-
 import CustomerDiscountService, { CustomerDiscountRule } from '../services/CustomerDiscountService';
 import { findBestDiscountRule, calculateOrderDiscountSummary } from '../utils/discountUtils';
 
-// Mock discount rules for testing
 const mockDiscountRules: CustomerDiscountRule[] = [
   {
     id: 1,
@@ -29,14 +25,12 @@ const mockDiscountRules: CustomerDiscountRule[] = [
   },
 ];
 
-// Mock order items
 const mockOrderItems = [
   { id: 1, name: 'Product 1', quantity: 2, lst_price: 100, total: 200 },
   { id: 2, name: 'Product 2', quantity: 1, lst_price: 300, total: 300 },
   { id: 3, name: 'Product 3', quantity: 3, lst_price: 150, total: 450 },
 ];
 
-// Test cases
 const testCases = [
   { total: 500, expected: null, description: 'Below minimum discount threshold' },
   { total: 1500, expected: 5, description: 'Qualifies for 5% discount' },
@@ -46,8 +40,6 @@ const testCases = [
 
 export function runDiscountTests() {
   console.log('🧪 Running Customer Discount Tests...');
-
-  // Test 1: findBestDiscountRule function
   console.log('\n📋 Test 1: Finding Best Discount Rules');
   testCases.forEach((testCase, index) => {
     const rule = findBestDiscountRule(mockDiscountRules, testCase.total);
@@ -62,7 +54,6 @@ export function runDiscountTests() {
     }
   });
 
-  // Test 2: calculateOrderDiscountSummary function
   console.log('\n📊 Test 2: Order Discount Summary Calculation');
   const subtotal = mockOrderItems.reduce((sum, item) => sum + item.total, 0);
   console.log(`Order Subtotal: ${subtotal}`);
@@ -85,7 +76,6 @@ export function runDiscountTests() {
     console.log('❌ No applicable discount rule found');
   }
 
-  // Test 3: CustomerDiscountService.calculateDiscount
   console.log('\n🧮 Test 3: CustomerDiscountService Calculation');
   const customerId = 123;
   
@@ -106,6 +96,4 @@ export function runDiscountTests() {
 
   console.log('\n🎉 Customer Discount Tests Completed!');
 }
-
-// Export for use in development
 export { mockDiscountRules, mockOrderItems };

@@ -9,7 +9,7 @@ export default class PricelistItem extends Model {
   @field('pricelist_id') pricelistId!: number;
   @field('display_applied_on') displayAppliedOn!: string;
   @field('product_tmpl_id') productTmplId?: number;
-  @field('product_id') productId?: number; // Resolved from product_tmpl_id
+  @field('product_id') productId?: number;
   @field('min_quantity') minQuantity?: number;
   @field('compute_price') computePrice!: string;
   @field('fixed_price') fixedPrice?: number;
@@ -17,6 +17,5 @@ export default class PricelistItem extends Model {
   @readonly @date('created_at') createdAt!: Date;
   @readonly @date('updated_at') updatedAt!: Date;
 
-  // Relations
   @relation('pricelists', 'pricelist_id') pricelist!: Pricelist;
 }

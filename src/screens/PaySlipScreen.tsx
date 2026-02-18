@@ -42,15 +42,10 @@ interface PaySlipData {
 
 const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     const { paymentId } = route.params as { paymentId: string };
-    
-    // Get safe area insets
     const insets = useSafeAreaInsets();
-    
     const [loading, setLoading] = useState(true);
     const [printing, setPrinting] = useState(false);
     const [paymentData, setPaymentData] = useState<PaySlipData | null>(null);
-    
-    // 🖨️ Bluetooth Printer States
     const [showPrinterModal, setShowPrinterModal] = useState(false);
     const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
     const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
@@ -69,7 +64,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     } | null>(null);
 
     const receiptRef = useRef<View>(null);
-
     const loadPaymentData = useCallback(async () => {
         try {
             setLoading(true);
@@ -80,8 +74,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 navigation.goBack();
                 return;
             }
-
-            // Get journal name if needed
             let journalName = '';
             try {
                 const paymentMethod = await DirectPaymentService.getPaymentMethodById(payment.paymentMethodId);
@@ -122,7 +114,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         loadData();
     }, [loadPaymentData]);
     
-    // 🖨️ Load printer status
     const loadPrinterStatus = async () => {
         try {
             const status = await bluetoothPrinterService.getPrinterStatus();
@@ -138,7 +129,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
     
-    // 🖨️ Scan for Bluetooth printers
     const handleScanPrinters = async () => {
         setScanningPrinters(true);
         try {
@@ -155,7 +145,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
     
-    // 🖨️ Connect to a printer
     const handleConnectPrinter = async (printer: BluetoothPrinter) => {
         setConnectingPrinter(true);
         try {
@@ -173,7 +162,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
     
-    // 🖨️ Disconnect printer
     const handleDisconnectPrinter = async () => {
         try {
             await bluetoothPrinterService.disconnectPrinter();
@@ -185,7 +173,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
     
-    // 🖨️ Test print
     const handleTestPrint = async () => {
         try {
             await bluetoothPrinterService.testPrint();
@@ -201,7 +188,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             const company = await CompanyService.getCompanyForReceipt();
             setCompanyData(company);
         } catch (error) {
-            console.error('❌ Error loading company data:', error);        // Use fallback company data
+            console.error('❌ Error loading company data:', error);
             setCompanyData({
                 name: 'Your Company Name',
                 address: ['Your Company Address'],
@@ -405,8 +392,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             setPrinting(false);
         }
     };
-    
-    // 🖨️ Print via Bluetooth
+
     const handleBluetoothPrint = async () => {
         setBluetoothPrinting(true);
         try {
@@ -429,9 +415,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 setBluetoothPrinting(false);
                 return;
             }
-
             console.log('🖨️ Printing pay slip to Bluetooth printer...');
-
             const receiptData = {
                 companyName: companyData?.name || 'Company Name',
                 companyAddress: companyData?.address?.join(', '),
@@ -484,9 +468,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 format: 'png',
                 quality: 1,
             });
-
-            // Here you can implement sharing functionality
-            // For now, just show an alert
             Alert.alert('Share', `Pay slip saved as image: ${uri}`);
         } catch (error) {
             console.error('Share error:', error);
@@ -535,7 +516,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 backgroundColor="#875A7B" 
                 translucent={false}
             />
-            {/* Header */}
             <View style={[styles.header, {
                 paddingTop: Math.max(insets.top, 15),
             }]}>
@@ -565,10 +545,8 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                     paddingBottom: Math.max(insets.bottom, 20),
                 }}
             >
-                {/* Receipt Preview */}
                 <View style={styles.receiptWrapper}>
                     <View ref={receiptRef} style={styles.receipt}>
-                        {/* Company Logo and Header */}
                         <View style={styles.receiptHeader}>
                             {companyData?.logo ? (
                                 <View style={styles.logoContainer}>
@@ -603,24 +581,15 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                             {companyData?.website && <Text style={styles.companyDetails}>{companyData.website}</Text>}
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.divider} />
-
-                        {/* Title */}
                         <Text style={styles.title}>Pay Slip</Text>
-
-                        {/* Reference and Date */}
                         <View style={styles.orderDetailsSection}>
                             <Text style={styles.orderRef}>{paymentData.reference}</Text>
                             <Text style={styles.orderDate}>
                                 {new Date(paymentData.paymentDate).toLocaleDateString()} {new Date(paymentData.paymentDate).toLocaleTimeString()}
                             </Text>
                         </View>
-
-                        {/* Divider */}
                         <View style={styles.divider} />
-
-                        {/* Payment Details */}
                         <View style={styles.infoRow}>
                             <Text style={styles.infoLabel}>Customer</Text>
                             <Text style={styles.infoValue}>{paymentData.customerName}</Text>
@@ -643,7 +612,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
 
                         {paymentData.memo && (
                             <>
-                                {/* Divider */}
                                 <View style={styles.divider} />
                                 <View style={styles.infoRow}>
                                     <Text style={styles.infoLabel}>Memo</Text>
@@ -652,10 +620,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                             </>
                         )}
 
-                        {/* Divider */}
                         <View style={styles.divider} />
-
-                        {/* Amount Section */}
                         <View style={styles.amountSection}>
                             <Text style={styles.amountLabel}>Total Amount</Text>
                             <Text style={styles.amountValue}>
@@ -663,7 +628,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                             </Text>
                         </View>
 
-                        {/* Footer */}
                         <View style={styles.footer}>
                             <Text style={styles.footerText}>Thank you for your payment!</Text>
                             <Text style={styles.footerSubText}>This is a computer generated pay slip.</Text>
@@ -672,7 +636,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 </View>
             </ScrollView>
 
-            {/* Print Button */}
             <View style={[styles.actionButtons, {
                 paddingBottom: Math.max(insets.bottom, 20),
             }]}>
@@ -707,7 +670,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 </TouchableOpacity>
             </View>
             
-            {/* Printer Settings Modal */}
             {showPrinterModal && (
                 <View style={styles.printerModalOverlay}>
                     <View style={styles.printerModal}>
@@ -718,7 +680,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                             </TouchableOpacity>
                         </View>
                         
-                        {/* Printer Status */}
                         <View style={styles.printerStatusSection}>
                             <Text style={styles.sectionTitle}>Printer Status</Text>
                             {printerStatus.isConnected ? (
@@ -738,8 +699,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                                 <Text style={styles.notConnectedText}>No printer connected</Text>
                             )}
                         </View>
-                        
-                        {/* Available Printers */}
+
                         <View style={styles.availablePrintersSection}>
                             <View style={styles.sectionHeader}>
                                 <Text style={styles.sectionTitle}>Available Printers</Text>
@@ -777,7 +737,6 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                             </ScrollView>
                         </View>
                         
-                        {/* Instructions */}
                         <View style={styles.instructionsSection}>
                             <Text style={styles.instructionsTitle}>Instructions:</Text>
                             <Text style={styles.instructionsText}>

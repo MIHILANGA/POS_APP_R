@@ -15,7 +15,7 @@ export default class Order extends Model {
 
   @field('odoo_id') odooId!: number | null;
   @field('pos_reference') posReference!: string;
-  @field('app_order_id') appOrderId!: string | null; // 🆔 Unique app order ID for duplicate prevention
+  @field('app_order_id') appOrderId!: string | null;
   @field('partner_id') partnerId!: number | null;
   @field('session_id') sessionId!: number;
   @field('config_id') configId!: number;
@@ -37,8 +37,6 @@ export default class Order extends Model {
   @field('needs_sync') needsSync!: boolean;
   @date('created_at') createdAt!: Date;
   @date('updated_at') updatedAt!: Date;
-
-  // 💰 Manual discount fields (for pos_order_discount addon)
   @field('discount_type') discountType!: string | null;
   @field('discount_percentage') discountPercentage!: number;
   @field('discount_amount') discountAmount!: number;

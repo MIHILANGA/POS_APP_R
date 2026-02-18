@@ -171,7 +171,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
     try {
       console.log(`🔄 Quick sync starting${sessionRouteId ? ` for route ${sessionRouteId}` : ''}...`);
       
-      // Direct sync with route filter if available
       const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer(sessionRouteId || undefined);
 
       console.log(`✅ Quick sync completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
@@ -193,7 +192,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
       
-      // Show success feedback
       const routeInfo = sessionRouteId ? ' for current route' : '';
       Alert.alert('Sync Complete', `Successfully synced ${serverCustomers.length} customers${routeInfo}`, [{ text: 'OK' }]);
     } catch (error) {
@@ -264,7 +262,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
     
     try {
-      // Check manual offline mode
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
@@ -308,8 +305,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
   const handleCustomerSelect = useCallback(async (customer: Customer) => {
     try {
       console.log('🔍 STARTING CHECK - Customer:', customer.name, 'ID:', customer.id);
-
-      // FIRST: Block selection when customer has too many unpaid orders (unless skipped)
       if (!skipUnpaidOrderCheck) {
         const unpaidOrdersCount = customer.unpaid_invoices_count ?? 0;
         if (unpaidOrdersCount >= 2) {
@@ -363,32 +358,28 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       } else {
         console.log('ℹ️ No session reasons found in storage');
       }
-
-      // SECOND: If no not visit reason, proceed with GPS validation
       console.log('📍 Validating customer location before selection:', customer.name);
       
-      // Show GPS loading modal with updated message
-      setGpsLoadingMessage('🛰️ Acquiring GPS satellites...');
+      setGpsLoadingMessage('🛰️ Acquiring A-GPS satellites...');
       setShowGPSLoading(true);
-
-      // Update message after initial delay
       setTimeout(() => {
-        setGpsLoadingMessage('📡 Getting high accuracy GPS fix...');
-      }, 3000);
+        setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
+      }, 2000);
+      setTimeout(() => {
+        setGpsLoadingMessage('📍 Calculating accurate distance...');
+      }, 5000);
 
       const validation = await validateCustomerLocation(customer.google_location, 50);
       
       setShowGPSLoading(false);
       
       if (validation.isValid) {
-        // Location validated successfully
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.log(`✅ Location validated in ${modeText} mode, customer within range`);
         showLocationValidationAlert(validation, customer.name);
 
         onSelectCustomer(customer);
       } else {
-        // Location validation failed
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.warn(`❌ Location validation failed in ${modeText} mode:`, validation.error);
 
@@ -405,7 +396,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       
       Alert.alert(
         'Selection Error',
-        'An error occurred while validating customer location. Please try again.\n\n📴 Note: Location validation works offline using GPS.\n\n💡 Tips:\n• Move to an open outdoor area\n• Enable "High accuracy" GPS mode\n• Wait 10-15 seconds for GPS to stabilize\n• Ensure device has clear view of sky',
+        'An error occurred while validating customer location. Please try again.\n\n� A-GPS validation works offline using GPS + WiFi + Cell towers.\n\n💡 Tips:\n• Move to an open outdoor area\n• Turn ON WiFi (helps GPS even without connection)\n• Enable "High accuracy" GPS mode\n• Wait 10-20 seconds for satellites\n• Ensure device has clear view of sky\n• Avoid indoor/underground areas',
         [
           { text: 'Retry', onPress: () => handleCustomerSelect(customer) },
           { text: 'Cancel', style: 'cancel' },
@@ -724,16 +715,18 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
                 </Animated.View>
                 
                 <Text style={styles.gpsLoadingText}>
-                  🎯 Checking GPS Location
+                  🎯 Validating Customer Location
                 </Text>
                 
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
                   {'\n'}
-                  {'\n'}📶 For best accuracy:
-                  {'\n'}• Move to an open area
-                  {'\n'}• Wait 10-15 seconds
-                  {'\n'}• Ensure clear sky view
+                  {'\n'}📡 Using A-GPS Technology:
+                  {'\n'}• GPS Satellites
+                  {'\n'}• WiFi Networks
+                  {'\n'}• Cell Towers
+                  {'\n'}
+                  {'\n'}⏱️ Wait 10-20 seconds for best accuracy
                 </Text>
                 
                 <ActivityIndicator 

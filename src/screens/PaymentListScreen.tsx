@@ -55,7 +55,6 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
     }
 
     try {
-      // Check manual offline mode first
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
@@ -73,14 +72,11 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
       } catch (error) {
         console.error('❌ Error checking manual offline mode:', error);
       }
-
-      // Sync both types of payments
       await Promise.all([
         CustomerPaymentService.syncPaymentsToOdoo(),
         DirectPaymentService.syncUnsyncedPayments(),
       ]);
 
-      // Reload payments after sync
       await loadPayments();
       Alert.alert('Success', 'Payments synced successfully');
     } catch (error) {
@@ -92,7 +88,6 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
   useEffect(() => {
     loadPayments();
 
-    // Monitor network status
     const unsubscribe = NetInfo.addEventListener(state => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
@@ -263,8 +258,6 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
       ) : (
         renderEmptyState()
       )}
-
-      {/* Floating Action Button */}
       <TouchableOpacity
         style={styles.fab}
         onPress={() => navigation.navigate('PaymentValidation')}

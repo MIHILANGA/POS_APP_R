@@ -12,10 +12,6 @@ interface OfflineWrapperProps {
   fallbackComponent?: ReactNode;
 }
 
-/**
- * OfflineWrapper - Enhances existing screens with offline capabilities
- * Does NOT replace existing functions, only adds offline support layer
- */
 export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
   children,
   screenName,
@@ -26,30 +22,26 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
   const [isOnline, setIsOnline] = useState(true);
   const [isInitialized, setIsInitialized] = useState(false);
   const [dataStatus, setDataStatus] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false); // Changed to false to not block existing UI
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const offlineManager = OfflineManager.getInstance();
   const dataProvider = OfflineDataProvider.getInstance();
 
   useEffect(() => {
-    // Initialize offline support silently in background
     initializeOfflineSupportSilently();
   }, []);
 
   const initializeOfflineSupportSilently = async () => {
     try {
-      // Initialize offline manager silently
       await offlineManager.initialize();
       setIsOnline(offlineManager.getNetworkStatus());
 
-      // Subscribe to network changes
       const unsubscribe = offlineManager.subscribe((online) => {
         setIsOnline(online);
         console.log(`📱 ${screenName}: Network status changed to ${online ? 'online' : 'offline'}`);
       });
 
-      // Check data availability in background (non-blocking)
       dataProvider.ensureCriticalDataAvailable().then(result => {
         setDataStatus(result);
         if (!result.success) {
@@ -59,13 +51,12 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
 
       setIsInitialized(true);
 
-      // Cleanup subscription on unmount
       return () => {
         unsubscribe();
       };
     } catch (error) {
       console.error(`❌ ${screenName}: Failed to initialize offline support (non-critical):`, error);
-      setIsInitialized(true); // Still allow screen to work
+      setIsInitialized(true);
     }
   };
 
@@ -84,7 +75,6 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
       const success = await offlineManager.forcSync();
       if (success) {
         Alert.alert('Success', 'Data synchronized successfully');
-        // Reinitialize to check updated data
         await initializeOfflineSupport();
       } else {
         Alert.alert('Error', 'Failed to sync data');
@@ -97,7 +87,6 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
     }
   };
 
-  // Show loading state
   if (isLoading) {
     return (
       <View style={styles.container}>
@@ -107,7 +96,6 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
     );
   }
 
-  // Show error state with retry option
   if (error && !isInitialized) {
     return (
       <View style={styles.container}>
@@ -126,8 +114,6 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
       </View>
     );
   }
-
-  // Show children with optional offline indicator
   return (
     <View style={styles.wrapper}>
       {showOfflineIndicator && !isOnline && (

@@ -4,18 +4,13 @@ import { Alert } from 'react-native';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 
-/**
- * OfflineManager - Lightweight offline functionality enhancement
- * Works alongside existing functions without replacing them
- * Optimized for performance and speed
- */
 export class OfflineManager {
   private static instance: OfflineManager;
   private isOnline: boolean = true;
   private listeners: ((isOnline: boolean) => void)[] = [];
   private initialized: boolean = false;
   private networkCheckCache: { value: boolean; timestamp: number } | null = null;
-  private readonly CACHE_DURATION = 5000; // 5 seconds cache
+  private readonly CACHE_DURATION = 5000;
 
   private constructor() {}
 
@@ -26,28 +21,20 @@ export class OfflineManager {
     return OfflineManager.instance;
   }
 
-  /**
-   * Initialize offline manager with network monitoring
-   */
   async initialize(): Promise<void> {
     if (this.initialized) return;
 
     try {
-      // Get initial network state
       const netInfo = await NetInfo.fetch();
       this.isOnline = netInfo.isConnected ?? false;
 
-      // Set up network monitoring
       NetInfo.addEventListener((state: NetInfoState) => {
         const wasOnline = this.isOnline;
         this.isOnline = state.isConnected ?? false;
         
         console.log(`🌐 Network status changed: ${wasOnline ? 'Online' : 'Offline'} → ${this.isOnline ? 'Online' : 'Offline'}`);
-        
-        // Notify all listeners
         this.listeners.forEach(listener => listener(this.isOnline));
         
-        // If came back online, trigger sync
         if (!wasOnline && this.isOnline) {
           this.handleConnectionRestored();
         }
@@ -60,17 +47,12 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Fast network status check with caching
-   */
   getNetworkStatus(): boolean {
-    // Use cached value if still valid
     if (this.networkCheckCache && 
         Date.now() - this.networkCheckCache.timestamp < this.CACHE_DURATION) {
       return this.networkCheckCache.value;
     }
     
-    // Update cache
     this.networkCheckCache = {
       value: this.isOnline,
       timestamp: Date.now()
@@ -79,20 +61,13 @@ export class OfflineManager {
     return this.isOnline;
   }
 
-  /**
-   * Lightweight network status check - doesn't require initialization
-   */
   isNetworkAvailable(): boolean {
     return this.isOnline;
   }
 
-  /**
-   * Subscribe to network status changes
-   */
   subscribe(callback: (isOnline: boolean) => void): () => void {
     this.listeners.push(callback);
     
-    // Return unsubscribe function
     return () => {
       const index = this.listeners.indexOf(callback);
       if (index > -1) {
@@ -101,23 +76,17 @@ export class OfflineManager {
     };
   }
 
-  /**
-   * Fast offline data availability check - uses cached results
-   */
   async quickDataCheck(): Promise<boolean> {
     try {
-      // Quick cache check first
       const cacheKey = 'quick_data_status';
       const cached = await AsyncStorage.getItem(cacheKey);
       if (cached) {
         const { status, timestamp } = JSON.parse(cached);
-        // Use cached result if less than 30 seconds old
         if (Date.now() - timestamp < 30000) {
           return status;
         }
       }
 
-      // Quick database count check
       const collections = ['customers', 'products', 'payment_methods'];
       let hasData = true;
       
@@ -129,8 +98,6 @@ export class OfflineManager {
           break;
         }
       }
-
-      // Cache the result
       await AsyncStorage.setItem(cacheKey, JSON.stringify({
         status: hasData,
         timestamp: Date.now()
@@ -143,9 +110,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get offline-ready customers
-   */
   async getOfflineCustomers() {
     try {
       const customersCollection = database.collections.get('customers');
@@ -156,9 +120,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get offline-ready products
-   */
   async getOfflineProducts() {
     try {
       const productsCollection = database.collections.get('products');
@@ -169,9 +130,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get offline-ready payment methods
-   */
   async getOfflinePaymentMethods() {
     try {
       const paymentMethodsCollection = database.collections.get('payment_methods');
@@ -182,9 +140,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get offline-ready product lots
-   */
   async getOfflineProductLots(productId?: number) {
     try {
       const lotsCollection = database.collections.get('product_lots');
@@ -201,9 +156,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Store order for offline processing
-   */
   async storeOfflineOrder(orderData: any): Promise<boolean> {
     try {
       const offlineOrders = await AsyncStorage.getItem('offline_orders');
@@ -228,9 +180,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get pending offline orders
-   */
   async getPendingOfflineOrders(): Promise<any[]> {
     try {
       const offlineOrders = await AsyncStorage.getItem('offline_orders');
@@ -241,9 +190,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Store payment for offline processing
-   */
   async storeOfflinePayment(paymentData: any): Promise<boolean> {
     try {
       const offlinePayments = await AsyncStorage.getItem('offline_payments');
@@ -268,9 +214,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get pending offline payments
-   */
   async getPendingOfflinePayments(): Promise<any[]> {
     try {
       const offlinePayments = await AsyncStorage.getItem('offline_payments');
@@ -281,9 +224,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Check if critical offline data is missing
-   */
   async checkCriticalDataMissing(): Promise<{
     missing: string[];
     canOperate: boolean;
@@ -301,14 +241,10 @@ export class OfflineManager {
     };
   }
 
-  /**
-   * Handle connection restored - sync pending data
-   */
   private async handleConnectionRestored(): Promise<void> {
     try {
       console.log('🔄 Connection restored, automatically syncing all pending data...');
-      
-      // Import sync services dynamically to avoid circular dependencies
+    
       const { default: DirectPaymentService } = await import('./DirectPaymentService');
       const { default: SyncService } = await import('./SyncService');
       const { default: NotVisitReasonsService } = await import('./NotVisitReasonsService');
@@ -321,7 +257,6 @@ export class OfflineManager {
         notVisitReasons: 0,
       };
 
-      // 1. Sync pending direct payments
       try {
         console.log('💰 Syncing pending direct payments...');
         const paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
@@ -334,7 +269,6 @@ export class OfflineManager {
         console.error('❌ Error syncing payments:', error);
       }
 
-      // 2. Sync pending customers
       try {
         console.log('👥 Syncing pending customers...');
         const syncResult = await SyncService.syncData();
@@ -347,7 +281,6 @@ export class OfflineManager {
         console.error('❌ Error syncing customers:', error);
       }
 
-      // 3. Sync pending orders
       try {
         console.log('📦 Syncing pending orders...');
         const ordersResult = await SyncService.syncUnsyncedOrders();
@@ -363,7 +296,6 @@ export class OfflineManager {
         console.error('❌ Error syncing orders:', error);
       }
 
-      // 4. Sync pending not visit reasons
       try {
         console.log('🚫 Syncing pending not visit reasons...');
         const notVisitResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
@@ -379,7 +311,6 @@ export class OfflineManager {
         console.error('❌ Error syncing not visit reasons:', error);
       }
 
-      // Summary
       if (totalSynced > 0) {
         console.log(`\n🎉 Auto-sync complete! Total synced: ${totalSynced} items`);
         console.log(`   • Payments: ${syncResults.payments}`);
@@ -387,10 +318,8 @@ export class OfflineManager {
         console.log(`   • Orders: ${syncResults.orders}`);
         console.log(`   • Not Visit Reasons: ${syncResults.notVisitReasons}\n`);
         
-        // Update last sync time
         await AsyncStorage.setItem('last_auto_sync_time', new Date().toISOString());
         
-        // Show user notification
         const syncMessage = [
           `✅ Auto-sync completed!`,
           ``,
@@ -413,9 +342,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Get offline statistics
-   */
   async getOfflineStats(): Promise<{
     pendingOrders: number;
     pendingPayments: number;
@@ -445,9 +371,6 @@ export class OfflineManager {
     }
   }
 
-  /**
-   * Force sync when connection is available
-   */
   async forcSync(): Promise<boolean> {
     if (!this.isOnline) {
       console.log('⚠️ Cannot sync - device is offline');

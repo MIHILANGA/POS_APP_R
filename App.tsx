@@ -22,10 +22,9 @@ import PaySlipScreen from './src/screens/PaySlipScreen';
 import OrderListScreen from './src/screens/OrderListScreen';
 import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
 import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
-import { OdooSyncService } from './src/services/SyncService'; // 🆕 Import sync service
-import { OfflineManager } from './src/services/OfflineManager'; // 🆕 Import offline manager
+import { OdooSyncService } from './src/services/SyncService';
+import { OfflineManager } from './src/services/OfflineManager';
 
-// Define the navigation param list types
 export type RootStackParamList = {
   Login: undefined;
   Dashboard: undefined;
@@ -93,7 +92,7 @@ export type RootStackParamList = {
     sessionId?: number;
   };
   ReprintReceipt: {
-    order: any; // POSOrder type
+    order: any;
   };
   PaymentsPreview: {
     sessionId: number;
@@ -115,14 +114,11 @@ const MainNavigator = () => {
           dispatch(login(savedUsername));
         }
         
-        // 🆕 Clean up any expired sync flags on app startup
         try {
           await OdooSyncService.cleanupExpiredSyncFlags();
         } catch (cleanupError) {
           console.warn('⚠️ Error cleaning up sync flags on startup:', cleanupError);
         }
-        
-        // 🆕 Initialize OfflineManager for automatic sync when connection restored
         try {
           const offlineManager = OfflineManager.getInstance();
           await offlineManager.initialize();
@@ -132,7 +128,6 @@ const MainNavigator = () => {
         }
         
       } catch (e) {
-        // handle error
       } finally {
         setIsLoading(false);
       }
@@ -255,7 +250,6 @@ const MainNavigator = () => {
 
 const App = () => {
   useEffect(() => {
-    // Force light mode appearance and ignore system theme
     Appearance.setColorScheme('light');
   }, []);
 

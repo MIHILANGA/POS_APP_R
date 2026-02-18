@@ -21,8 +21,6 @@ export default class Customer extends Model {
     @field('discount_precentage') discount_precentage? : number;
     @field('property_product_pricelist') propertyProductPricelist?: number;
     @field('pricelist_name') pricelistName?: string;
-    
-    // Custom fields from pos_app_config addon
     @field('customer_code') customer_code?: string;
     @field('address_code') address_code?: string;
     @field('street_custom') street_custom?: string;

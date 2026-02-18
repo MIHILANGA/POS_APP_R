@@ -17,8 +17,8 @@ interface RefundReasonModalProps {
   onClose: () => void;
   onConfirm: (reason: RefundReason) => void;
   refundType: 'item' | 'cash';
-  productName?: string; // Optional: Show which product is being refunded
-  productImage?: string; // Optional: Show product image
+  productName?: string;
+  productImage?: string;
 }
 
 const REFUND_REASONS: Array<{value: RefundReason, label: string, description: string}> = [
@@ -60,7 +60,7 @@ const RefundReasonModal: React.FC<RefundReasonModalProps> = ({
       return;
     }
     onConfirm(selectedReason);
-    setSelectedReason(null); // Reset for next use
+    setSelectedReason(null);
   };
 
   const handleClose = () => {
@@ -77,7 +77,6 @@ const RefundReasonModal: React.FC<RefundReasonModalProps> = ({
     >
       <View style={styles.overlay}>
         <View style={styles.modalContainer}>
-          {/* Header */}
           <View style={styles.header}>
             <Text style={styles.headerTitle}>
               {refundType === 'cash' ? 'Cash Refund' : 'Item Refund'} - Select Reason
@@ -86,8 +85,6 @@ const RefundReasonModal: React.FC<RefundReasonModalProps> = ({
               <CloseIcon width={24} height={24} color="#fff" />
             </TouchableOpacity>
           </View>
-
-          {/* Content */}
           <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
             {productName && (
               <View style={styles.productInfo}>
@@ -134,7 +131,6 @@ const RefundReasonModal: React.FC<RefundReasonModalProps> = ({
             ))}
           </ScrollView>
 
-          {/* Actions */}
           <View style={styles.actions}>
             <TouchableOpacity
               style={[styles.button, styles.cancelButton]}

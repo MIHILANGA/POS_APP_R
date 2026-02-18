@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import {replaceAllProducts} from '../database/repo/ProductRepo';
 import {replaceAllProductLots} from '../database/repo/ProductLotRepo';
-import PerformanceService from './PerformanceService'; // 🚀 Add performance service
+import PerformanceService from './PerformanceService';
 
 export interface OdooProduct {
   id: number;
@@ -25,7 +25,6 @@ export interface OdooProduct {
   write_date: string;
   available_in_pos: boolean;
   image_128?: string;
-  // Lot-related fields for order items
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -48,7 +47,7 @@ export interface POSCategory {
 class ProductService {
   private static instance: ProductService;
   private lastSyncTimestamp: string | null = null;
-  private performanceService = PerformanceService.getInstance(); // 🚀 Add performance service
+  private performanceService = PerformanceService.getInstance();
 
   private constructor() {}
 
@@ -70,8 +69,6 @@ class ProductService {
     }
     return {serverAddress, session_id};
   }
-
-  // Only categories remain in AsyncStorage
   async loadLocalCategories(): Promise<POSCategory[]> {
     try {
       const localCategories = await AsyncStorage.getItem('localCategories');
@@ -91,7 +88,6 @@ class ProductService {
   }
 
   async fetchProducts(): Promise<OdooProduct[]> {
-    // 🚀 OPTIMIZATION: Use performance service for caching and monitoring
     return await this.performanceService.cachedOperation(
       'fetchProducts',
       async () => {
@@ -151,7 +147,7 @@ class ProductService {
         const data = await response.json();
         return data.result || [];
       },
-      120000 // Cache for 2 minutes
+      120000
     );
   }
 
@@ -246,7 +242,6 @@ class ProductService {
     lots: any[];
     quantities: {[productId: number]: number};
   }> {
-    // 🚀 OPTIMIZATION: Use performance service to queue requests and prevent duplicates
     return await this.performanceService.queuedRequest(
       'syncWithServer',
       async () => {
@@ -263,17 +258,12 @@ class ProductService {
                   quantities: {},
                 };
               }
-
-              // 🚀 OPTIMIZATION: Use batch operations for better performance
               console.log('🔄 Starting optimized server sync...');
-
-              // 1. Fetch location ID first (needed for lots and quantities)
               const locationId = await this.performanceService.measurePerformance(
                 'fetchSessionLocationId',
                 () => this.fetchSessionLocationId()
               );
 
-              // 2. Execute core operations in parallel where possible
               const [products, categories, quantities, lots] = await Promise.all([
                 this.performanceService.measurePerformance('fetchProducts', () => this.fetchProducts()),
                 this.performanceService.measurePerformance('fetchCategories', () => this.fetchCategories()),
@@ -292,13 +282,11 @@ class ProductService {
                 quantities: Object.keys(quantities).length,
               });
 
-              // 3. Merge quantities into products
               const productsWithQty = products.map(product => ({
                 ...product,
                 qty_available: quantities[product.id] || 0,
               }));
 
-              // 4. Store data in parallel
               await Promise.all([
                 this.performanceService.measurePerformance('storeProducts', () => 
                   replaceAllProducts(productsWithQty)
@@ -311,7 +299,6 @@ class ProductService {
                 )
               ]);
 
-              // 5. Update sync timestamp
               this.lastSyncTimestamp = new Date().toISOString();
               await AsyncStorage.setItem('lastProductSync', this.lastSyncTimestamp);
 
@@ -338,9 +325,8 @@ class ProductService {
     categories: POSCategory[];
     lots: any[];
   }> {
-    // Only categories are loaded from AsyncStorage, products/lots from WatermelonDB elsewhere
     const categories = await this.loadLocalCategories();
-    this.syncWithServer(); // Sync in background
+    this.syncWithServer();
     return {products: [], categories, lots: []};
   }
 
@@ -353,15 +339,11 @@ class ProductService {
 
   async fetchSessionLocationId(): Promise<number> {
     const {serverAddress, session_id} = await this.getSessionInfo();
-
-    // 1. Get the current session (assuming you have the session id)
     const posSessionId = await AsyncStorage.getItem('pos_session_id');
     console.log('📋 Checking POS session ID from AsyncStorage:', posSessionId);
     
     if (!posSessionId) {
       console.warn('❌ No POS session ID set, using fallback location');
-      
-      // Log all stored session info for debugging
       const configId = await AsyncStorage.getItem('config_id');
       const sessionRouteId = await AsyncStorage.getItem('session_route_id');
       console.log('🔍 Session debugging info:', {
@@ -377,7 +359,6 @@ class ProductService {
     console.log(`✅ Using POS session ID: ${posSessionId}`);
 
     try {
-      // 2. Fetch the session with its config_id
       const sessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -406,7 +387,6 @@ class ProductService {
       );
       const sessionData = await sessionRes.json();
       
-      // Handle Odoo error responses
       if (sessionData.error) {
         console.warn('❌ Odoo session fetch error:', sessionData.error);
         return this.getFallbackLocationId();
@@ -418,7 +398,6 @@ class ProductService {
         return this.getFallbackLocationId();
       }
 
-      // 3. Fetch the config to get picking_type_id
       const configPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -458,7 +437,6 @@ class ProductService {
         return this.getFallbackLocationId();
       }
 
-      // 4. Fetch the picking type to get default_location_src_id
       const pickingTypePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -505,12 +483,10 @@ class ProductService {
     }
   }
 
-  // Fallback method when POS configuration is not available
   private async getFallbackLocationId(): Promise<number> {
     try {
       const {serverAddress, session_id} = await this.getSessionInfo();
       
-      // Try to get the default stock location (usually ID 8 or 'Stock' location)
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -546,18 +522,15 @@ class ProductService {
         console.log(`✅ Using fallback location ID: ${fallbackLocationId} (${data.result[0].name})`);
         return fallbackLocationId;
       }
-      
-      // If no location found, return a default ID (commonly used default)
+
       console.warn('⚠️ No stock location found, using default location ID: 8');
       return 8;
     } catch (error) {
       console.error('❌ Error in fallback location fetch:', error);
-      // Return commonly used default stock location ID
       return 8;
     }
   }
 
-  // 2. Fetch all stock quants for the location with qty > 0
   async fetchProductIdsWithStockInLocation(
     locationId: number,
   ): Promise<number[]> {
@@ -593,7 +566,6 @@ class ProductService {
       },
     );
     const data = await response.json();
-    // Get unique product IDs
     const productIds = Array.from(
       new Set(
         (data.result || [])
@@ -604,7 +576,6 @@ class ProductService {
     return productIds;
   }
 
-  // 4. Fetch only those products
   async fetchProductsByIds(ids: number[]): Promise<OdooProduct[]> {
     if (!ids.length) {
       console.log('No product IDs to fetch.');
@@ -672,7 +643,6 @@ class ProductService {
 
   async registerAction(register: any, navigation: any) {
     if (register && register.current_session_id) {
-      // Store POS config ID and POS session ID for later use
       await AsyncStorage.setItem('config_id', register.config_id[0].toString());
       await AsyncStorage.setItem(
         'pos_session_id',
@@ -718,7 +688,6 @@ class ProductService {
       },
     );
     const data = await response.json();
-    // Map product_id to quantity
     const quantities: {[productId: number]: number} = {};
     (data.result || []).forEach((quant: any) => {
       const pid = quant.product_id?.[0];
@@ -747,12 +716,12 @@ class ProductService {
             'product_id',
             'quantity',
             'location_id',
-            'lot_id', // This gives us [lot_id, lot_name]
+            'lot_id',
           ],
           domain: [
             ['location_id', '=', locationId],
             ['quantity', '>', 0],
-            ['lot_id', '!=', false], // Only quants with a lot/serial
+            ['lot_id', '!=', false],
           ],
         },
       },
@@ -777,17 +746,16 @@ class ProductService {
 
     console.log('Raw stock quants with lots:', quants);
 
-    // Transform the data to match your schema
     const lotsWithQuantities = quants.map((quant: any) => {
       return {
-        odoo_id: quant.lot_id[0], // Lot ID from Odoo
-        name: quant.lot_id[1], // Lot name/serial number
-        product_id: quant.product_id[0], // Product ID (number)
-        product_name: quant.product_id[1], // Product name for reference
+        odoo_id: quant.lot_id[0],
+        name: quant.lot_id[1],
+        product_id: quant.product_id[0],
+        product_name: quant.product_id[1],
         quantity: quant.quantity,
-        location_id: quant.location_id[0], // Location ID (number)
-        location_name: quant.location_id[1], // Location name for reference
-        expiration_date: '', // Will be fetched separately if needed
+        location_id: quant.location_id[0],
+        location_name: quant.location_id[1],
+        expiration_date: '',
         use_date: '',
         removal_date: '',
         alert_date: '',

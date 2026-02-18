@@ -37,12 +37,10 @@ class PricelistService {
     return PricelistService.instance;
   }
 
-  // 🚀 OPTIMIZED: Fetch and store pricelists from Odoo with comprehensive error handling
   async fetchAndStorePricelists(): Promise<{
     pricelists: PricelistData[];
     pricelistItems: PricelistItemData[];
   }> {
-    // Prevent concurrent sync operations
     if (this.isSyncing) {
       console.log('⚠️ Pricelist sync already in progress, skipping...');
       return {pricelists: [], pricelistItems: []};
@@ -54,7 +52,6 @@ class PricelistService {
     let memoryOptimizer: any = null;
     
     try {
-      // 🚀 MEMORY MANAGEMENT: Initialize memory optimizer
       const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
       memoryOptimizer = MemoryOptimizer.getInstance();
 
@@ -65,28 +62,23 @@ class PricelistService {
         throw new Error('Missing server address or session ID');
       }
 
-      // 🚀 ERROR HANDLING: Validate server connection first
       const healthCheck = await this.validateServerConnection(serverAddress, session_id);
       if (!healthCheck.success) {
         throw new Error(`Server validation failed: ${healthCheck.error}`);
       }
 
-      // Fetch pricelists with timeout and retry logic
       const pricelists = await this.fetchPricelists(serverAddress, session_id);
       console.log(`✅ Fetched ${pricelists.length} pricelists`);
 
-      // 🚀 MEMORY PRESSURE: Check memory before large operations
       const memoryStats = memoryOptimizer.getMemoryStats();
       if (memoryStats.cacheUtilization > 80) {
         console.log('⚠️ High memory usage detected, cleaning caches...');
         memoryOptimizer.cleanup();
       }
 
-      // Fetch pricelist items with memory management
       const pricelistItems = await this.fetchPricelistItems(serverAddress, session_id);
       console.log(`✅ Fetched ${pricelistItems.length} pricelist items`);
 
-      // 🚀 DATA VALIDATION: Validate data before storage
       const validationResult = this.validatePricelistData(pricelists, pricelistItems);
       if (!validationResult.isValid) {
         console.warn('⚠️ Data validation warnings:', validationResult.warnings);
@@ -95,10 +87,7 @@ class PricelistService {
         }
       }
 
-      // Store data with error recovery
       await this.storeDataWithRecovery(pricelists, pricelistItems);
-
-      // Update last sync timestamp
       await AsyncStorage.setItem('pricelist_last_sync', new Date().toISOString());
 
       console.log('🎉 Optimized pricelist sync completed successfully');
@@ -110,8 +99,6 @@ class PricelistService {
         stack: error instanceof Error ? error.stack : undefined,
         timestamp: new Date().toISOString(),
       });
-
-      // 🚀 ERROR RECOVERY: Attempt to recover from partial failures
       try {
         await this.handleSyncFailure(error);
       } catch (recoveryError) {
@@ -122,14 +109,12 @@ class PricelistService {
     } finally {
       this.isSyncing = false;
       
-      // 🚀 CLEANUP: Always cleanup memory
       if (memoryOptimizer) {
         memoryOptimizer.cleanup();
       }
     }
   }
 
-  // 🚀 NEW: Server connection validation
   private async validateServerConnection(serverAddress: string, sessionId: string): Promise<{success: boolean; error?: string}> {
     try {
       const testPayload = {
@@ -170,7 +155,6 @@ class PricelistService {
     }
   }
 
-  // 🚀 NEW: Optimized pricelist fetching with retry logic
   private async fetchPricelists(serverAddress: string, sessionId: string): Promise<PricelistData[]> {
     const maxRetries = 3;
     let lastError: Error | null = null;
@@ -186,7 +170,7 @@ class PricelistService {
             args: [],
             kwargs: {
               fields: ['id', 'name', 'currency_id'],
-              limit: 100, // Reasonable limit
+              limit: 100,
             },
           },
           id: Date.now() + attempt,
@@ -225,7 +209,7 @@ class PricelistService {
         console.warn(`⚠️ Pricelist fetch attempt ${attempt} failed:`, lastError.message);
         
         if (attempt < maxRetries) {
-          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000); // Exponential backoff
+          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
           await new Promise(resolve => setTimeout(resolve, delay));
         }
       }
@@ -234,7 +218,6 @@ class PricelistService {
     throw lastError || new Error('Failed to fetch pricelists after all retries');
   }
 
-  // 🚀 NEW: Optimized pricelist items fetching with memory management
   private async fetchPricelistItems(serverAddress: string, sessionId: string): Promise<PricelistItemData[]> {
     const maxRetries = 3;
     let lastError: Error | null = null;
@@ -258,7 +241,7 @@ class PricelistService {
                 'compute_price',
                 'fixed_price',
               ],
-              limit: 2000, // Reasonable limit to prevent memory issues
+              limit: 2000,
             },
           },
           id: Date.now() + attempt,
@@ -276,7 +259,7 @@ class PricelistService {
             body: JSON.stringify(payload),
           }),
           new Promise<never>((_, reject) => 
-            setTimeout(() => reject(new Error('Request timeout')), 60000) // Longer timeout for large datasets
+            setTimeout(() => reject(new Error('Request timeout')), 60000)
           ),
         ]);
 
@@ -313,7 +296,6 @@ class PricelistService {
     throw lastError || new Error('Failed to fetch pricelist items after all retries');
   }
 
-  // 🚀 NEW: Data validation
   private validatePricelistData(pricelists: PricelistData[], pricelistItems: PricelistItemData[]): {
     isValid: boolean;
     warnings: string[];
@@ -322,7 +304,6 @@ class PricelistService {
     const warnings: string[] = [];
     const criticalErrors: string[] = [];
 
-    // Validate pricelists - make this a warning instead of critical error
     if (pricelists.length === 0) {
       warnings.push('No pricelists found - using default pricing');
     }
@@ -332,7 +313,6 @@ class PricelistService {
       warnings.push(`${invalidPricelists.length} pricelists have missing required fields`);
     }
 
-    // Validate pricelist items
     if (pricelistItems.length === 0) {
       warnings.push('No pricelist items found');
     }
@@ -343,8 +323,6 @@ class PricelistService {
     if (invalidItems.length > 0) {
       warnings.push(`${invalidItems.length} pricelist items have missing required fields`);
     }
-
-    // Check for data consistency
     const pricelistIds = new Set(pricelists.map(p => p.id));
     const referencedPricelistIds = new Set(
       pricelistItems.map(item => 
@@ -364,16 +342,12 @@ class PricelistService {
     };
   }
 
-  // 🚀 NEW: Data storage with recovery
   private async storeDataWithRecovery(pricelists: PricelistData[], pricelistItems: PricelistItemData[]): Promise<void> {
     try {
       console.log('💾 Storing pricelists...');
       await replaceAllPricelists(pricelists);
       console.log('✅ Pricelists stored successfully');
-
-      // Add delay to prevent database conflicts
       await new Promise(resolve => setTimeout(resolve, 200));
-
       console.log('💾 Storing pricelist items...');
       await replaceAllPricelistItems(pricelistItems);
       console.log('✅ Pricelist items stored successfully');
@@ -381,34 +355,26 @@ class PricelistService {
     } catch (error) {
       console.error('❌ Error storing data:', error);
       
-      // 🚀 RECOVERY: Try to store what we can
       try {
         console.log('🔄 Attempting partial data recovery...');
-        
-        // Try storing pricelists first (usually smaller and more critical)
         await replaceAllPricelists(pricelists);
         console.log('✅ Pricelists recovered successfully');
         
-        // For items, try smaller batches
         if (pricelistItems.length > 100) {
           console.log('⚠️ Large dataset detected, clearing items and retrying...');
           await this.clearPricelistItems();
-          
-          // Try again with the full dataset
           await replaceAllPricelistItems(pricelistItems);
           console.log('✅ Pricelist items recovered with retry');
         } else {
-          throw error; // Re-throw if dataset is small
+          throw error;
         }
         
       } catch (recoveryError) {
         console.error('❌ Data recovery failed:', recoveryError);
-        throw error; // Throw original error
+        throw error;
       }
     }
   }
-
-  // 🚀 NEW: Clear pricelist items for recovery
   private async clearPricelistItems(): Promise<void> {
     try {
       const database = (await import('../database')).default;
@@ -425,17 +391,13 @@ class PricelistService {
     }
   }
 
-  // 🚀 NEW: Handle sync failures
   private async handleSyncFailure(error: any): Promise<void> {
     try {
-      // Log failure details
       await AsyncStorage.setItem('pricelist_last_sync_error', JSON.stringify({
         error: error instanceof Error ? error.message : String(error),
         timestamp: new Date().toISOString(),
         stack: error instanceof Error ? error.stack : undefined,
       }));
-
-      // Set a flag to indicate partial sync
       await AsyncStorage.setItem('pricelist_sync_status', 'failed');
       
       console.log('📝 Sync failure logged for debugging');
@@ -444,37 +406,24 @@ class PricelistService {
     }
   }
 
-  // Get all pricelists from local database
   async getAllPricelists() {
     return await getAllPricelists();
   }
-
-  // Get active pricelists only
   async getActivePricelists() {
     return await getActivePricelists();
   }
-
-  // Get pricelist items for a specific pricelist
   async getPricelistItems(pricelistId: number) {
     return await getPricelistItems(pricelistId);
   }
-
-  // Get pricelist by Odoo ID
   async getPricelistByOdooId(odooId: number) {
     return await getPricelistByOdooId(odooId);
   }
-
-  // Get pricelist items for a specific product
   async getPricelistItemsForProduct(productId: number) {
     return await getPricelistItemsForProduct(productId);
   }
-
-  // Get pricelist statistics
   async getPricelistStats() {
     return await getPricelistStats();
   }
-
-  // Get customers using a specific pricelist
   async getCustomersByPricelist(pricelistId: number) {
     const {getCustomersByPricelist} = await import(
       '../database/repo/PricelistRepo'
@@ -482,11 +431,8 @@ class PricelistService {
     return await getCustomersByPricelist(pricelistId);
   }
 
-  // Get customer's pricelist
   async getCustomerPricelist(_customerId: number) {
     try {
-      // This would need to be implemented based on your customer data structure
-      // For now, returning null as placeholder
       return null;
     } catch (error) {
       console.error('Error getting customer pricelist:', error);
@@ -494,12 +440,10 @@ class PricelistService {
     }
   }
 
-  // Get last sync timestamp
   async getLastSyncTimestamp(): Promise<string | null> {
     return await AsyncStorage.getItem('pricelist_last_sync');
   }
 
-  // Calculate price for a product using pricelist rules
   async calculateProductPrice(
     productId: number,
     pricelistId: number,
@@ -507,26 +451,18 @@ class PricelistService {
     basePrice: number,
   ): Promise<number> {
     try {
-      // Get pricelist items for this product
       const productItems = await getPricelistItemsForProduct(productId);
-
-      // Filter items for the specific pricelist
       const relevantItems = productItems.filter(
         item => item.pricelistId === pricelistId,
       );
 
       if (relevantItems.length === 0) {
-        return basePrice; // Return base price if no pricelist rules found
+        return basePrice; 
       }
-
-      // Find the first applicable rule
       for (const item of relevantItems) {
-        // Check minimum quantity
         if (item.minQuantity && quantity < item.minQuantity) {
           continue;
         }
-
-        // Calculate price based on compute_price method
         let calculatedPrice = basePrice;
 
         switch (item.computePrice) {
@@ -535,18 +471,17 @@ class PricelistService {
             break;
 
           default:
-            // For other compute price methods, use fixed price or base price
             calculatedPrice = item.fixedPrice || basePrice;
             break;
         }
 
-        return Math.max(0, calculatedPrice); // Ensure price is not negative
+        return Math.max(0, calculatedPrice);
       }
 
-      return basePrice; // Return base price if no applicable rules found
+      return basePrice;
     } catch (error) {
       console.error('Error calculating product price:', error);
-      return basePrice; // Return base price on error
+      return basePrice;
     }
   }
 }

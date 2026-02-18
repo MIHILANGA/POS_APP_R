@@ -39,32 +39,22 @@ interface CreateDirectPaymentScreenProps {
 export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps> = ({
     navigation,
 }) => {
-    // Get safe area insets
     const insets = useSafeAreaInsets();
-    
-    // Form state
+
     const [amount, setAmount] = useState('');
     const [memo, setMemo] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
     const [selectedJournal, setSelectedJournal] = useState<Journal | null>(null);
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
-
-    // Loading states
     const [isLoading, setIsLoading] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
-
-    // Modal states
     const [showCustomerModal, setShowCustomerModal] = useState(false);
     const [showJournalModal, setShowJournalModal] = useState(false);
     const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
-
-    // Data lists
     const [customers, setCustomers] = useState<any[]>([]);
     const [journals, setJournals] = useState<Journal[]>([]);
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
     const [filteredCustomers, setFilteredCustomers] = useState<any[]>([]);
-
-    // Search state
     const [customerSearch, setCustomerSearch] = useState('');
 
     useEffect(() => {
@@ -72,7 +62,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
     }, []);
 
     useEffect(() => {
-        // Filter customers based on search
         if (customerSearch.trim() === '') {
             setFilteredCustomers(customers);
         } else {
@@ -84,7 +73,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
     }, [customerSearch, customers]);
 
     useEffect(() => {
-        // Load payment methods when journal changes
         if (selectedJournal) {
             loadPaymentMethodsForJournal(selectedJournal.odooId);
         } else {
@@ -96,7 +84,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
     const loadInitialData = async () => {
         setIsLoading(true);
         try {
-            // Load customers and journals
             const [customersData, journalsData] = await Promise.all([
                 CustomerService.fetchCustomers(),
                 DirectPaymentService.getPaymentJournals(),
@@ -124,22 +111,18 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
     };
 
     const handleCreatePayment = async () => {
-        // Validation
         if (!selectedCustomer) {
             Alert.alert('Error', 'Please select a customer');
             return;
         }
-
         if (!amount || parseFloat(amount) <= 0) {
             Alert.alert('Error', 'Please enter a valid amount');
             return;
         }
-
         if (!selectedJournal) {
             Alert.alert('Error', 'Please select a journal');
             return;
         }
-
         if (!selectedPaymentMethod) {
             Alert.alert('Error', 'Please select a payment method');
             return;
@@ -148,7 +131,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
         setIsCreating(true);
 
         try {
-            // Check manual offline mode
             try {
                 const { NetworkService } = await import('../services/NetworkService');
                 const networkService = NetworkService.getInstance();
@@ -175,7 +157,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
             const result = await DirectPaymentService.createDirectPayment(paymentData);
 
             if (result.success) {
-                // ✅ Payment created successfully - customer outstanding already reduced in DirectPaymentService
                 console.log('✅ Payment created, customer outstanding reduced in real-time');
                 
                 const message = result.isOffline
@@ -274,7 +255,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                     paddingBottom: Math.max(insets.bottom, 20),
                 }}
             >
-                {/* Header */}
                 <View style={[styles.header, {
                     paddingTop: Math.max(insets.top, 15),
                 }]}>
@@ -287,9 +267,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                     <Text style={styles.title}>Create Payment</Text>
                 </View>
 
-                {/* Form */}
                 <View style={styles.formContainer}>
-                    {/* Customer Selection */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Customer *</Text>
                         <TouchableOpacity
@@ -304,7 +282,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Amount Input */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Amount *</Text>
                         <View style={styles.inputContainer}>
@@ -320,7 +297,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </View>
                     </View>
 
-                    {/* Journal Selection */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Journal *</Text>
                         <TouchableOpacity
@@ -335,7 +311,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Payment Method Selection */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Payment Method *</Text>
                         <TouchableOpacity
@@ -356,7 +331,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Memo Input */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Memo</Text>
                         <View style={styles.inputContainer}>
@@ -373,7 +347,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </View>
                     </View>
 
-                    {/* Create Button */}
                     <TouchableOpacity
                         style={[styles.createButton, isCreating && styles.disabledButton]}
                         onPress={handleCreatePayment}
@@ -391,7 +364,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                 </View>
             </ScrollView>
 
-            {/* Customer Selection Modal */}
             <Modal
                 visible={showCustomerModal}
                 transparent={true}
@@ -428,7 +400,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                 </View>
             </Modal>
 
-            {/* Journal Selection Modal */}
             <Modal
                 visible={showJournalModal}
                 transparent={true}
@@ -454,7 +425,6 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                 </View>
             </Modal>
 
-            {/* Payment Method Selection Modal */}
             <Modal
                 visible={showPaymentMethodModal}
                 transparent={true}

@@ -57,11 +57,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   const dispatch = useDispatch();
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
   const username = useSelector((state: RootState) => state.auth.username);
-  
-  // Get safe area insets for proper padding
   const insets = useSafeAreaInsets();
   
-  // ALL useState hooks must come first before any useEffect
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [cashCount, setCashCount] = useState('0');
@@ -95,43 +92,31 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [showLotDropdown, setShowLotDropdown] = useState(false);
   const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isDataLoaded, setIsDataLoaded] = useState(false); // Track if initial data is loaded
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false); // Payment button feedback
-  const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0); // Track pending submissions
-  
-  // Search states
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0);
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [searchText, setSearchText] = useState('');
-  
-  // �️ Bluetooth Printer States
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
   const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
   const [scanningPrinters, setScanningPrinters] = useState(false);
   const [connectingPrinter, setConnectingPrinter] = useState(false);
-  
-  // �💳 Customer and Payment Method preloading states
   const [customersPreloaded, setCustomersPreloaded] = useState(false);
   const [paymentMethodsPreloaded, setPaymentMethodsPreloaded] = useState(false);
   const [preloadingStatus, setPreloadingStatus] = useState<string | null>(null);
-  
-  // Calculate responsive values AFTER state declarations
   const { width: screenWidth, height: screenHeight } = screenData;
   const isSmallScreen = screenWidth < 400;
   const isMediumScreen = screenWidth >= 400 && screenWidth < 600;
   
-  // Calculate number of columns based on screen width
   const getNumColumns = () => {
-    if (screenWidth < 360) return 2; // Very small screens
-    if (screenWidth < 500) return 2; // Small to medium screens  
-    if (screenWidth < 700) return 3; // Medium screens
-    return 4; // Large screens
+    if (screenWidth < 360) return 2; 
+    if (screenWidth < 500) return 2; 
+    if (screenWidth < 700) return 3;
+    return 4;
   };
   
   const numColumns = getNumColumns();
-
-  // Update orderItems to use Redux state
-  // 🚀 OPTIMIZED: Only calculate orderItems for products with quantities > 0
   const orderItems = useMemo(() => {
     const items = [];
     for (const [productId, quantity] of Object.entries(quantities)) {
@@ -149,9 +134,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     return items;
   }, [quantities, products]);
 
-  // NOW all useEffect hooks come after useState and useMemo
-  
-  // 💳 Preload customers in background for faster modal opening
   const preloadCustomers = useCallback(async () => {
     if (customersPreloaded) {
       console.log('✅ Customers already preloaded');
@@ -160,16 +142,11 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     try {
       console.log('🚀 Preloading customers and discount rules...');
-      
-      // Initialize customers in background - this will load local data first
-      // then sync with server in background if online
+
       await CustomerService.initialize();
-      
-      // 💰 Preload all customer discount rules for offline use
       console.log('💰 Preloading customer discount rules for offline use...');
       await CustomerDiscountService.preloadAllCustomerDiscountRules();
-      
-      // 📊 Log discount statistics
+    
       const discountStats = CustomerDiscountService.getDiscountStatistics();
       const allCachedRules = CustomerDiscountService.getCachedDiscountRules();
       console.log('📊 Discount cache statistics:', discountStats);
@@ -182,13 +159,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('✅ Customers and discount rules preloaded successfully');
     } catch (error) {
       console.error('❌ Error preloading customers and discount rules:', error);
-      // Don't fail the entire app if customer preloading fails
     } finally {
       setPreloadingStatus(null);
     }
   }, [customersPreloaded]);
 
-  // 💳 Preload payment methods in background for faster validation screen
   const preloadPaymentMethods = useCallback(async () => {
     if (paymentMethodsPreloaded || !sessionId) {
       console.log('✅ Payment methods already preloaded or no session');
@@ -197,22 +172,16 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     try {
       console.log('🚀 Preloading payment methods...');
-
-      
-      // Use the same method as ValidationScreen to preload payment methods
       await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
       
       setPaymentMethodsPreloaded(true);
       console.log('✅ Payment methods preloaded successfully');
     } catch (error) {
       console.error('❌ Error preloading payment methods:', error);
-      // Don't fail the entire app if payment method preloading fails
     } finally {
       setPreloadingStatus(null);
     }
   }, [paymentMethodsPreloaded, sessionId]);
-
-  // Load customers for the Not Visit modal
   const loadCustomersForModal = useCallback(async () => {
     try {
       console.log('🚀 Loading customers for Not Visit modal...');
@@ -225,7 +194,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  // Update pending not visit submissions count
   const updatePendingCount = useCallback(async () => {
     try {
       const count = await NotVisitReasonsService.getPendingCount();
@@ -235,7 +203,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  // Test function to check not visit reasons service
   const testNotVisitReasonsService = useCallback(async () => {
     try {
       console.log('🧪 Testing NotVisitReasonsService...');
@@ -246,18 +213,15 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  // 💳 Helper function to check if preloading is complete
   const isPreloadingComplete = useMemo(() => {
     return customersPreloaded && paymentMethodsPreloaded;
   }, [customersPreloaded, paymentMethodsPreloaded]);
 
-  // 💳 Log when preloading is complete
   useEffect(() => {
     if (isPreloadingComplete) {
       console.log('✅ All preloading complete! Customer modal and payment validation will be faster now.');
     }
   }, [isPreloadingComplete]);
-  // 🚀 ERROR BOUNDARY: Comprehensive error handling for all operations
   const handleError = useCallback((error: any, operation: string) => {
     console.error(`❌ Error in ${operation}:`, {
       error: error instanceof Error ? error.message : String(error),
@@ -266,7 +230,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       operation,
     });
 
-    // Show user-friendly error message
     const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred';
     Alert.alert(
       'Error',
@@ -274,26 +237,20 @@ const ProductScreen = ({ route, navigation }: any) => {
       [{ text: 'OK' }]
     );
 
-    // Reset loading states
     setLoadingProducts(false);
     setLoadingTargets(false);
     setRefreshing(false);
     setIsSyncing(false);
   }, []);
 
-  // 🚀 IMMERSIVE MODE: Better full-screen experience using proper APIs
   useEffect(() => {
     const setupImmersiveMode = async () => {
       try {
         if (Platform.OS === 'android') {
-          // Import the system navigation bar library
           const { default: SystemNavigationBar } = await import('react-native-system-navigation-bar');
-          
-          // Hide status bar completely for immersive experience
           StatusBar.setHidden(true);
           StatusBar.setTranslucent(true);
-          
-          // Make navigation bar translucent for immersive experience
+
           try {
             await SystemNavigationBar.setNavigationColor('rgba(0, 0, 0, 0.3)', 'light');
             await SystemNavigationBar.immersive();
@@ -302,7 +259,6 @@ const ProductScreen = ({ route, navigation }: any) => {
             console.warn('⚠️ Could not set immersive navigation mode:', navError);
           }
         } else {
-          // On iOS, hide the status bar for immersive experience
           StatusBar.setHidden(true);
         }
       } catch (error) {
@@ -314,15 +270,14 @@ const ProductScreen = ({ route, navigation }: any) => {
     
     return () => {
       try {
-        // Restore normal mode when leaving screen
         if (Platform.OS === 'android') {
-          StatusBar.setHidden(true); // Keep status bar hidden globally
+          StatusBar.setHidden(true);
           StatusBar.setTranslucent(false);
           import('react-native-system-navigation-bar').then(({ default: SystemNavigationBar }) => {
             SystemNavigationBar.setNavigationColor('#000000', 'dark').catch(console.warn);
           });
         } else {
-          StatusBar.setHidden(true); // Keep status bar hidden globally
+          StatusBar.setHidden(true);
         }
       } catch (error) {
         console.warn('⚠️ Error restoring normal mode:', error);
@@ -330,7 +285,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
   }, []);
 
-  // 🚀 SCREEN DIMENSIONS: Listen for screen dimension changes with error handling
   useEffect(() => {
     let subscription: any = null;
     
@@ -355,7 +309,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
   }, []);
 
-  // 🚀 MEMORY OPTIMIZATION: Cleanup and error boundary for component
   useEffect(() => {
     let memoryOptimizer: any = null;
     let isComponentMounted = true;
@@ -364,15 +317,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       try {
         const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
         memoryOptimizer = MemoryOptimizer.getInstance();
-
-        // Register memory pressure callback
         const unsubscribe = memoryOptimizer.onMemoryPressure(() => {
           if (isComponentMounted) {
             console.log('⚠️ Memory pressure detected in ProductScreen, cleaning up...');
-            // Clear non-essential state
             setAvailableLots([]);
             setAutoSyncToast(null);
-            // Force garbage collection if available
             if (global.gc && typeof global.gc === 'function') {
               global.gc();
             }
@@ -402,12 +351,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
   }, []);
 
-  // Save session info when component mounts
   useEffect(() => {
     dispatch(setSessionInfo({ sessionId, register }));
   }, [dispatch, sessionId, register]);
 
-  // 🖨️ Auto-connect to saved Bluetooth printer on app start
   useEffect(() => {
     const autoConnectPrinter = async () => {
       try {
@@ -429,28 +376,21 @@ const ProductScreen = ({ route, navigation }: any) => {
     autoConnectPrinter();
   }, []);
 
-  // Update pending count when action modal opens or after customer not visit modal closes
   useEffect(() => {
     if (showActionModal) {
       updatePendingCount();
     }
   }, [showActionModal, updatePendingCount]);
 
-  // Debounced quantity sync to prevent performance issues
   useEffect(() => {
-    // Debounce quantity calculation to prevent excessive re-renders
     const timeoutId = setTimeout(() => {
       console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
-      // Calculate total quantity for each product from all order items
       const calculatedQuantities: { [id: number]: number } = {};
-      
       currentItems.forEach(item => {
         calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
       });
       
       console.log('📊 Calculated quantities:', calculatedQuantities);
-      
-      // Use React.startTransition for non-urgent updates
       React.startTransition(() => {
         setQuantities(prev => {
           const hasChanges = Object.keys(calculatedQuantities).some(id => 
@@ -462,12 +402,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           return hasChanges ? calculatedQuantities : prev;
         });
       });
-    }, 500); // 500ms debounce
+    }, 500);
 
     return () => clearTimeout(timeoutId);
-  }, [currentItems.length]); // Only trigger on length changes, not content changes
+  }, [currentItems.length]);
 
-  // 🚀 OPTIMIZED: Cache total amount calculation
   const totalAmount = useMemo(() => {
     let sum = 0;
     for (const item of orderItems) {
@@ -476,21 +415,14 @@ const ProductScreen = ({ route, navigation }: any) => {
     return sum;
   }, [orderItems]);
 
-  // 🚀 OPTIMIZATION: Memoize loadProductsFromDB function
   const loadProductsFromDB = useCallback(async () => {
-    // 🚀 OPTIMIZATION: Use memoized database operation with better error handling
     return await database.read(async () => {
       try {
-        // 🚀 OPTIMIZATION: Use Promise.all for concurrent fetching
         const [dbProducts, allLots] = await Promise.all([
           database.collections.get<Product>('products').query().fetch(),
           database.collections.get('product_lots').query().fetch()
         ]);
-
-        // 🚀 OPTIMIZATION: Create quantity map more efficiently
         const productQuantityMap: { [productId: number]: number } = {};
-
-        // Use for...of loop for better performance with large datasets
         for (const lot of allLots) {
           const productId = (lot as any)._raw.product_id;
           const lotQuantity = (lot as any)._raw.quantity || 0;
@@ -502,8 +434,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
 
         console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
-        
-        // 🔧 PRODUCTION DEBUG: Store quantity info for debugging in production
         try {
           await AsyncStorage.setItem('debug_quantity_map', JSON.stringify({
             totalProductsWithStock: Object.keys(productQuantityMap).length,
@@ -516,18 +446,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.warn('Failed to store debug info:', debugError);
         }
         
-        // Debug: Show detailed quantity mapping for first few products
         const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
         console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
-
-        // 🚀 OPTIMIZATION: Use more efficient mapping with early filtering
         const convertedProducts = dbProducts
           .map((p: any) => {
             const productId = p._raw.odoo_id || p._raw.id;
             const totalQuantityFromLots = productQuantityMap[productId] || 0;
             const originalQty = p._raw.qty_available || 0;
-            
-            // 🔧 PRODUCTION FIX: Use lot quantities, but fallback to original if lots are empty
             const finalQuantity = totalQuantityFromLots > 0 ? totalQuantityFromLots : originalQty;
 
             return {
@@ -538,9 +463,9 @@ const ProductScreen = ({ route, navigation }: any) => {
               standard_price: p._raw.standard_price || 0,
               categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
               pos_categ_ids: p._raw.pos_categ_ids ? JSON.parse(p._raw.pos_categ_ids) : [],
-              qty_available: finalQuantity, // Use calculated quantity with fallback
-              original_qty_available: originalQty, // Keep original for reference
-              lot_based_qty: totalQuantityFromLots, // Track lot-based quantity separately
+              qty_available: finalQuantity,
+              original_qty_available: originalQty,
+              lot_based_qty: totalQuantityFromLots,
               image_128: p._raw.image_128 || null,
               has_image: !!(p._raw.image_128),
               barcode: p._raw.barcode || '',
@@ -557,14 +482,10 @@ const ProductScreen = ({ route, navigation }: any) => {
               description: p._raw.description || '',
             };
           })
-          // 🚀 OPTIMIZATION: Sort by availability and name for better UX
           .sort((a, b) => {
-            // First sort by availability (items with stock first)
             if (a.qty_available > 0 && b.qty_available === 0) return -1;
             if (a.qty_available === 0 && b.qty_available > 0) return 1;
-            // Then sort by quantity descending
             if (a.qty_available !== b.qty_available) return b.qty_available - a.qty_available;
-            // Finally sort by name
             return a.name.localeCompare(b.name);
           });
 
@@ -574,12 +495,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         return convertedProducts;
       } catch (error) {
         console.error('❌ Error in loadProductsFromDB:', error);
-        throw error; // Re-throw to be handled by caller
+        throw error;
       }
     });
   }, []);
-
-  // 🚀 OPTIMIZED: Load data with comprehensive error handling and memory management
   const loadData = useCallback(async () => {
     console.log('🔍 loadData called with state:', {
       loadingProducts,
@@ -587,14 +506,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       currentProductCount: products.length,
       timestamp: new Date().toISOString(),
     });
-
-    // Check if already loading or data already loaded
     if (loadingProducts) {
       console.log('⚠️ Load already in progress, skipping...');
       return;
     }
 
-    // 🔧 PRODUCTION FIX: Check if products have valid quantities, not just if data is "loaded"
     const hasValidQuantities = products.length > 0 && products.some(p => (p.qty_available || 0) >= 0);
     if (isDataLoaded && hasValidQuantities) {
       console.log('✅ Data already loaded with valid quantities, skipping reload...');
@@ -609,7 +525,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     try {
       console.log('🔄 Loading data from local database...');
 
-      // 🚀 MEMORY CHECK: Check available memory before large operations
       let memoryOptimizer: any = null;
       try {
         const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
@@ -623,14 +538,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       } catch (memoryError) {
         console.warn('⚠️ Memory optimizer not available:', memoryError);
       }
-
-      // 🚀 SAFE EXTRACTION: Extract results with fallbacks and proper typing
       let products: OdooProduct[] = [];
       let categories: POSCategory[] = [];
       let lastSyncTime: string | null = null;
 
       try {
-        // Load products - this is the most critical data
         console.log('📦 Starting product load from database...');
         const dbProducts = await loadProductsFromDB();
         if (Array.isArray(dbProducts)) {
@@ -652,36 +564,33 @@ const ProductScreen = ({ route, navigation }: any) => {
       } catch (productError) {
         console.error('❌ Error loading products:', productError);
         handleError(productError, 'Loading products');
-        products = []; // Fallback to empty array
+        products = [];
       }
 
       try {
-        // Load categories - less critical, can fail gracefully
         const localCategories = await ProductService.loadLocalCategories();
         if (Array.isArray(localCategories)) {
           categories = localCategories;
         }
       } catch (categoryError) {
         console.error('❌ Error loading categories:', categoryError);
-        categories = []; // Fallback to empty array
+        categories = [];
       }
 
       try {
-        // Get last sync time - informational only
         const lastSync = await ProductService.getLastSyncTimestamp();
         if (typeof lastSync === 'string' || lastSync === null) {
           lastSyncTime = lastSync;
         }
       } catch (syncError) {
         console.error('❌ Error getting last sync:', syncError);
-        lastSyncTime = null; // Fallback to null
+        lastSyncTime = null;
       }
 
-      // Update state with validated data
       setProducts(products);
       setCategories(categories);
       setLastSyncTime(lastSyncTime);
-      setIsDataLoaded(true); // Mark data as loaded
+      setIsDataLoaded(true);
 
       console.log('✅ Local data loaded successfully:', {
         products: products.length,
@@ -689,7 +598,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         lastSync: lastSyncTime,
       });
 
-      // 🚀 PERFORMANCE: Suggest garbage collection after large data load
       if (products.length > 100 && global.gc) {
         setTimeout(() => {
           try {
@@ -703,31 +611,24 @@ const ProductScreen = ({ route, navigation }: any) => {
         }, 1000);
       }
 
-      // 💳 Start preloading customers and payment methods in background
-      // This runs after the main data load to avoid delaying the UI
       setTimeout(() => {
         console.log('🚀 Starting background preload of customers and payment methods...');
-        
-        // Preload customers - runs in background, won't delay the UI
+
         preloadCustomers().catch(error => {
           console.warn('⚠️ Customer preload failed (non-critical):', error);
         });
-        
-        // Preload payment methods - runs in background, won't delay the UI
+
         preloadPaymentMethods().catch(error => {
           console.warn('⚠️ Payment method preload failed (non-critical):', error);
         });
 
-        // Test not visit reasons service
         testNotVisitReasonsService().catch(error => {
           console.warn('⚠️ NotVisitReasonsService test failed (non-critical):', error);
         });
-      }, 500); // Small delay to let the UI settle first
+      }, 500);
 
     } catch (error) {
       handleError(error, 'Loading local data');
-      
-      // 🚀 FALLBACK: Set minimal state to prevent crashes
       setProducts([]);
       setCategories([]);
       setLastSyncTime(null);
@@ -735,16 +636,13 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setLoadingProducts(false);
     }
-  }, [handleError, preloadCustomers, preloadPaymentMethods, loadProductsFromDB]); // Add loadProductsFromDB to dependencies
+  }, [handleError, preloadCustomers, preloadPaymentMethods, loadProductsFromDB]);
 
   const syncWithServer = useCallback(async () => {
-    // Prevent concurrent sync operations
     if (isSyncing) {
       console.log('⚠️ Sync already in progress, skipping...');
       return;
     }
-
-    // Check manual offline mode first
     try {
       const { NetworkService } = await import('../services/NetworkService');
       const networkService = NetworkService.getInstance();
@@ -762,7 +660,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.error('❌ Error checking manual offline mode:', error);
     }
 
-    // Check if online first
     if (!isOnline) {
       setAutoSyncToast('No internet connection - sync canceled');
       setTimeout(() => {
@@ -775,11 +672,8 @@ const ProductScreen = ({ route, navigation }: any) => {
     setRefreshing(true);
     try {
       console.log('� Starting comprehensive sync (same as refresh)...');
-      
-      // Use toast notifications instead of blocking alerts
       setAutoSyncToast('Step 1/7: Syncing offline customers...');
 
-      // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
       let customersSynced = 0;
       try {
         console.log('� PHASE 1: Syncing unsynced customers...');
@@ -804,15 +698,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       } catch (error) {
         console.error('❌ Error in customer sync phase:', error);
       }
-
-      // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
       setAutoSyncToast('Step 2/7: Syncing offline orders...');
       let ordersSynced = 0;
       
       try {
         console.log('📋 PHASE 2: Syncing unsynced orders...');
-        
-        // 🆕 SMART APPROACH: Multi-stage order sync process
         console.log('🧹 Smart validation: Checking payment method compatibility...');
         setAutoSyncToast('Step 2/7: Validating payment methods...');
         await OdooSyncService.cleanupInvalidPaymentMethodIds();
@@ -822,13 +712,11 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         if (syncStatus.orders.unsyncedOrders > 0) {
           console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
-          
-          // 🔄 Regular sync for fixed orders
+
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
           ordersSynced = orderSyncResult.success || 0;
           console.log(`✅ Regular sync completed: ${ordersSynced} orders synced`);
           
-          // 🔄 Alternative sync for completed orders with invalid payment methods
           if (orderSyncResult.failed > 0) {
             console.log('🔄 Attempting alternative sync for remaining orders...');
             setAutoSyncToast('Step 2/7: Alternative sync for completed orders...');
@@ -845,7 +733,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       } catch (error) {
         console.error('❌ Error in order sync phase:', error);
         
-        // 🆕 If it's a payment method error, show helpful debug info
         const errorMessage = error instanceof Error ? error.message : String(error);
         if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
           console.log('🔍 Payment method error detected during sync, listing available payment methods...');
@@ -857,7 +744,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
       }
 
-      // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
       setAutoSyncToast('Step 3/7: Syncing offline payments...');
       let paymentsSynced = 0;
       
@@ -876,7 +762,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in payment sync phase:', error);
       }
 
-      // 🆕 PHASE 4: Sync customer not visit reasons
       setAutoSyncToast('Step 4/7: Syncing customer not visit reasons...');
       let notVisitReasonsSynced = 0;
       
@@ -886,7 +771,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         notVisitReasonsSynced = syncResult.syncedCount;
         console.log(`✅ Not visit reasons sync completed: ${syncResult.syncedCount}/${syncResult.totalCount} reasons synced - ${syncResult.message}`);
         
-        // Update pending count after sync
         if (syncResult.syncedCount > 0) {
           await updatePendingCount();
         }
@@ -894,11 +778,9 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in not visit reasons sync phase:', error);
       }
 
-      // 🆕 PHASE 5: Sync products and categories
       setAutoSyncToast('Step 5/7: Fetching products and categories...');
       console.log('📦 PHASE 5: Syncing products and categories...');
 
-      // Use ProductService to sync with server
       const syncResult = await ProductService.syncWithServer();
       console.log('📊 Server sync result:', {
         products: syncResult.products.length,
@@ -906,7 +788,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         lots: syncResult.lots?.length || 0,
       });
 
-      // 🆕 PHASE 5: Sync pricelist data
       console.log('💰 Syncing pricelist data...');
       try {
         const pricelistService = PricelistService.getInstance();
@@ -917,10 +798,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         });
       } catch (pricelistError) {
         console.error('❌ Error syncing pricelist data:', pricelistError);
-        // Don't fail the entire sync if pricelist sync fails
       }
 
-      // 🆕 PHASE 6: Sync pricelists and payment methods
       setAutoSyncToast('Step 6/7: Syncing pricelists and payment methods...');
       try {
         console.log('💰 PHASE 5: Syncing pricelist data...');
@@ -937,8 +816,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log('✅ Journals and payment methods synced:', syncResult);
         console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
         console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
-
-        // 💳 Also sync POS payment methods for validation screen
         console.log('💳 Syncing POS payment methods for validation screen...');
         await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
         console.log('✅ POS payment methods synced for validation screen');
@@ -946,7 +823,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error in pricelist and payment methods sync phase:', error);
       }
 
-      // 🆕 PHASE 7: Sync additional data (customers from Odoo, free issue data)
       setAutoSyncToast('Step 7/7: Syncing additional data...');
       try {
         console.log('🎁 PHASE 6: Syncing free issue data...');
@@ -963,19 +839,15 @@ const ProductScreen = ({ route, navigation }: any) => {
           customers: customers.length,
         });
 
-        // 💰 Preload discount data for customers (non-blocking)
         if (customers.length > 0) {
           console.log('💰 Starting discount data preload for customers...');
           
-          // Run discount preloading in background without blocking the main sync
           setTimeout(async () => {
             try {
-              // Get customer IDs for batch discount fetching
               const customerIds = customers.map(customer => customer.id).filter(id => id);
               
               if (customerIds.length > 0) {
-                // Batch process customers in smaller chunks to avoid overwhelming the server
-                const chunkSize = 50; // Process 50 customers at a time
+                const chunkSize = 50;
                 const chunks = [];
                 for (let i = 0; i < customerIds.length; i += chunkSize) {
                   chunks.push(customerIds.slice(i, i + chunkSize));
@@ -984,8 +856,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                 for (const chunk of chunks) {
                   await CustomerDiscountService.fetchMultipleCustomerDiscountRules(chunk);
                   console.log('✅ Discount data loaded for chunk:', chunk.length, 'customers');
-                  
-                  // Small delay between chunks to be server-friendly
                   await new Promise(resolve => setTimeout(resolve, 500));
                 }
                 
@@ -993,25 +863,20 @@ const ProductScreen = ({ route, navigation }: any) => {
               }
             } catch (error) {
               console.warn('⚠️ Error preloading customer discount data:', error);
-              // This runs in background, so errors don't affect main flow
             }
-          }, 2000); // Start after 2 seconds to let main sync complete
+          }, 2000);
         }
       } catch (error) {
         console.error('❌ Error in additional data sync phase:', error);
       }
 
-      // Always reload local data (whether synced or not)
       console.log('🔄 Reloading data from local database...');
-      // Add small delay before loading local data to reduce database pressure
       await new Promise(resolve => setTimeout(resolve, 300));
       const dbProducts = await loadProductsFromDB();
       const localCategories = await ProductService.loadLocalCategories();
 
       setProducts(dbProducts);
       setCategories(localCategories);
-
-      // Update last sync time
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
 
@@ -1020,7 +885,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         categories: localCategories.length,
       });
 
-      // Show completion status and auto-clear
       setAutoSyncToast('All data synced successfully!');
       setTimeout(() => {
         setAutoSyncToast(null);
@@ -1028,14 +892,10 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     } catch (error) {
       console.error('❌ Error during comprehensive sync:', error);
-      
-      // Show error status without modal
       setAutoSyncToast('Sync failed - please try again');
       setTimeout(() => {
         setAutoSyncToast(null);
       }, 3000);
-
-      // Fallback: try to load local data
       try {
         const dbProducts = await loadProductsFromDB();
         const localCategories = await ProductService.loadLocalCategories();
@@ -1046,11 +906,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         Alert.alert('Error', 'Failed to load data from local database');
       }
     } finally {
-      // Always clear states and toast, regardless of success or failure
       setRefreshing(false);
       setIsSyncing(false);
-      
-      // Clear toast after a delay if it's still showing
       setTimeout(() => {
         setAutoSyncToast(null);
       }, 3000);
@@ -1059,13 +916,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [isOnline, isSyncing]);
 
-  // Network status monitoring - ONLY for status display, no auto-sync
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
-
-      // Just log the status change, no automatic syncing
       if (online) {
         console.log('📶 Device came back online');
       } else {
@@ -1076,13 +930,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     return () => unsubscribe();
   }, []);
 
-  // Hardware back button handler
   useEffect(() => {
-    // Removed session closing check and blocking Alert for customer outstanding
-    // Default back behavior restored
   }, []);
 
-  // Load manual offline mode state from NetworkService on mount
   useEffect(() => {
     const loadManualOfflineState = async () => {
       try {
@@ -1093,9 +943,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         const isManualOffline = networkService.getManualOfflineMode();
         if (isManualOffline) {
           console.log('🔧 Manual offline mode is active on mount');
-          // Note: In ProductScreen, we don't have explicit manualMode state
-          // The mode control would be in a different part of the UI
-          // For now, just ensure the network is marked offline if manual mode is on
           setIsOnline(false);
         }
       } catch (error) {
@@ -1106,7 +953,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     loadManualOfflineState();
   }, []);
 
-  // Initial load - run when component mounts or session changes
   useEffect(() => {
     console.log('🚀 Component mounted or session changed, loading data...');
     console.log('🔍 Current state:', {
@@ -1116,14 +962,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       register: register?.id,
     });
     loadData();
-  }, [sessionId, register?.id, loadData]); // Reload when session changes
-
-  // 🔧 PRODUCTION FIX: Force data check when screen comes into focus
+  }, [sessionId, register?.id, loadData]);
   useFocusEffect(
     useCallback(() => {
       console.log('📱 ProductScreen focused - checking data freshness...');
-      
-      // 🔄 ALWAYS reload products when returning to screen to reflect any refund updates
       console.log('🔄 Reloading products to reflect any inventory changes (e.g., from refunds)...');
       setIsDataLoaded(false);
       loadData();
@@ -1131,7 +973,6 @@ const ProductScreen = ({ route, navigation }: any) => {
   );
 
   const onRefresh = React.useCallback(async () => {
-    // Prevent concurrent refresh operations
     if (isSyncing) {
       console.log('⚠️ Sync already in progress, skipping refresh...');
       return;
@@ -1139,21 +980,17 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     setIsSyncing(true);
     setRefreshing(true);
-    setIsDataLoaded(false); // 🔧 PRODUCTION FIX: Reset data loaded flag to force fresh load
+    setIsDataLoaded(false);
     try {
-      console.log('🔄 Starting comprehensive refresh...');
-
-      // Check if online for server sync
+      console.log('🔄 Starting optimized refresh...');
       const netInfo = await NetInfo.fetch();
       const isConnected = netInfo.isConnected ?? false;
 
       if (isConnected) {
-        console.log('🌐 Online - Starting comprehensive sync with Odoo server...');
-
-        // Show sync status to user
-        setAutoSyncToast('Step 1/7: Syncing offline customers...');
-
-        // 🆕 PHASE 1: Sync offline customers first (dependency for orders and payments)
+        console.log('🌐 Online - Starting smart sync (only changed data)...');
+        
+        // PHASE 1: Sync offline customers (critical)
+        setAutoSyncToast('Step 1/5: Syncing offline customers...');
         let customersSynced = 0;
         try {
           console.log('👥 PHASE 1: Syncing unsynced customers...');
@@ -1179,38 +1016,25 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error in customer sync phase:', error);
         }
 
-        // 🆕 PHASE 2: Sync offline orders (depends on customers being synced)
-        setAutoSyncToast('Step 2/7: Syncing offline orders...');
+        // PHASE 2: Sync offline orders (critical)
+        setAutoSyncToast('Step 2/5: Syncing offline orders...');
         let ordersSynced = 0;
-        
         try {
           console.log('📋 PHASE 2: Syncing unsynced orders...');
-          
-          // 🆕 SMART APPROACH: Multi-stage order sync process
-          console.log('🧹 Smart validation: Checking payment method compatibility...');
-          setAutoSyncToast('Step 2/7: Validating payment methods...');
           await OdooSyncService.cleanupInvalidPaymentMethodIds();
           
-          setAutoSyncToast('Step 2/7: Syncing offline orders...');
           const syncStatus = await OdooSyncService.getSyncStatus();
           
           if (syncStatus.orders.unsyncedOrders > 0) {
             console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
-            
-            // 🔄 Regular sync for fixed orders
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
             ordersSynced = orderSyncResult.success || 0;
             console.log(`✅ Regular sync completed: ${ordersSynced} orders synced`);
-            
-            // 🔄 Alternative sync for completed orders with invalid payment methods
             if (orderSyncResult.failed > 0) {
-              console.log('🔄 Attempting alternative sync for remaining orders...');
-              setAutoSyncToast('Step 2/7: Alternative sync for completed orders...');
-              
               const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
               if (alternativeResult.success > 0) {
                 ordersSynced += alternativeResult.success;
-                console.log(`✅ Alternative sync completed: ${alternativeResult.success} additional orders synced`);
+                console.log(`✅ Alternative sync: ${alternativeResult.success} additional orders synced`);
               }
             }
           } else {
@@ -1218,23 +1042,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           }
         } catch (error) {
           console.error('❌ Error in order sync phase:', error);
-          
-          // 🆕 If it's a payment method error, show helpful debug info
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
-            console.log('🔍 Payment method error detected during auto-sync, listing available payment methods...');
-            try {
-              await OdooSyncService.listAvailablePaymentMethods();
-            } catch (debugError) {
-              console.error('❌ Error listing payment methods:', debugError);
-            }
-          }
         }
 
-        // 🆕 PHASE 3: Sync offline payments (depends on customers being synced)
-        setAutoSyncToast('Step 3/7: Syncing offline payments...');
+        // PHASE 3: Sync offline payments (critical)
+        setAutoSyncToast('Step 3/5: Syncing offline payments...');
         let paymentsSynced = 0;
-        
         try {
           console.log('💳 PHASE 3: Syncing unsynced payments...');
           const unsyncedPaymentCount = await DirectPaymentService.getUnsyncedPaymentsCount();
@@ -1250,17 +1062,14 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error in payment sync phase:', error);
         }
 
-        // 🆕 PHASE 4: Sync customer not visit reasons
-        setAutoSyncToast('Step 4/7: Syncing customer not visit reasons...');
+        // PHASE 4: Sync not visit reasons (critical)
         let notVisitReasonsSynced = 0;
-        
         try {
           console.log('📝 PHASE 4: Syncing not visit reasons...');
           const syncResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
           notVisitReasonsSynced = syncResult.syncedCount;
-          console.log(`✅ Not visit reasons sync completed: ${syncResult.syncedCount}/${syncResult.totalCount} reasons synced - ${syncResult.message}`);
+          console.log(`✅ Not visit reasons: ${syncResult.syncedCount}/${syncResult.totalCount} synced`);
           
-          // Update pending count after sync
           if (syncResult.syncedCount > 0) {
             await updatePendingCount();
           }
@@ -1268,8 +1077,8 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error in not visit reasons sync phase:', error);
         }
 
-        // 🆕 PHASE 5: Sync products and categories
-        setAutoSyncToast('Step 5/7: Fetching products and categories...');
+        // PHASE 5: Sync products (always needed for stock changes)
+        setAutoSyncToast('Step 4/5: Fetching products...');
         console.log('📦 PHASE 5: Syncing products and categories...');
         try {
           const productSyncResult = await ProductService.syncWithServer();
@@ -1282,49 +1091,91 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error syncing products:', error);
         }
 
-        // 🆕 PHASE 6: Sync pricelists and payment methods
-        setAutoSyncToast('Step 6/7: Syncing pricelists and payment methods...');
+        // PHASE 6: Sync customers (cached for 5 mins - frequently changing data)
+        setAutoSyncToast('Step 5/7: Syncing customers...');
         try {
-          console.log('💰 PHASE 5: Syncing pricelist data...');
-          const pricelistService = PricelistService.getInstance();
-          const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
-          console.log('✅ Pricelist data synced:', {
-            pricelists: pricelistSyncResult.pricelists.length,
-            pricelistItems: pricelistSyncResult.pricelistItems.length,
-          });
+          const lastCustomerSync = await AsyncStorage.getItem('lastManualCustomerSync');
+          const customerSyncAge = lastCustomerSync ? Date.now() - parseInt(lastCustomerSync) : Infinity;
+          const CUSTOMER_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 
-          console.log('🏦💳 Syncing journals and payment methods...');
-          const { JournalService } = await import('../services/JournalService');
-          const syncResult = await JournalService.syncAllPaymentData();
-          console.log('✅ Journals and payment methods synced:', syncResult);
-          console.log(`📊 Sync summary: ${syncResult.journalsSynced} journals from Odoo, ${syncResult.journalsStored} stored locally, ${syncResult.allowedJournals} allowed for app`);
-          console.log(`💳 Payment Methods: ${syncResult.paymentMethodsSynced} INBOUND methods from Odoo, ${syncResult.paymentMethodsStored} stored locally`);
-
-          // 💳 Also sync POS payment methods for validation screen
-          console.log('💳 Syncing POS payment methods for validation screen...');
-          await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
-          console.log('✅ POS payment methods synced for validation screen');
+          if (customerSyncAge > CUSTOMER_CACHE_DURATION) {
+            // Get session route ID to filter customers
+            const sessionRouteId = await AsyncStorage.getItem('session_route_id');
+            const routeId = sessionRouteId ? parseInt(sessionRouteId, 10) : undefined;
+            
+            if (routeId) {
+              console.log(`👥 Fetching customers for route ${routeId} from Odoo...`);
+            } else {
+              console.log('👥 Fetching all customers from Odoo (no route assigned)...');
+            }
+            
+            const customers = await CustomerService.fetchCustomers(routeId);
+            console.log('✅ Customers fetched:', customers.length);
+            await AsyncStorage.setItem('lastManualCustomerSync', Date.now().toString());
+          } else {
+            const minutesRemaining = Math.floor((CUSTOMER_CACHE_DURATION - customerSyncAge) / 60000);
+            console.log(`⏭️ Skipping customer fetch (cache valid for ${minutesRemaining} more minutes)`);
+          }
         } catch (error) {
-          console.error('❌ Error in pricelist and payment methods sync phase:', error);
+          console.error('❌ Error fetching customers:', error);
         }
 
-        // 🆕 PHASE 7: Sync additional data (customers from Odoo, free issue data)
-        setAutoSyncToast('Step 7/7: Syncing additional data...');
+        // PHASE 7: Conditional sync of static data (cached for 30 mins)
+        setAutoSyncToast('Step 6/7: Checking master data...');
         try {
-          console.log('🎁 PHASE 6: Syncing free issue data...');
-          await FreeIssueService.fetchAndStoreFreeIssueData();
-          console.log('✅ Free issue data synced');
+          const lastStaticSync = await AsyncStorage.getItem('lastStaticDataSync');
+          const staticSyncAge = lastStaticSync ? Date.now() - parseInt(lastStaticSync) : Infinity;
+          const STATIC_CACHE_DURATION = 30 * 60 * 1000; // 30 minutes
 
-          console.log('👥 Fetching customers from Odoo...');
-          const customers = await CustomerService.fetchCustomers();
-          console.log('✅ Customers fetched from Odoo:', {
-            customers: customers.length,
-          });
-        } catch (error) {
-          console.error('❌ Error in additional data sync phase:', error);
-        }
+          if (staticSyncAge > STATIC_CACHE_DURATION) {
+            console.log('💾 Static data cache expired, refreshing...');
+            
+            // Pricelists (rarely change)
             console.log('💰 Syncing pricelist data...');
-        setAutoSyncToast('All data synced successfully!');
+            const pricelistService = PricelistService.getInstance();
+            const pricelistSyncResult = await pricelistService.fetchAndStorePricelists();
+            console.log('✅ Pricelists synced:', {
+              pricelists: pricelistSyncResult.pricelists.length,
+              items: pricelistSyncResult.pricelistItems.length,
+            });
+
+            // Journals & Payment Methods (rarely change)
+            console.log('🏦 Syncing journals and payment methods...');
+            const { JournalService } = await import('../services/JournalService');
+            const syncResult = await JournalService.syncAllPaymentData();
+            console.log('✅ Journals synced:', {
+              journals: syncResult.journalsSynced,
+              paymentMethods: syncResult.paymentMethodsSynced,
+            });
+
+            // Free Issue (changes occasionally)
+            console.log('🎁 Syncing free issue data...');
+            await FreeIssueService.fetchAndStoreFreeIssueData();
+            console.log('✅ Free issue data synced');
+
+            // POS payment methods for validation
+            await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
+            console.log('✅ POS payment methods synced');
+
+            await AsyncStorage.setItem('lastStaticDataSync', Date.now().toString());
+          } else {
+            const minutesRemaining = Math.floor((STATIC_CACHE_DURATION - staticSyncAge) / 60000);
+            console.log(`⏭️ Skipping static data sync (cache valid for ${minutesRemaining} more minutes)`);
+          }
+        } catch (error) {
+          console.error('❌ Error in static data sync phase:', error);
+        }
+
+        setAutoSyncToast('Step 7/7: Preloading discount rules...');
+        // Preload discount rules for the fetched customers
+        try {
+          await CustomerDiscountService.preloadAllCustomerDiscountRules();
+          console.log('✅ Customer discount rules preloaded');
+        } catch (error) {
+          console.error('❌ Error preloading discount rules:', error);
+        }
+
+        setAutoSyncToast('All data synced!');
         setTimeout(() => setAutoSyncToast(null), 2000);
       } else {
         console.log('📱 Offline - Loading from local database only...');
@@ -1332,17 +1183,14 @@ const ProductScreen = ({ route, navigation }: any) => {
         setTimeout(() => setAutoSyncToast(null), 2000);
       }
 
-      // Always reload local data (whether synced or not)
+      // Reload local data
       console.log('🔄 Reloading data from local database...');
-      // Add small delay before loading local data to reduce database pressure
       await new Promise(resolve => setTimeout(resolve, 300));
       const dbProducts = await loadProductsFromDB();
       const localCategories = await ProductService.loadLocalCategories();
 
       setProducts(dbProducts);
       setCategories(localCategories);
-
-      // Update last sync time
       const lastSync = await ProductService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
 
@@ -1357,7 +1205,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       setAutoSyncToast('Refresh failed - using cached data');
       setTimeout(() => setAutoSyncToast(null), 3000);
 
-      // Fallback: try to load local data
       try {
         const dbProducts = await loadProductsFromDB();
         const localCategories = await ProductService.loadLocalCategories();
@@ -1370,32 +1217,20 @@ const ProductScreen = ({ route, navigation }: any) => {
     } finally {
       setRefreshing(false);
       setIsSyncing(false);
-      
-      // 💳 Trigger preloading after refresh completes
+      // Mark customers as preloaded since we just fetched them
+      setCustomersPreloaded(true);
+      // Preload payment methods (happens in background)
       setTimeout(() => {
-        console.log('🚀 Triggering preload after refresh...');
-        
-        // Reset preload flags to allow fresh preloading
-        setCustomersPreloaded(false);
-        setPaymentMethodsPreloaded(false);
-        
-        // Start preloading
-        preloadCustomers().catch(error => {
-          console.warn('⚠️ Customer preload after refresh failed:', error);
-        });
-        
+        console.log('🚀 Triggering background preload...');
         preloadPaymentMethods().catch(error => {
-          console.warn('⚠️ Payment method preload after refresh failed:', error);
+          console.warn('⚠️ Payment method preload failed:', error);
         });
-      }, 1000); // Small delay after refresh completes
+      }, 500);
     }
-  }, [isSyncing, preloadCustomers, preloadPaymentMethods]);
+  }, [isSyncing, preloadPaymentMethods, sessionId]);
 
-  // Filter products by selected category
   const filteredProducts = useMemo(() => {
     let filtered = products;
-    
-    // Filter by search text
     if (searchText.trim()) {
       const searchLower = searchText.toLowerCase().trim();
       filtered = filtered.filter(product =>
@@ -1405,11 +1240,9 @@ const ProductScreen = ({ route, navigation }: any) => {
       );
     }
     
-    // Filter by category
     if (selectedCategory) {
       const category = categories.find(c => c.id === selectedCategory);
       if (category) {
-        // Get all child categories
         const getChildCategories = (categoryId: number): number[] => {
           const category = categories.find(c => c.id === categoryId);
           if (!category) { return []; }
@@ -1422,15 +1255,11 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
     }
     
-    // Sort by available quantity descending
     return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
   }, [products, selectedCategory, categories, searchText]);
 
   const handlePayment = useCallback(() => {
-    // Provide immediate visual feedback
     setIsProcessingPayment(true);
-    
-    // Create order data immediately without awaiting database save
     const order = {
       id: Date.now(),
       name: `Order ${Date.now()}`,
@@ -1442,24 +1271,19 @@ const ProductScreen = ({ route, navigation }: any) => {
       user_id: [1, username || 'Admin'] as [number, string],
     };
 
-    // Use setTimeout to ensure immediate UI response before navigation
     setTimeout(() => {
-      // Navigate immediately for fast response
       navigation.navigate('OrderLine', {
         orderItems,
         totalAmount,
         cashierName: username || 'Admin',
       });
       
-      // Reset feedback state after navigation
       setIsProcessingPayment(false);
-    }, 50); // Very small delay to ensure UI updates
+    }, 50);
 
-    // Save order to local storage in background (non-blocking)
     const orderService = OrderService.getInstance();
     orderService.saveOrder(order).catch(error => {
       console.error('❌ Error saving order to local storage:', error);
-      // Order data is passed to OrderLine screen, so this error doesn't affect functionality
     });
   }, [orderItems, totalAmount, register.id, register.name, sessionId, username, navigation]);
 
@@ -1471,13 +1295,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     setShowReviewModal(true);
   };
 
-  // 🚀 OPTIMIZED: Fast remove item handler with useCallback
   const handleRemoveItem = useCallback((index: number, itemId: number) => {
-    // Remove item immediately for fast UI response
     const updatedItems = currentItems.filter((_, i) => i !== index);
     dispatch(setCurrentItems(updatedItems));
-
-    // Update UI quantities efficiently
     const newTotal = updatedItems
       .filter(orderItem => orderItem.id === itemId)
       .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
@@ -1485,7 +1305,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     setQuantities(prev => ({ ...prev, [itemId]: newTotal }));
   }, [currentItems, dispatch]);
 
-  // Helper to get session info from AsyncStorage
   const getSessionInfo = async (): Promise<{ serverAddress: string; session_id: string }> => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
@@ -1495,20 +1314,14 @@ const ProductScreen = ({ route, navigation }: any) => {
     return { serverAddress, session_id };
   };
 
-  // Helper to clear all inventory data from WatermelonDB and AsyncStorage
   const clearInventoryData = async () => {
     console.log('🗑️ Clearing inventory data from local database...');
     try {
       await database.write(async () => {
-        // Clear products
         const productsCollection = database.collections.get('products');
         const allProducts = await productsCollection.query().fetch();
-
-        // Clear product lots
         const lotsCollection = database.collections.get('product_lots');
         const allLots = await lotsCollection.query().fetch();
-
-        // Batch delete all products and lots
         const deleteOperations = [
           ...allProducts.map(product => product.prepareDestroyPermanently()),
           ...allLots.map(lot => lot.prepareDestroyPermanently())
@@ -1521,7 +1334,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log(`✅ Cleared ${allProducts.length} products and ${allLots.length} lots from database`);
       });
 
-      // Also clear categories and sync data from AsyncStorage
       await Promise.all([
         AsyncStorage.removeItem('pos_categories'),
         AsyncStorage.removeItem('last_sync_timestamp'),
@@ -1536,7 +1348,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  // Handle stock report download
   const handleDownloadReport = async () => {
     setDownloadingReport(true);
     try {
@@ -1570,7 +1381,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
   
-  // 🖨️ Handle Bluetooth stock report printing
   const handleBluetoothStockReport = async () => {
     setDownloadingReport(true);
     try {
@@ -1586,12 +1396,8 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
 
       console.log('📊 Generating Bluetooth stock report...');
-      
-      // Import ProductReportService dynamically to get product data
       const ProductReportService = (await import('../services/ProductReportService')).default;
       const reportService = ProductReportService.getInstance();
-      
-      // Fetch product data (using the same method as HTML report)
       const reportData = await (reportService as any).fetchProductReportData();
       const availableProducts = reportData.filter((p: any) => p.qty_available > 0);
       
@@ -1600,17 +1406,12 @@ const ProductScreen = ({ route, navigation }: any) => {
         setDownloadingReport(false);
         return;
       }
-
-      // Get sales rep name
       const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
-
-      // Calculate summary totals
       const totalOnHand = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
       const totalSales = availableProducts.reduce((sum: number, item: any) => sum + item.sold_quantity, 0);
       const totalReturned = availableProducts.reduce((sum: number, item: any) => sum + item.returned_quantity, 0);
       const totalFreeIssue = availableProducts.reduce((sum: number, item: any) => sum + item.free_issue_quantity, 0);
 
-      // Format data for stock report (matching original template exactly)
       const stockReportData = {
         products: availableProducts.map((product: any) => ({
           name: product.name,
@@ -1627,7 +1428,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         totalFreeIssue: totalFreeIssue,
       };
 
-      // Print using the new stock report method
       const success = await bluetoothPrinterService.printStockReport(stockReportData);
       
       if (success) {
@@ -1641,11 +1441,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-
-
-  // Handle closing register with sync validation
   const handleCloseRegister = async () => {
-        // Time restriction - allow closing session only after 5:00 PM
         const now = new Date();
         const currentHour = now.getHours();
         if (currentHour < 17) {
@@ -1659,7 +1455,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
     setClosing(true);
     try {
-      // 1. Check internet connection first
       const netInfo = await NetInfo.fetch();
       if (!netInfo.isConnected) {
         Alert.alert(
@@ -1670,10 +1465,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         setClosing(false);
         return;
       }
-
-      // 2. Removed block for customers with outstanding amounts. Session can be closed regardless of outstanding.
-
-      // 3. Check for unsynced data
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
 
@@ -1684,7 +1475,6 @@ const ProductScreen = ({ route, navigation }: any) => {
           [{ text: 'OK' }]
         );
 
-        // 4. Sync unsynced orders
         console.log('🔄 Syncing unsynced orders before closing...');
         const syncResult = await OdooSyncService.syncUnsyncedOrders();
 
@@ -1701,10 +1491,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.log(`✅ Successfully synced ${syncResult.success} orders`);
       }
 
-      // 5. Proceed with normal session closing process
       const { serverAddress, session_id } = await getSessionInfo();
-
-      // 5.1. post_closing_cash_details
       const postCashPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1734,7 +1521,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 5.2. update_closing_control_state_session
       const updateNotePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1764,7 +1550,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 5.3. close_session_from_ui
       const closeSessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1794,13 +1579,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 6. Clear ALL app cache and data
       console.log('🗑️ Starting comprehensive data cleanup...');
-      
-      // 6.1. Clear Redux state
       dispatch(clearOrder());
-      
-      // 6.2. Clear all session-related AsyncStorage data
       const sessionKeys = [
         'currentOrderItems',
         'currentSessionInfo',
@@ -1821,14 +1601,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       
       await Promise.all(sessionKeys.map(key => AsyncStorage.removeItem(key)));
       console.log(`✅ Cleared ${sessionKeys.length} session-related items from AsyncStorage`);
-
-      // 6.3. Clear all inventory data from WatermelonDB
       const clearResult = await clearInventoryData();
       if (!clearResult.success) {
         console.warn('⚠️ Failed to clear inventory data, but session was closed successfully');
       }
-      
-      // 6.4. Clear additional WatermelonDB data (customers, orders, payments, pricelists)
       if (database) {
         try {
           await database.write(async () => {
@@ -1877,7 +1653,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         {
           text: 'OK',
           onPress: () => {
-            // Navigate to dashboard with reset to ensure fresh state
             navigation.reset({
               index: 0,
               routes: [{ name: 'Dashboard' }],
@@ -1890,7 +1665,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.error('❌ Error closing session:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
       
-      // 🆕 If it's a payment method error, show helpful debug info
       if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
         console.log('🔍 Payment method error detected during session close, listing available payment methods...');
         try {
@@ -1905,18 +1679,13 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  // 🚀 OPTIMIZATION: Memoize and optimize handleProductPress
   const handleProductPress = useCallback(async (product: OdooProduct) => {
-    // 🚀 OPTIMIZATION: Set modal states immediately for instant UI response
     setSelectedProduct(product);
     setShowLotDropdown(false);
     setQuantityInput('');
     setQuantityError('');
-    setShowQuantityModal(true); // Show modal immediately
-
-    // 🚀 OPTIMIZATION: Load lots asynchronously after modal is shown
+    setShowQuantityModal(true);
     try {
-      // Use performance service for caching lot data
       const cacheKey = `lots_${product.id}`;
       const cachedLots = PerformanceService.getInstance().getCache(cacheKey);
       
@@ -1926,10 +1695,8 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
-      // 🚀 OPTIMIZATION: Use indexed query with specific product filter
       const productLots = await database.read(async () => {
         const lotsCollection = database.collections.get('product_lots');
-        // Use indexed query for better performance
         const productSpecificLots = await lotsCollection
           .query(
             Q.where('product_id', product.id),
@@ -1941,7 +1708,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       if (productLots.length > 0) {
-        // 🚀 OPTIMIZATION: More efficient lot formatting
         const formattedLots = productLots.map((lot: any) => ({
           id: lot._raw.odoo_id,
           name: lot._raw.name,
@@ -1949,8 +1715,6 @@ const ProductScreen = ({ route, navigation }: any) => {
           product_id: lot._raw.product_id,
           expiration_date: lot._raw.expiration_date || null,
         }));
-
-        // Cache the lots for quick access
         PerformanceService.getInstance().setCache(cacheKey, formattedLots, 60000); // Cache for 1 minute
 
         setAvailableLots(formattedLots);
@@ -1966,19 +1730,15 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, []);
 
-  // 🚀 Optimized add product handler with instant response
   const handleAdd = useCallback((id: number) => {
-    // Find product in filtered list for faster lookup
     const product = filteredProducts.find(p => p.id === id);
     if (!product) {
       return;
     }
 
-    // Get existing items for this product
     const existingItems = currentItems.filter(item => item.id === id);
     
     if (existingItems.length === 0) {
-      // No existing items, add new item with quantity 1
       const newItem = {
         id: product.id,
         name: product.name,
@@ -1994,10 +1754,8 @@ const ProductScreen = ({ route, navigation }: any) => {
       const updatedItems = [...currentItems, newItem];
       dispatch(setCurrentItems(updatedItems));
       
-      // Update quantities display
       setQuantities(prev => ({ ...prev, [id]: 1 }));
     } else if (existingItems.length === 1) {
-      // One existing item, increase quantity by 1
       const item = existingItems[0];
       const updatedItems = currentItems.map(orderItem =>
         orderItem.id === id && orderItem.lot_id === item.lot_id
@@ -2006,56 +1764,43 @@ const ProductScreen = ({ route, navigation }: any) => {
       );
       dispatch(setCurrentItems(updatedItems));
       
-      // Update quantities display
       const newTotalQuantity = updatedItems
         .filter(orderItem => orderItem.id === id)
         .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
       setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
     } else {
-      // Multiple items (different lots), open modal to let user choose
       handleProductPress(product);
     }
   }, [filteredProducts, currentItems, dispatch, handleProductPress]);
 
-  // 🚀 Optimized remove product handler with batched updates
   const handleRemove = useCallback((id: number) => {
-    // Get all items for this product
     const productItems = currentItems.filter(item => item.id === id);
 
     if (productItems.length === 0) { return; }
-
     if (productItems.length === 1) {
       const item = productItems[0];
-      
       if (item.quantity > 1) {
-        // Decrease quantity - optimized update
         const updatedItems = currentItems.map(orderItem =>
           orderItem.id === id && orderItem.lot_id === item.lot_id
             ? { ...orderItem, quantity: orderItem.quantity - 1, total: (orderItem.quantity - 1) * orderItem.lst_price }
             : orderItem
         );
         dispatch(setCurrentItems(updatedItems));
-        
-        // 🚀 Immediate UI update
         const newTotalQuantity = updatedItems
           .filter(orderItem => orderItem.id === id)
           .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
         setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
       } else {
-        // Remove item completely
         const updatedItems = currentItems.filter(orderItem =>
           !(orderItem.id === id && orderItem.lot_id === item.lot_id)
         );
         dispatch(setCurrentItems(updatedItems));
-        
-        // 🚀 Immediate UI update
         const newTotalQuantity = updatedItems
           .filter(orderItem => orderItem.id === id)
           .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
         setQuantities(prev => ({ ...prev, [id]: newTotalQuantity }));
       }
     } else {
-      // Multiple items for this product (different lots), show selection modal
       Alert.alert(
         'Multiple Lots',
         'This product has multiple lots in the cart. Please use the Review modal to modify specific lot quantities.',
@@ -2064,12 +1809,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [currentItems, dispatch]);
 
-  // 🚀 Memoized product card component for optimal FlatList performance
   const ProductCard = React.memo(({ item, quantity }: { item: OdooProduct; quantity: number }) => {
     const isAvailable = (item.qty_available || 0) > 0;
     const isSelected = quantity > 0;
     
-    // Debug: Log quantity display for products with tracking
     if (item.tracking && item.tracking !== 'none' && item.qty_available !== (item as any).original_qty_available) {
       console.log(`📦 Product "${item.name}": Lot Total=${item.qty_available}, Original=${(item as any).original_qty_available || 0}`);
     }
@@ -2079,11 +1822,9 @@ const ProductScreen = ({ route, navigation }: any) => {
         handleProductPress(item);
       }
     }, [isAvailable, item.id]);
-
     const handleMinusPress = useCallback(() => {
       handleRemove(item.id);
     }, [item.id]);
-
     const handlePlusPress = useCallback(() => {
       handleAdd(item.id);
     }, [item.id]);
@@ -2113,7 +1854,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               !isAvailable && { opacity: 0.5 },
             ]} />
           )}
-
           <View style={[
             styles.qtyBadge,
             { backgroundColor: isAvailable ? '#28a745' : '#dc3545' },
@@ -2121,7 +1861,6 @@ const ProductScreen = ({ route, navigation }: any) => {
             <Text style={styles.qtyBadgeText}>
               {item.qty_available || 0}
             </Text>
-            {/* Debug indicator for lot-tracked products */}
             {item.tracking && item.tracking !== 'none' && (
               <View style={styles.lotIndicator}>
                 <Text style={styles.lotIndicatorText}>L</Text>
@@ -2174,7 +1913,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       </TouchableOpacity>
     );
   }, (prevProps, nextProps) => {
-    // Custom comparison to ensure re-render when quantity changes
     return (
       prevProps.item.id === nextProps.item.id &&
       prevProps.quantity === nextProps.quantity &&
@@ -2182,13 +1920,11 @@ const ProductScreen = ({ route, navigation }: any) => {
     );
   });
 
-  // 🚀 Optimized renderItem function with direct quantity dependency
   const renderProduct = useCallback(({ item }: { item: OdooProduct }) => {
     const itemQuantity = quantities[item.id] || 0;
     return <ProductCard item={item} quantity={itemQuantity} />;
   }, [quantities]);
 
-  // 🚀 Optimized keyExtractor
   const keyExtractor = useCallback((item: OdooProduct) => item.id.toString(), []);
 
   const handleBackPress = () => {
@@ -2207,12 +1943,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         
         try {
           const salesTargetService = SalesTargetService.getInstance();
-          
-          // Try to get cached comprehensive data first for instant loading
+
           const cachedComprehensiveAchievement = await salesTargetService.getCachedComprehensiveAchievement();
           if (cachedComprehensiveAchievement) {
             setComprehensiveAchievement(cachedComprehensiveAchievement);
-            // Also set individual sales achievement for backward compatibility
             setSalesAchievement({
               daily_achievement: cachedComprehensiveAchievement.sales_daily_achievement,
               monthly_achievement: cachedComprehensiveAchievement.sales_monthly_achievement,
@@ -2223,15 +1957,11 @@ const ProductScreen = ({ route, navigation }: any) => {
             });
           }
           
-          // Always try to sync fresh data for debugging
           console.log('🔄 Force syncing all target data for debugging...');
           await salesTargetService.syncTargetData();
-          
-          // Fetch fresh comprehensive achievement data
           const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
           setComprehensiveAchievement(comprehensiveData);
           
-          // Set individual sales achievement for backward compatibility
           setSalesAchievement({
             daily_achievement: comprehensiveData.sales_daily_achievement,
             monthly_achievement: comprehensiveData.sales_monthly_achievement,
@@ -2241,7 +1971,6 @@ const ProductScreen = ({ route, navigation }: any) => {
             achievement_percentage_monthly: comprehensiveData.sales_achievement_percentage_monthly,
           });
           
-          // Cache the fresh comprehensive data
           await salesTargetService.cacheComprehensiveAchievement(comprehensiveData);
           
         } catch (error) {
@@ -2254,7 +1983,6 @@ const ProductScreen = ({ route, navigation }: any) => {
           } else {
             setTargetsError('Failed to load targets. Using cached data if available.');
             
-            // Try to use cached data as fallback
             const salesTargetService = SalesTargetService.getInstance();
             const cachedComprehensiveAchievement = await salesTargetService.getCachedComprehensiveAchievement();
             if (cachedComprehensiveAchievement) {
@@ -2304,10 +2032,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, []);
   */
 
-  // Add state for validation
   const [quantityError, setQuantityError] = useState('');
-
-  // Add validation function
   const validateQuantity = (inputQty: string, selectedLotData: any) => {
     const qty = parseFloat(inputQty) || 0;
 
@@ -2325,34 +2050,25 @@ const ProductScreen = ({ route, navigation }: any) => {
     return true;
   };
 
-  // 🚀 Optimized quantity input handler with debounced validation
   const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
-  
   const handleQuantityInputChange = useCallback((value: string) => {
-    // Sanitize input to allow only valid decimal numbers
-    const sanitizedValue = value.replace(/[^0-9.]/g, ''); // Remove all non-numeric and non-decimal characters
+  const sanitizedValue = value.replace(/[^0-9.]/g, '');
     
-    // Prevent multiple decimal points
     const parts = sanitizedValue.split('.');
     let finalValue = parts[0];
     if (parts.length > 1) {
-      finalValue += '.' + parts.slice(1).join(''); // Keep only the first decimal point
+      finalValue += '.' + parts.slice(1).join('');
     }
-    
-    // Immediately update input for responsive UI
     setQuantityInput(finalValue);
-    
-    // Clear previous validation timeout
+
     if (validationTimeout) {
       clearTimeout(validationTimeout);
     }
     
-    // Debounce validation to avoid excessive processing
     const newTimeout = setTimeout(() => {
       if (availableLots.length > 0 && selectedLot) {
         validateQuantity(finalValue, selectedLot);
       } else if (availableLots.length === 0) {
-        // For products without lots, validate against total available quantity
         const qty = parseFloat(finalValue) || 0;
         if (qty > (selectedProduct?.qty_available || 0)) {
           setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
@@ -2362,12 +2078,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           setQuantityError('');
         }
       }
-    }, 150); // Reduced from 300ms to 150ms for faster response
+    }, 150);
     
     setValidationTimeout(newTimeout);
   }, [availableLots.length, selectedLot, selectedProduct?.qty_available, validationTimeout]);
   
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (validationTimeout) {
@@ -2376,13 +2091,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
   }, [validationTimeout]);
 
-  // 🚀 Optimized lot selection handler with instant UI response
   const handleLotSelection = useCallback((lot: any) => {
-    // Immediate UI updates for responsiveness
     setSelectedLot(lot);
     setShowLotDropdown(false);
-    
-    // Async validation to avoid blocking UI
     setTimeout(() => {
       if (quantityInput) {
         validateQuantity(quantityInput, lot);
@@ -2390,44 +2101,32 @@ const ProductScreen = ({ route, navigation }: any) => {
     }, 0);
   }, [quantityInput]);
 
-  // ⚡ ULTRA-FAST confirm button state calculation
   const isConfirmDisabled = useMemo(() => {
     const qty = parseFloat(quantityInput) || 0;
     return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
   }, [quantityInput, availableLots.length, selectedLot, quantityError]);
 
-  // ⚡ ULTRA-FAST quantity confirmation with instant modal close
   const handleQuantityConfirm = useCallback(() => {
     if (!selectedProduct || !quantityInput || isConfirmDisabled) {
       return;
     }
-
-    // Capture values before clearing state
     const productToProcess = selectedProduct;
     const quantityToProcess = parseFloat(quantityInput);
     const lotToProcess = selectedLot;
     
-    // ⚡ INSTANT modal close - single state update
     setShowQuantityModal(false);
-    
-    // ⚡ IMMEDIATE cleanup and quantity update
     setShowLotDropdown(false);
     setQuantityInput('');
     setSelectedLot(null);
     setAvailableLots([]);
     setQuantityError('');
-    
-    // ⚡ INSTANT quantity update
     setQuantities(prev => ({
       ...prev,
       [productToProcess.id]: (prev[productToProcess.id] || 0) + quantityToProcess
     }));
 
-    // ⚡ Process order data immediately without any delay
     const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
     const newTotal = productToProcess.lst_price * quantityToProcess;
-    
-    // Find existing item
     const existingItemIndex = currentItems.findIndex(item => 
       lotToProcess 
         ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
@@ -2435,7 +2134,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     );
 
     if (existingItemIndex !== -1) {
-      // Update existing item immediately
       const updatedItems = [...currentItems];
       updatedItems[existingItemIndex] = {
         ...updatedItems[existingItemIndex],
@@ -2446,7 +2144,6 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       dispatch(setCurrentItems(updatedItems));
     } else {
-      // Add new item immediately
       const newOrderItem = {
         ...productToProcess,
         quantity: quantityToProcess,
@@ -2467,17 +2164,12 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [selectedProduct, quantityInput, selectedLot, currentItems, isConfirmDisabled, dispatch]);
 
-  // ⚡ ULTRA-FAST modal close handler
   const handleModalClose = useCallback(() => {
-    // Clear timeout to prevent memory leaks
     if (validationTimeout) {
       clearTimeout(validationTimeout);
     }
     
-    // ⚡ INSTANT modal close
     setShowQuantityModal(false);
-    
-    // ⚡ IMMEDIATE state cleanup
     setShowLotDropdown(false);
     setQuantityError('');
     setQuantityInput('');
@@ -2485,14 +2177,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     setAvailableLots([]);
   }, [validationTimeout]);
 
-  // Fetch closing balance from Odoo
   const calculateClosingBalance = useCallback(async () => {
-    // Helper function to calculate balance from cash statement lines
     const calculateFromCashStatements = async (serverAddress: string, session_id: string, startBalance: number) => {
       try {
         console.log('💰 Calculating from cash statement lines...');
-
-        // Get cash statement lines for this session
         const statementsPayload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -2522,17 +2210,14 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         if (statementsData.error) {
           console.error('❌ Error fetching statement lines:', statementsData.error);
-          // Fallback to start balance if we can't get statements
           setClosingBalance(startBalance.toFixed(2));
           return;
         }
 
-        // Calculate total cash movements
         const totalCashMovements = statementsData.result?.reduce((total: number, line: any) => {
           return total + (line.amount || 0);
         }, 0) || 0;
 
-        // Expected closing balance = start balance + cash movements
         const expectedClosingBalance = startBalance + totalCashMovements;
 
         setClosingBalance(expectedClosingBalance.toFixed(2));
@@ -2545,18 +2230,13 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       } catch (error) {
         console.error('❌ Error calculating from cash statements:', error);
-        // Fallback to start balance
         setClosingBalance(startBalance.toFixed(2));
       }
     };
 
     try {
       console.log('💰 Fetching closing balance from Odoo...');
-
-      // Get session info for API call
       const { serverAddress, session_id } = await getSessionInfo();
-
-      // First, try to get session details
       const sessionDetailsPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -2590,14 +2270,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         const sessionData = data.result[0];
         const startBalance = sessionData.cash_register_balance_start || 0;
         const endBalance = sessionData.cash_register_balance_end || 0;
-
-        // If we have an end balance already calculated, use it
-        // Otherwise, try to calculate from cash statements
         if (endBalance && endBalance !== 0) {
           setClosingBalance(endBalance.toFixed(2));
           console.log('💰 Using pre-calculated end balance from Odoo:', endBalance);
         } else {
-          // Try to calculate from cash statement lines
           await calculateFromCashStatements(serverAddress, session_id, startBalance);
         }
       } else {
@@ -2606,11 +2282,8 @@ const ProductScreen = ({ route, navigation }: any) => {
       }
     } catch (error) {
       console.error('❌ Error fetching closing balance from Odoo:', error);
-
-      // Fallback to local calculation if Odoo fetch fails
       try {
         console.log('🔄 Falling back to local calculation...');
-        // Use simple fallback since we can't get proper total amount
         const fallbackBalance = 0;
         setClosingBalance(fallbackBalance.toFixed(2));
         console.log('💰 Fallback closing balance set to:', fallbackBalance.toFixed(2));
@@ -2621,16 +2294,12 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   }, [sessionId]);
 
-
-
-  // Calculate closing balance when modal opens
   useEffect(() => {
     if (showCloseModal) {
       calculateClosingBalance();
     }
   }, [showCloseModal, calculateClosingBalance]);
 
-  // 🖨️ Bluetooth Printer Handlers
   const handleScanPrinters = async () => {
     try {
       setScanningPrinters(true);
@@ -2701,7 +2370,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
   };
 
-  // 🖨️ Refresh printer status when modal opens
   useEffect(() => {
     const refreshPrinterStatus = async () => {
       if (showPrinterModal) {
@@ -2724,9 +2392,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
       <View style={styles.container}>
-        {/* Modern Header Section with Enhanced Design */}
         <View style={styles.header}>
-          {/* Left Section: Session & User Info */}
           <View style={[styles.headerLeft, { flex: 1, minWidth: 0 }]}>
             <TouchableOpacity
               style={[styles.closeSessionButton, isSmallScreen && styles.closeSessionButtonSmall]}
@@ -2744,7 +2410,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   👋 Hi, <Text style={styles.cashierNameBold}>{username}</Text>
                 </Text>
                 
-                {/* Status indicators - show conditionally based on screen size */}
                 {(refreshing || preloadingStatus) && (
                   <View style={styles.statusContainer}>
                     {refreshing && isOnline && (
@@ -2763,7 +2428,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                 )}
               </View>
               
-              {/* Last sync time - show on all screens */}
               {lastSyncTime && !refreshing && (
                 <Text style={styles.lastSyncText} numberOfLines={1}>
                   🕐 Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
@@ -2775,7 +2439,6 @@ const ProductScreen = ({ route, navigation }: any) => {
             </View>
           </View>
           
-          {/* Right Section: Status & Actions */}
           <View style={styles.headerRight}>
             
             
@@ -2801,11 +2464,9 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
 
-        {/* Products Title with Elegant Design */}
         <View style={styles.titleContainer}>
           <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>🛍️ Products</Text>
           <View style={styles.headerRightSection}>
-            {/* Search Icon */}
             <TouchableOpacity
               style={[styles.searchIconButton, isSmallScreen && styles.searchIconButtonSmall]}
               onPress={() => {
@@ -2822,7 +2483,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                 color="#875A7B" 
               />
             </TouchableOpacity>
-            {/* 🖨️ Printer Settings Icon */}
             <TouchableOpacity
               style={[styles.printerIconButton, isSmallScreen && styles.printerIconButtonSmall]}
               onPress={() => setShowPrinterModal(true)}
@@ -2837,7 +2497,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <View style={styles.printerConnectedDot} />
               )}
             </TouchableOpacity>
-            {/* Online/Offline Status Indicator */}
             <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
               <View style={[
                 styles.connectionDot, 
@@ -2852,7 +2511,6 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
         
-        {/* Search Bar */}
         {showSearchBar && (
           <View style={[styles.searchBarContainer, isSmallScreen && styles.searchBarContainerSmall]}>
             <SearchIcon width={16} height={16} color="#6c757d" />
@@ -2875,10 +2533,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             )}
           </View>
         )}
-      {/* <Text style={styles.info}>Register: {register.name}</Text>
-      <Text style={styles.info}>Session ID: {sessionId}</Text> */}
 
-      {/* Categories */}
       <View style={styles.categoriesContainer}>
         <ScrollView
           horizontal
@@ -2925,7 +2580,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </ScrollView>
       </View>
 
-      {/* Product Grid */}
       {loadingProducts ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#875A7B" />
@@ -2945,19 +2599,18 @@ const ProductScreen = ({ route, navigation }: any) => {
           data={filteredProducts}
           keyExtractor={keyExtractor}
           numColumns={numColumns}
-          key={`${numColumns}-${screenWidth}`} // Force re-render when columns change
+          key={`${numColumns}-${screenWidth}`}
           contentContainerStyle={{ 
-            paddingBottom: 100, // Increased padding for better visibility
+            paddingBottom: 100,
             paddingHorizontal: 8,
             paddingTop: 8
           }}
-          // 🚀 OPTIMIZATION: Add performance optimization props
-          initialNumToRender={numColumns * 4} // Show 4 rows initially
-          maxToRenderPerBatch={numColumns * 2} // Render 2 rows per batch
-          windowSize={10} // Keep 10 screens worth of items in memory
-          removeClippedSubviews={true} // Remove off-screen items from memory
+          initialNumToRender={numColumns * 4}
+          maxToRenderPerBatch={numColumns * 2}
+          windowSize={10}
+          removeClippedSubviews={true}
           getItemLayout={(data, index) => ({
-            length: 190, // Updated to match new card height + margin
+            length: 190,
             offset: 190 * Math.floor(index / numColumns),
             index,
           })}
@@ -2972,7 +2625,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         />
       )}
 
-      {/* ⚡ Ultra-Fast Quantity Input Modal */}
       <Modal
         visible={showQuantityModal}
         transparent={true}
@@ -2986,7 +2638,6 @@ const ProductScreen = ({ route, navigation }: any) => {
             </Text>
             <Text style={styles.productNameInModal}>{selectedProduct?.name}</Text>
 
-            {/* Enhanced Lot Selection Dropdown */}
             {availableLots.length > 0 && (
               <View style={{ width: '100%', marginBottom: 16 }}>
                 <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
@@ -3049,11 +2700,9 @@ const ProductScreen = ({ route, navigation }: any) => {
               </View>
             )}
 
-            {/* Quantity Input with Validation */}
             <View style={{ width: '100%' }}>
               <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
 
-              {/* Show available quantity info */}
               {selectedLot && (
                 <Text style={styles.availableQtyInfo}>
                   Available in selected lot: {selectedLot.quantity}
@@ -3077,7 +2726,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                 autoFocus={availableLots.length === 0}
               />
 
-              {/* Error Message */}
               {quantityError ? (
                 <Text style={styles.errorText}>{quantityError}</Text>
               ) : null}
@@ -3111,7 +2759,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Bottom Navigation */}
       <View style={styles.bottomNav}>
         <TouchableOpacity style={styles.reviewButton} onPress={handleReview}>
           <Text style={styles.buttonText}>Review</Text>
@@ -3138,7 +2785,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </TouchableOpacity>
       </View>
 
-      {/* Review Modal */}
       <Modal
         visible={showReviewModal}
         transparent={true}
@@ -3153,7 +2799,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
               renderItem={({ item, index }) => (
                 <View style={styles.orderItem}>
-                  {/* Product Information - 4/5 width for better readability */}
                   <View style={styles.productInfoContainer}>
                     <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
                     {item.lot_name && (
@@ -3161,13 +2806,11 @@ const ProductScreen = ({ route, navigation }: any) => {
                         Lot: {item.lot_name}
                       </Text>
                     )}
-                    {/* Show quantity inline with product info for mobile */}
                     <Text style={styles.inlineQuantityText}>
                       Quantity: {item.quantity}
                     </Text>
                   </View>
                   
-                  {/* Remove Button - 1/5 width */}
                   <View style={styles.removeButtonContainer}>
                     <TouchableOpacity
                       onPress={() => handleRemoveItem(index, item.id)}
@@ -3196,7 +2839,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Closing Register Modal */}
       <Modal
         visible={showCloseModal}
         transparent={true}
@@ -3206,8 +2848,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Closing Register</Text>
-
-            {/* Closing Balance Display */}
             <View style={styles.balanceContainer}>
               <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
               <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
@@ -3223,7 +2863,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               autoFocus
             />
 
-            {/* Show difference if cash count is entered */}
             {cashCount && !isNaN(parseFloat(cashCount)) && (
               <View style={styles.differenceContainer}>
                 <Text style={styles.differenceLabel}>
@@ -3241,7 +2880,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               multiline
             />
             
-            {/* Download Report Button */}
             <TouchableOpacity
               style={[styles.reportButton, { marginBottom: 12 }]}
               onPress={handleDownloadReport}
@@ -3252,7 +2890,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               </Text>
             </TouchableOpacity>
             
-            {/* Bluetooth Stock Report Button */}
             <TouchableOpacity
               style={[styles.reportButton, { backgroundColor: '#2196f3', marginBottom: 12 }]}
               onPress={handleBluetoothStockReport}
@@ -3283,7 +2920,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Action Modal for menu icon */}
       <Modal
         visible={showActionModal}
         transparent={true}
@@ -3292,7 +2928,6 @@ const ProductScreen = ({ route, navigation }: any) => {
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
-            {/* Sync Status Header */}
             {pendingNotVisitCount > 0 && (
               <View style={{
                 backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
@@ -3386,7 +3021,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               }}
               onPress={() => {
                 setShowActionModal(false);
-                syncWithServer(); // Manual sync
+                syncWithServer();
               }}
               disabled={!isOnline}
             >
@@ -3411,7 +3046,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Comprehensive Targets Modal */}
       <Modal
         visible={showTargetsModal}
         transparent={true}
@@ -3454,7 +3088,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                         alignSelf: 'center'
                       }}
                       onPress={() => {
-                        // You could add a method to fetch installation status
                         console.log('📋 Checking addon installation status...');
                         const fetchComprehensiveTargetData = async () => {
                           const salesTargetService = SalesTargetService.getInstance();
@@ -3484,7 +3117,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               </View>
             ) : null}
 
-            {/* Target Type Tabs */}
             {comprehensiveAchievement && (
               <>
                 <View style={styles.targetTabs}>
@@ -3514,7 +3146,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </TouchableOpacity>
                 </View>
 
-                {/* Sales Value Target Content */}
                 {selectedTargetTab === 'sales' && (
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.sales_daily_target === 0 && comprehensiveAchievement.sales_monthly_target === 0 ? (
@@ -3537,7 +3168,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                       </View>
                     ) : (
                       <>
-                        {/* Daily Sales Target */}
                         {comprehensiveAchievement.sales_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
@@ -3567,7 +3197,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                           </View>
                         )}
 
-                        {/* Monthly Sales Target */}
                         {comprehensiveAchievement.sales_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
@@ -3601,7 +3230,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </ScrollView>
                 )}
 
-                {/* Bill Count Target Content */}
                 {selectedTargetTab === 'bills' && (
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.bill_daily_target === 0 && comprehensiveAchievement.bill_monthly_target === 0 ? (
@@ -3624,7 +3252,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                       </View>
                     ) : (
                       <>
-                        {/* Daily Bill Target */}
                         {comprehensiveAchievement.bill_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Bill Count Target</Text>
@@ -3654,7 +3281,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                           </View>
                         )}
 
-                        {/* Monthly Bill Target */}
                         {comprehensiveAchievement.bill_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly Bill Count Target</Text>
@@ -3688,7 +3314,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </ScrollView>
                 )}
 
-                {/* SKU Value Target Content */}
                 {selectedTargetTab === 'sku' && (
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.sku_daily_target === 0 && comprehensiveAchievement.sku_monthly_target === 0 ? (
@@ -3714,7 +3339,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                       </View>
                     ) : (
                       <>
-                        {/* Daily SKU Target */}
                         {comprehensiveAchievement.sku_daily_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Target</Text>
@@ -3744,7 +3368,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                           </View>
                         )}
 
-                        {/* Monthly SKU Target */}
                         {comprehensiveAchievement.sku_monthly_target > 0 && (
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly SKU Target</Text>
@@ -3778,7 +3401,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </ScrollView>
                 )}
 
-                {/* Last Updated */}
                 <View style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, marginBottom: 16 }}>
                   <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
                     Last updated: {new Date().toLocaleString()}
@@ -3803,17 +3425,15 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       </Modal>
 
-      {/* Customer Not Visit Modal */}
       <CustomerNotVisitModal
         visible={showCustomerNotVisitModal}
         onClose={() => {
           setShowCustomerNotVisitModal(false);
-          updatePendingCount(); // Refresh pending count after closing
+          updatePendingCount();
         }}
         customers={customers}
       />
 
-      {/* Auto-sync Toast Notification */}
       {autoSyncToast && (
         <View style={styles.toastContainer}>
           <View style={styles.toastContent}>
@@ -3823,7 +3443,6 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       )}
 
-      {/* 🖨️ Bluetooth Printer Settings Modal */}
       {showPrinterModal && (
         <View style={styles.printerModalOverlay}>
           <View style={styles.printerModal}>
@@ -3834,7 +3453,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               </TouchableOpacity>
             </View>
 
-            {/* Current Printer Status */}
             <View style={styles.printerStatusSection}>
               <Text style={styles.printerSectionTitle}>Current Status</Text>
               {printerStatus.isConnected ? (
@@ -3861,7 +3479,6 @@ const ProductScreen = ({ route, navigation }: any) => {
               )}
             </View>
 
-            {/* Available Printers */}
             <View style={styles.availablePrintersSection}>
               <View style={styles.printerSectionHeader}>
                 <Text style={styles.printerSectionTitle}>Available Devices</Text>
@@ -3914,17 +3531,17 @@ const ProductScreen = ({ route, navigation }: any) => {
 
 const getColorFromNumber = (colorNumber: number): string => {
   const colors: { [key: number]: string } = {
-    1: '4D4D4D',  // gray
-    2: '875A7B',  // purple
-    3: '8F8F8F',  // light gray
-    4: '7C7BAD',  // blue
-    5: '3388BB',  // light blue
-    6: '4D8E4D',  // green
-    7: 'B22222',  // red
-    8: 'FF8C00',  // orange
-    9: '009EFB',  // sky blue
-    10: 'C77BAD', // pink
-    11: '668B8B', // aqua
+    1: '4D4D4D',
+    2: '875A7B',
+    3: '8F8F8F',
+    4: '7C7BAD',
+    5: '3388BB',
+    6: '4D8E4D',
+    7: 'B22222', 
+    8: 'FF8C00',
+    9: '009EFB',
+    10: 'C77BAD',
+    11: '668B8B',
   };
   return colors[colorNumber] || 'FFFFFF';
 };
@@ -3933,7 +3550,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#f8f9fa',
-    // Dynamic padding will be applied via useSafeAreaInsets
   },
   monthlyTargetTitle: {
     fontSize: 16,
@@ -3994,12 +3610,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    minWidth: 0, // Allow flex to shrink content
+    minWidth: 0,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 0, // Prevent shrinking of right side
+    flexShrink: 0,
   },
   closeSessionButton: {
     backgroundColor: '#dc3545',
@@ -4077,7 +3693,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
   },
-  // Responsive styles for small screens
   userInfoContainer: {
     flex: 1,
     marginLeft: 14,
@@ -4435,7 +4050,7 @@ const styles = StyleSheet.create({
     padding: 10,
     elevation: 2,
     maxWidth: 200,
-    minHeight: 180, // Increased height to show all content
+    minHeight: 180,
   },
   productImageContainer: {
     position: 'relative',
@@ -4471,7 +4086,7 @@ const styles = StyleSheet.create({
   },
   qtyBadgeText: {
     color: '#fff',
-    fontSize: 12, // Increased font size for better visibility
+    fontSize: 12,
     fontWeight: 'bold',
   },
   lotIndicator: {
@@ -4494,14 +4109,14 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 4,
-    fontSize: 14, // Increased font size for better visibility
+    fontSize: 14,
     lineHeight: 18,
-    color: '#333', // Ensure good contrast
+    color: '#333',
   },
   productPrice: {
     color: '#C77BAD',
     marginBottom: 8,
-    fontSize: 14, // Increased font size
+    fontSize: 14,
     fontWeight: '600',
   },
   qtyRow: {
@@ -4965,7 +4580,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   
-  // 🖨️ Bluetooth Printer Modal Styles
   printerModalOverlay: {
     position: 'absolute',
     top: 0,
@@ -5158,7 +4772,6 @@ const styles = StyleSheet.create({
   },
 });
 
-// Add helper function to convert tracking type to display text
 const getTrackingDisplayText = (tracking: string): string => {
   switch (tracking) {
     case 'none':
@@ -5172,29 +4785,27 @@ const getTrackingDisplayText = (tracking: string): string => {
   }
 };
 
-// Add helper function to get tracking color
 const getTrackingColor = (tracking: string): string => {
   switch (tracking) {
     case 'none':
-      return '#6c757d'; // Gray
+      return '#6c757d';
     case 'lot':
-      return '#17a2b8'; // Blue
+      return '#17a2b8';
     case 'serial':
-      return '#28a745'; // Green
+      return '#28a745';
     default:
       return '#6c757d';
   }
 };
 
-// Add helper function for background colors
 const getTrackingBackgroundColor = (tracking: string): string => {
   switch (tracking) {
     case 'none':
-      return '#f8f9fa'; // Light gray
+      return '#f8f9fa';
     case 'lot':
-      return '#e8f4f8'; // Light blue
+      return '#e8f4f8';
     case 'serial':
-      return '#e8f5e8'; // Light green
+      return '#e8f5e8'; 
     default:
       return '#f8f9fa';
   }

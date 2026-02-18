@@ -30,9 +30,6 @@ class ProductReportService {
     return ProductReportService.instance;
   }
 
-  /**
-   * Get session information from AsyncStorage
-   */
   private async getSessionInfo(): Promise<{ serverAddress: string; session_id: string; config_id: string }> {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
@@ -45,9 +42,6 @@ class ProductReportService {
     return { serverAddress, session_id, config_id };
   }
 
-  /**
-   * Get sales representative name from session
-   */
   private async getSalesRepName(): Promise<string> {
     try {
       const username = await AsyncStorage.getItem('username');
@@ -58,13 +52,9 @@ class ProductReportService {
     }
   }
 
-  /**
-   * Fetch POS session location ID (same as ProductService)
-   */
   private async fetchSessionLocationId(): Promise<number> {
     const { serverAddress, session_id } = await this.getSessionInfo();
 
-    // 1. Get the current session (assuming you have the session id)
     const posSessionId = await AsyncStorage.getItem('pos_session_id');
     if (!posSessionId) {
       console.warn('❌ No POS session ID set, using fallback location');
@@ -72,7 +62,6 @@ class ProductReportService {
     }
 
     try {
-      // 2. Fetch the session with its config_id
       const sessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -101,7 +90,6 @@ class ProductReportService {
       );
       const sessionData = await sessionRes.json();
       
-      // Handle Odoo error responses
       if (sessionData.error) {
         console.warn('❌ Odoo session fetch error:', sessionData.error);
         return this.getFallbackLocationId();
@@ -113,7 +101,6 @@ class ProductReportService {
         return this.getFallbackLocationId();
       }
 
-      // 3. Fetch the config to get picking_type_id
       const configPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -153,7 +140,6 @@ class ProductReportService {
         return this.getFallbackLocationId();
       }
 
-      // 4. Fetch the picking type to get default_location_src_id
       const pickingTypePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -200,12 +186,9 @@ class ProductReportService {
     }
   }
 
-  // Fallback method when POS configuration is not available
   private async getFallbackLocationId(): Promise<number> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
-      
-      // Try to get the default stock location (usually ID 8 or 'Stock' location)
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -241,20 +224,15 @@ class ProductReportService {
         console.log(`✅ Using fallback location ID: ${fallbackLocationId} (${data.result[0].name})`);
         return fallbackLocationId;
       }
-      
-      // If no location found, return a default ID (commonly used default)
+
       console.warn('⚠️ No stock location found, using default location ID: 8');
       return 8;
     } catch (error) {
       console.error('❌ Error in fallback location fetch:', error);
-      // Return commonly used default stock location ID
       return 8;
     }
   }
 
-  /**
-   * Fetch location-specific product quantities (same as ProductService)
-   */
   private async fetchProductQuantitiesByLocation(
     locationId: number,
     productIds: number[]
@@ -291,8 +269,7 @@ class ProductReportService {
       },
     );
     const data = await response.json();
-    
-    // Map product_id to quantity
+
     const quantities: { [productId: number]: number } = {};
     (data.result || []).forEach((quant: any) => {
       const pid = quant.product_id?.[0];
@@ -305,19 +282,11 @@ class ProductReportService {
     return quantities;
   }
 
-  /**
-   * Get mobile app's products with their actual quantities from WatermelonDB
-   * Uses the same logic as ProductScreen to calculate correct quantities
-   */
   private async getMobileAppProducts(): Promise<any[]> {
     try {
       console.log('📱 Loading products from mobile app WatermelonDB...');
-      
-      // Import database and models
       const database = require('../database').default;
       const Product = require('../database/models/Product').default;
-      
-      // Use the same logic as ProductScreen - get products and lots
       const [dbProducts, allLots] = await Promise.all([
         database.collections.get('products').query().fetch(),
         database.collections.get('product_lots').query().fetch()
@@ -327,8 +296,6 @@ class ProductReportService {
         products: dbProducts.length,
         lots: allLots.length
       });
-
-      // Create quantity map from lots (same logic as ProductScreen)
       const productQuantityMap: { [productId: number]: number } = {};
 
       for (const lot of allLots) {
@@ -342,14 +309,10 @@ class ProductReportService {
 
       console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
       console.log('🔍 Sample product quantities:', Object.entries(productQuantityMap).slice(0, 5).map(([id, qty]) => `${id}: ${qty}`).join(', '));
-
-      // Convert to the same format as ProductScreen
       const convertedProducts = dbProducts.map((p: any) => {
         const productId = p._raw.odoo_id || p._raw.id;
         const totalQuantityFromLots = productQuantityMap[productId] || 0;
         const originalQty = p._raw.qty_available || 0;
-        
-        // ✅ SAME LOGIC AS PRODUCTSCREEN: Use lot quantities, but fallback to original if lots are empty
         const finalQuantity = totalQuantityFromLots > 0 ? totalQuantityFromLots : originalQty;
 
         return {
@@ -359,7 +322,7 @@ class ProductReportService {
           lst_price: p._raw.lst_price || 0,
           standard_price: p._raw.standard_price || 0,
           categ_id: p._raw.categ_id ? JSON.parse(p._raw.categ_id) : null,
-          qty_available: finalQuantity, // ✅ Same logic as ProductScreen with fallback
+          qty_available: finalQuantity,
           original_qty_available: originalQty,
           barcode: p._raw.barcode || '',
           default_code: p._raw.default_code || '',
@@ -376,18 +339,10 @@ class ProductReportService {
       return [];
     }
   }
-
-  /**
-   * Fetch product-wise report data using mobile app quantities and server order data
-   */
   async fetchProductReportData(): Promise<ProductReportData[]> {
     try {
       console.log('📊 Fetching product report data using mobile app quantities...');
-
-      // Get session information for API calls
       const { serverAddress, session_id, config_id } = await this.getSessionInfo();
-
-      // Get current session info for filtering
       const sessionInfo = await AsyncStorage.getItem('currentSessionInfo');
       const currentSession = sessionInfo ? JSON.parse(sessionInfo) : null;
 
@@ -396,8 +351,6 @@ class ProductReportService {
       }
 
       console.log('🔍 Fetching data for session:', currentSession.sessionId);
-
-      // 1. Get products from mobile app WatermelonDB (with correct quantities)
       console.log('📱 Getting products from mobile app WatermelonDB...');
       const mobileProducts = await this.getMobileAppProducts();
       
@@ -407,8 +360,6 @@ class ProductReportService {
 
       console.log('✅ Using products for report:', mobileProducts.length);
       console.log('📱 Mobile app WatermelonDB quantities will be used for "On Hand" values');
-
-      // 2. Get sales data from current session
       console.log('📈 Fetching sales data from current session...');
       const productSales: { [productId: number]: { sold: number; returned: number; freeIssue: number } } = {};
 
@@ -442,8 +393,6 @@ class ProductReportService {
       if (!orderLinesData.error && orderLinesData.result) {
         const orderLines = orderLinesData.result;
         console.log('✅ Fetched order lines from current session:', orderLines.length);
-
-        // Process order lines using user's classification logic
         let salesCount = 0, returnsCount = 0, freeItemsCount = 0;
         
         orderLines.forEach((line: any) => {
@@ -455,18 +404,13 @@ class ProductReportService {
             if (!productSales[productId]) {
               productSales[productId] = { sold: 0, returned: 0, freeIssue: 0 };
             }
-
-            // User's classification logic:
             if (price === 0) {
-              // Free item: unit price = 0
               productSales[productId].freeIssue += Math.abs(qty);
               freeItemsCount++;
             } else if (qty < 0) {
-              // Return: negative quantity
               productSales[productId].returned += Math.abs(qty);
               returnsCount++;
             } else {
-              // Sale: positive quantity with price
               productSales[productId].sold += qty;
               salesCount++;
             }
@@ -485,19 +429,17 @@ class ProductReportService {
         console.warn('⚠️ Could not fetch sales data:', orderLinesData.error);
       }
 
-      // 3. Combine mobile app product data with sales data from current session
       const reportData: ProductReportData[] = mobileProducts.map((product: any) => {
         const productId = product.id;
         const sales = productSales[productId] || { sold: 0, returned: 0, freeIssue: 0 };
-        // Use the exact same quantity logic as ProductScreen
-        const mobileAppQty = product.qty_available || 0; // This now contains the lot-based quantities
+        const mobileAppQty = product.qty_available || 0;
         
         return {
           id: productId,
           name: product.name || 'Unknown Product',
           default_code: product.default_code || '',
           barcode: product.barcode || '',
-          qty_available: mobileAppQty, // ✅ Using exact same quantity as ProductScreen
+          qty_available: mobileAppQty,
           sold_quantity: sales.sold,
           returned_quantity: sales.returned,
           free_issue_quantity: sales.freeIssue,
@@ -520,16 +462,11 @@ class ProductReportService {
     }
   }
 
-  /**
-   * Generate HTML content for Stock Report (80mm thermal printer format)
-   */
   private async generateHTMLReport(data: ProductReportData[]): Promise<string> {
     const now = new Date();
     const dateStr = now.toLocaleDateString();
     const timeStr = now.toLocaleTimeString();
     const salesRepName = await this.getSalesRepName();
-    
-    // Summary calculations
     const totalOnHand = data.reduce((sum, item) => sum + item.qty_available, 0);
     const totalSales = data.reduce((sum, item) => sum + item.sold_quantity, 0);
     const totalReturned = data.reduce((sum, item) => sum + item.returned_quantity, 0);
@@ -740,33 +677,24 @@ class ProductReportService {
     return htmlContent;
   }
 
-  /**
-   * Download product report as PDF
-   */
   async downloadProductReport(): Promise<ProductReportResult> {
     try {
       console.log('📊 Starting product report generation...');
-
-      // Fetch report data
       const reportData = await this.fetchProductReportData();
       
       if (reportData.length === 0) {
         throw new Error('No product data available for report');
       }
 
-      // Filter to include only products with available stock
       const availableProducts = reportData.filter(product => product.qty_available > 0);
       
       console.log(`📋 Generating report for ${availableProducts.length} products (filtered from ${reportData.length} total products with stock > 0)...`);
 
-      // Generate HTML content with only available products
       const htmlContent = await this.generateHTMLReport(availableProducts);
-
-      // Print options for thermal printer (80mm)
       const printOptions = {
         html: htmlContent,
-        width: 595, // A4 width in points, but content is designed for 80mm
-        height: 842, // A4 height in points
+        width: 595,
+        height: 842,
         padding: {
           top: 20,
           left: 20,

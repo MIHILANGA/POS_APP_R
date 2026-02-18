@@ -33,9 +33,8 @@ interface FreeIssueItem {
   image_128?: string;
   quantity: number;
   categ_id: [number, string];
-  tracking?: string; // Add tracking field
-  has_lot?: boolean; // 🆕 Add has_lot field for Odoo compatibility
-  // Add lot information
+  tracking?: string;
+  has_lot?: boolean;
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -44,7 +43,6 @@ interface FreeIssueItem {
     lot_name: string;
     quantity: number;
   }>;
-  // Add rule tracking
   ruleId?: number;
   ruleDescription?: string;
 }
@@ -68,8 +66,8 @@ interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[], replaceExisting?: boolean) => void;
-  orderLines: { productId: number; quantity: number; isFreeItem?: boolean; ruleId?: number }[]; // Add ruleId for tracking
-  selectedCustomer: any | null; // Add customer prop
+  orderLines: { productId: number; quantity: number; isFreeItem?: boolean; ruleId?: number }[];
+  selectedCustomer: any | null;
 }
 
 const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, selectedCustomer }: FreeIssueModalProps) => {
@@ -78,8 +76,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   const [selectedListId, setSelectedListId] = useState<number | null>(null);
   const [ruleGroups, setRuleGroups] = useState<FreeIssueRuleGroup[]>([]);
   const [selectedItems, setSelectedItems] = useState<{ [ruleId: number]: { [productId: number]: number } }>({});
-
-  // Add lot selection states
   const [showLotModal, setShowLotModal] = useState(false);
   const [selectedFreeItem, setSelectedFreeItem] = useState<FreeIssueItem | null>(null);
   const [availableLots, setAvailableLots] = useState<LotInfo[]>([]);
@@ -92,7 +88,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
   }>({});
 
-  // Add quantity selection states
   const [showQuantityModal, setShowQuantityModal] = useState(false);
   const [selectedProductForQuantity, setSelectedProductForQuantity] = useState<{
     item: FreeIssueItem;
@@ -101,16 +96,13 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   } | null>(null);
   const [quantityInput, setQuantityInput] = useState('1');
 
-  // Add applying state for instant feedback
   const [isApplying, setIsApplying] = useState(false);
 
-  // Performance optimization refs
   const performanceRef = useRef<{ lastRender: number; frameTimeWarnings: number }>({
     lastRender: 0,
     frameTimeWarnings: 0,
   });
 
-  // Memoized calculations for better performance
   const memoizedOrderLines = useMemo(() => {
     return Array.isArray(orderLines) ? orderLines : [];
   }, [orderLines]);
@@ -119,13 +111,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     return Object.keys(selectedItems).length > 0;
   }, [selectedItems]);
 
-  // Ultra-optimized filter rule groups computation
   const availableRuleGroups = useMemo(() => {
     if (ruleGroups.length === 0) return [];
     
     const startTime = performance.now();
-    
-    // Pre-build free item product set for O(1) lookups
+
     const freeItemProductMap = new Map<number, number>();
     for (const ol of memoizedOrderLines) {
       if (ol.isFreeItem) {
@@ -137,19 +127,15 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     const result: FreeIssueRuleGroup[] = [];
     
     for (const group of ruleGroups) {
-      // Early exit if no products
       if (!group.products || group.products.length === 0) continue;
       
       const groupSelections = selectedItems[group.ruleId] || {};
       const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
-
-      // Calculate used quantity from order using pre-built map
       let totalUsedInOrder = 0;
       for (const product of group.products) {
         totalUsedInOrder += freeItemProductMap.get(product.id) || 0;
       }
 
-      // Calculate remaining free quantity available
       const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
       
       if (remainingFreeQty > 0) {
@@ -158,7 +144,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     const endTime = performance.now();
-    if (endTime - startTime > 8) { // Reduced threshold for tighter performance
+    if (endTime - startTime > 8) {
       performanceRef.current.frameTimeWarnings++;
       console.warn(`🐌 Slow availableRuleGroups computation: ${(endTime - startTime).toFixed(2)}ms`);
     }
@@ -166,7 +152,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     return result;
   }, [ruleGroups, selectedItems, memoizedOrderLines]);
 
-  // Optimized data fetching with performance monitoring
   const fetchListsAndRules = useCallback(async () => {
     if (!visible || !selectedCustomer) {
       console.log('🚫 Skipping free issue data fetch - modal not visible or no customer selected');
@@ -181,7 +166,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         console.log('🎁 Starting free issue data fetch...');
       });
 
-      // First try to load from local storage
       console.log('🎁 Trying to load free issue data from local storage...');
       const localData = await FreeIssueService.getLocalFreeIssueData();
 
@@ -216,7 +200,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         return;
       }
 
-      // Continue with existing server fetch logic...
       const listPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -262,7 +245,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           }
         });
 
-        // Fetch all rules for filtered lists only
         const allListIds = filteredLists.map((l: any) => l.id);
         const rulePayload = {
           jsonrpc: '2.0',
@@ -293,7 +275,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         allRules = ruleData.result || [];
       }
 
-      // Debug log: group rules by promotion name
       console.log('--- Free Issue Promotions and Rules ---');
       for (const promo of listData.result || []) {
         const rulesForPromo = allRules.filter((rule: any) =>
@@ -327,7 +308,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
   }, [visible, selectedCustomer]);
 
-  // Ultra-optimized rules fetching with performance monitoring
   const fetchRules = useCallback(async () => {
     if (!selectedListId || !visible) {
       setRuleGroups([]);
@@ -338,15 +318,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     setLoading(true);
 
     try {
-      // First try to get data from local storage
       const localData = await FreeIssueService.getLocalFreeIssueData();
 
       if (localData?.rules?.length > 0) {
-        // Pre-compute order lines lookup map for O(1) access
         const orderLineProductMap = new Map<number, number>();
         const freeItemProductSet = new Set<number>();
-        
-        // Create a stable snapshot of order lines to prevent re-calculations
         const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
         
         for (const ol of orderLinesSnapshot) {
@@ -357,8 +333,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
           }
         }
-
-        // Filter rules for the selected list (optimized with early return)
         const rulesForList = localData.rules.filter((rule: any) => {
           const ruleIssueId = Array.isArray(rule.pos_free_issue_id) 
             ? rule.pos_free_issue_id[0] 
@@ -375,15 +349,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           return;
         }
 
-        // Pre-compute product ID sets for faster lookups
         const qualifyingRules: any[] = [];
         
         for (const line of rulesForList) {
           if (!Array.isArray(line.product_ids) || line.product_ids.length === 0) continue;
           
           const purchasingProductIds = line.product_ids.map(Number);
-          
-          // Calculate total quantity using the pre-computed map
           let totalQty = 0;
           for (const productIdNum of purchasingProductIds) {
             totalQty += orderLineProductMap.get(productIdNum) || 0;
@@ -394,7 +365,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           const timesSatisfied = Math.floor(totalQty / (line.quantity || 1));
           if (timesSatisfied <= 0) continue;
           
-          // Check if any order line product matches (using Map for O(1) lookup)
           let hasMatchingProduct = false;
           for (const productIdNum of purchasingProductIds) {
             if (orderLineProductMap.has(productIdNum)) {
@@ -413,7 +383,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           });
         }
 
-        // Early exit if no qualifying rules
         if (qualifyingRules.length === 0) {
           React.startTransition(() => {
             setRuleGroups([]);
@@ -423,13 +392,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           return;
         }
 
-        // Pre-build product lookup map for O(1) access
         const productMap = new Map();
         for (const product of localData.products) {
           productMap.set(Number(product.id), product);
         }
 
-        // Optimized rule groups creation
         const updatedRuleGroups: FreeIssueRuleGroup[] = [];
         
         for (const line of qualifyingRules) {
@@ -464,14 +431,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         
         React.startTransition(() => {
           setRuleGroups(updatedRuleGroups);
-          // Don't reset selectedItems here to preserve user selections
         });
         
         setLoading(false);
         return;
       }
 
-      // Fall back to server if no local data (optimized server logic)
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
 
@@ -484,7 +449,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         return;
       }
 
-      // Fetch rules from server with timeout
       const rulePayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -501,7 +465,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       };
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       try {
         const ruleResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.free.issue.line/search_read`, {
@@ -518,7 +482,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         clearTimeout(timeoutId);
         const ruleData = await ruleResponse.json();
 
-        // Optimized server-side rule processing
         const orderLineProductMap = new Map<number, number>();
         const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
         
@@ -529,7 +492,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           }
         }
 
-        // Process qualifying rules efficiently
         const qualifyingRules: any[] = [];
         for (const line of (ruleData.result || [])) {
           if (!Array.isArray(line.product_ids) || line.product_ids.length === 0) continue;
@@ -566,7 +528,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           return;
         }
 
-        // Fetch product details efficiently
         const allFreeProductIds = new Set<number>();
         for (const line of qualifyingRules) {
           if (Array.isArray(line.qualify_product_ids)) {
@@ -618,7 +579,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         const productData = await productResponse.json();
 
         if (productData.result) {
-          // Create product lookup map for faster access
           const productMap = new Map();
           for (const product of productData.result) {
             productMap.set(Number(product.id), product);
@@ -656,7 +616,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
           React.startTransition(() => {
             setRuleGroups(updatedRuleGroups);
-            // Don't reset selectedItems here to preserve user selections
           });
         }
       } catch (fetchError: any) {
@@ -682,26 +641,20 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         console.warn(`🐌 Slow fetchRules: ${(endTime - startTime).toFixed(2)}ms`);
       }
     }
-  }, [selectedListId, visible, orderLines]); // Removed memoizedOrderLines dependency
-
-  // Fetch all free issue lists and rules on modal open
+  }, [selectedListId, visible, orderLines]); 
   useEffect(() => {
     fetchListsAndRules();
   }, [fetchListsAndRules]);
 
-  // Fetch rules for selected list - only when list changes or modal opens, not on every order line change
   useEffect(() => {
     if (visible && selectedListId) {
       fetchRules();
     }
-  }, [selectedListId, visible]); // Removed fetchRules dependency to prevent re-fetches
-
-  // Handler for list change
+  }, [selectedListId, visible]);
   const handleListChange = useCallback((itemValue: number) => {
     setSelectedListId(itemValue);
   }, []);
 
-  // Fetch lots for a specific product
   const fetchLotsForProduct = useCallback(async (productId: number) => {
     try {
       const lotsCollection = database.collections.get('product_lots');
@@ -737,22 +690,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
   }, []);
 
-  // Update the handleItemSelect function
   const handleItemSelect = useCallback(async (item: FreeIssueItem, groupId: number) => {
-    // Find the group to get max available quantity
     const group = ruleGroups.find(g => g.ruleId === groupId);
     if (!group) {
       return;
     }
 
-    // Calculate remaining quantity for this rule group
     const currentSelections = selectedItems[groupId] || {};
     const totalSelectedQty = Object.values(currentSelections).reduce((sum, qty) => sum + qty, 0);
     const availableQty = group.freeQty - totalSelectedQty;
 
-    // Check if this product requires lot/serial tracking
     if (item.tracking === 'lot' || item.tracking === 'serial') {
-      // For lot-tracked items, check available quantity first
       if (availableQty > 0) {
         setSelectedFreeItem(item);
         await fetchLotsForProduct(item.id);
@@ -761,22 +709,18 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         Alert.alert('No More Free Items', 'You have already selected the maximum number of free items for this promotion.');
       }
     } else {
-      // Check if user already selected this product
       const currentQty = currentSelections[item.id] || 0;
 
       if (currentQty > 0) {
-        // Product already selected, show quantity modal to modify
         setSelectedProductForQuantity({
           item,
           groupId,
-          maxQuantity: availableQty + currentQty, // Include current quantity in max
+          maxQuantity: availableQty + currentQty,
         });
         setQuantityInput(currentQty.toString());
         setShowQuantityModal(true);
       } else if (availableQty > 0) {
-        // New product selection
         if (availableQty === 1) {
-          // If only 1 available, auto-select with quantity 1
           const newSelectedItems = { ...selectedItems };
           if (!newSelectedItems[groupId]) {
             newSelectedItems[groupId] = {};
@@ -784,7 +728,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           newSelectedItems[groupId] = { ...newSelectedItems[groupId], [item.id]: 1 };
           setSelectedItems(newSelectedItems);
         } else {
-          // Multiple available, show quantity modal
           setSelectedProductForQuantity({
             item,
             groupId,
@@ -799,19 +742,15 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
   }, [ruleGroups, selectedItems, fetchLotsForProduct]);
 
-  // Handle lot confirmation
   const handleLotConfirm = useCallback(() => {
     if (!selectedFreeItem || !selectedLot) {
       return;
     }
-
-    // Find which group this item belongs to
     const parentGroup = ruleGroups.find(group =>
       group.products.some(p => p.id === selectedFreeItem.id)
     );
 
     if (parentGroup) {
-      // Check available quantity
       const currentSelections = selectedItems[parentGroup.ruleId] || {};
       const totalSelectedQty = Object.values(currentSelections).reduce((sum, qty) => sum + qty, 0);
       const availableQty = parentGroup.freeQty - totalSelectedQty;
@@ -819,10 +758,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       const maxAvailableForThisItem = availableQty + currentItemQty;
 
       if (maxAvailableForThisItem > 0) {
-        // Close lot modal first
         setShowLotModal(false);
-
-        // Store lot info for this selection
         const newLotSelections = { ...lotSelections };
         newLotSelections[selectedFreeItem.id] = {
           lot_id: selectedLot.id,
@@ -831,9 +767,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         };
         setLotSelections(newLotSelections);
 
-        // Now handle quantity selection
         if (maxAvailableForThisItem === 1) {
-          // Auto-select with quantity 1
           const newSelectedItems = { ...selectedItems };
           if (!newSelectedItems[parentGroup.ruleId]) {
             newSelectedItems[parentGroup.ruleId] = {};
@@ -850,7 +784,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             quantity: 1,
           });
         } else {
-          // Show quantity modal for lot-tracked item
           setSelectedProductForQuantity({
             item: selectedFreeItem,
             groupId: parentGroup.ruleId,
@@ -864,13 +797,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       }
     }
 
-    // Reset lot modal states
     setSelectedFreeItem(null);
     setSelectedLot(null);
     setAvailableLots([]);
   }, [selectedFreeItem, selectedLot, ruleGroups, selectedItems, lotSelections]);
 
-  // Pre-compute selected items list for instant apply
   const selectedItemsList = useMemo(() => {
     const startTime = performance.now();
     
@@ -883,7 +814,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           return [];
         }
 
-        // Check if this item has lot selection
         const lotInfo = lotSelections[item.id];
 
         return [{
@@ -897,7 +827,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             lot_name: lotInfo.lot_name,
             quantity: quantity,
           }] : [],
-          // Add rule information for tracking
           ruleId: group.ruleId,
           ruleDescription: group.ruleDescription,
         }];
@@ -911,8 +840,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
     return result;
   }, [ruleGroups, selectedItems, lotSelections]);
-
-  // Memoized button state for instant UI feedback
   const applyButtonState = useMemo(() => {
     const isDisabled = selectedItemsList.length === 0 || isApplying;
     const buttonText = isApplying 
@@ -923,8 +850,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     
     return { isDisabled, buttonText };
   }, [selectedItemsList.length, isApplying]);
-
-  // Ultra-fast apply function - optimized for instant response
   const handleApply = useCallback(() => {
     const startTime = performance.now(); 
     
@@ -936,14 +861,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       ruleGroupsLength: ruleGroups.length,
     });
 
-    // Instant validation check
     if (selectedItemsList.length === 0) {
       console.log('❌ Apply failed: No items selected');
       Alert.alert('Error', 'Please select at least one free item');
       return;
     }
 
-    // Show instant applying state
     setIsApplying(true);
     console.log('✅ Setting isApplying to true');
 
@@ -958,16 +881,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     })));
 
     try {
-      // Direct call to parent - no setTimeout needed since parent is now optimized
       console.log('📞 Calling onApplyFreeItems with', selectedItemsList.length, 'items');
       onApplyFreeItems(selectedItemsList, true);
       console.log('✅ onApplyFreeItems call completed');
       
-      // Clean up and close immediately
       AsyncStorage.removeItem('freeItemSelection');
       console.log('🧹 Cleared AsyncStorage');
-      
-      // Close modal instantly
       React.startTransition(() => {
         setIsApplying(false);
         console.log('🔄 Setting isApplying to false');
@@ -986,14 +905,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
   const handleClose = useCallback(() => {
     if (hasSelectedItems) {
-      // Keep selection for potential later use
     } else {
       AsyncStorage.removeItem('freeItemSelection');
     }
     onClose();
   }, [hasSelectedItems, onClose]);
 
-  // Add quantity confirmation handler
   const handleQuantityConfirm = useCallback(() => {
     if (!selectedProductForQuantity) {
       return;
@@ -1013,12 +930,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     if (quantity === 0) {
-      // Remove the item if quantity is 0
       delete newSelectedItems[groupId][item.id];
       if (Object.keys(newSelectedItems[groupId]).length === 0) {
         delete newSelectedItems[groupId];
       }
-      // Also remove lot selection if it exists
       const newLotSelections = { ...lotSelections };
       delete newLotSelections[item.id];
       setLotSelections(newLotSelections);
@@ -1027,8 +942,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     setSelectedItems(newSelectedItems);
-
-    // Log with lot info if available
     const lotInfo = lotSelections[item.id];
     console.log('✅ Confirmed quantity selection:', {
       product: item.name,
@@ -1106,11 +1019,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                           const groupSelections = selectedItems[group.ruleId] || {};
                           const selectedQty = groupSelections[item.id] || 0;
                           const isSelected = selectedQty > 0;
-
-                          // Calculate remaining free quantity for this rule
                           const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
-                          
-                          // Count used items from this rule group in the order
                           const freeItemsFromThisRule = orderLines.filter(ol => {
                             if (!ol.isFreeItem) {
                               return false;
@@ -1147,13 +1056,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                               <Text style={styles.freeQty}>
                                 {selectedQty > 0 ? `Selected: ${selectedQty}` : `Available: ${remainingFreeQty + selectedQty}`}
                               </Text>
-                              {/* Show lot indicator */}
                               {item.tracking === 'lot' && (
                                 <Text style={styles.lotRequiredText}>
                                   {selectedQty > 0 ? 'Lot & Qty Selected' : 'Lot Required'}
                                 </Text>
                               )}
-                              {/* Show selected lot info */}
                               {isSelected && lotSelections[item.id] && (
                                 <Text style={styles.selectedLotInfo}>
                                   Lot: {lotSelections[item.id].lot_name}
@@ -1171,7 +1078,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                     </View>
                   ))}
 
-                  {/* Selected Items Summary Section - Optimized */}
                   {selectedItemsList.length > 0 && (
                     <View style={styles.selectedItemsSection}>
                       <View style={styles.selectedItemsHeader}>
@@ -1198,7 +1104,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                                 delete newSelectedItems[item.ruleId!];
                               }
                               setSelectedItems(newSelectedItems);
-                              // Also remove lot selection
                               const newLotSelections = { ...lotSelections };
                               delete newLotSelections[item.id];
                               setLotSelections(newLotSelections);
@@ -1259,7 +1164,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         </View>
       </Modal>
 
-      {/* Lot Selection Modal */}
       <LotSelectionModal
         visible={showLotModal}
         onClose={() => {
@@ -1275,7 +1179,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         onConfirm={handleLotConfirm}
       />
 
-      {/* Quantity Selection Modal */}
       <QuantitySelectionModal
         visible={showQuantityModal}
         onClose={() => {
@@ -1875,10 +1778,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8f9fa',
   },
 
-  // ... rest of your existing styles
 });
 
 export default React.memo(FreeIssueModal);
 
-// Add display name for debugging
 React.memo(FreeIssueModal).displayName = 'FreeIssueModal';

@@ -13,7 +13,7 @@ export default class CustomerPayment extends Model {
 
   @field('odoo_id') odooId?: number;
   @field('reference') reference!: string;
-  @field('app_payment_id') appPaymentId?: string; // 🆔 Unique app payment ID for duplicate prevention
+  @field('app_payment_id') appPaymentId?: string;
   @field('customer_id') customerId!: number;
   @field('customer_name') customerName!: string;
   @field('amount') amount!: number;
@@ -21,10 +21,10 @@ export default class CustomerPayment extends Model {
   @field('payment_method_name') paymentMethodName!: string;
   @field('payment_date') paymentDate!: number;
   @field('description') description?: string;
-  @field('check_image') checkImage?: string; // Base64 encoded image
-  @field('check_date') checkDate?: string; // Check date in YYYY-MM-DD format
-  @field('check_no') checkNo?: string; // Check number
-  @field('status') status!: string; // 'draft', 'validated', 'cancelled'
+  @field('check_image') checkImage?: string;
+  @field('check_date') checkDate?: string;
+  @field('check_no') checkNo?: string;
+  @field('status') status!: string;
   @field('user_id') userId!: number;
   @field('user_name') userName!: string;
   @field('session_id') sessionId!: number;

@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 33, // 🔄 Increment version for app_order_id and app_payment_id fields
+  version: 33,
   tables: [
     tableSchema({
       name: 'journals',
@@ -9,7 +9,7 @@ export default appSchema({
         {name: 'odoo_id', type: 'number'},
         {name: 'name', type: 'string'},
         {name: 'code', type: 'string'},
-        {name: 'type', type: 'string'}, // 'cash', 'bank', 'sale', 'purchase', etc.
+        {name: 'type', type: 'string'},
         {name: 'sequence', type: 'number', isOptional: true},
         {name: 'is_pos_journal', type: 'boolean'},
         {name: 'currency_id', type: 'number', isOptional: true},
@@ -17,7 +17,7 @@ export default appSchema({
         {name: 'currency_symbol', type: 'string', isOptional: true},
         {name: 'company_id', type: 'number'},
         {name: 'is_active', type: 'boolean'},
-        {name: 'is_allow_for_app', type: 'boolean', isOptional: true}, // 🚀 Add missing field
+        {name: 'is_allow_for_app', type: 'boolean', isOptional: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -42,7 +42,6 @@ export default appSchema({
         {name: 'discount_precentage', type: 'number'},
         {name: 'property_product_pricelist', type: 'number', isOptional: true},
         {name: 'pricelist_name', type: 'string', isOptional: true},
-        // Custom fields from pos_app_config addon
         {name: 'customer_code', type: 'string', isOptional: true},
         {name: 'address_code', type: 'string', isOptional: true},
         {name: 'street_custom', type: 'string', isOptional: true},
@@ -67,7 +66,6 @@ export default appSchema({
         {name: 'route_id', type: 'number'},
         {name: 'is_company', type: 'boolean', isOptional: true},
         {name: 'synced', type: 'boolean'},
-        // Custom fields from pos_app_config addon
         {name: 'customer_code', type: 'string', isOptional: true},
         {name: 'address_code', type: 'string', isOptional: true},
         {name: 'street_custom', type: 'string', isOptional: true},
@@ -92,7 +90,7 @@ export default appSchema({
         {name: 'session_id', type: 'number'},
         {name: 'is_active', type: 'boolean'},
         {name: 'journal_id', type: 'number'},
-        {name: 'payment_direction', type: 'string', isOptional: true}, // 🚀 Add missing field
+        {name: 'payment_direction', type: 'string', isOptional: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -100,11 +98,11 @@ export default appSchema({
     tableSchema({
       name: 'orders',
       columns: [
-        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for Odoo sync
-        {name: 'pos_reference', type: 'string', isIndexed: true}, // 🚀 Add index for reference lookup
-        {name: 'app_order_id', type: 'string', isOptional: true, isIndexed: true}, // 🆔 Unique app order ID for duplicate prevention
-        {name: 'partner_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for customer lookup
-        {name: 'session_id', type: 'number', isIndexed: true}, // 🚀 Add index for session filtering
+        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true},
+        {name: 'pos_reference', type: 'string', isIndexed: true},
+        {name: 'app_order_id', type: 'string', isOptional: true, isIndexed: true},
+        {name: 'partner_id', type: 'number', isOptional: true, isIndexed: true},
+        {name: 'session_id', type: 'number', isIndexed: true},
         {name: 'config_id', type: 'number'},
         {name: 'user_id', type: 'number'},
         {name: 'cashier_name', type: 'string'},
@@ -112,22 +110,21 @@ export default appSchema({
         {name: 'amount_tax', type: 'number'},
         {name: 'amount_paid', type: 'number'},
         {name: 'amount_return', type: 'number'},
-        {name: 'state', type: 'string', isIndexed: true}, // 🚀 Add index for state filtering
+        {name: 'state', type: 'string', isIndexed: true},
         {name: 'fiscal_position_id', type: 'number', isOptional: true},
         {name: 'pricelist_id', type: 'number', isOptional: true},
         {name: 'company_id', type: 'number'},
-        {name: 'date_order', type: 'number', isIndexed: true}, // 🚀 Add index for date sorting
+        {name: 'date_order', type: 'number', isIndexed: true},
         {name: 'sequence_number', type: 'number'},
         {name: 'note', type: 'string', isOptional: true},
-        {name: 'is_synced', type: 'boolean', isIndexed: true}, // 🚀 Add index for sync status
-        {name: 'needs_sync', type: 'boolean', isIndexed: true}, // 🚀 Add index for sync filtering
-        {name: 'created_at', type: 'number', isIndexed: true}, // 🚀 Add index for creation time sorting
+        {name: 'is_synced', type: 'boolean', isIndexed: true},
+        {name: 'needs_sync', type: 'boolean', isIndexed: true},
+        {name: 'created_at', type: 'number', isIndexed: true},
         {name: 'updated_at', type: 'number'},
-        {name: 'order_lines', type: 'string'}, // JSON
-        {name: 'payment_lines', type: 'string'}, // JSON
-        {name: 'statement_ids', type: 'string'}, // JSON
-        {name: 'day_outstanding', type: 'number', isOptional: true}, // 🚀 Add outstanding amount at order time
-        // 💰 Manual discount fields (for pos_order_discount addon)
+        {name: 'order_lines', type: 'string'},
+        {name: 'payment_lines', type: 'string'},
+        {name: 'statement_ids', type: 'string'},
+        {name: 'day_outstanding', type: 'number', isOptional: true},
         {name: 'discount_type', type: 'string', isOptional: true},
         {name: 'discount_percentage', type: 'number', isOptional: true},
         {name: 'discount_amount', type: 'number', isOptional: true},
@@ -156,10 +153,10 @@ export default appSchema({
         {name: 'lot_qty_available', type: 'number', isOptional: true},
         {name: 'has_lot', type: 'boolean'},
         {name: 'tracking', type: 'string', isOptional: true},
-        {name: 'is_free_item', type: 'boolean', isOptional: true}, // 🆕 Add free item flag
-        {name: 'rule_id', type: 'number', isOptional: true}, // 🆕 Add rule ID for free items
-        {name: 'rule_description', type: 'string', isOptional: true}, // 🆕 Add rule description
-        {name: 'refund_reason', type: 'string', isOptional: true}, // 🔄 Add refund reason for POS refunds
+        {name: 'is_free_item', type: 'boolean', isOptional: true},
+        {name: 'rule_id', type: 'number', isOptional: true},
+        {name: 'rule_description', type: 'string', isOptional: true},
+        {name: 'refund_reason', type: 'string', isOptional: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -172,14 +169,14 @@ export default appSchema({
         {name: 'odoo_id', type: 'number', isOptional: true},
         {name: 'payment_method_id', type: 'number'},
         {name: 'payment_method_name', type: 'string'},
-        {name: 'payment_method_type', type: 'string'}, // 🆕 Added
+        {name: 'payment_method_type', type: 'string'},
         {name: 'amount', type: 'number'},
         {name: 'payment_date', type: 'string'},
         {name: 'card_type', type: 'string', isOptional: true},
         {name: 'cardholder_name', type: 'string', isOptional: true},
         {name: 'transaction_id', type: 'string', isOptional: true},
         {name: 'payment_status', type: 'string'},
-        {name: 'journal_id', type: 'number'}, // 🆕 Added
+        {name: 'journal_id', type: 'number'},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -188,28 +185,28 @@ export default appSchema({
     tableSchema({
       name: 'products',
       columns: [
-        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for faster lookups
-        {name: 'name', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for search
+        {name: 'odoo_id', type: 'number', isOptional: true, isIndexed: true},
+        {name: 'name', type: 'string', isOptional: true, isIndexed: true},
         {name: 'display_name', type: 'string', isOptional: true},
-        {name: 'barcode', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for barcode search
+        {name: 'barcode', type: 'string', isOptional: true, isIndexed: true},
         {name: 'default_code', type: 'string', isOptional: true},
-        {name: 'lst_price', type: 'number', isOptional: true}, // Changed from list_price
-        {name: 'standard_price', type: 'number', isOptional: true}, // Added
-        {name: 'qty_available', type: 'number', isOptional: true, isIndexed: true}, // 🚀 Add index for stock filtering
-        {name: 'tracking', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for lot tracking
-        {name: 'pos_categ_ids', type: 'string', isOptional: true}, // JSON array
-        {name: 'categ_id', type: 'string', isOptional: true}, // JSON array [id, name]
-        {name: 'taxes_id', type: 'string', isOptional: true}, // JSON array
-        {name: 'uom_id', type: 'string', isOptional: true}, // JSON array [id, name]
-        {name: 'product_tmpl_id', type: 'string', isOptional: true}, // JSON array [id, name]
+        {name: 'lst_price', type: 'number', isOptional: true},
+        {name: 'standard_price', type: 'number', isOptional: true},
+        {name: 'qty_available', type: 'number', isOptional: true, isIndexed: true},
+        {name: 'tracking', type: 'string', isOptional: true, isIndexed: true},
+        {name: 'pos_categ_ids', type: 'string', isOptional: true},
+        {name: 'categ_id', type: 'string', isOptional: true}, 
+        {name: 'taxes_id', type: 'string', isOptional: true},
+        {name: 'uom_id', type: 'string', isOptional: true},
+        {name: 'product_tmpl_id', type: 'string', isOptional: true},
         {name: 'to_weight', type: 'boolean', isOptional: true},
-        {name: 'available_in_pos', type: 'boolean', isOptional: true, isIndexed: true}, // 🚀 Add index for POS filtering
-        {name: 'active', type: 'boolean', isOptional: true, isIndexed: true}, // 🚀 Add index for active filtering
+        {name: 'available_in_pos', type: 'boolean', isOptional: true, isIndexed: true}, 
+        {name: 'active', type: 'boolean', isOptional: true, isIndexed: true},
         {name: 'image_128', type: 'string', isOptional: true},
         {name: 'type', type: 'string', isOptional: true},
         {name: 'description_sale', type: 'string', isOptional: true},
         {name: 'description', type: 'string', isOptional: true},
-        {name: 'write_date', type: 'string', isOptional: true, isIndexed: true}, // 🚀 Add index for date sorting
+        {name: 'write_date', type: 'string', isOptional: true, isIndexed: true},
       ],
     }),
     tableSchema({
@@ -217,7 +214,7 @@ export default appSchema({
       columns: [
         {name: 'odoo_id', type: 'number'},
         {name: 'name', type: 'string'},
-        {name: 'product_id', type: 'number', isIndexed: true}, // Change to number
+        {name: 'product_id', type: 'number', isIndexed: true},
         {name: 'product_name', type: 'string', isOptional: true},
         {name: 'quantity', type: 'number'},
         {name: 'location_id', type: 'number'},
@@ -235,7 +232,7 @@ export default appSchema({
       columns: [
         {name: 'odoo_id', type: 'number', isOptional: true},
         {name: 'reference', type: 'string'},
-        {name: 'app_payment_id', type: 'string', isOptional: true, isIndexed: true}, // 🆔 Unique app payment ID for duplicate prevention
+        {name: 'app_payment_id', type: 'string', isOptional: true, isIndexed: true},
         {name: 'customer_id', type: 'number', isIndexed: true},
         {name: 'customer_name', type: 'string'},
         {name: 'amount', type: 'number'},
@@ -243,17 +240,17 @@ export default appSchema({
         {name: 'payment_method_name', type: 'string'},
         {name: 'payment_date', type: 'number'},
         {name: 'description', type: 'string', isOptional: true},
-        {name: 'check_image', type: 'string', isOptional: true}, // 🚀 Add check image field
-        {name: 'check_date', type: 'string', isOptional: true}, // 🚀 Add check date field
-        {name: 'check_no', type: 'string', isOptional: true}, // 🚀 Add check number field
-        {name: 'status', type: 'string'}, // 'draft', 'validated', 'cancelled'
+        {name: 'check_image', type: 'string', isOptional: true},
+        {name: 'check_date', type: 'string', isOptional: true},
+        {name: 'check_no', type: 'string', isOptional: true},
+        {name: 'status', type: 'string'},
         {name: 'user_id', type: 'number'},
         {name: 'user_name', type: 'string'},
         {name: 'session_id', type: 'number'},
         {name: 'company_id', type: 'number'},
         {name: 'is_synced', type: 'boolean'},
         {name: 'needs_sync', type: 'boolean'},
-        {name: 'outstanding_reduced', type: 'boolean', isOptional: true}, // 🚀 Track if outstanding has been reduced
+        {name: 'outstanding_reduced', type: 'boolean', isOptional: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -314,7 +311,7 @@ export default appSchema({
         {name: 'odoo_id', type: 'number'},
         {name: 'name', type: 'string'},
         {name: 'image_128', type: 'string', isOptional: true},
-        {name: 'categ_id', type: 'string'}, // JSON array [id, name]
+        {name: 'categ_id', type: 'string'},
         {name: 'tracking', type: 'string', isOptional: true},
         {name: 'is_active', type: 'boolean'},
         {name: 'created_at', type: 'number'},
@@ -338,7 +335,7 @@ export default appSchema({
         {name: 'pricelist_id', type: 'number', isIndexed: true},
         {name: 'display_applied_on', type: 'string'},
         {name: 'product_tmpl_id', type: 'number', isOptional: true},
-        {name: 'product_id', type: 'number', isOptional: true}, // We'll resolve this from product_tmpl_id
+        {name: 'product_id', type: 'number', isOptional: true},
         {name: 'min_quantity', type: 'number', isOptional: true},
         {name: 'compute_price', type: 'string'},
         {name: 'fixed_price', type: 'number', isOptional: true},

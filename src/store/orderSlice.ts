@@ -24,9 +24,7 @@ export interface OrderItem {
   write_date?: string;
   available_in_pos?: boolean;
   image_128?: string;
-  isFreeItem?: boolean; // Flag to track free items
-
-  // Add lot/serial information for Odoo POS sync
+  isFreeItem?: boolean; 
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -36,11 +34,9 @@ export interface OrderItem {
     quantity: number;
   }>;
 
-  // Add rule tracking for free items
   ruleId?: number;
   ruleDescription?: string;
 
-  // Add refund reason for refund items
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
 }
 
@@ -69,7 +65,6 @@ const initialState: OrderState = {
   totalAfterDiscount: 0,
 };
 
-// Memoized Selectors
 export const selectCurrentItems = (state: RootState) =>
   state.order.currentItems || [];
 
@@ -84,19 +79,16 @@ export const selectSessionInfo = createSelector(
   }),
 );
 
-// New selector to get items with lot information for Odoo sync
 export const selectCurrentItemsForSync = createSelector(
   [selectCurrentItems],
   items =>
     items.map(item => ({
       ...item,
-      // Ensure lot information is properly formatted for Odoo
       pack_lot_ids: item.pack_lot_ids || [],
       has_lot: !!(item.lot_id || item.lot_name),
     })),
 );
 
-// Discount-related selectors
 export const selectCustomerDiscount = (state: RootState) =>
   state.order.customerDiscount;
 
@@ -133,18 +125,14 @@ export const orderSlice = createSlice({
       })));
       
       state.currentItems = action.payload;
-
-      // Non-blocking AsyncStorage save for better performance
       const itemsToSave = action.payload.map(item => ({
         ...item,
-        // Explicitly preserve lot fields
         lot_id: item.lot_id || null,
         lot_name: item.lot_name || null,
         lot_qty_available: item.lot_qty_available || null,
         pack_lot_ids: item.pack_lot_ids || [],
       }));
 
-      // Use setTimeout to make AsyncStorage non-blocking
       setTimeout(() => {
         AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave))
           .then(() => {
@@ -196,7 +184,6 @@ export const orderSlice = createSlice({
             : [],
         };
 
-        // Save updated items to AsyncStorage
         AsyncStorage.setItem(
           'currentOrderItems',
           JSON.stringify(state.currentItems),
@@ -209,7 +196,6 @@ export const orderSlice = createSlice({
     ) => {
       state.sessionId = action.payload.sessionId;
       state.register = action.payload.register;
-      // Save to AsyncStorage
       AsyncStorage.setItem(
         'currentSessionInfo',
         JSON.stringify(action.payload),
@@ -220,8 +206,6 @@ export const orderSlice = createSlice({
       action: PayloadAction<CustomerDiscount | null>
     ) => {
       state.customerDiscount = action.payload;
-      
-      // Recalculate totals
       const subtotal = state.currentItems.reduce((sum, item) => sum + item.total, 0);
       state.totalBeforeDiscount = subtotal;
       state.totalAfterDiscount = subtotal - (action.payload?.discountAmount || 0);
@@ -248,7 +232,6 @@ export const orderSlice = createSlice({
       state.customerDiscount = null;
       state.totalBeforeDiscount = 0;
       state.totalAfterDiscount = 0;
-      // Clear from AsyncStorage
       AsyncStorage.removeItem('currentOrderItems');
       AsyncStorage.removeItem('currentSessionInfo');
     },

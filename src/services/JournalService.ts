@@ -49,8 +49,6 @@ export class JournalService {
       if (!companyId) {
         throw new Error('Company ID not found');
       }
-
-      // First, try to fetch journals with is_allow_for_app=true
       console.log('🔍 Attempting to fetch journals with is_allow_for_app=true...');
       let journals = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.journal',
@@ -58,12 +56,12 @@ export class JournalService {
         args: [
           [
             ['company_id', '=', parseInt(companyId, 10)],
-            ['type', 'in', ['cash', 'bank']], // Only cash and bank journals for POS
-            ['is_allow_for_app', '=', true], // ✅ Only journals allowed for app
+            ['type', 'in', ['cash', 'bank']],
+            ['is_allow_for_app', '=', true],
           ],
           [
             'id', 'name', 'code', 'type', 'sequence',
-            'currency_id', 'company_id', 'active', 'is_allow_for_app', // ✅ Include is_allow_for_app field
+            'currency_id', 'company_id', 'active', 'is_allow_for_app',
           ],
         ],
         kwargs: {},
@@ -77,9 +75,7 @@ export class JournalService {
         console.warn('⚠️ Please check your Odoo journals and enable "Allow for POS App" for required journals');
       }
 
-      // Store journals in WatermelonDB with simple approach
       await database.write(async () => {
-        // Clear existing journals
         const existingJournals = await database.collections.get<Journal>('journals').query().fetch();
         console.log(`🗑️ Clearing ${existingJournals.length} existing journals from database`);
         
@@ -87,7 +83,6 @@ export class JournalService {
           await database.batch(...existingJournals.map(journal => journal.prepareDestroyPermanently()));
         }
 
-        // Create new journals one by one with maximum safety
         const journalRecords = [];
         
         for (let i = 0; i < journals.length; i++) {
@@ -95,8 +90,6 @@ export class JournalService {
           
           try {
             console.log(`� Processing journal ${i + 1}/${journals.length}: ${journal.name}`);
-            
-            // Create a safe journal object with defaults
             const safeJournal = {
               id: journal.id || 0,
               name: journal.name || `Journal ${i + 1}`,
@@ -119,7 +112,6 @@ export class JournalService {
               record.sequence = safeJournal.sequence;
               record.isPosJournal = true;
               
-              // Handle currency_id safely
               if (safeJournal.currency_id && safeJournal.currency_id !== false && Array.isArray(safeJournal.currency_id)) {
                 record.currencyId = safeJournal.currency_id[0];
                 record.currencyName = safeJournal.currency_id[1];
@@ -130,7 +122,6 @@ export class JournalService {
               
               record.currencySymbol = undefined;
               
-              // Handle company_id safely
               if (safeJournal.company_id && Array.isArray(safeJournal.company_id)) {
                 record.companyId = safeJournal.company_id[0];
               } else {
@@ -146,11 +137,9 @@ export class JournalService {
             
           } catch (journalError) {
             console.error(`❌ Error processing journal ${i}: ${journal.name}`, journalError);
-            // Continue with other journals instead of failing completely
           }
         }
 
-        // Batch create all journal records
         if (journalRecords.length > 0) {
           console.log(`💾 Storing ${journalRecords.length} journal records in database...`);
           await database.batch(...journalRecords);
@@ -178,17 +167,15 @@ export class JournalService {
         throw new Error('Company ID not found');
       }
 
-      // Fetch payment method lines from account.payment.method.line
-      // Only for journals that have is_allow_for_app=true AND only inbound payment methods
       const paymentMethods = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.payment.method.line',
         method: 'search_read',
         args: [
           [
             ['journal_id.company_id', '=', parseInt(companyId, 10)],
-            ['journal_id.type', 'in', ['cash', 'bank']], // Only cash and bank journals
-            ['journal_id.is_allow_for_app', '=', true], // ✅ Only for app-allowed journals
-            ['payment_method_id.payment_type', '=', 'inbound'], // ✅ Only inbound payment methods
+            ['journal_id.type', 'in', ['cash', 'bank']],
+            ['journal_id.is_allow_for_app', '=', true],
+            ['payment_method_id.payment_type', '=', 'inbound'],
           ],
           [
             'id', 'name', 'code', 'payment_type', 'journal_id',
@@ -200,9 +187,7 @@ export class JournalService {
 
       console.log(`💳 Found ${paymentMethods.length} INBOUND payment method lines for app-allowed journals`);
 
-      // Store payment methods in WatermelonDB
       await database.write(async () => {
-        // Clear existing payment methods
         const existingMethods = await database.collections.get<PaymentMethod>('payment_methods').query().fetch();
         console.log(`🗑️ Clearing ${existingMethods.length} existing payment methods from database`);
         
@@ -210,7 +195,6 @@ export class JournalService {
           await database.batch(...existingMethods.map(method => method.prepareDestroyPermanently()));
         }
 
-        // Create new payment methods from account.payment.method.line
         const methodRecords = [];
         
         for (let i = 0; i < paymentMethods.length; i++) {
@@ -222,15 +206,15 @@ export class JournalService {
             const methodRecord = database.collections.get<PaymentMethod>('payment_methods').prepareCreate(record => {
               record.odooId = method.id;
               record.name = method.name || `Payment Method ${i + 1}`;
-              record.type = 'inbound'; // ✅ All payment methods are inbound since we filtered for them
-              record.usePaymentTerminal = false; // Default for payment method lines
-              record.isCashCount = false; // Default for payment method lines
-              record.splitTransactions = false; // Default for payment method lines
-              record.outstandingAccountId = null; // Not directly available in payment method lines
-              record.sessionId = 0; // Will be updated when session starts
+              record.type = 'inbound';
+              record.usePaymentTerminal = false;
+              record.isCashCount = false;
+              record.splitTransactions = false;
+              record.outstandingAccountId = null;
+              record.sessionId = 0;
               record.isActive = true;
               record.journalId = method.journal_id ? method.journal_id[0] : 0;
-              record.paymentDirection = 'inbound'; // ✅ Explicitly set as inbound
+              record.paymentDirection = 'inbound';
             });
             
             methodRecords.push(methodRecord);
@@ -238,11 +222,9 @@ export class JournalService {
             
           } catch (methodError) {
             console.error(`❌ Error processing payment method ${i}: ${method.name}`, methodError);
-            // Continue with other payment methods instead of failing completely
           }
         }
 
-        // Batch create all payment method records
         if (methodRecords.length > 0) {
           console.log(`💾 Storing ${methodRecords.length} payment method records in database...`);
           await database.batch(...methodRecords);
@@ -264,22 +246,18 @@ export class JournalService {
     try {
       console.log('🔄 Starting payment data sync...');
 
-      // Sync journals first and get the result
       const journals = await this.fetchAndStoreJournals();
       console.log(`📊 Synced ${journals.length} journals with is_allow_for_app=true`);
       
-      // Sync payment methods for the allowed journals
       const paymentMethods = await this.fetchAndStorePaymentMethods();
       console.log(`💳 Synced ${paymentMethods.length} INBOUND payment methods for app-allowed journals`);
 
-      // Verify what was actually stored in local database
       const storedJournals = await database.collections.get<Journal>('journals').query().fetch();
       console.log(`💾 Verification: ${storedJournals.length} journals stored in local database`);
       
       const allowedJournals = storedJournals.filter(j => j.isAllowForApp === true);
       console.log(`✅ Verification: ${allowedJournals.length} journals with isAllowForApp=true stored locally`);
 
-      // Verify payment methods
       const storedPaymentMethods = await database.collections.get<PaymentMethod>('payment_methods').query().fetch();
       console.log(`💾 Verification: ${storedPaymentMethods.length} payment methods stored in local database`);
 
@@ -328,7 +306,6 @@ export class JournalService {
     }
   }
 
-  // 🐛 Debug method to check journal field status
   static async debugJournalField() {
     try {
       console.log('🐛 DEBUG: Checking is_allow_for_app field in Odoo...');
@@ -338,7 +315,6 @@ export class JournalService {
         throw new Error('Company ID not found');
       }
 
-      // Fetch all cash/bank journals with the field
       const allJournals = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.journal',
         method: 'search_read',
@@ -376,7 +352,6 @@ export class JournalService {
     }
   }
 
-  // 🔍 New method to check what's actually stored in local database
   static async checkLocalJournals() {
     try {
       console.log('🔍 Checking journals stored in local database...');
@@ -395,8 +370,6 @@ export class JournalService {
       }));
       
       console.log('🔍 Local journal details:', journalData);
-      
-      // Count journals that are marked as allowed for app
       const allowedCount = journalData.filter(j => j.isAllowForApp === true).length;
       console.log(`🔍 Local journals with isAllowForApp=true: ${allowedCount}`);
       
@@ -411,7 +384,6 @@ export class JournalService {
     }
   }
 
-  // � Debug method to check payment methods stored locally
   static async checkLocalPaymentMethods() {
     try {
       console.log('🔍 Checking payment methods stored in local database...');
@@ -440,7 +412,6 @@ export class JournalService {
     }
   }
 
-  // 🐛 Debug method to check payment methods from Odoo
   static async debugPaymentMethods() {
     try {
       console.log('🐛 DEBUG: Checking payment methods in Odoo...');
@@ -450,7 +421,6 @@ export class JournalService {
         throw new Error('Company ID not found');
       }
 
-      // Fetch payment methods for app-allowed journals
       const paymentMethods = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.payment.method.line',
         method: 'search_read',
@@ -459,7 +429,7 @@ export class JournalService {
             ['journal_id.company_id', '=', parseInt(companyId, 10)],
             ['journal_id.type', 'in', ['cash', 'bank']],
             ['journal_id.is_allow_for_app', '=', true],
-            ['payment_method_id.payment_type', '=', 'inbound'], // ✅ Only inbound payment methods
+            ['payment_method_id.payment_type', '=', 'inbound'],
           ],
           [
             'id', 'name', 'code', 'payment_type', 'journal_id',
@@ -486,8 +456,7 @@ export class JournalService {
       throw error;
     }
   }
-
-  // 🐛 Debug method to check what's stored in local database  
+  
   static async debugLocalJournals() {
     try {
       console.log('🐛 LOCAL DEBUG: Checking journals stored in local database...');
@@ -518,5 +487,4 @@ export class JournalService {
   }
 }
 
-// Re-export for convenience
 export default JournalService;

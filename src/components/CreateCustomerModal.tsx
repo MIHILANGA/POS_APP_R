@@ -31,35 +31,27 @@ interface CreateCustomerModalProps {
 const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCustomerModalProps) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [mobile, setMobile] = useState(''); // Second phone number
+  const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
-  
-  // Address fields (4 required fields as specified)
   const [addressCode, setAddressCode] = useState('');
   const [street, setStreet] = useState('');
   const [villageName, setVillageName] = useState('');
   const [city, setCity] = useState('');
-  
-  // Additional fields
   const [googleLocation, setGoogleLocation] = useState('');
   const [shopPhoto, setShopPhoto] = useState<string | null>(null);
   const [shopPhotoFilename, setShopPhotoFilename] = useState('');
   const [customerType, setCustomerType] = useState<'individual' | 'company'>('individual');
-  
   const [loading, setLoading] = useState(false);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
-  const [_gettingLocation, _setGettingLocation] = useState(false); // Kept for compatibility
+  const [_gettingLocation, _setGettingLocation] = useState(false);
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
   
-  // Animation for GPS loading
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
 
-  // Start pulse animation when GPS loading shows
   useEffect(() => {
     if (showGPSLoading) {
-      // Pulse animation
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -75,7 +67,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         ])
       ).start();
 
-      // Rotate animation
       Animated.loop(
         Animated.timing(rotateAnim, {
           toValue: 1,
@@ -94,7 +85,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     outputRange: ['0deg', '360deg'],
   });
 
-  // Request camera permission
   const requestCameraPermission = async () => {
     try {
       if (Platform.OS === 'android') {
@@ -119,9 +109,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     }
   };
 
-  // Location functionality is now handled by LocationButton component
-
-  // Handle camera capture
   const handleTakePhoto = async () => {
     const hasPermission = await requestCameraPermission();
     if (!hasPermission) {
@@ -136,9 +123,9 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     const options = {
       mediaType: 'photo' as MediaType,
       includeBase64: true,
-      maxHeight: 800, // Reduced from 2000 to prevent large images
-      maxWidth: 800,  // Reduced from 2000 to prevent large images
-      quality: 0.5 as any, // Compressed quality to prevent large files
+      maxHeight: 800,
+      maxWidth: 800,
+      quality: 0.5 as any,
     };
 
     launchCamera(options, (response: ImagePickerResponse) => {
@@ -149,7 +136,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
       if (response.assets && response.assets[0]) {
         const asset = response.assets[0];
         if (asset.base64) {
-          // Check if the base64 image is too large (max 500KB)
           const imageSizeKB = (asset.base64.length * 3) / 4 / 1024;
           console.log(`📷 Image captured - Size: ${imageSizeKB.toFixed(1)}KB`);
           
@@ -175,16 +161,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     });
   };
 
-  // Handle get current location with Universal Location Service
-  // Location functionality moved to LocationButton component
-
-
-
-      
-
-
-
-  // Load session route from AsyncStorage
   useEffect(() => {
     const loadSessionRoute = async () => {
       try {
@@ -211,7 +187,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
   }, [visible]);
 
   const handleSubmit = async () => {
-    // Validate all required fields including location and photo
     const requiredFields = [
       { value: name.trim(), name: 'Customer name' },
       { value: addressCode.trim(), name: 'Address Code' },
@@ -234,7 +209,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
       return;
     }
 
-    // Prevent double submission
     if (loading) {
       console.log('🚫 CreateCustomerModal - Already submitting, ignoring duplicate request');
       return;
@@ -252,18 +226,13 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         customer_rank: 1,
         is_company: customerType === 'company',
         route_id: sessionRouteId || undefined,
-        // Address fields (4 required fields)
         address_code: addressCode.trim(),
         street_custom: street.trim(),
         village_name: villageName.trim(),
         city_custom: city.trim(),
-        // Additional fields
         google_location: googleLocation.trim() || undefined,
         shop_front_photo: shopPhoto || undefined,
         shop_front_photo_filename: shopPhotoFilename || undefined,
-        // Note: customer_code will be auto-generated by Odoo with Rep Name
-        // Note: is_offline_created and sync_status will be set by CustomerService.createCustomer
-        // based on network connectivity
       };
 
       console.log('🏗️ CreateCustomerModal - Creating customer with data:', {
@@ -273,19 +242,14 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
         hasEmail: !!newCustomer.email,
         hasStreet: !!newCustomer.street,
       });
-
-      // Call the parent callback and wait for it to complete
       await onCustomerCreated(newCustomer);
       
       console.log('✅ CreateCustomerModal - Customer creation completed successfully');
       
-      // Only close modal if creation was successful
-      handleClose(); // Reset form and close modal
+      handleClose();
       
     } catch (error) {
       console.error('❌ CreateCustomerModal - Error creating customer:', error);
-      
-      // Show specific error message based on error type
       let errorMessage = 'Failed to create customer';
       if (error instanceof Error) {
         errorMessage = error.message;
@@ -298,7 +262,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
           {
             text: 'OK',
             onPress: () => {
-              // Don't close modal on error so user can retry
               console.log('🔄 CreateCustomerModal - User can retry customer creation');
             },
           },
@@ -315,22 +278,19 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     setPhone('');
     setMobile('');
     setEmail('');
-    // Reset address fields
     setAddressCode('');
     setStreet('');
     setVillageName('');
     setCity('');
-    // Reset additional fields
     setGoogleLocation('');
     setShopPhoto(null);
     setShopPhotoFilename('');
-    // Reset customer type
     setCustomerType('individual');
   };
 
   const handleClose = () => {
     resetForm();
-    setSessionRouteId(null); // Reset route when modal closes
+    setSessionRouteId(null);
     onClose();
   };
 
@@ -367,14 +327,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
           </View>
 
           <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
-            {/* Required Fields Notice */}
             <View style={styles.noticeContainer}>
               <Text style={styles.noticeText}>
                 Fields marked with * are required. Location and Shop Photo are mandatory for customer registration.
               </Text>
             </View>
 
-            {/* Customer Name */}
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Text style={styles.label}>Customer Name *</Text>
@@ -388,7 +346,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               />
             </View>
 
-            {/* Customer Type Selection */}
             <View style={styles.inputGroup}>
               <View style={styles.labelContainer}>
                 <Text style={styles.label}>Customer Type *</Text>
@@ -426,7 +383,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               </View>
             </View>
 
-            {/* Address Fields - 4 Required Fields */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Address Information</Text>
             </View>
@@ -479,7 +435,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
               />
             </View>
 
-            {/* Phone Numbers */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Contact Information</Text>
             </View>
@@ -523,8 +478,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 autoCapitalize="none"
               />
             </View>
-
-            {/* Additional Information */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Additional Information</Text>
             </View>
@@ -535,7 +488,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 <Text style={styles.requiredIndicator}>(Required - Must be accurate)</Text>
               </View>
               <Text style={styles.locationWarning}>
-                ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing GPS coordinates.
+                ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing coordinates.\n\n📡 Using A-GPS (GPS + WiFi + Cell towers) for high accuracy positioning.
               </Text>
               <View style={styles.locationContainer}>
                 <TextInput
@@ -562,11 +515,14 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                     });
                   }}
                   onLocationStart={() => {
-                    setGpsLoadingMessage('🛰️ Acquiring GPS Signal...');
+                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
                     setShowGPSLoading(true);
                     setTimeout(() => {
-                      setGpsLoadingMessage('📍 Checking Your Location...');
-                    }, 500);
+                      setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
+                    }, 1000);
+                    setTimeout(() => {
+                      setGpsLoadingMessage('📍 Getting High Accuracy Position...');
+                    }, 3000);
                   }}
                   onLocationError={() => {
                     setShowGPSLoading(false);
@@ -642,7 +598,6 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
             )}
           </ScrollView>
 
-          {/* GPS Loading Modal */}
           {showGPSLoading && (
             <View style={styles.gpsLoadingOverlay}>
               <View style={styles.gpsLoadingModal}>
@@ -666,7 +621,8 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
                 
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
-                  {'\n'}Please wait 5-13 seconds...
+                  {'\n'}📡 A-GPS: GPS + WiFi + Cell Towers
+                  {'\n'}Please wait 8-15 seconds...
                 </Text>
                 
                 <ActivityIndicator 

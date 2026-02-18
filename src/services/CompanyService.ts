@@ -17,7 +17,7 @@ export interface CompanyDetails {
   website?: string;
   vat?: string;
   company_registry?: string;
-  logo?: string; // Base64 encoded company logo
+  logo?: string;
   currency_id?: [number, string];
   currency_name?: string;
   currency_symbol?: string;
@@ -27,20 +27,15 @@ export interface CompanyDetails {
 }
 
 export class CompanyService {
-  // Fetch company details from Odoo and store in WatermelonDB and AsyncStorage
   static async fetchAndStoreCompanyDetails(companyId: number): Promise<Company | null> {
     try {
       console.log('🏢 Fetching company details for ID:', companyId);
-
-      // Get session info from AsyncStorage
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const session_id = await AsyncStorage.getItem('session_id');
 
       if (!serverAddress || !session_id) {
         throw new Error('Missing server address or session ID');
       }
-
-      // Fetch company details from Odoo with core fields (compatible with multiple Odoo versions)
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -82,8 +77,6 @@ export class CompanyService {
       }
 
       const companyData = data.result[0];
-
-      // Fetch currency details if currency_id exists
       let currencyName = null;
       let currencySymbol = null;
 
@@ -123,7 +116,6 @@ export class CompanyService {
         }
       }
 
-      // Store complete company details in AsyncStorage
       const companyDetails: CompanyDetails = {
         ...companyData,
         currency_name: currencyName,
@@ -139,7 +131,6 @@ export class CompanyService {
         hasLogo: !!companyDetails.logo,
       });
 
-      // Store company in WatermelonDB
       const company = await this.storeCompanyInDB(companyData, currencyName, currencySymbol);
       console.log('✅ Company stored successfully in WatermelonDB:', company.name);
 
@@ -150,25 +141,18 @@ export class CompanyService {
     }
   }
 
-  // Store company data in WatermelonDB
   static async storeCompanyInDB(
     companyData: any,
     currencyName: string | null,
     currencySymbol: string | null
   ): Promise<Company> {
     const companiesCollection = database.collections.get<Company>('companies');
-
-    // Check if company already exists
     const existingCompanies = await companiesCollection.query().fetch();
-
-    // Clear existing companies (we only store one active company)
     if (existingCompanies.length > 0) {
       await database.write(async () => {
         await Promise.all(existingCompanies.map(company => company.destroyPermanently()));
       });
     }
-
-    // Create new company record
     const company = await database.write(async () => {
       return await companiesCollection.create(companyRecord => {
         companyRecord.odooId = companyData.id;
@@ -196,7 +180,6 @@ export class CompanyService {
     return company;
   }
 
-  // Get stored company details from AsyncStorage
   static async getStoredCompanyDetails(): Promise<CompanyDetails | null> {
     try {
       const companyData = await AsyncStorage.getItem('company_details');
@@ -210,12 +193,10 @@ export class CompanyService {
     }
   }
 
-  // Get company logo as base64 string
   static async getCompanyLogo(): Promise<string | null> {
     try {
       const companyDetails = await this.getStoredCompanyDetails();
       if (companyDetails && companyDetails.logo) {
-        // Return the base64 image data (already includes data:image/jpeg;base64, prefix from Odoo)
         return companyDetails.logo.startsWith('data:') 
           ? companyDetails.logo 
           : `data:image/jpeg;base64,${companyDetails.logo}`;
@@ -227,14 +208,13 @@ export class CompanyService {
     }
   }
 
-  // Get stored company details
   static async getStoredCompany(): Promise<Company | null> {
     try {
       const companiesCollection = database.collections.get<Company>('companies');
       const companies = await companiesCollection.query().fetch();
 
       if (companies.length > 0) {
-        return companies[0]; // Return the first (and should be only) company
+        return companies[0];
       }
 
       return null;
@@ -243,8 +223,6 @@ export class CompanyService {
       return null;
     }
   }
-
-  // Get company details for receipt printing
   static async getCompanyForReceipt(): Promise<{
     name: string;
     address: string[];
@@ -262,7 +240,6 @@ export class CompanyService {
         return null;
       }
 
-      // Format address
       const addressParts = [];
       if (company.street) {
         addressParts.push(company.street);
@@ -293,10 +270,8 @@ export class CompanyService {
     }
   }
 
-  // Clear company data (for logout)
   static async clearCompanyData(): Promise<void> {
     try {
-      // Clear from WatermelonDB
       const companiesCollection = database.collections.get<Company>('companies');
       const companies = await companiesCollection.query().fetch();
 
@@ -306,7 +281,6 @@ export class CompanyService {
         });
       }
 
-      // Clear from AsyncStorage
       await AsyncStorage.removeItem('company_details');
 
       console.log('✅ Company data cleared from both WatermelonDB and AsyncStorage');

@@ -22,7 +22,7 @@ import PaymentLine from './models/PaymentLine';
 
 const adapter = new SQLiteAdapter({
   schema,
-  migrations, // 🚀 Add migrations support
+  migrations,
 });
 
 const database = new Database({

@@ -1,8 +1,3 @@
-/**
- * Location Service Test Component
- * Use this component to test location functionality on different devices
- */
-
 import React, { useState } from 'react';
 import {
   View,

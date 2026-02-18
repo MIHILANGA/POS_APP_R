@@ -19,10 +19,6 @@ interface UseLocationResult extends LocationState {
   hasLocation: boolean;
 }
 
-/**
- * Enhanced location hook that works on all mobile devices
- * Provides consistent location functionality with proper error handling
- */
 export const useLocation = (): UseLocationResult => {
   const [state, setState] = useState<LocationState>({
     isLoading: false,
@@ -53,7 +49,6 @@ export const useLocation = (): UseLocationResult => {
         
         setState(newState);
         
-        // Show success message
         Alert.alert(
           'Location Captured!',
           `Successfully captured your location:\n\nLatitude: ${result.coords.latitude.toFixed(6)}\nLongitude: ${result.coords.longitude.toFixed(6)}${
@@ -70,7 +65,6 @@ export const useLocation = (): UseLocationResult => {
           error: result.error || 'Failed to get location',
         }));
         
-        // Show error with helpful troubleshooting
         Alert.alert(
           'Location Failed',
           `Unable to get your current location.\n\n${result.error}\n\nTo fix this:\n• Enable GPS/Location Services\n• Grant location permission to this app\n• Move to an open area with clear sky view\n• Ensure location is working in other apps\n• Restart the app if needed`,

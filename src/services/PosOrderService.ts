@@ -9,33 +9,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {generateAppOrderId} from '../utils/generateUUID';
 
 export class PosOrderService {
-  // 🛡️ Memory-based lock for order creation
   private static orderCreationLocks = new Map<string, boolean>();
-  
-  // 🛡️ Lock key prefix for distributed locks
   private static readonly LOCK_KEY_PREFIX = 'order_creation_lock_';
-  private static readonly LOCK_TIMEOUT = 10000; // 10 seconds
-
-  /**
-   * 🛡️ Acquire a distributed lock for order creation
-   */
+  private static readonly LOCK_TIMEOUT = 10000;
   private static async acquireLock(lockKey: string): Promise<boolean> {
     const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
     
-    // Check memory-based lock first
     if (this.orderCreationLocks.get(lockKey)) {
       console.log('🚫 Memory lock already held for:', lockKey);
       return false;
     }
-    
-    // Check AsyncStorage-based lock
     try {
       const existingLock = await AsyncStorage.getItem(fullLockKey);
       if (existingLock) {
         const lockTime = parseInt(existingLock, 10);
         const lockAge = Date.now() - lockTime;
         
-        // Check if lock has expired
         if (lockAge < this.LOCK_TIMEOUT) {
           console.log('🚫 Distributed lock already held for:', lockKey, `(age: ${lockAge}ms)`);
           return false;
@@ -44,7 +33,6 @@ export class PosOrderService {
         }
       }
       
-      // Acquire both locks
       this.orderCreationLocks.set(lockKey, true);
       await AsyncStorage.setItem(fullLockKey, Date.now().toString());
       console.log('🔒 Lock acquired for:', lockKey);
@@ -55,14 +43,11 @@ export class PosOrderService {
     }
   }
 
-  /**
-   * 🛡️ Release a distributed lock for order creation
-   */
   private static async releaseLock(lockKey: string): Promise<void> {
     const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
     
     try {
-      // Release both locks
+
       this.orderCreationLocks.delete(lockKey);
       await AsyncStorage.removeItem(fullLockKey);
       console.log('🔓 Lock released for:', lockKey);
@@ -71,9 +56,6 @@ export class PosOrderService {
     }
   }
 
-  /**
-   * 🛡️ Check for duplicate orders based on session and amount
-   */
   private static async checkForDuplicateOrder(sessionId: number, amountTotal: number): Promise<Order | null> {
     try {
       const fiveSecondsAgo = Date.now() - 5000;
@@ -103,9 +85,6 @@ export class PosOrderService {
     }
   }
 
-  /**
-   * 🛡️ Check if posReference already exists in database
-   */
   private static async checkPosReferenceExists(posReference: string): Promise<boolean> {
     try {
       const existingOrders = await database.get<Order>('orders')
@@ -130,14 +109,12 @@ export class PosOrderService {
     try {
       console.log('💾 Creating order with lot information:', orderData);
       
-      // 🛡️ PROTECTION LAYER 1: Acquire distributed lock
       const lockAcquired = await this.acquireLock(lockKey);
       if (!lockAcquired) {
         console.error('❌ ORDER_CREATION_IN_PROGRESS: Could not acquire lock');
         throw new Error('ORDER_CREATION_IN_PROGRESS');
       }
 
-      // 🛡️ PROTECTION LAYER 2: Check for duplicate orders
       const duplicateOrder = await this.checkForDuplicateOrder(
         orderData.sessionId,
         orderData.totalAmount
@@ -149,7 +126,6 @@ export class PosOrderService {
         throw new Error('DUPLICATE_ORDER');
       }
 
-      // Log the complete order data structure
       console.log('📊 Complete Order Data Structure:', {
         sessionId: orderData.sessionId,
         configId: orderData.configId,
@@ -160,8 +136,6 @@ export class PosOrderService {
         note: orderData.note,
         itemsCount: orderData.items?.length || 0,
         paymentsCount: orderData.paymentDetails?.length || 0,
-
-        // Detailed items analysis
         items:
           orderData.items?.map((item: any, index: number) => ({
             index,
@@ -179,7 +153,6 @@ export class PosOrderService {
             ruleDescription: item.ruleDescription,
           })) || [],
 
-        // Payment details analysis
         payments:
           orderData.paymentDetails?.map((payment: any, index: number) => ({
             index,
@@ -192,13 +165,11 @@ export class PosOrderService {
       });
 
       const order = await database.write(async () => {
-        // 🛡️ PROTECTION LAYER 3: Generate unique POS reference with retry logic
         const posReference = await OrderReferenceService.generateOrderReference(
           orderData.sessionId,
           orderData.configId
         );
 
-        // 🛡️ PROTECTION LAYER 4: Check if posReference already exists
         const referenceExists = await this.checkPosReferenceExists(posReference);
         if (referenceExists) {
           console.error('❌ DUPLICATE_POS_REFERENCE: Reference already exists:', posReference);
@@ -210,16 +181,11 @@ export class PosOrderService {
           '📝 Creating main order record with custom reference:',
           posReference,
         );
-
-        // 🆔 Generate unique app_order_id for duplicate prevention in Odoo
         const appOrderId = generateAppOrderId(orderData.sessionId, posReference);
         console.log('🆔 Generated app_order_id:', appOrderId);
-
-        // 🚀 Calculate customer outstanding amount if partnerId exists
         let dayOutstanding = 0;
         if (orderData.partnerId) {
           try {
-            // Get customer's current outstanding amount from local customer data
             const customer = await database.get<Customer>('customers').find(orderData.partnerId);
             dayOutstanding = customer?.credit || 0;
             console.log(`💰 Customer outstanding at order time: ${dayOutstanding} for customer ${orderData.partnerId}`);
@@ -229,10 +195,9 @@ export class PosOrderService {
           }
         }
 
-        // Create the main order
         const newOrder = await database.get<Order>('orders').create(orderRecord => {
           orderRecord.posReference = posReference;
-          orderRecord.appOrderId = appOrderId; // 🆔 Store unique app order ID
+          orderRecord.appOrderId = appOrderId;
           orderRecord.partnerId = orderData.partnerId;
           orderRecord.sessionId = orderData.sessionId;
           orderRecord.configId = orderData.configId;
@@ -251,8 +216,7 @@ export class PosOrderService {
           orderRecord.note = orderData.note;
           orderRecord.isSynced = false;
           orderRecord.needsSync = true;
-          orderRecord.dayOutstanding = dayOutstanding; // 🚀 Store outstanding amount at order time
-          // 💰 Store manual discount fields (for pos_order_discount addon)
+          orderRecord.dayOutstanding = dayOutstanding;
           orderRecord.discountType = orderData.discount_type || null;
           orderRecord.discountPercentage = orderData.discount_percentage || 0;
           orderRecord.discountAmount = orderData.discount_amount || 0;
@@ -269,7 +233,6 @@ export class PosOrderService {
           sessionId: newOrder.sessionId,
         });
 
-        // Create order lines with lot information
         const orderLines = [];
         for (const [index, item] of (orderData.items || []).entries()) {
           console.log(
@@ -288,7 +251,7 @@ export class PosOrderService {
               finalPrice: item.isFreeItem ? 0 : (item.price || item.lst_price),
               ruleId: item.ruleId,
               ruleDescription: item.ruleDescription,
-              refund_reason: item.refund_reason, // 🔄 Log refund reason
+              refund_reason: item.refund_reason,
             },
           );
 
@@ -300,7 +263,6 @@ export class PosOrderService {
               line.productName = item.name;
               line.productUomId = item.product_uom_id || 1;
               line.qty = item.quantity;
-              // 🆕 CRITICAL FIX: Set price to 0 for free items (consistent with Odoo logic)
               line.priceUnit = item.isFreeItem ? 0 : (item.price || item.lst_price || 0);
               line.priceSubtotal = item.isFreeItem ? 0 : (
                 item.total ||
@@ -313,8 +275,6 @@ export class PosOrderService {
               line.discount = item.discount || 0;
               line.fullProductName = item.name;
               line.taxIds = item.taxIds || '[]';
-
-              // 🆕 Lot/Serial information
               line.lotId = item.lot_id || null;
               line.lotName = item.lot_name || null;
               line.lotQtyAvailable = item.lot_qty_available || null;
@@ -323,13 +283,9 @@ export class PosOrderService {
               line.packLotIds = item.pack_lot_ids
                 ? JSON.stringify(item.pack_lot_ids)
                 : null;
-
-              // 🆕 Free item information
               line.isFreeItem = item.isFreeItem || false;
               line.ruleId = item.ruleId || null;
               line.ruleDescription = item.ruleDescription || null;
-
-              // 🔄 Refund reason information
               line.refundReason = item.refund_reason || null;
             });
 
@@ -348,11 +304,9 @@ export class PosOrderService {
             isFreeItem: orderLine.isFreeItem,
             ruleId: orderLine.ruleId,
             ruleDescription: orderLine.ruleDescription,
-            refundReason: orderLine.refundReason, // 🔄 Log refund reason
+            refundReason: orderLine.refundReason,
           });
         }
-
-        // Create payment lines with journal information
         const paymentLines = [];
         for (const [index, payment] of (
           orderData.paymentDetails || []
@@ -376,11 +330,11 @@ export class PosOrderService {
               payment_line.orderId = newOrder.id;
               payment_line.paymentMethodId = payment.methodId;
               payment_line.paymentMethodName = payment.methodName;
-              payment_line.paymentMethodType = payment.methodType; // 🆕 Store payment type
+              payment_line.paymentMethodType = payment.methodType;
               payment_line.amount = payment.amount;
               payment_line.paymentDate = new Date().toISOString();
               payment_line.paymentStatus = 'done';
-              payment_line.journalId = payment.journalId; // 🆕 Store journal ID for Odoo sync
+              payment_line.journalId = payment.journalId;
             });
 
           paymentLines.push(paymentLine);
@@ -410,8 +364,6 @@ export class PosOrderService {
 
         return newOrder;
       });
-
-      // 🆕 Log final order summary for debugging
       console.log('📋 Final Order Summary for WatermelonDB:', {
         success: true,
         orderId: order.id,
@@ -435,8 +387,6 @@ export class PosOrderService {
         paymentsCount: orderData?.paymentDetails?.length,
         errorMessage: error?.message,
       });
-      
-      // Re-throw specific errors
       if (error.message === 'ORDER_CREATION_IN_PROGRESS' ||
           error.message === 'DUPLICATE_ORDER' ||
           error.message === 'DUPLICATE_POS_REFERENCE') {
@@ -445,18 +395,14 @@ export class PosOrderService {
       
       return null;
     } finally {
-      // 🛡️ Always release lock in finally block
       await this.releaseLock(lockKey);
     }
   }
 
   static async getOrderWithDetails(orderId: string) {
     try {
-      // 🚀 OPTIMIZATION: Use single database read operation to fetch all related data
       const result = await database.read(async () => {
         const order = await database.get<Order>('orders').find(orderId);
-        
-        // Use batch queries for better performance
         const [orderLines, paymentLines] = await Promise.all([
           database
             .get<OrderLine>('order_lines')
@@ -488,27 +434,22 @@ export class PosOrderService {
 
   static async getUnsyncedOrders(): Promise<Order[]> {
     try {
-      // 🚀 OPTIMIZATION: Use more efficient query with combined conditions
       const orders = await database.read(async () => {
         return await database
           .get<Order>('orders')
           .query(
             Q.where('needs_sync', true),
             Q.where('is_synced', false),
-            // 🆕 Additional safety check: exclude orders that already have Odoo IDs
             Q.or(
               Q.where('odoo_id', null),
               Q.where('odoo_id', 0)
             ),
-            // 🚀 OPTIMIZATION: Order by creation date for consistent processing
             Q.sortBy('created_at', Q.asc)
           )
           .fetch();
       });
       
       console.log(`📊 Found ${orders.length} unsynced orders (excluding already synced)`);
-      
-      // 🆕 Additional verification: filter out any orders that somehow have Odoo IDs
       const trulyUnsyncedOrders = orders.filter(order => !order.odooId || order.odooId === 0);
       
       if (trulyUnsyncedOrders.length !== orders.length) {
@@ -529,8 +470,6 @@ export class PosOrderService {
     try {
       await database.write(async () => {
         const order = await database.get<Order>('orders').find(orderId);
-        
-        // 🆕 Additional safety check: only update if not already synced
         if (order.isSynced && order.odooId && order.odooId !== 0) {
           console.warn(`⚠️ Order ${orderId} is already synced with Odoo ID ${order.odooId}, skipping update`);
           return;
@@ -552,7 +491,6 @@ export class PosOrderService {
     }
   }
 
-  // 🆕 Add method to get all orders for debugging
   static async getOrders(): Promise<Order[]> {
     try {
       const orders = await database.get<Order>('orders').query().fetch();
@@ -580,10 +518,6 @@ export class PosOrderService {
     }
   }
 
-  /**
-   * 🧹 Clean up duplicate orders from database
-   * Keeps the most recent order and removes duplicates based on pos_reference
-   */
   static async cleanupDuplicateOrders(): Promise<{
     duplicatesFound: number;
     duplicatesRemoved: number;
@@ -592,8 +526,6 @@ export class PosOrderService {
       console.log('🧹 Starting duplicate order cleanup...');
       
       const allOrders = await database.get<Order>('orders').query().fetch();
-      
-      // Group orders by pos_reference
       const ordersByReference = new Map<string, Order[]>();
       
       allOrders.forEach(order => {
@@ -604,7 +536,6 @@ export class PosOrderService {
         ordersByReference.get(reference)!.push(order);
       });
       
-      // Find duplicates
       const duplicateGroups = Array.from(ordersByReference.entries())
         .filter(([_, orders]) => orders.length > 1);
       
@@ -617,8 +548,7 @@ export class PosOrderService {
       
       let totalDuplicates = 0;
       let removedCount = 0;
-      
-      // Remove duplicates, keeping the synced one or the most recent
+    
       await database.write(async () => {
         for (const [reference, orders] of duplicateGroups) {
           totalDuplicates += orders.length - 1;
@@ -628,17 +558,12 @@ export class PosOrderService {
             orderIds: orders.map(o => o.id),
           });
           
-          // Sort orders: synced first, then by creation date (newest first)
           orders.sort((a, b) => {
-            // Prioritize synced orders
             if (a.isSynced && !b.isSynced) return -1;
             if (!a.isSynced && b.isSynced) return 1;
-            
-            // Then by creation date (newest first)
             return b.dateOrder.getTime() - a.dateOrder.getTime();
           });
           
-          // Keep the first order (best one), remove the rest
           const orderToKeep = orders[0];
           const ordersToRemove = orders.slice(1);
           
@@ -646,7 +571,6 @@ export class PosOrderService {
           
           for (const orderToRemove of ordersToRemove) {
             try {
-              // Delete associated order lines
               const orderLines = await database.get<OrderLine>('order_lines')
                 .query(Q.where('order_id', orderToRemove.id))
                 .fetch();
@@ -655,7 +579,6 @@ export class PosOrderService {
                 await line.markAsDeleted();
               }
               
-              // Delete associated payment lines
               const paymentLines = await database.get<PaymentLine>('payment_lines')
                 .query(Q.where('order_id', orderToRemove.id))
                 .fetch();
@@ -663,8 +586,7 @@ export class PosOrderService {
               for (const line of paymentLines) {
                 await line.markAsDeleted();
               }
-              
-              // Delete the order itself
+          
               await orderToRemove.markAsDeleted();
               removedCount++;
               

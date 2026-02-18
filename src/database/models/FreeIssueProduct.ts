@@ -13,7 +13,6 @@ export default class FreeIssueProduct extends Model {
   @field('created_at') created_at!: number;
   @field('updated_at') updated_at!: number;
 
-  // Helper methods
   get categoryId(): [number, string] | null {
     try {
       const parsed = JSON.parse(this.categ_id);

@@ -3,21 +3,18 @@ import Pricelist from '../models/Pricelist';
 import PricelistItem from '../models/PricelistItem';
 import {Q} from '@nozbe/watermelondb';
 
-// Get all active pricelists
 export const getAllPricelists = async (): Promise<Pricelist[]> => {
   const pricelistsCollection =
     database.collections.get<Pricelist>('pricelists');
   return await pricelistsCollection.query().fetch();
 };
 
-// Get active pricelists only
 export const getActivePricelists = async (): Promise<Pricelist[]> => {
   const pricelistsCollection =
     database.collections.get<Pricelist>('pricelists');
   return await pricelistsCollection.query().fetch();
 };
 
-// Get pricelist by ID
 export const getPricelistById = async (
   id: string,
 ): Promise<Pricelist | null> => {
@@ -28,7 +25,6 @@ export const getPricelistById = async (
   }
 };
 
-// Get pricelist by Odoo ID
 export const getPricelistByOdooId = async (
   odooId: number,
 ): Promise<Pricelist | null> => {
@@ -40,7 +36,6 @@ export const getPricelistByOdooId = async (
   return pricelists.length > 0 ? pricelists[0] : null;
 };
 
-// Get pricelist items for a specific pricelist
 export const getPricelistItems = async (
   pricelistId: number,
 ): Promise<PricelistItem[]> => {
@@ -51,14 +46,12 @@ export const getPricelistItems = async (
     .fetch();
 };
 
-// Get all pricelist items
 export const getAllPricelistItems = async (): Promise<PricelistItem[]> => {
   const pricelistItemsCollection =
     database.collections.get<PricelistItem>('pricelist_items');
   return await pricelistItemsCollection.query().fetch();
 };
 
-// Get pricelist items for a specific product
 export const getPricelistItemsForProduct = async (
   productId: number,
 ): Promise<PricelistItem[]> => {
@@ -69,7 +62,6 @@ export const getPricelistItemsForProduct = async (
     .fetch();
 };
 
-// Replace all pricelists
 export const replaceAllPricelists = async (
   pricelists: any[],
 ): Promise<void> => {
@@ -77,11 +69,8 @@ export const replaceAllPricelists = async (
     const pricelistsCollection =
       database.collections.get<Pricelist>('pricelists');
 
-    // Delete all existing pricelists
     const existingPricelists = await pricelistsCollection.query().fetch();
     const deleteOperations = existingPricelists.map(pricelist => pricelist.prepareMarkAsDeleted());
-
-    // Create new pricelists
     const createOperations = pricelists.map(pricelistData =>
       pricelistsCollection.prepareCreate((pricelist: any) => {
         pricelist.odooId = pricelistData.odoo_id || pricelistData.id;
@@ -92,12 +81,10 @@ export const replaceAllPricelists = async (
       })
     );
 
-    // Execute all operations in a single batch
     await database.batch(...deleteOperations, ...createOperations);
   });
 };
 
-// 🚀 OPTIMIZED: Replace all pricelist items with memory efficiency and deduplication
 export const replaceAllPricelistItems = async (
   pricelistItems: any[],
 ): Promise<void> => {
@@ -106,7 +93,6 @@ export const replaceAllPricelistItems = async (
   });
 
   try {
-    // 🚀 DEDUPLICATION: Remove duplicate items based on odoo_id
     const deduplicatedItems = new Map();
     pricelistItems.forEach(item => {
       const odooId = item.odoo_id || item.id;
@@ -122,7 +108,6 @@ export const replaceAllPricelistItems = async (
       duplicatesRemoved: pricelistItems.length - uniqueItems.length,
     });
 
-    // 🚀 MEMORY OPTIMIZATION: Get products once and cache template mapping
     const productsCollection = database.collections.get('products');
     const allProducts = await productsCollection.query().fetch();
     
@@ -150,8 +135,7 @@ export const replaceAllPricelistItems = async (
       mappedTemplates: templateToProductMap.size,
     });
 
-    // 🚀 BATCH PROCESSING: Process items in smaller batches
-    const BATCH_SIZE = 50; // Smaller batches for memory efficiency
+    const BATCH_SIZE = 50;
     const batches = [];
     
     for (let i = 0; i < uniqueItems.length; i += BATCH_SIZE) {
@@ -159,14 +143,10 @@ export const replaceAllPricelistItems = async (
     }
 
     console.log(`📦 Processing ${uniqueItems.length} items in ${batches.length} batches`);
-
-    // 🚀 MEMORY-EFFICIENT: Process batches with cleanup between
     const resolvedItems: any[] = [];
     
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       const batch = batches[batchIndex];
-      
-      // Process batch
       const batchResolved = batch.map(itemData => {
         let resolvedProductId = null;
 
@@ -195,30 +175,24 @@ export const replaceAllPricelistItems = async (
       });
 
       resolvedItems.push(...batchResolved);
-
-      // Progress logging (reduced frequency)
       if (batchIndex % 10 === 0 || batchIndex === batches.length - 1) {
         console.log(`📈 Processed batch ${batchIndex + 1}/${batches.length}`);
       }
 
-      // 🚀 MEMORY PRESSURE: Add small delay for large batches
       if (batch.length >= 25 && batchIndex < batches.length - 1) {
         await new Promise(resolve => setTimeout(resolve, 10));
       }
     }
 
-    // 🚀 DATABASE WRITE: Single optimized transaction
     await database.write(async () => {
       const pricelistItemsCollection =
         database.collections.get<PricelistItem>('pricelist_items');
 
-      // Delete existing items
       const existingItems = await pricelistItemsCollection.query().fetch();
       console.log('🗑️ Clearing existing items:', existingItems.length);
       
       const deleteOperations = existingItems.map(item => item.prepareMarkAsDeleted());
 
-      // Create new items
       const createOperations = resolvedItems.map(itemData => 
         pricelistItemsCollection.prepareCreate((item: any) => {
           item.odooId = itemData.odooId;
@@ -232,7 +206,6 @@ export const replaceAllPricelistItems = async (
         })
       );
 
-      // 🚀 BATCH EXECUTION: Execute in smaller chunks to prevent memory issues
       const ALL_OPERATIONS = [...deleteOperations, ...createOperations];
       const BATCH_EXECUTION_SIZE = 100;
       
@@ -240,7 +213,6 @@ export const replaceAllPricelistItems = async (
         const chunk = ALL_OPERATIONS.slice(i, i + BATCH_EXECUTION_SIZE);
         await database.batch(chunk);
         
-        // Small delay between chunks for very large datasets
         if (ALL_OPERATIONS.length > 500 && i + BATCH_EXECUTION_SIZE < ALL_OPERATIONS.length) {
           await new Promise(resolve => setTimeout(resolve, 5));
         }
@@ -260,7 +232,6 @@ export const replaceAllPricelistItems = async (
   }
 };
 
-// Get pricelist stats
 export const getPricelistStats = async () => {
   const pricelistsCollection =
     database.collections.get<Pricelist>('pricelists');
@@ -276,7 +247,6 @@ export const getPricelistStats = async () => {
   };
 };
 
-// Get customers using a specific pricelist
 export const getCustomersByPricelist = async (pricelistId: number) => {
   const customersCollection = database.collections.get('customers');
   return await customersCollection

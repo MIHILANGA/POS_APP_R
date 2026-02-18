@@ -30,12 +30,12 @@ export interface MonthlyTarget {
 export interface BillTarget {
   id: number;
   name: string;
-  date?: string; // For daily targets
-  year?: string; // For monthly targets
-  month?: string; // For monthly targets
+  date?: string;
+  year?: string;
+  month?: string;
   status: string;
-  total_target_bill_count?: number; // Daily
-  total_target_count?: number; // Monthly
+  total_target_bill_count?: number;
+  total_target_count?: number;
   rep_targets: {
     rep_id?: number;
     user_id?: number;
@@ -48,9 +48,9 @@ export interface BillTarget {
 export interface SKUTarget {
   id: number;
   name: string;
-  date?: string; // For daily targets
-  year?: string; // For monthly targets
-  month?: string; // For monthly targets
+  date?: string;
+  year?: string;
+  month?: string;
   status: string;
   total_target_value: number;
   rep_targets: {
@@ -61,23 +61,18 @@ export interface SKUTarget {
 }
 
 export interface ComprehensiveAchievement {
-  // Sales Value Achievement
   sales_daily_achievement: number;
   sales_monthly_achievement: number;
   sales_daily_target: number;
   sales_monthly_target: number;
   sales_achievement_percentage_daily: number;
   sales_achievement_percentage_monthly: number;
-  
-  // Bill Count Achievement
   bill_daily_achievement: number;
   bill_monthly_achievement: number;
   bill_daily_target: number;
   bill_monthly_target: number;
   bill_achievement_percentage_daily: number;
   bill_achievement_percentage_monthly: number;
-  
-  // SKU Value Achievement
   sku_daily_achievement: number;
   sku_monthly_achievement: number;
   sku_daily_target: number;
@@ -86,7 +81,6 @@ export interface ComprehensiveAchievement {
   sku_achievement_percentage_monthly: number;
 }
 
-// Keep the old interface for backward compatibility
 export interface SalesAchievement {
   daily_achievement: number;
   monthly_achievement: number;
@@ -117,9 +111,6 @@ class SalesTargetService {
     return SalesTargetService.instance;
   }
 
-  /**
-   * Get session info for API calls
-   */
   private async getSessionInfo(): Promise<{
     serverAddress: string;
     session_id: string;
@@ -139,9 +130,6 @@ class SalesTargetService {
     return { serverAddress, session_id, username, userId };
   }
 
-  /**
-   * Load cached data from AsyncStorage
-   */
   private async loadFromLocalStorage(): Promise<void> {
     try {
       const [
@@ -184,9 +172,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Save data to AsyncStorage
-   */
   private async saveToLocalStorage(): Promise<void> {
     try {
       const timestamp = new Date().toISOString();
@@ -206,9 +191,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Test if comprehensive target models exist on the server
-   */
   async testComprehensiveModelAccess(): Promise<{
     salesDailyAccess: boolean;
     salesMonthlyAccess: boolean;
@@ -228,8 +210,7 @@ class SalesTargetService {
 
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
-      
-      // Test all model types
+
       const modelTests = [
         { model: 'sale.rep.day.target', type: 'salesDaily' },
         { model: 'sale.rep.month.target', type: 'salesMonthly' },
@@ -329,9 +310,6 @@ class SalesTargetService {
     };
   }
 
-  /**
-   * Test if sales target models exist on the server
-   */
   async testModelAccess(): Promise<{
     dailyTargetsAccess: boolean;
     monthlyTargetsAccess: boolean;
@@ -344,7 +322,6 @@ class SalesTargetService {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
       
-      // Test daily targets model
       console.log('🔍 Testing access to sale.rep.day.target model...');
       try {
         const dailyTestPayload = {
@@ -385,8 +362,6 @@ class SalesTargetService {
         errorMessages.push(`Daily targets: ${error}`);
         console.log('❌ Daily targets model error:', error);
       }
-
-      // Test monthly targets model
       console.log('🔍 Testing access to sale.rep.month.target model...');
       try {
         const monthlyTestPayload = {
@@ -440,25 +415,16 @@ class SalesTargetService {
     };
   }
 
-  /**
-   * Fetch daily targets from Odoo server
-   */
   async fetchDailyTargets(): Promise<DailyTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
-      
-      // Get current date for filtering - use Odoo's date format (YYYY-MM-DD)
       const today = new Date();
       const year = today.getFullYear();
       const month = String(today.getMonth() + 1).padStart(2, '0');
       const day = String(today.getDate()).padStart(2, '0');
-      
-      // Odoo stores dates in YYYY-MM-DD format (UTC date only, no time)
       const dateStr = `${year}-${month}-${day}`;
 
       console.log('📊 Fetching daily targets for UTC date:', dateStr);
-
-      // 1. Fetch daily target headers using proper Odoo date format
       const targetsPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -498,8 +464,6 @@ class SalesTargetService {
 
       const targets = targetsData.result || [];
       console.log('✅ Fetched daily targets:', targets.length);
-
-      // If no targets found, try searching without status filter to debug
       if (targets.length === 0) {
         console.log('🔍 No confirmed daily targets found, searching all daily targets for debugging...');
         
@@ -510,7 +474,7 @@ class SalesTargetService {
             model: 'sale.rep.day.target',
             method: 'search_read',
             args: [
-              [['date', '=', dateStr]], // Search without status filter
+              [['date', '=', dateStr]],
               ['id', 'name', 'date', 'status', 'total_target_value']
             ],
             kwargs: { limit: 100 },
@@ -543,7 +507,6 @@ class SalesTargetService {
         } else {
           console.warn('⚠️ No daily targets found at all for date:', dateStr);
           
-          // Try searching for ANY daily targets to see what dates exist
           const anyTargetsPayload = {
             jsonrpc: '2.0',
             method: 'call',
@@ -551,7 +514,7 @@ class SalesTargetService {
               model: 'sale.rep.day.target',
               method: 'search_read',
               args: [
-                [], // No filters - get all targets
+                [],
                 ['id', 'name', 'date', 'status', 'total_target_value']
               ],
               kwargs: { limit: 10 },
@@ -580,7 +543,7 @@ class SalesTargetService {
             console.log('📅 Date formats found in system:', anyTargets.map((t: any) => t.date));
           }
         }
-      }      // 2. Fetch target lines for each target and store with successful date format
+      } 
       const enrichedTargets: DailyTarget[] = [];
       
       for (const target of targets) {
@@ -616,14 +579,14 @@ class SalesTargetService {
         
         if (linesData.error) {
           console.warn('⚠️ Could not fetch target lines for target', target.id, ':', linesData.error);
-          continue; // Skip this target if lines can't be fetched
+          continue;
         }
 
         const lines = linesData.result || [];
 
         enrichedTargets.push({
           ...target,
-          date: dateStr, // Use the Odoo standard date format
+          date: dateStr,
           rep_targets: lines.map((line: any) => ({
             rep_id: Array.isArray(line.rep_id) ? line.rep_id[0] : line.rep_id,
             rep_name: Array.isArray(line.rep_id) ? line.rep_id[1] : 'Unknown Rep',
@@ -637,8 +600,7 @@ class SalesTargetService {
       return enrichedTargets;
     } catch (error) {
       console.error('❌ Error fetching daily targets:', error);
-      
-      // If it's a 404 error, provide a helpful message
+    
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('404')) {
         console.warn('🔧 Daily targets model not found. This might indicate:');
@@ -646,28 +608,22 @@ class SalesTargetService {
         console.warn('   2. User lacks permissions to access the model');
         console.warn('   3. Model name mismatch');
         console.warn('💡 Falling back to empty targets list');
-        return []; // Return empty array instead of throwing
+        return [];
       }
       
       throw error;
     }
   }
 
-  /**
-   * Fetch monthly targets from Odoo server
-   */
   async fetchMonthlyTargets(): Promise<MonthlyTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
-      
-      // Get current month/year for filtering
       const today = new Date();
       const currentMonth = (today.getMonth() + 1).toString();
       const currentYear = today.getFullYear().toString();
 
       console.log('📊 Fetching monthly targets for:', currentYear, currentMonth);
 
-      // 1. Fetch monthly target headers
       const targetsPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -711,7 +667,6 @@ class SalesTargetService {
       const targets = targetsData.result || [];
       console.log('✅ Fetched monthly targets:', targets.length);
 
-      // 2. Fetch target lines for each target
       const enrichedTargets: MonthlyTarget[] = [];
       
       for (const target of targets) {
@@ -747,7 +702,7 @@ class SalesTargetService {
         
         if (linesData.error) {
           console.warn('⚠️ Could not fetch target lines for monthly target', target.id, ':', linesData.error);
-          continue; // Skip this target if lines can't be fetched
+          continue;
         }
 
         const lines = linesData.result || [];
@@ -767,7 +722,6 @@ class SalesTargetService {
     } catch (error) {
       console.error('❌ Error fetching monthly targets:', error);
       
-      // If it's a 404 error, provide a helpful message
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('404')) {
         console.warn('🔧 Monthly targets model not found. This might indicate:');
@@ -775,16 +729,13 @@ class SalesTargetService {
         console.warn('   2. User lacks permissions to access the model');
         console.warn('   3. Model name mismatch');
         console.warn('💡 Falling back to empty targets list');
-        return []; // Return empty array instead of throwing
+        return [];
       }
       
       throw error;
     }
   }
 
-  /**
-   * Fetch bill daily targets from Odoo server
-   */
   async fetchBillDailyTargets(): Promise<BillTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
@@ -835,7 +786,6 @@ class SalesTargetService {
       const targets = targetsData.result || [];
       console.log('✅ Fetched bill daily targets:', targets.length);
 
-      // Fetch target lines for each target
       const enrichedTargets: BillTarget[] = [];
       
       for (const target of targets) {
@@ -895,9 +845,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch bill monthly targets from Odoo server
-   */
   async fetchBillMonthlyTargets(): Promise<BillTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
@@ -946,7 +893,6 @@ class SalesTargetService {
       const targets = targetsData.result || [];
       console.log('✅ Fetched bill monthly targets:', targets.length);
 
-      // Fetch target lines for each target
       const enrichedTargets: BillTarget[] = [];
       
       for (const target of targets) {
@@ -1005,9 +951,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch SKU daily targets from Odoo server
-   */
   async fetchSKUDailyTargets(): Promise<SKUTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
@@ -1058,7 +1001,6 @@ class SalesTargetService {
       const targets = targetsData.result || [];
       console.log('✅ Fetched SKU daily targets:', targets.length);
 
-      // Fetch target lines for each target
       const enrichedTargets: SKUTarget[] = [];
       
       for (const target of targets) {
@@ -1118,9 +1060,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch SKU monthly targets from Odoo server
-   */
   async fetchSKUMonthlyTargets(): Promise<SKUTarget[]> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
@@ -1168,8 +1107,6 @@ class SalesTargetService {
 
       const targets = targetsData.result || [];
       console.log('✅ Fetched SKU monthly targets:', targets.length);
-
-      // Fetch target lines for each target
       const enrichedTargets: SKUTarget[] = [];
       
       for (const target of targets) {
@@ -1233,9 +1170,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch current user's sales achievement data
-   */
   async fetchSalesAchievement(): Promise<SalesAchievement> {
     try {
       const { serverAddress, session_id, userId } = await this.getSessionInfo();
@@ -1245,13 +1179,9 @@ class SalesTargetService {
       const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
       const currentMonth = (today.getMonth() + 1).toString();
       const currentYear = today.getFullYear().toString();
-      
-      // Format date to match whatever format worked for daily targets
       const month = String(today.getMonth() + 1).padStart(2, '0');
       const day = String(today.getDate()).padStart(2, '0');
       const year = today.getFullYear();
-      
-      // Use Odoo standard UTC date format (YYYY-MM-DD)
       const dateStr = `${year}-${month}-${day}`;
 
       console.log('📈 Fetching sales achievement for user:', userId);
@@ -1263,7 +1193,6 @@ class SalesTargetService {
         startOfMonth: startOfMonth.toISOString()
       });
 
-      // 1. Get daily achievement
       const dailyOrdersPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1283,7 +1212,6 @@ class SalesTargetService {
         id: new Date().getTime(),
       };
 
-      // 2. Get monthly achievement
       const monthlyOrdersPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -1329,7 +1257,6 @@ class SalesTargetService {
         monthlyResponse.json(),
       ]);
 
-      // Calculate achievements
       const dailyOrders = dailyData.result || [];
       const monthlyOrders = monthlyData.result || [];
 
@@ -1344,26 +1271,23 @@ class SalesTargetService {
       console.log('💰 Calculated daily achievement:', dailyAchievement);
       console.log('💰 Calculated monthly achievement:', monthlyAchievement);
 
-      // Get targets for current user using Odoo standard date format
       const dailyTarget = this.getUserDailyTarget(userId, dateStr);
       const monthlyTarget = this.getUserMonthlyTarget(userId, currentYear, currentMonth);
 
-      // Show actual target values instead of using defaults for debugging
       console.log('🎯 Raw daily target from addon:', dailyTarget);
       console.log('🎯 Raw monthly target from addon:', monthlyTarget);
 
       const achievementData: SalesAchievement = {
         daily_achievement: dailyAchievement,
         monthly_achievement: monthlyAchievement,
-        daily_target: dailyTarget > 0 ? dailyTarget : 0, // Don't use defaults, show real values
-        monthly_target: monthlyTarget > 0 ? monthlyTarget : 0, // Don't use defaults, show real values
+        daily_target: dailyTarget > 0 ? dailyTarget : 0,
+        monthly_target: monthlyTarget > 0 ? monthlyTarget : 0,
         achievement_percentage_daily: dailyTarget > 0 ? (dailyAchievement / dailyTarget) * 100 : 0,
         achievement_percentage_monthly: monthlyTarget > 0 ? (monthlyAchievement / monthlyTarget) * 100 : 0,
       };
 
       console.log('✅ Final sales achievement data:', achievementData);
       
-      // Log if no targets found
       if (dailyTarget === 0) {
         console.warn('⚠️ No daily target found for user', userId, 'on date:', dateStr);
       }
@@ -1378,9 +1302,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Get daily target for specific user and date
-   */
   private getUserDailyTarget(userId: number, date: string): number {
     console.log('🔍 Looking for daily target for user:', userId, 'date:', date);
     console.log('📊 Available daily targets:', this.cachedDailyTargets.length);
@@ -1413,9 +1334,6 @@ class SalesTargetService {
     return targetAmount;
   }
 
-  /**
-   * Get monthly target for specific user, year, and month
-   */
   private getUserMonthlyTarget(userId: number, year: string, month: string): number {
     console.log('🔍 Looking for monthly target for user:', userId, 'year:', year, 'month:', month);
     console.log('📊 Available monthly targets:', this.cachedMonthlyTargets.length);
@@ -1438,14 +1356,9 @@ class SalesTargetService {
     return targetAmount;
   }
 
-  /**
-   * Sync all target data with server and cache offline
-   */
   async syncTargetData(): Promise<void> {
     try {
       console.log('🔄 Syncing all target data with server...');
-
-      // First test if comprehensive models are accessible
       const comprehensiveAccess = await this.testComprehensiveModelAccess();
       
       console.log('📊 Available target models:', {
@@ -1456,8 +1369,6 @@ class SalesTargetService {
         skuDaily: comprehensiveAccess.skuDailyAccess,
         skuMonthly: comprehensiveAccess.skuMonthlyAccess,
       });
-
-      // Check if we have at least some models available
       const hasAnyModel = comprehensiveAccess.salesDailyAccess || 
                          comprehensiveAccess.salesMonthlyAccess ||
                          comprehensiveAccess.billDailyAccess ||
@@ -1472,8 +1383,7 @@ class SalesTargetService {
         console.warn('   3. Models are not properly configured');
         console.warn('💡 Error details:', comprehensiveAccess.errorMessages);
         console.warn('💡 Providing fallback default targets...');
-        
-        // Provide default targets so the app doesn't break
+
         this.cachedDailyTargets = [];
         this.cachedMonthlyTargets = [];
         this.cachedBillDailyTargets = [];
@@ -1482,28 +1392,24 @@ class SalesTargetService {
         this.cachedSKUMonthlyTargets = [];
         
         await this.saveToLocalStorage();
-        return; // Exit early with empty targets
+        return;
       }
 
-      // Fetch all target types
       const targetPromises: Promise<any>[] = [];
-      
-      // Sales targets
       if (comprehensiveAccess.salesDailyAccess) {
         targetPromises.push(this.fetchDailyTargets());
       } else {
         console.log('⚠️ Sales daily targets not available, using empty array');
-        targetPromises.push(Promise.resolve([])); // Empty daily targets
+        targetPromises.push(Promise.resolve([]));
       }
       
       if (comprehensiveAccess.salesMonthlyAccess) {
         targetPromises.push(this.fetchMonthlyTargets());
       } else {
         console.log('⚠️ Sales monthly targets not available, using empty array');
-        targetPromises.push(Promise.resolve([])); // Empty monthly targets
+        targetPromises.push(Promise.resolve([]));
       }
 
-      // Bill targets (with graceful error handling)
       targetPromises.push(
         this.fetchBillDailyTargets().catch(error => {
           const errorMsg = error instanceof Error ? error.message : String(error);
@@ -1528,7 +1434,6 @@ class SalesTargetService {
         })
       );
 
-      // SKU targets (with graceful error handling)
       targetPromises.push(
         this.fetchSKUDailyTargets().catch(error => {
           const errorMsg = error instanceof Error ? error.message : String(error);
@@ -1562,7 +1467,6 @@ class SalesTargetService {
         skuMonthlyTargets
       ] = await Promise.all(targetPromises);
 
-      // Cache all target types
       this.cachedDailyTargets = dailyTargets;
       this.cachedMonthlyTargets = monthlyTargets;
       this.cachedBillDailyTargets = billDailyTargets;
@@ -1581,8 +1485,6 @@ class SalesTargetService {
       });
     } catch (error) {
       console.error('❌ Error syncing target data:', error);
-      
-      // Don't throw error, just log it and continue with empty targets
       console.warn('💡 Continuing with empty targets to prevent app crashes');
       this.cachedDailyTargets = [];
       this.cachedMonthlyTargets = [];
@@ -1594,9 +1496,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Get cached sales achievement (for offline use)
-   */
   async getCachedSalesAchievement(): Promise<SalesAchievement | null> {
     try {
       const cachedData = await AsyncStorage.getItem('sales_achievement_cache');
@@ -1607,9 +1506,7 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Cache sales achievement data
-   */
+
   async cacheSalesAchievement(achievementData: SalesAchievement): Promise<void> {
     try {
       await AsyncStorage.setItem('sales_achievement_cache', JSON.stringify(achievementData));
@@ -1619,16 +1516,12 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Get last sync timestamp
-   */
+
   getLastSyncTimestamp(): string | null {
     return this.lastSyncTimestamp;
   }
 
-  /**
-   * Check if targets data needs refresh (older than 1 hour)
-   */
+
   needsRefresh(): boolean {
     if (!this.lastSyncTimestamp) return true;
     
@@ -1637,14 +1530,11 @@ class SalesTargetService {
     return lastSync < oneHourAgo;
   }
 
-  /**
-   * Fetch comprehensive achievement data for current user (sales, bill count, and SKU)
-   */
+
   async fetchComprehensiveAchievement(): Promise<ComprehensiveAchievement> {
     try {
       console.log('📊 Fetching comprehensive achievement data...');
 
-      // Fetch all achievement types
       const [salesAchievement, billAchievement, skuAchievement] = await Promise.all([
         this.fetchSalesAchievement(),
         this.fetchBillAchievement(),
@@ -1652,23 +1542,18 @@ class SalesTargetService {
       ]);
 
       const comprehensiveAchievement: ComprehensiveAchievement = {
-        // Sales Value Achievement
         sales_daily_achievement: salesAchievement.daily_achievement,
         sales_monthly_achievement: salesAchievement.monthly_achievement,
         sales_daily_target: salesAchievement.daily_target,
         sales_monthly_target: salesAchievement.monthly_target,
         sales_achievement_percentage_daily: salesAchievement.achievement_percentage_daily,
         sales_achievement_percentage_monthly: salesAchievement.achievement_percentage_monthly,
-        
-        // Bill Count Achievement
         bill_daily_achievement: billAchievement.daily_achievement,
         bill_monthly_achievement: billAchievement.monthly_achievement,
         bill_daily_target: billAchievement.daily_target,
         bill_monthly_target: billAchievement.monthly_target,
         bill_achievement_percentage_daily: billAchievement.achievement_percentage_daily,
         bill_achievement_percentage_monthly: billAchievement.achievement_percentage_monthly,
-        
-        // SKU Value Achievement
         sku_daily_achievement: skuAchievement.daily_achievement,
         sku_monthly_achievement: skuAchievement.monthly_achievement,
         sku_daily_target: skuAchievement.daily_target,
@@ -1683,25 +1568,19 @@ class SalesTargetService {
     } catch (error) {
       console.error('❌ Error fetching comprehensive achievement:', error);
       
-      // Return default achievement structure
       return {
-        // Sales Value Achievement
         sales_daily_achievement: 0,
         sales_monthly_achievement: 0,
         sales_daily_target: 0,
         sales_monthly_target: 0,
         sales_achievement_percentage_daily: 0,
         sales_achievement_percentage_monthly: 0,
-        
-        // Bill Count Achievement
         bill_daily_achievement: 0,
         bill_monthly_achievement: 0,
         bill_daily_target: 0,
         bill_monthly_target: 0,
         bill_achievement_percentage_daily: 0,
         bill_achievement_percentage_monthly: 0,
-        
-        // SKU Value Achievement
         sku_daily_achievement: 0,
         sku_monthly_achievement: 0,
         sku_daily_target: 0,
@@ -1712,14 +1591,9 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch bill count achievement data for current user
-   */
   async fetchBillAchievement(): Promise<SalesAchievement> {
     try {
       const { userId } = await this.getSessionInfo();
-      
-      // Get today's date info
       const today = new Date();
       const year = today.getFullYear();
       const month = String(today.getMonth() + 1).padStart(2, '0');
@@ -1728,17 +1602,13 @@ class SalesTargetService {
 
       console.log('📊 Fetching bill achievement for user:', userId, 'date:', dateStr);
 
-      // Fetch bill targets
       const [dailyTargets, monthlyTargets] = await Promise.all([
         this.fetchBillDailyTargets(),
         this.fetchBillMonthlyTargets(),
       ]);
 
-      // Calculate actual bill counts (this needs to be implemented based on your sales data)
       const dailyBillCount = await this.calculateDailyBillCount();
       const monthlyBillCount = await this.calculateMonthlyBillCount();
-
-      // Find user's targets
       const dailyTarget = this.findUserBillTarget(dailyTargets, userId);
       const monthlyTarget = this.findUserBillTarget(monthlyTargets, userId);
 
@@ -1766,14 +1636,9 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Fetch SKU achievement data for current user
-   */
   async fetchSKUAchievement(): Promise<SalesAchievement> {
     try {
       const { userId } = await this.getSessionInfo();
-      
-      // Get today's date info
       const today = new Date();
       const year = today.getFullYear();
       const month = String(today.getMonth() + 1).padStart(2, '0');
@@ -1781,18 +1646,13 @@ class SalesTargetService {
       const dateStr = `${year}-${month}-${day}`;
 
       console.log('📊 Fetching SKU achievement for user:', userId, 'date:', dateStr);
-
-      // Fetch SKU targets
       const [dailyTargets, monthlyTargets] = await Promise.all([
         this.fetchSKUDailyTargets(),
         this.fetchSKUMonthlyTargets(),
       ]);
 
-      // Calculate actual SKU values (this needs to be implemented based on your sales data)
       const dailySKUValue = await this.calculateDailySKUValue();
       const monthlySKUValue = await this.calculateMonthlySKUValue();
-
-      // Find user's targets
       const dailyTarget = this.findUserSKUTarget(dailyTargets, userId);
       const monthlyTarget = this.findUserSKUTarget(monthlyTargets, userId);
 
@@ -1820,9 +1680,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Helper method to find user's bill target from targets array
-   */
   private findUserBillTarget(targets: BillTarget[], userId: number): number {
     for (const target of targets) {
       const userTarget = target.rep_targets?.find(
@@ -1835,9 +1692,6 @@ class SalesTargetService {
     return 0;
   }
 
-  /**
-   * Helper method to find user's SKU target from targets array
-   */
   private findUserSKUTarget(targets: SKUTarget[], userId: number): number {
     console.log('🔍 Finding SKU target for user:', userId);
     console.log('📊 Available targets:', targets.length);
@@ -1856,10 +1710,6 @@ class SalesTargetService {
     return 0;
   }
 
-  /**
-   * Calculate daily bill count - placeholder implementation
-   * TODO: Implement based on your sales order counting logic
-   */
   private async calculateDailyBillCount(): Promise<number> {
     try {
       const { serverAddress, session_id, userId } = await this.getSessionInfo();
@@ -1914,10 +1764,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Calculate monthly bill count - placeholder implementation
-   * TODO: Implement based on your sales order counting logic
-   */
   private async calculateMonthlyBillCount(): Promise<number> {
     try {
       const { serverAddress, session_id, userId } = await this.getSessionInfo();
@@ -1972,19 +1818,12 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Calculate daily SKU value using correct formula:
-   * SKU = (sum of unique products per order) / (total number of orders)
-   * Example: Order 1 has products A,B,C (3 unique) + Order 2 has products A,C (2 unique) = 5 total unique / 2 orders = 2.5 SKU
-   */
   private async calculateDailySKUValue(): Promise<number> {
     try {
       const { serverAddress, session_id, userId } = await this.getSessionInfo();
       
       const today = new Date();
       const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-
-      // 1. Get all orders by current user today
       const ordersPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -2032,7 +1871,6 @@ class SalesTargetService {
         return 0;
       }
 
-      // 2. For each order, get the unique products and sum them up
       let totalUniqueProducts = 0;
 
       for (const order of orders) {
@@ -2068,8 +1906,6 @@ class SalesTargetService {
         
         if (!orderLinesData.error) {
           const orderLines = orderLinesData.result || [];
-          
-          // Get unique product IDs for this specific order
           const uniqueProductsInOrder = new Set(
             orderLines.map((line: any) => 
               Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
@@ -2083,7 +1919,6 @@ class SalesTargetService {
         }
       }
 
-      // 3. Calculate SKU value: total unique products across all orders / number of orders
       const skuValue = totalOrders > 0 ? totalUniqueProducts / totalOrders : 0;
       
       console.log('📊 Daily SKU calculation:');
@@ -2097,12 +1932,6 @@ class SalesTargetService {
       return 0;
     }
   }
-
-  /**
-   * Calculate monthly SKU value using correct formula:
-   * SKU = (sum of unique products per order) / (total number of orders)
-   * Example: Order 1 has products A,B,C (3 unique) + Order 2 has products A,C (2 unique) = 5 total unique / 2 orders = 2.5 SKU
-   */
   private async calculateMonthlySKUValue(): Promise<number> {
     try {
       const { serverAddress, session_id, userId } = await this.getSessionInfo();
@@ -2110,7 +1939,6 @@ class SalesTargetService {
       const today = new Date();
       const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
-      // 1. Get all orders by current user this month
       const ordersPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -2157,8 +1985,6 @@ class SalesTargetService {
         console.log('📊 No orders found for this month, SKU = 0');
         return 0;
       }
-
-      // 2. For each order, get the unique products and sum them up
       let totalUniqueProducts = 0;
 
       for (const order of orders) {
@@ -2194,8 +2020,6 @@ class SalesTargetService {
         
         if (!orderLinesData.error) {
           const orderLines = orderLinesData.result || [];
-          
-          // Get unique product IDs for this specific order
           const uniqueProductsInOrder = new Set(
             orderLines.map((line: any) => 
               Array.isArray(line.product_id) ? line.product_id[0] : line.product_id
@@ -2208,8 +2032,6 @@ class SalesTargetService {
           console.log(`📦 Order ${order.id}: ${uniqueCount} unique products`);
         }
       }
-
-      // 3. Calculate SKU value: total unique products across all orders / number of orders
       const skuValue = totalOrders > 0 ? totalUniqueProducts / totalOrders : 0;
       
       console.log('📊 Monthly SKU calculation:');
@@ -2224,9 +2046,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Get comprehensive cached achievement data (combines sales, bill, and SKU achievements)
-   */
   async getCachedComprehensiveAchievement(): Promise<ComprehensiveAchievement | null> {
     try {
       const cachedData = await AsyncStorage.getItem('comprehensive_achievement_cache');
@@ -2237,9 +2056,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Cache comprehensive achievement data
-   */
   async cacheComprehensiveAchievement(achievementData: ComprehensiveAchievement): Promise<void> {
     try {
       await AsyncStorage.setItem('comprehensive_achievement_cache', JSON.stringify(achievementData));
@@ -2249,9 +2065,6 @@ class SalesTargetService {
     }
   }
 
-  /**
-   * Get installation status and instructions for target addons
-   */
   async getAddonInstallationStatus(): Promise<{
     hasBasicTargets: boolean;
     hasBillTargets: boolean;

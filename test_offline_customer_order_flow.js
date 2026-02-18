@@ -1,23 +1,9 @@
-/**
- * Test Script: Offline Customer + Order Flow
- * 
- * This script tests the complete flow:
- * 1. Create offline customer
- * 2. Create order with that offline customer
- * 3. Sync both to Odoo
- * 4. Verify customer is linked to order in Odoo
- * 
- * Usage:
- * 1. Set your Odoo credentials below
- * 2. Run: node test_offline_customer_order_flow.js
- */
 
 const ODOO_URL = 'http://your-odoo-server.com';
 const DB_NAME = 'your_database';
 const USERNAME = 'admin';
 const PASSWORD = 'admin';
 
-// Test customer data
 const TEST_CUSTOMER = {
   name: `Test Customer ${Date.now()}`,
   phone: `+94771234567`,
@@ -26,7 +12,7 @@ const TEST_CUSTOMER = {
   city: 'Colombo'
 };
 
-// Colors for console output
+
 const colors = {
   reset: '\x1b[0m',
   red: '\x1b[31m',

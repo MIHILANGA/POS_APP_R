@@ -9,15 +9,15 @@ export default class Product extends Model {
   @field('display_name') display_name?: string;
   @field('barcode') barcode?: string;
   @field('default_code') default_code?: string;
-  @field('lst_price') lst_price?: number; // Changed from list_price
-  @field('standard_price') standard_price?: number; // Added
+  @field('lst_price') lst_price?: number;
+  @field('standard_price') standard_price?: number;
   @field('qty_available') qty_available?: number;
   @field('tracking') tracking?: string;
-  @field('pos_categ_ids') pos_categ_ids?: string; // Store as JSON string
-  @field('categ_id') categ_id?: string; // Store as JSON string for [id, name]
-  @field('taxes_id') taxes_id?: string; // Store as JSON string
-  @field('uom_id') uom_id?: string; // Store as JSON string for [id, name]
-  @field('product_tmpl_id') product_tmpl_id?: string; // Store as JSON string
+  @field('pos_categ_ids') pos_categ_ids?: string;
+  @field('categ_id') categ_id?: string;
+  @field('taxes_id') taxes_id?: string;
+  @field('uom_id') uom_id?: string;
+  @field('product_tmpl_id') product_tmpl_id?: string;
   @field('to_weight') to_weight?: boolean;
   @field('available_in_pos') available_in_pos?: boolean;
   @field('active') active?: boolean;

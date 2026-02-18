@@ -5,7 +5,6 @@ import FreeIssueProduct from '../models/FreeIssueProduct';
 import {Q} from '@nozbe/watermelondb';
 
 export class FreeIssueRepository {
-  // Free Issue Lists
   static async getAllFreeIssueLists(): Promise<FreeIssueList[]> {
     const collection = database.get<FreeIssueList>('free_issue_lists');
     return await collection.query().fetch();
@@ -26,14 +25,12 @@ export class FreeIssueRepository {
     const existing = await collection.query(Q.where('odoo_id', data.odoo_id)).fetch();
 
     if (existing.length > 0) {
-      // Update existing
       return await existing[0].update(record => {
         record.name = data.name;
         record.line_ids = JSON.stringify(data.line_ids);
         record.updated_at = Date.now();
       });
     } else {
-      // Create new
       return await collection.create(record => {
         record.odoo_id = data.odoo_id;
         record.name = data.name;
@@ -45,7 +42,6 @@ export class FreeIssueRepository {
     }
   }
 
-  // Free Issue Rules
   static async getAllFreeIssueRules(): Promise<FreeIssueRule[]> {
     const collection = database.get<FreeIssueRule>('free_issue_rules');
     return await collection.query().fetch();
@@ -69,7 +65,6 @@ export class FreeIssueRepository {
     const existing = await collection.query(Q.where('odoo_id', data.odoo_id)).fetch();
 
     if (existing.length > 0) {
-      // Update existing
       return await existing[0].update(record => {
         record.name = data.name;
         record.pos_free_issue_id = data.pos_free_issue_id;
@@ -80,7 +75,6 @@ export class FreeIssueRepository {
         record.updated_at = Date.now();
       });
     } else {
-      // Create new
       return await collection.create(record => {
         record.odoo_id = data.odoo_id;
         record.name = data.name;
@@ -96,7 +90,6 @@ export class FreeIssueRepository {
     }
   }
 
-  // Free Issue Products
   static async getAllFreeIssueProducts(): Promise<FreeIssueProduct[]> {
     const collection = database.get<FreeIssueProduct>('free_issue_products');
     return await collection.query().fetch();
@@ -121,7 +114,6 @@ export class FreeIssueRepository {
     const existing = await collection.query(Q.where('odoo_id', data.odoo_id)).fetch();
 
     if (existing.length > 0) {
-      // Update existing
       return await existing[0].update(record => {
         record.name = data.name;
         record.image_128 = data.image_128 || '';
@@ -130,7 +122,6 @@ export class FreeIssueRepository {
         record.updated_at = Date.now();
       });
     } else {
-      // Create new
       return await collection.create(record => {
         record.odoo_id = data.odoo_id;
         record.name = data.name;
@@ -144,7 +135,6 @@ export class FreeIssueRepository {
     }
   }
 
-  // Bulk operations
   static async bulkCreateOrUpdateFreeIssueLists(lists: any[]): Promise<void> {
     if (lists.length === 0) {
       return;
@@ -157,14 +147,12 @@ export class FreeIssueRepository {
         const existing = await collection.query(Q.where('odoo_id', list.id)).fetch();
 
         if (existing.length > 0) {
-          // Update existing
           await existing[0].update(record => {
             record.name = list.name;
             record.line_ids = JSON.stringify(list.line_ids || []);
             record.updated_at = Date.now();
           });
         } else {
-          // Create new
           await collection.create(record => {
             record.odoo_id = list.id;
             record.name = list.name;
@@ -190,7 +178,6 @@ export class FreeIssueRepository {
         const existing = await collection.query(Q.where('odoo_id', rule.id)).fetch();
 
         if (existing.length > 0) {
-          // Update existing
           await existing[0].update(record => {
             record.name = rule.name;
             record.pos_free_issue_id = Array.isArray(rule.pos_free_issue_id)
@@ -203,7 +190,6 @@ export class FreeIssueRepository {
             record.updated_at = Date.now();
           });
         } else {
-          // Create new
           await collection.create(record => {
             record.odoo_id = rule.id;
             record.name = rule.name;
@@ -235,7 +221,6 @@ export class FreeIssueRepository {
         const existing = await collection.query(Q.where('odoo_id', product.id)).fetch();
 
         if (existing.length > 0) {
-          // Update existing
           await existing[0].update(record => {
             record.name = product.name;
             record.image_128 = product.image_128 || '';
@@ -244,7 +229,6 @@ export class FreeIssueRepository {
             record.updated_at = Date.now();
           });
         } else {
-          // Create new
           await collection.create(record => {
             record.odoo_id = product.id;
             record.name = product.name;
@@ -260,7 +244,6 @@ export class FreeIssueRepository {
     });
   }
 
-  // Clear all free issue data
   static async clearAllFreeIssueData(): Promise<void> {
     await database.write(async () => {
       const listsCollection = database.get<FreeIssueList>('free_issue_lists');
@@ -279,7 +262,6 @@ export class FreeIssueRepository {
     });
   }
 
-  // Get complete free issue data structure (for backward compatibility)
   static async getFreeIssueDataStructure(): Promise<{
     lists: any[];
     rules: any[];

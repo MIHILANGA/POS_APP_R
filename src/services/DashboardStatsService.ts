@@ -35,14 +35,9 @@ class DashboardStatsService {
     return { serverAddress, session_id, user_id };
   }
 
-  /**
-   * Fetch today's order statistics for the current user (filtered by create_uid)
-   */
   async getTodayStats(): Promise<{ orderCount: number; totalSales: number }> {
     try {
       const { serverAddress, session_id, user_id } = await this.getSessionInfo();
-      
-      // Get today's date in YYYY-MM-DD format
       const today = new Date();
       const todayStr = today.toISOString().split('T')[0];
       
@@ -56,7 +51,7 @@ class DashboardStatsService {
             ['date_order', '>=', `${todayStr} 00:00:00`],
             ['date_order', '<=', `${todayStr} 23:59:59`],
             ['create_uid', '=', parseInt(user_id)],
-            ['state', 'in', ['paid', 'done', 'invoiced']] // Only completed orders
+            ['state', 'in', ['paid', 'done', 'invoiced']]
           ]],
           kwargs: {
             fields: ['amount_total', 'date_order', 'state', 'create_uid'],
@@ -96,15 +91,9 @@ class DashboardStatsService {
       throw error;
     }
   }
-
-  /**
-   * Fetch monthly order statistics for the current user (filtered by create_uid)
-   */
   async getMonthlyStats(): Promise<{ orderCount: number; totalSales: number }> {
     try {
       const { serverAddress, session_id, user_id } = await this.getSessionInfo();
-      
-      // Get current month's date range
       const now = new Date();
       const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -122,7 +111,7 @@ class DashboardStatsService {
             ['date_order', '>=', `${firstDayStr} 00:00:00`],
             ['date_order', '<=', `${lastDayStr} 23:59:59`],
             ['create_uid', '=', parseInt(user_id)],
-            ['state', 'in', ['paid', 'done', 'invoiced']] // Only completed orders
+            ['state', 'in', ['paid', 'done', 'invoiced']]
           ]],
           kwargs: {
             fields: ['amount_total', 'date_order', 'state', 'create_uid'],
@@ -163,9 +152,6 @@ class DashboardStatsService {
     }
   }
 
-  /**
-   * Fetch both today's and monthly statistics
-   */
   async getDashboardStats(): Promise<DashboardStats> {
     try {
       console.log('🔄 Fetching dashboard statistics...');

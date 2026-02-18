@@ -59,7 +59,6 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
     >
       <View style={styles.overlay}>
         <View style={styles.container}>
-          {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.backButton}>
               <ArrowLeftIcon width={20} height={20} color="#875A7B" />
@@ -68,7 +67,6 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
             <View style={styles.headerSpacer} />
           </View>
 
-          {/* Content */}
           <View style={styles.content}>
             <Text style={styles.productName} numberOfLines={2}>
               {productName}
@@ -108,7 +106,6 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
             )}
           </View>
 
-          {/* Footer */}
           <View style={styles.footer}>
             <TouchableOpacity style={styles.cancelButton} onPress={handleClose}>
               <Text style={styles.cancelButtonText}>Cancel</Text>

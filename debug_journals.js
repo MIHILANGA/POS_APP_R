@@ -1,9 +1,3 @@
-/**
- * Debug script to verify journal filtering
- * Run this in your app's debug console or Metro bundler
- */
-
-// You can run these commands in the React Native debug console
 console.log(`
 🔍 JOURNAL DEBUG COMMANDS:
 

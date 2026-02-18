@@ -31,9 +31,6 @@ import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
 
-
-
-// Add these interfaces near the top of the file, after the imports
 interface POSSession {
   id: number;
   name: string;
@@ -96,14 +93,10 @@ const DashboardScreen = ({ navigation }: any) => {
   const [isOnline, setIsOnline] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
   
-  // Use ref to track if auto-navigation has already been attempted
   const autoNavigationAttempted = useRef(false);
-
-  // Use memoized selectors
   const currentItems = useSelector(selectCurrentItems);
   const savedSession = useSelector(selectSessionInfo);
 
-  // get and rewrite customer list
   const fetchAndReplaceCustomers = async () => {
     console.log('method called');
     try {
@@ -152,7 +145,6 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  // Fetch and store pricelists
   const fetchAndStorePricelists = React.useCallback(async () => {
     console.log('🔄 Starting pricelist sync...');
     try {
@@ -167,19 +159,15 @@ const DashboardScreen = ({ navigation }: any) => {
       
       console.log(`✅ Pricelist sync completed: ${pricelists.length} pricelists, ${pricelistItems.length} items`);
       
-      // Show stats in console
       const pricelistStats = await pricelistService.getPricelistStats();
       console.log('📊 Pricelist Stats:', pricelistStats);
       
     } catch (e) {
       console.error('❌ Error fetching/storing pricelists:', e);
-      // Don't throw error to prevent blocking the dashboard load
     }
   }, []);
 
-  // Check for saved state when app opens
   useEffect(() => {
-    // fetchAndReplaceCustomers();
     const checkSavedState = async () => {
       try {
         const savedItems = await AsyncStorage.getItem('currentOrderItems');
@@ -203,8 +191,6 @@ const DashboardScreen = ({ navigation }: any) => {
           //   });
           // }
         }
-
-        // 🆕 Fetch and store pricelists when dashboard loads
         await fetchAndStorePricelists();
       } catch (error) {
         console.error('Error loading saved state:', error);
@@ -214,14 +200,12 @@ const DashboardScreen = ({ navigation }: any) => {
     checkSavedState();
   }, [dispatch, navigation, fetchAndStorePricelists]);
 
-  // Helper to get login/session info from AsyncStorage
   const getSessionInfo = async () => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
     return { serverAddress, session_id };
   };
 
-  // 🔧 Helper function to validate and log session data
   const validateSessionData = async () => {
     const [posSessionId, configId, sessionRouteId, serverAddress, sessionId] = await Promise.all([
       AsyncStorage.getItem('pos_session_id'),
@@ -245,14 +229,12 @@ const DashboardScreen = ({ navigation }: any) => {
     };
   };
 
-  // Fetch POS registers (pos.config)
   const fetchRegisters = React.useCallback(async () => {
     setLoading(true);
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
 
-      // First fetch registers to get their current state
       const registerPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -281,7 +263,6 @@ const DashboardScreen = ({ navigation }: any) => {
       console.log('Register Data:', registerData.result);
 
       if (registerData.result) {
-        // For each register that has a current_session_id, fetch the session details
         const registersWithSessions = await Promise.all(registerData.result.map(async (register: POSRegister) => {
           if (register.current_session_id) {
             const sessionPayload = {
@@ -314,7 +295,6 @@ const DashboardScreen = ({ navigation }: any) => {
 
               if (sessionData.result && sessionData.result[0]) {
                 const session = sessionData.result[0];
-                // Only consider the session active if it's in 'opened' or 'opening_control' state
                 if (session.state === 'opened' || session.state === 'opening_control') {
                   return {
                     ...register,
@@ -344,16 +324,13 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   }, []);
 
-  // Open POS register/session and navigate to ProductScreen
   const handleRegisterAction = async (register: any) => {
     setActioning(register.id);
     try {
-      // Check network quality before starting session
       const netInfo = await NetInfo.fetch();
       const connectionType = netInfo.type;
       const effectiveType = (netInfo.details as any)?.cellularGeneration;
-      
-      // Block session start if connection is poor (2G or unknown cellular)
+
       if (connectionType === 'cellular') {
         if (effectiveType === '2g' || !effectiveType) {
           Alert.alert(
@@ -382,10 +359,8 @@ const DashboardScreen = ({ navigation }: any) => {
       let sessionState = register.current_session_state;
       let cashControl = register.cash_control;
 
-      // Store the config_id for this register
       await AsyncStorage.setItem('config_id', register.id.toString());
 
-      // Store the session_route_id if available
       if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
         console.log('✅ Stored session_route_id:', register.session_route_id[0]);
@@ -393,7 +368,6 @@ const DashboardScreen = ({ navigation }: any) => {
         console.log('⚠️ No session_route_id found for register:', register.name);
       }
 
-      // If no session, open one
       if (!sessionId) {
         const payload = {
           jsonrpc: '2.0',
@@ -419,7 +393,6 @@ const DashboardScreen = ({ navigation }: any) => {
 
         const data = await response.json();
 
-        // After open_ui, fetch the register again to confirm session
         const checkPayload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -456,7 +429,6 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      // If session is in opening_control and cash control is enabled, show modal
       if (sessionState === 'opening_control' && cashControl) {
         setPendingSession({ sessionId, register });
         setShowCashModal(true);
@@ -464,7 +436,6 @@ const DashboardScreen = ({ navigation }: any) => {
         return;
       }
 
-      // If session is in opening_control and no cash control, open session directly
       if (sessionState === 'opening_control' && !cashControl) {
         const openSessionPayload = {
           jsonrpc: '2.0',
@@ -497,10 +468,8 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
       console.log('💾 Storing session ID in AsyncStorage:', sessionId);
       
-      // Clear blocked customers from previous session before setting new session
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
@@ -513,8 +482,7 @@ const DashboardScreen = ({ navigation }: any) => {
       }
       
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
-      
-      // �🚀 ALWAYS LOAD FRESH DATA FROM SERVER FOR NEW SESSION
+
       console.log('🔄 NEW SESSION - Loading fresh data from server...');
       console.log('New Session Info:', {
         sessionId: sessionId,
@@ -538,10 +506,7 @@ const DashboardScreen = ({ navigation }: any) => {
         );
       }
 
-      // 🔧 Validate session data before navigation
       await validateSessionData();
-      
-      // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
 
     } catch (e) {
@@ -551,19 +516,16 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  // Handle cash modal confirm
   const handleCashModalConfirm = async () => {
     if (!pendingSession) {return;}
     setShowCashModal(false);
     setActioning(pendingSession.register.id);
 
     try {
-      // Check network quality before proceeding
       const netInfo = await NetInfo.fetch();
       const connectionType = netInfo.type;
       const effectiveType = (netInfo.details as any)?.cellularGeneration;
       
-      // Block session start if connection is poor (2G or unknown cellular)
       if (connectionType === 'cellular') {
         if (effectiveType === '2g' || !effectiveType) {
           Alert.alert(
@@ -573,7 +535,7 @@ const DashboardScreen = ({ navigation }: any) => {
           );
           setActioning(null);
           setPendingSession(null);
-          setShowCashModal(true); // Show modal again so user can retry
+          setShowCashModal(true);
           return;
         }
         console.log('✅ Network quality check passed:', effectiveType);
@@ -585,14 +547,13 @@ const DashboardScreen = ({ navigation }: any) => {
         );
         setActioning(null);
         setPendingSession(null);
-        setShowCashModal(true); // Show modal again so user can retry
+        setShowCashModal(true);
         return;
       }
       
       const { serverAddress, session_id } = await getSessionInfo();
       const { sessionId, register } = pendingSession;
 
-      // Set opening control with user input
       const setOpeningPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -624,8 +585,6 @@ const DashboardScreen = ({ navigation }: any) => {
         setPendingSession(null);
         return;
       }
-
-      // Now open the session
       const openSessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -657,11 +616,8 @@ const DashboardScreen = ({ navigation }: any) => {
         setPendingSession(null);
         return;
       }
-
-      // � CRITICAL FIX: Store the confirmed session ID in AsyncStorage
       console.log('💾 Storing session ID in AsyncStorage:', sessionId);
       
-      // Clear blocked customers from previous session before setting new session
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
@@ -675,7 +631,6 @@ const DashboardScreen = ({ navigation }: any) => {
       
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
       
-      // �🚀 LOAD ALL ESSENTIAL DATA FROM SERVER (Fresh data for new session)
       console.log('🔄 Loading fresh data from server for new session with cash control...');
       try {
         await loadEssentialDataFromServer(sessionId.toString(), pendingSession.register, true);
@@ -690,13 +645,10 @@ const DashboardScreen = ({ navigation }: any) => {
             { text: 'Retry', onPress: () => handleCashModalConfirm(), style: 'cancel' }
           ]
         );
-        // Continue with navigation even if some data fails to load
       }
 
-      // 🔧 Validate session data before navigation
       await validateSessionData();
       
-      // Navigate to ProductScreen with register/session info
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
 
@@ -711,15 +663,12 @@ const DashboardScreen = ({ navigation }: any) => {
   const loadStats = React.useCallback(async () => {
     try {
       console.log('🔄 Loading dashboard statistics...');
-      
-      // Try to get stats from Odoo if online and user is logged in
       const netInfo = await NetInfo.fetch();
       if (netInfo.isConnected) {
         try {
           const dashboardStatsService = DashboardStatsService.getInstance();
           const odooStats = await dashboardStatsService.getDashboardStats();
           
-          // Update stats with Odoo data
           setStats({
             today: {
               orderCount: odooStats.today.orderCount,
@@ -735,32 +684,26 @@ const DashboardScreen = ({ navigation }: any) => {
           return;
         } catch (odooError) {
           console.log('⚠️ Failed to fetch from Odoo, falling back to local data:', odooError);
-          // Don't throw here, fall back to local data
         }
       }
 
-      // Fallback to local data if Odoo fails or offline
       console.log('📱 Loading stats from local database...');
       const orderService = OrderService.getInstance();
-
-      // Check if we have the required session info before attempting to sync
       const { serverAddress, session_id } = await getSessionInfo();
       const config_id = await AsyncStorage.getItem('config_id');
 
-      // Only proceed with local sync if we have all required info
+
       if (serverAddress && session_id && config_id) {
         console.log('📊 Have session info - syncing with local database...');
         try {
           await orderService.syncWithServer();
         } catch (syncError) {
           console.log('⚠️ Local sync failed (expected on first login):', syncError);
-          // Don't throw here, just continue with existing local data
         }
       } else {
         console.log('⚠️ Missing session info - using existing local data only');
       }
 
-      // Get statistics from local data
       try {
         const todayStats = await orderService.getTodayStats();
         const monthlyStats = await orderService.getMonthlyStats();
@@ -785,7 +728,6 @@ const DashboardScreen = ({ navigation }: any) => {
         });
       } catch (statsError) {
         console.log('⚠️ Error getting local stats:', statsError);
-        // Set default stats if local stats fail too
         setStats({
           today: { orderCount: 0, totalSales: 0 },
           monthly: { orderCount: 0, totalSales: 0 },
@@ -793,13 +735,11 @@ const DashboardScreen = ({ navigation }: any) => {
       }
     } catch (error) {
       console.error('❌ Error loading stats:', error);
-      // Set default stats and don't show alert on first login
       setStats({
         today: { orderCount: 0, totalSales: 0 },
         monthly: { orderCount: 0, totalSales: 0 },
       });
 
-      // Only show alert for unexpected errors, not first login scenarios
       if (error instanceof Error &&
         !error.message.includes('Network') &&
         !error.message.includes('Missing server address, session ID, or config ID') &&
@@ -810,14 +750,12 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   }, []);
 
-  // Add refresh control to the ScrollView
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
     try {
-      // Run operations sequentially to avoid database writer conflicts
       await fetchRegisters();
       await loadStats();
-      await fetchAndStorePricelists(); // Run pricelist sync sequentially
+      await fetchAndStorePricelists();
     } catch (error) {
       console.error('Error during refresh:', error);
     } finally {
@@ -825,23 +763,19 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   }, [fetchRegisters, loadStats, fetchAndStorePricelists]);
 
-  // Add network status monitoring
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
       
-      // DISABLED: Automatic stats reload when network comes online
       if (online) {
         console.log('🚫 DashboardScreen - Network came online, but automatic stats reload is DISABLED');
-        // Automatic stats reload has been disabled to prevent API request storms
       }
     });
 
     return () => unsubscribe();
-  }, []); // Dependencies removed since automatic reload is disabled
+  }, []);
 
-  // Initial load and refresh
   useEffect(() => {
     loadStats();
   }, [loadStats]);
@@ -854,7 +788,7 @@ const DashboardScreen = ({ navigation }: any) => {
         fetchRegisters();
       } else {
         setRegisters([]);
-        retryTimeout = setTimeout(tryFetchRegisters, 500); // retry after 500ms
+        retryTimeout = setTimeout(tryFetchRegisters, 500);
       }
     };
     tryFetchRegisters();
@@ -1117,31 +1051,25 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  // Helper function to load essential data from server
   const loadEssentialDataFromServer = async (sessionId: string, register: any, isNewSession: boolean = true) => {
     console.log(`🔄 Loading ${isNewSession ? 'fresh' : 'missing'} data from server...`);
     
     try {
-      // Always sync products and categories
       setLoadingMessage('Syncing products and categories...');
       console.log('📦 Syncing products and categories...');
       await syncProductsAndCategories();
 
-      // Always load payment methods for the session
       setLoadingMessage('Loading payment methods...');
       console.log('💳 Loading payment methods...');
       const sessionIdNum = parseInt(sessionId, 10);
       const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
       console.log(`✅ Loaded ${paymentMethods.length} payment methods`);
 
-      // Load config orders
       setLoadingMessage('Loading POS config orders...');
       console.log('📋 Loading POS config orders...');
       const orderService = OrderService.getInstance();
       const configOrders = await orderService.loadConfigOrders(register.id);
       console.log(`✅ Loaded ${configOrders.length} orders for config ${register.id}`);
-
-      // Load additional data
       setLoadingMessage('Loading additional data...');
       console.log('🎁 Loading free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
@@ -1166,7 +1094,6 @@ const DashboardScreen = ({ navigation }: any) => {
       return;
     }
 
-    // Show route confirmation for continue button too
     const routeDisplayName = savedSession.register.session_route_id && Array.isArray(savedSession.register.session_route_id) && savedSession.register.session_route_id.length > 1
       ? savedSession.register.session_route_id[1]
       : 'No Route Assigned';
@@ -1212,14 +1139,12 @@ const DashboardScreen = ({ navigation }: any) => {
         registerId: savedSession.register?.id
       });
 
-      // Quick check: Do we have basic data locally?
       const hasLocalData = await DataAvailabilityService.hasMinimumData();
       
       if (hasLocalData) {
         console.log('✅ CONTINUE: Local data available - ensuring payment methods are loaded');
         setLoadingMessage('Verifying payment methods...');
         
-        // 🔧 CRITICAL FIX: Always ensure payment methods are loaded even with local data
         try {
           const sessionIdNum = parseInt(savedSession.sessionId, 10);
           const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
@@ -1230,7 +1155,6 @@ const DashboardScreen = ({ navigation }: any) => {
         
         setLoadingMessage('Opening POS...');
         
-        // Navigate directly to ProductScreen
         navigation.navigate('Product', {
           sessionId: savedSession.sessionId,
           register: savedSession.register,
@@ -1239,7 +1163,6 @@ const DashboardScreen = ({ navigation }: any) => {
         console.log('⚠️ CONTINUE: Missing local data - loading from server first');
         setLoadingMessage('Loading missing data...');
         
-        // Load missing data from server
         await loadEssentialDataFromServer(savedSession.sessionId, savedSession.register, false);
         
         setLoadingMessage('Opening POS...');
@@ -1265,12 +1188,12 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const getSessionStatusColor = (state?: string, duration?: number) => {
-    if (state === 'opened' && duration && duration > 3) { return '#dc3545'; } // red for long sessions
-    if (state === 'opened' && duration && duration > 1) { return '#ffc107'; } // yellow for medium sessions
-    if (state === 'opened') { return '#28a745'; } // green for normal sessions
-    if (state === 'opening_control') { return '#17a2b8'; } // blue for opening control
-    if (state === 'closing_control') { return '#6c757d'; } // gray for closing control
-    return '#6c757d'; // default gray
+    if (state === 'opened' && duration && duration > 3) { return '#dc3545'; }
+    if (state === 'opened' && duration && duration > 1) { return '#ffc107'; }
+    if (state === 'opened') { return '#28a745'; }
+    if (state === 'opening_control') { return '#17a2b8'; }
+    if (state === 'closing_control') { return '#6c757d'; }
+    return '#6c757d';
   };
 
   const getSessionStatusIcon = (state?: string) => {
@@ -1291,7 +1214,6 @@ const DashboardScreen = ({ navigation }: any) => {
       ? `Last balance: LKR ${register.last_session_closing_cash.toFixed(2)}`
       : 'No previous session';
 
-    // Get route name from session_route_id
     const routeName = register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 1
       ? register.session_route_id[1]
       : 'No Route Assigned';
@@ -1310,12 +1232,12 @@ const DashboardScreen = ({ navigation }: any) => {
     const getSessionStatusColor = () => {
       if (hasActiveSession) {
         if (register.current_session_state === 'opened') {
-          return '#28a745'; // Green for active
+          return '#28a745';
         } else if (register.current_session_state === 'opening_control') {
-          return '#ffc107'; // Yellow for opening control
+          return '#ffc107';
         }
       }
-      return '#6c757d'; // Gray for inactive
+      return '#6c757d';
     };
 
     return (
@@ -1349,7 +1271,6 @@ const DashboardScreen = ({ navigation }: any) => {
             actioning === register.id && styles.buttonLoading,
           ]}
           onPress={async () => {
-            // Show route confirmation dialog
             const routeDisplayName = register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 1
               ? register.session_route_id[1]
               : 'No Route Assigned';
@@ -1375,9 +1296,7 @@ const DashboardScreen = ({ navigation }: any) => {
                   text: 'OK - Continue',
                   style: 'default',
                   onPress: async () => {
-                    // Original button logic
                     if (hasActiveSession && register.current_session_id) {
-              // Clear blocked customers from previous session if session ID changed
               try {
                 const previousSessionId = await AsyncStorage.getItem('pos_session_id');
                 const newSessionId = register.current_session_id[0].toString();
@@ -1392,20 +1311,16 @@ const DashboardScreen = ({ navigation }: any) => {
               
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
-
-              // Store the session_route_id when continuing a session
               if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
                 await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
                 console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
 
-              // 🔧 Validate session data after storing
               await validateSessionData();
 
               try {
                 await syncProductsAndCategories();
-                
-                // 🔧 CRITICAL FIX: Load payment methods for continuing session
+            
                 console.log('💳 Loading payment methods for continuing session...');
                 const sessionIdNum = register.current_session_id[0];
                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
@@ -1417,8 +1332,7 @@ const DashboardScreen = ({ navigation }: any) => {
                 });
               } catch (syncError) {
                 console.error('Sync failed for continuing session:', syncError);
-                
-                // Even if sync fails, try to load payment methods
+              
                 try {
                   console.log('💳 Attempting to load payment methods despite sync error...');
                   const sessionIdNum = register.current_session_id[0];
@@ -1427,8 +1341,6 @@ const DashboardScreen = ({ navigation }: any) => {
                 } catch (paymentError) {
                   console.error('❌ Failed to load payment methods:', paymentError);
                 }
-                
-                // Don't block continuing session if sync fails - user can try to sync manually
                 navigation.navigate('Product', {
                   register,
                   sessionId: register.current_session_id[0],
@@ -1469,13 +1381,9 @@ const DashboardScreen = ({ navigation }: any) => {
       setLoading(true);
 
       console.log('🔄 Starting product and category sync...');
-
-      // Run operations sequentially to avoid database writer conflicts
       console.log('📦 Syncing products and categories...');
       const { products, categories, lots } = await ProductService.syncWithServer();
       console.log(`✅ Synced ${products.length} products, ${categories.length} categories, ${lots.length} lots`);
-
-      // Wait for products to complete before starting free issue data
       console.log('🎁 Syncing free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
       console.log('✅ Free issue data synced');
@@ -1484,13 +1392,12 @@ const DashboardScreen = ({ navigation }: any) => {
     } catch (e) {
       console.error('❌ Product sync failed:', e);
       Alert.alert('Sync Error', 'Failed to sync products and categories. Please check your internet connection and try again.');
-      throw e; // Re-throw to prevent navigation if sync fails
+      throw e;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // 🆕 Test function for new order reference format
   const testOrderReference = async () => {
     try {
       const sessionInfo = await AsyncStorage.getItem('session_id');
@@ -1501,10 +1408,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
       console.log('🔢 Testing order reference generation...');
 
-      // Generate a test reference
       const newReference = await OrderReferenceService.generateOrderReference(sessionId, configId);
-
-      // Get current stats
       const referenceStats = await OrderReferenceService.getReferenceStats();
 
       Alert.alert(
@@ -1539,7 +1443,7 @@ const DashboardScreen = ({ navigation }: any) => {
     <OfflineWrapper 
       screenName="Dashboard" 
       requiresData={['customers', 'products', 'paymentMethods']}
-      showOfflineIndicator={false} // We handle offline indicator manually
+      showOfflineIndicator={false}
     >
       <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -1573,7 +1477,6 @@ const DashboardScreen = ({ navigation }: any) => {
           />
         }
       >
-        {/* Date and Sync Info */}
         <View style={styles.dateContainer}>
           <View style={styles.dateLeft}>
             <CalendarIcon width={24} height={24} color="#666" />
@@ -1587,8 +1490,6 @@ const DashboardScreen = ({ navigation }: any) => {
             </Text>
           )}
         </View>
-
-        {/* Stats Section */}
         <View style={styles.statsContainer}>
           <View style={styles.statsCard}>
             <Text style={styles.statsTitle}>Today's Orders</Text>
@@ -1604,7 +1505,6 @@ const DashboardScreen = ({ navigation }: any) => {
           </View>
         </View>
 
-        {/* Register Cards */}
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#875A7B" />
@@ -1626,7 +1526,6 @@ const DashboardScreen = ({ navigation }: any) => {
         )}
       </ScrollView>
 
-      {/* Opening Cash Modal */}
       <Modal
         visible={showCashModal}
         transparent={true}

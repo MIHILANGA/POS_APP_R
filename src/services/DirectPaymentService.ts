@@ -17,9 +17,9 @@ export interface DirectPaymentData {
   memo?: string;
   paymentType?: 'inbound' | 'outbound';
   partnerType?: 'customer' | 'supplier';
-  checkImage?: string; // Base64 encoded image
-  checkDate?: string; // Check date in YYYY-MM-DD format
-  checkNo?: string; // Check number
+  checkImage?: string;
+  checkDate?: string;
+  checkNo?: string;
 }
 
 export interface DirectPaymentResult {
@@ -31,14 +31,9 @@ export interface DirectPaymentResult {
 }
 
 export class DirectPaymentService {
-  /**
-   * Reduce customer outstanding balance
-   */
   static async reduceCustomerOutstanding(customerId: number, amount: number): Promise<void> {
     try {
       console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}`);
-
-      // First try to find customer in WatermelonDB (for locally created customers)
       let customerFound = false;
       try {
         await database.write(async () => {
@@ -65,7 +60,6 @@ export class DirectPaymentService {
         console.warn('Could not update in WatermelonDB:', dbError);
       }
 
-      // If not found in WatermelonDB, try AsyncStorage (for server-synced customers)
       if (!customerFound) {
         try {
           const localCustomersData = await AsyncStorage.getItem('localCustomers');
@@ -100,9 +94,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get current user ID from AsyncStorage
-   */
   private static async getCurrentUserId(): Promise<number | null> {
     try {
       const userIdStr = await AsyncStorage.getItem('user_id');
@@ -116,9 +107,7 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get session info for API calls
-   */
+
   private static async getSessionInfo(): Promise<{ serverAddress: string; session_id: string; user_id: number }> {
     const serverAddress = await AsyncStorage.getItem('server_address');
     const session_id = await AsyncStorage.getItem('session_id');
@@ -144,15 +133,9 @@ export class DirectPaymentService {
     return { serverAddress, session_id, user_id };
   }
 
-  /**
-   * Get all available journals for payment selection
-   * Filters by is_allow_for_app=True and current user in allowed_users list
-   */
   static async getAvailableJournals(): Promise<Journal[]> {
     try {
       console.log('🏦 Fetching user-specific journals...');
-      
-      // Check if we have session data for server call
       let canUseServerCall = false;
       let sessionInfo = null;
       
@@ -165,16 +148,12 @@ export class DirectPaymentService {
         canUseServerCall = false;
       }
 
-      // If we can't make server call, use local journals immediately
       if (!canUseServerCall) {
         console.log('🔄 Using local journals due to missing session data');
         return this.getLocalJournals();
       }
 
-      // Make server call with session data
       const { serverAddress, session_id, user_id } = sessionInfo!;
-
-      // Fetch journals with user filtering from Odoo
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -184,8 +163,8 @@ export class DirectPaymentService {
           args: [
             [
               ['is_allow_for_app', '=', true],
-              ['allowed_users', 'in', [user_id]], // Filter by current user in allowed_users
-              ['type', 'in', ['cash', 'bank']], // Only cash and bank journals
+              ['allowed_users', 'in', [user_id]],
+              ['type', 'in', ['cash', 'bank']],
             ],
             ['id', 'name', 'code', 'type', 'is_allow_for_app', 'allowed_users']
           ],
@@ -208,7 +187,6 @@ export class DirectPaymentService {
       
       if (data.error) {
         console.error('❌ Error fetching user journals:', data.error);
-        // Fallback to local journals if server call fails
         return this.getLocalJournals();
       }
 
@@ -222,14 +200,13 @@ export class DirectPaymentService {
         allowedUsers: j.allowed_users?.length || 0,
       })));
 
-      // Convert server journals to local Journal objects (simplified)
       const convertedJournals: Journal[] = serverJournals.map((j: any) => ({
         id: `journal_${j.id}`,
         odooId: j.id,
         name: j.name,
         code: j.code || '',
         type: j.type,
-        isAllowForApp: true, // Already filtered by this
+        isAllowForApp: true,
         isActive: true,
         isPosJournal: j.type === 'cash' || j.type === 'bank',
       } as Journal));
@@ -239,8 +216,6 @@ export class DirectPaymentService {
         console.warn(`   1. User ID ${user_id} is in allowed_users list of journals`);
         console.warn('   2. Journals have is_allow_for_app=True');
         console.warn('   3. Journals are of type cash or bank');
-        
-        // If no server journals, try local as final fallback
         console.log('🔄 No server journals found, trying local fallback...');
         return this.getLocalJournals();
       }
@@ -253,15 +228,9 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Fallback method to get local journals (existing logic)
-   */
   private static async getLocalJournals(): Promise<Journal[]> {
     try {
-      // Get all active journals from local database
       const journals = await PaymentRepository.getActiveJournals();
-
-      // Filter for payment-relevant journal types
       const paymentJournals = journals.filter(
         journal =>
           journal.type === 'cash' ||
@@ -277,10 +246,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get all available payment methods
-   * Only returns inbound payment methods
-   */
   static async getAvailablePaymentMethods(): Promise<PaymentMethod[]> {
     try {
       const paymentMethods = await PaymentRepository.getInboundPaymentMethods();
@@ -300,9 +265,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get journal by ID for validation
-   */
   static async getJournalById(journalId: number): Promise<Journal | null> {
     try {
       return await PaymentRepository.getJournalByOdooId(journalId);
@@ -312,9 +274,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get payment method by ID for validation
-   */
   static async getPaymentMethodById(
     paymentMethodId: number,
   ): Promise<PaymentMethod | null> {
@@ -326,9 +285,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Check network connection
-   */
   private static async checkNetworkConnection(): Promise<boolean> {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -354,16 +310,11 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Create a direct payment using account.payment model
-   */
   static async createDirectPayment(
     paymentData: DirectPaymentData,
   ): Promise<DirectPaymentResult> {
     try {
       console.log('💰 Creating direct payment...', paymentData);
-
-      // Validate payment method and journal
       const paymentMethod = await PaymentRepository.getPaymentMethodByOdooId(
         paymentData.paymentMethodId,
       );
@@ -385,7 +336,6 @@ export class DirectPaymentService {
         };
       }
 
-      // Get current user info
       const userId = await AsyncStorage.getItem('user_id');
       const userName = await AsyncStorage.getItem('username');
       const companyId = await AsyncStorage.getItem('company_id');
@@ -394,22 +344,18 @@ export class DirectPaymentService {
         throw new Error('Missing user session data');
       }
 
-      // Generate reference
       const reference = `PAY/${new Date().getFullYear()}/${String(
         Date.now(),
       ).slice(-6)}`;
 
-      // 🆔 Generate unique app_payment_id for duplicate prevention in Odoo
       const appPaymentId = generateAppPaymentId(paymentData.journalId, parseInt(userId, 10));
       console.log('🆔 Generated app_payment_id:', appPaymentId);
-
-      // Create local payment record first
       const localPayment = await database.write(async () => {
         return await database.collections
           .get<CustomerPayment>('customer_payments')
           .create(payment => {
             payment.reference = reference;
-            payment.appPaymentId = appPaymentId; // 🆔 Store unique app payment ID
+            payment.appPaymentId = appPaymentId;
             payment.customerId = paymentData.customerId;
             payment.customerName = paymentData.customerName;
             payment.amount = paymentData.amount;
@@ -430,7 +376,6 @@ export class DirectPaymentService {
           });
       });
 
-      // Try to sync with Odoo if online
       const isOnline = await this.checkNetworkConnection();
       let odooId: number | undefined;
 
@@ -442,13 +387,12 @@ export class DirectPaymentService {
             paymentData,
           );
 
-          // Update local record with Odoo ID and sync status
           await database.write(async () => {
             await localPayment.update(payment => {
               payment.odooId = odooId;
               payment.isSynced = true;
               payment.needsSync = false;
-              payment.status = 'posted'; // Odoo payments are usually posted immediately
+              payment.status = 'posted';
             });
           });
 
@@ -467,18 +411,16 @@ export class DirectPaymentService {
             paymentReference: reference,
             stack: syncError instanceof Error ? syncError.stack : undefined,
           });
-          // Keep as unsynced, will be synced later
+
         }
       }
 
-      // Reduce customer outstanding balance after successful payment creation
       try {
         console.log(`💰 Reducing customer ${paymentData.customerId} outstanding by ${paymentData.amount}`);
         await this.reduceCustomerOutstanding(paymentData.customerId, paymentData.amount);
         console.log('✅ Customer outstanding balance updated successfully');
       } catch (outstandingError) {
         console.warn('⚠️ Failed to update customer outstanding balance:', outstandingError);
-        // Don't fail the payment creation if outstanding update fails
       }
 
       return {
@@ -497,9 +439,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Sync payment to Odoo using account.payment model
-   */
   private static async syncPaymentToOdoo(
     payment: CustomerPayment,
     journal: any,
@@ -520,21 +459,20 @@ export class DirectPaymentService {
         journalId: paymentData.journalId,
       });
 
-      // Prepare payment data for Odoo account.payment model
       const odooPaymentData: any = {
-        name: payment.reference, // Payslip reference in the name field
-        app_payment_id: payment.appPaymentId, // 🆔 Unique ID for duplicate prevention
+        name: payment.reference,
+        app_payment_id: payment.appPaymentId,
         partner_id: paymentData.customerId,
         amount: paymentData.amount,
         payment_type: paymentData.paymentType || 'inbound',
         partner_type: paymentData.partnerType || 'customer',
         journal_id: paymentData.journalId,
         payment_method_line_id: paymentData.paymentMethodId,
-        memo: paymentData.memo || payment.reference, // Use 'memo' field for payment reference/notes
-        date: new Date().toISOString().split('T')[0], // Payment date - always current date
-        check_image: paymentData.checkImage || false, // Add image data if available
-        check_no: paymentData.checkNo || false, // Add check number if available
-        check_date: paymentData.checkDate || false, // Check date - separate field for check date
+        memo: paymentData.memo || payment.reference,
+        date: new Date().toISOString().split('T')[0],
+        check_image: paymentData.checkImage || false,
+        check_no: paymentData.checkNo || false,
+        check_date: paymentData.checkDate || false,
       };
 
       console.log('📤 Syncing payment to Odoo:', {
@@ -580,7 +518,6 @@ export class DirectPaymentService {
           response: data,
         });
         
-        // Extract more detailed error information
         let errorMessage = 'Odoo API error';
         if (data.error.message) {
           errorMessage = data.error.message;
@@ -601,7 +538,6 @@ export class DirectPaymentService {
       const paymentId = data.result;
       console.log('✅ Payment created in Odoo with ID:', paymentId);
 
-      // Post the payment (confirm it)
       try {
         await this.postPaymentInOdoo(paymentId);
         console.log('✅ Payment posted successfully in Odoo:', paymentId);
@@ -610,8 +546,6 @@ export class DirectPaymentService {
           paymentId,
           error: postError instanceof Error ? postError.message : postError,
         });
-        // Don't throw error here - payment was created successfully
-        // The posting failure can be handled separately if needed
       }
 
       return paymentId;
@@ -624,10 +558,6 @@ export class DirectPaymentService {
       throw error;
     }
   }
-
-  /**
-   * Post (confirm) payment in Odoo
-   */
   private static async postPaymentInOdoo(paymentId: number): Promise<void> {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -675,7 +605,6 @@ export class DirectPaymentService {
           response: data,
         });
         
-        // Extract detailed error information
         let errorMessage = 'Failed to post payment';
         if (data.error.message) {
           errorMessage = data.error.message;
@@ -695,17 +624,10 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get available journals for payments (alias for getAvailableJournals)
-   */
   static async getPaymentJournals(): Promise<Journal[]> {
     return await this.getAvailableJournals();
   }
 
-  /**
-   * Get payment methods for a specific journal
-   * Only returns inbound payment methods
-   */
   static async getPaymentMethodsForJournal(
     journalId: number,
   ): Promise<PaymentMethod[]> {
@@ -727,9 +649,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Sync all unsynced payments to Odoo
-   */
   static async syncUnsyncedPayments(): Promise<number> {
     try {
       console.log('🔄 Syncing unsynced payments...');
@@ -748,13 +667,10 @@ export class DirectPaymentService {
 
       for (const payment of unsyncedPayments) {
         try {
-          // Skip if already synced (prevent duplication)
           if (payment.odooId && payment.isSynced) {
             console.log(`⏭️ Skipping already synced payment ${payment.reference} (Odoo ID: ${payment.odooId})`);
             continue;
           }
-
-          // Get journal for this payment
           const paymentMethod =
             await PaymentRepository.getPaymentMethodByOdooId(
               payment.paymentMethodId,
@@ -772,7 +688,6 @@ export class DirectPaymentService {
             continue;
           }
 
-          // Prepare payment data with ALL fields including check details
           const paymentData: DirectPaymentData = {
             customerId: payment.customerId,
             customerName: payment.customerName,
@@ -791,14 +706,12 @@ export class DirectPaymentService {
             checkNo: paymentData.checkNo,
           });
 
-          // Sync to Odoo
           const odooId = await this.syncPaymentToOdoo(
             payment,
             journal,
             paymentData,
           );
 
-          // Update local record
           await database.write(async () => {
             await payment.update(record => {
               record.odooId = odooId;
@@ -815,19 +728,16 @@ export class DirectPaymentService {
             `❌ Failed to sync payment ${payment.reference}:`,
             error,
           );
-          
-          // Log detailed error information
+
           if (error instanceof Error) {
             console.error('Error details:', {
               name: error.name,
               message: error.message,
-              stack: error.stack?.substring(0, 500), // Limit stack trace length
+              stack: error.stack?.substring(0, 500),
             });
           } else {
             console.error('Non-Error object thrown:', error);
           }
-          
-          // Continue with next payment rather than failing the entire sync
         }
       }
 
@@ -840,10 +750,6 @@ export class DirectPaymentService {
       return 0;
     }
   }
-
-  /**
-   * Get payment by ID
-   */
   static async getPaymentById(
     paymentId: string,
   ): Promise<CustomerPayment | null> {
@@ -857,9 +763,6 @@ export class DirectPaymentService {
     }
   }
 
-  /**
-   * Get all payments
-   */
   static async getAllPayments(): Promise<CustomerPayment[]> {
     try {
       return await database.collections
@@ -871,10 +774,6 @@ export class DirectPaymentService {
       return [];
     }
   }
-
-  /**
-   * Get unsynced payments count
-   */
   static async getUnsyncedPaymentsCount(): Promise<number> {
     try {
       const unsynced = await database.collections

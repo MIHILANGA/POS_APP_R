@@ -55,34 +55,24 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [paymentLines, setPaymentLines] = useState<any[]>([]);
     const [isOnline, setIsOnline] = useState(false);
     const receiptRef = useRef<View>(null);
-
-    // 🖨️ Bluetooth Printer States
     const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
     const [showPrinterModal, setShowPrinterModal] = useState(false);
     const [scanningPrinters, setScanningPrinters] = useState(false);
     const [connectingPrinter, setConnectingPrinter] = useState(false);
     const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
     
-    // Get safe area insets
     const insets = useSafeAreaInsets();
 
-    // Load complete order data including lines
     useEffect(() => {
-        // Fetch complete order details from server
         const fetchOrderDetails = async (orderId: number) => {
             try {
                 const networkService = NetworkService.getInstance();
-
-                // Check if connected to server
                 if (!(await networkService.isConnected())) {
                     throw new Error('No internet connection');
                 }
-
-                // Get session info
                 const sessionInfo = await (networkService as any).getSessionInfo();
                 const { serverAddress, session_id } = sessionInfo;
 
-                // Create payload to fetch order with lines
                 const payload = {
                     jsonrpc: '2.0',
                     method: 'call',
@@ -118,7 +108,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                 const orderData = data.result[0];
 
-                // Fetch user/cashier phone number if user_id exists
                 let userPhone = null;
                 if (orderData.user_id || orderData.create_uid) {
                     try {
@@ -160,10 +149,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     }
                 }
 
-                // Store phone in order data
                 orderData.cashier_phone = userPhone;
 
-                // If order has lines, fetch line details
                 let fetchedOrderLines = [];
                 if (orderData.lines && orderData.lines.length > 0) {
                     console.log('🔍 Attempting to fetch line details for IDs:', orderData.lines);
@@ -204,7 +191,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                     if (lineData.error) {
                         console.error('❌ Error fetching lines:', lineData.error);
-                        // Try alternative method - search_read instead of read
                         console.log('🔄 Trying search_read method for lines...');
 
                         const alternativePayload = {
@@ -253,7 +239,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     if (fetchedOrderLines.length === 0) {
                         console.warn('⚠️ Still no lines found. Trying to fetch by order_id...');
 
-                        // Try fetching by order_id as last resort
                         const orderIdPayload = {
                             jsonrpc: '2.0',
                             method: 'call',
@@ -295,7 +280,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     }
                 }
 
-                // Fetch payment details for this order
                 let paymentData = [];
                 const paymentSearchPayload = {
                     jsonrpc: '2.0',
@@ -341,17 +325,15 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             try {
                 setLoading(true);
 
-                // Check network status first
                 const networkService = NetworkService.getInstance();
                 const networkStatus = await networkService.isConnected();
                 setIsOnline(networkStatus);
                 console.log('📶 Network status:', networkStatus ? 'Online' : 'Offline');
 
-                // Load company data
                 const company = await CompanyService.getCompanyForReceipt();
                 setCompanyData(company);
 
-                // Try to fetch detailed order lines from server
+
                 let lines = [];
                 let payments = [];
 
@@ -360,13 +342,10 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                     console.log('🔍 Server response:', JSON.stringify(serverData, null, 2));
 
-                    // Store the fetched order data
                     setFetchedOrderData(serverData.order);
 
-                    // Handle order lines
                     if (serverData.lines && serverData.lines.length > 0) {
                         lines = await Promise.all(serverData.lines.map(async (line: any) => {
-                            // Fetch actual lot numbers using offline-friendly method
                             let actualLotNumbers: string[] = [];
                             if (line.pack_lot_ids && line.pack_lot_ids.length > 0) {
                                 actualLotNumbers = await getLotNumbersOfflineFriendly(line.pack_lot_ids, line.id);
@@ -379,7 +358,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 price: line.price_unit || 0,
                                 total: line.price_subtotal_incl || line.price_subtotal || 0,
                                 lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : null,
-                                has_lot: actualLotNumbers.length > 0, // Only show has_lot if we actually have lot numbers to display
+                                has_lot: actualLotNumbers.length > 0,
                                 discount: line.discount || 0,
                                 product_uom: Array.isArray(line.product_uom_id) ? line.product_uom_id[1] : 'Units',
                                 order_id: line.order_id,
@@ -392,7 +371,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         console.log('✅ Fetched order lines from server:', lines.length, 'lines with lots:', lines.filter((l: any) => l.has_lot).length);
                         console.log('📦 Mapped lines:', JSON.stringify(lines, null, 2));
 
-                        // Store complete order data in WatermelonDB for future access
                         try {
                             const fetchedOrder = serverData.order;
                             await OrderRepository.saveOrderWithDetails({
@@ -408,7 +386,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 amount_paid: fetchedOrder.amount_paid || fetchedOrder.amount_total,
                                 amount_return: fetchedOrder.amount_return || 0,
                                 state: fetchedOrder.state,
-                                company_id: 1, // Default company ID
+                                company_id: 1,
                                 date_order: new Date(fetchedOrder.date_order),
                                 sequence_number: 1,
                                 orderLines: serverData.lines.map((line: any) => ({
@@ -437,29 +415,26 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     amount: payment.amount || 0,
                                     payment_date: payment.payment_date || new Date().toISOString(),
                                     payment_status: payment.payment_status || 'paid',
-                                    journal_id: 1, // Default journal ID
+                                    journal_id: 1,
                                 })),
                             });
                             console.log('💾 Saved order data to WatermelonDB');
                         } catch (dbError) {
                             console.warn('⚠️ Failed to save to WatermelonDB:', dbError);
-                            // Continue without failing the display
                         }
                     } else {
                         console.warn('⚠️ No lines received from server, serverData.lines:', serverData.lines);
 
-                        // If order has line IDs but no line data fetched, log for debugging
                         if (order.lines && Array.isArray(order.lines) && order.lines.length > 0) {
                             console.warn('📋 Order has line IDs but server fetch failed to get line details:', order.lines);
                         }
                     }
 
-                    // Handle payment lines - update the order with server payment data
                     if (serverData.payments && serverData.payments.length > 0) {
                         payments = serverData.payments.map((payment: any) => ({
                             id: payment.id,
                             methodName: payment.payment_method_id?.[1] || payment.payment_method_id || 'Unknown Method',
-                            methodType: 'server_payment', // Mark as server payment
+                            methodType: 'server_payment',
                             amount: payment.amount || 0,
                             payment_date: payment.payment_date,
                             payment_status: payment.payment_status,
@@ -468,20 +443,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 } catch (serverError) {
                     console.warn('❌ Could not fetch from server, checking WatermelonDB first:', serverError);
 
-                    // Try to get data from WatermelonDB first
                     try {
                         const dbOrderData = await OrderRepository.getOrderByOdooId(order.id);
                         if (dbOrderData) {
                             console.log('📱 Found order data in WatermelonDB');
 
                             lines = dbOrderData.orderLines.map((line: any) => {
-                                // Try to parse actual lot numbers from stored pack_lot_ids
                                 let actualLotNumbers = [];
                                 if (line.packLotIds) {
                                     try {
                                         const packLotIds = typeof line.packLotIds === 'string' ? JSON.parse(line.packLotIds) : line.packLotIds;
                                         if (Array.isArray(packLotIds) && packLotIds.length > 0) {
-                                            // If lot names are stored in the array, extract them
                                             actualLotNumbers = packLotIds.map((lot: any) => {
                                                 if (typeof lot === 'object' && lot.lot_name) {
                                                     return lot.lot_name;
@@ -503,7 +475,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : line.lotName,
                                     has_lot: line.hasLot || actualLotNumbers.length > 0,
                                     discount: line.discount,
-                                    product_uom: 'Units', // Could be enhanced to get from product_uom_id
+                                    product_uom: 'Units',
                                     actual_lot_numbers: actualLotNumbers,
                                 };
                             });
@@ -525,7 +497,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     } catch (dbError) {
                         console.log('📋 Local order data:', JSON.stringify(order, null, 2));
 
-                        // Fallback to local order data
                         if (order.lines && Array.isArray(order.lines) && order.lines.length > 0) {
                             console.log('🔄 Processing local order lines:', order.lines.length);
                             lines = order.lines.map((line: any, index: number) => {
@@ -534,7 +505,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 if (Array.isArray(line)) {
                                     const lineData = line[2] || {};
                                     
-                                    // Extract lot numbers if available
                                     let actualLotNumbers = [];
                                     if (lineData.pack_lot_ids && Array.isArray(lineData.pack_lot_ids)) {
                                         actualLotNumbers = lineData.pack_lot_ids.map((lot: any) => {
@@ -561,7 +531,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                         actual_lot_numbers: actualLotNumbers,
                                     };
                                 } else {
-                                    // Extract lot numbers if available
                                     let actualLotNumbers = [];
                                     if (line.pack_lot_ids && Array.isArray(line.pack_lot_ids)) {
                                         actualLotNumbers = line.pack_lot_ids.map((lot: any) => {
@@ -594,7 +563,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             console.warn('⚠️ No local order lines found, order.lines:', order.lines);
                         }
 
-                        // Fallback to local payment data if available
                         if (order.payment_ids && Array.isArray(order.payment_ids) && order.payment_ids.length > 0) {
                             payments = order.payment_ids.map((payment: any, index: number) => {
                                 if (Array.isArray(payment)) {
@@ -618,7 +586,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     }
                 }
 
-                // If still no lines, create a default item only as absolute last resort
                 if (lines.length === 0) {
                     console.warn('🚨 ABSOLUTE FALLBACK: No lines found anywhere, creating default line. Order data:', {
                         id: order.id,
@@ -648,7 +615,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     console.log('✅ Final order lines to display:', lines.length, 'lines');
                 }
 
-                // If still no payments, create a default payment
                 if (payments.length === 0) {
                     payments = [{
                         methodName: 'Payment',
@@ -662,7 +628,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             } catch (error) {
                 console.error('❌ Error loading order data:', error);
-                // Use fallback company data
                 setCompanyData({
                     name: 'Your Company Name',
                     address: ['Your Company Address'],
@@ -674,7 +639,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     currencySymbol: 'LKR',
                 });
 
-                // Fallback order lines
                 setOrderLines([{
                     id: 1,
                     name: 'Order Items',
@@ -700,19 +664,16 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         loadOrderData();
     }, [order]);
 
-    // 🖨️ Load printer status on mount
     useEffect(() => {
         loadPrinterStatus();
     }, []);
 
-    // 🖨️ Load printer status
     const loadPrinterStatus = async () => {
         try {
             const status = await bluetoothPrinterService.getPrinterStatus();
             setPrinterStatus(status);
             console.log('🖨️ Printer status loaded:', status);
-            
-            // Try to auto-connect if not connected
+
             if (!status.isConnected) {
                 console.log('🔄 Attempting auto-connect to saved printer...');
                 await bluetoothPrinterService.autoConnect();
@@ -727,7 +688,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-    // 🖨️ Bluetooth Printer Handlers
     const handleScanPrinters = async () => {
         try {
             setScanningPrinters(true);
@@ -797,7 +757,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-    // 🖨️ Bluetooth Print Handler
     const handleBluetoothPrint = async () => {
         setPrinting(true);
         try {
@@ -814,23 +773,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
             console.log('🖨️ Printing receipt via Bluetooth...');
             
-            // Calculate subtotal (total before any discounts)
             const subtotal = orderLines.reduce((sum, item) => sum + item.total, 0);
-            
-            // Get cashier phone if available
             const cashierPhone = fetchedOrderData?.cashier_phone || undefined;
             
-            // Get customer info
             const customerName = order.partner_id && Array.isArray(order.partner_id)
                 ? order.partner_id[1]
                 : undefined;
             
-            // Calculate today's outstanding from credit payments
             const todayOutstanding = paymentLines
                 .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
                 .reduce((sum, payment) => sum + payment.amount, 0);
             
-            // Prepare order data for Bluetooth printing - matches new template
             const receiptData = {
                 companyName: companyData?.name || 'Malindu Dairy (Pvt) Ltd',
                 companyAddress: companyData?.address 
@@ -847,7 +800,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 cashierPhone: cashierPhone,
                 customerName: customerName,
                 items: orderLines.map(item => {
-                    // Calculate price before discount if discount exists
                     const hasDiscount = item.discount && item.discount > 0;
                     const priceBeforeDiscount = hasDiscount 
                         ? item.price / (1 - item.discount / 100)
@@ -865,13 +817,13 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     };
                 }),
                 subtotal: subtotal,
-                customerDiscount: 0, // Not available in reprint context
+                customerDiscount: 0,
                 customerDiscountPercentage: 0,
-                billDiscount: 0, // Not available in reprint context
+                billDiscount: 0,
                 billDiscountPercentage: 0,
                 total: order.amount_total,
                 todayOutstanding: todayOutstanding > 0 ? todayOutstanding : undefined,
-                previousOutstanding: undefined, // Not available in reprint context
+                previousOutstanding: undefined,
                 payments: paymentLines.map(payment => ({
                     methodName: payment.methodName,
                     amount: payment.amount,
@@ -890,12 +842,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-// Unified Print Function - Uses existing receipt design
     const handlePrint = async () => {
         setPrinting(true);
         try {
-            // TODO: Bluetooth printer support - BluetoothPrinterService not yet implemented
-            // For now, always use HTML print dialog
             const htmlContent = generateReceiptHTML();
             await RNPrint.print({
                 html: htmlContent,
@@ -913,7 +862,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-    // Generate HTML receipt content (without lot numbers for print)
     const generateReceiptHTML = () => {
         const items = orderLines.map(item => `
             <div style="margin-bottom: 12px;">
@@ -1144,8 +1092,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 quality: 1,
             });
 
-            // Here you can implement sharing logic with the uri
-            // For example, using React Native Share or similar
             console.log('Receipt captured:', uri);
             Alert.alert('Success', 'Receipt image captured successfully');
         } catch (error) {
@@ -1161,7 +1107,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
 
         setSending(true);
-        // Simulate email sending
         setTimeout(() => {
             setSending(false);
             Alert.alert('Success', `Receipt sent to ${email}`);
@@ -1174,11 +1119,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     };
 
     const formatDate = (dateString: string): string => {
-        // Use Sri Lankan timezone formatting
         return formatSriLankanDateTime(dateString);
     };
 
-    // Helper function to get lot numbers offline-friendly
     const getLotNumbersOfflineFriendly = async (packLotIds: any[], orderLineId: number): Promise<string[]> => {
         const lotNumbers: string[] = [];
 
@@ -1187,7 +1130,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }
 
         try {
-            // First check if we're online
             const networkService = NetworkService.getInstance();
             if (await networkService.isConnected()) {
                 try {
@@ -1229,17 +1171,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
             }
 
-            // When offline, only show lot numbers if they are already embedded in the pack_lot_ids as objects with lot_name
             console.log(`📦 Offline mode: Checking for embedded lot names in pack_lot_ids for line ${orderLineId}`);
             
             for (const lotId of packLotIds) {
                 if (typeof lotId === 'object' && lotId.lot_name && typeof lotId.lot_name === 'string' && lotId.lot_name.trim().length > 0) {
-                    // Only accept actual lot names that don't look like dummy data
                     if (!lotId.lot_name.match(/^LOT-\d+$/i) && !lotId.lot_name.match(/^Unknown/i)) {
                         lotNumbers.push(lotId.lot_name.trim());
                     }
                 }
-                // Don't add dummy lot numbers for IDs or strings when offline
             }
 
             if (lotNumbers.length > 0) {
@@ -1255,20 +1194,16 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return lotNumbers;
     };
 
-    // Helper function to clean product name - minimal cleaning to preserve full names
     const cleanProductName = (productName: string): string => {
         if (!productName || typeof productName !== 'string') {
             return 'Unknown Product';
         }
-
-        // Only remove obvious reference patterns at the very beginning if they look like codes
-        // Keep the full product name intact for better readability
+  
         let cleaned = productName
-            .replace(/^\[[\w\d\-_]{3,}\]\s*/i, '') // Remove [REF123] only if 3+ chars at start
-            .replace(/^\([\w\d\-_]{3,}\)\s*/i, '') // Remove (REF123) only if 3+ chars at start
+            .replace(/^\[[\w\d\-_]{3,}\]\s*/i, '')
+            .replace(/^\([\w\d\-_]{3,}\)\s*/i, '')
             .trim();
 
-        // If the cleaning removed everything or made it too short, return the original
         if (!cleaned || cleaned.length < 3) {
             return productName.trim();
         }
@@ -1299,7 +1234,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 backgroundColor="#fff" 
                 translucent={false}
             />
-            {/* Header */}
             <View style={[styles.header, {
                 paddingTop: Math.max(insets.top, 15),
             }]}>
@@ -1338,7 +1272,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
 
             <ScrollView style={styles.receiptContainer} showsVerticalScrollIndicator={false}>
-                {/* Order Details Summary */}
                 <View style={styles.orderSummary}>
                     <Text style={styles.summaryTitle}>Order Details</Text>
                     <View style={styles.summaryRow}>
@@ -1370,11 +1303,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         </View>
                     )}
                 </View>
-
-                {/* Receipt Container */}
                 <View style={styles.receiptWrapper}>
                     <View ref={receiptRef} style={styles.receipt}>
-                        {/* Company Logo and Header */}
                         <View style={styles.receiptHeader}>
                             {companyData?.logo ? (
                                 <View style={styles.logoContainer}>
@@ -1409,10 +1339,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             {companyData?.website && <Text style={styles.companyDetails}>{companyData.website}</Text>}
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.divider} />
 
-                        {/* Sales Officer */}
                         <View style={styles.infoRow}>
                             <Text style={styles.infoLabel}>Sales officer</Text>
                             <Text style={styles.infoValue}>
@@ -1422,7 +1350,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </Text>
                         </View>
 
-                        {/* Sales Officer Phone */}
                         {fetchedOrderData?.cashier_phone && (
                             <View style={styles.infoRow}>
                                 <Text style={styles.infoLabel}>Phone</Text>
@@ -1430,7 +1357,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </View>
                         )}
 
-                        {/* Customer Info */}
                         {order.partner_id && Array.isArray(order.partner_id) ? (
                             <View style={styles.infoRow}>
                                 <Text style={styles.infoLabel}>Customer</Text>
@@ -1443,10 +1369,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </View>
                         )}
 
-                        {/* Divider */}
                         <View style={styles.divider} />
 
-                        {/* Order Reference and Date */}
                         <View style={styles.orderDetailsSection}>
                             <Text style={styles.orderRef}>{order.pos_reference || order.name || 'N/A'}</Text>
                             <Text style={styles.orderDate}>
@@ -1454,20 +1378,15 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </Text>
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.divider} />
 
-                        {/* Order Items */}
                         <View style={styles.itemsSection}>
                             {orderLines.map((item, index) => (
                                 <View key={index} style={styles.itemContainer}>
-                                    {/* Product Name */}
                                     <View style={styles.itemRow}>
                                         <Text style={styles.productName}>{item.name}</Text>
                                         <Text style={styles.itemPrice}>{formatCurrency(item.total)}</Text>
                                     </View>
-
-                                    {/* Quantity and Unit Price */}
                                     <View style={styles.itemSubRow}>
                                         <Text style={styles.itemDetails}>
                                             {item.quantity.toFixed(2)} {item.product_uom || 'Units'} × {formatCurrency(item.price)} / {item.product_uom || 'Units'}
@@ -1479,7 +1398,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                         )}
                                     </View>
 
-                                    {/* Lot Information if available - Only shown on screen when online, not in print */}
                                     {isOnline && item.lot_name && (
                                         <View style={styles.itemSubRow}>
                                             <Text style={styles.lotInfo}>
@@ -1493,10 +1411,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             ))}
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.divider} />
-
-                        {/* Total Section */}
                         <View style={styles.totalSection}>
                             <View style={styles.totalRow}>
                                 <Text style={styles.totalLabel}>TOTAL</Text>
@@ -1504,13 +1419,11 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </View>
                         </View>
 
-                        {/* Double line for emphasis */}
                         <View style={styles.doubleDivider}>
                             <View style={styles.divider} />
                             <View style={styles.dividerSpaced} />
                         </View>
 
-                        {/* Payment Details */}
                         <View style={styles.paymentSection}>
                             <Text style={styles.paymentTitle}>Paid With</Text>
                             {paymentLines.map((payment, index) => (
@@ -1521,10 +1434,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             ))}
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.divider} />
 
-                        {/* Footer */}
                         <View style={styles.footer}>
                             <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
                             <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
@@ -1534,14 +1445,12 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             <Text style={styles.footerText}>Status: {order.state.toUpperCase()}</Text>
                         </View>
 
-                        {/* Divider */}
                         <View style={styles.centerDivider}>
                             <View style={styles.subDivider} />
                         </View>
                     </View>
                 </View>
 
-                {/* Email Section */}
                 <View style={styles.emailSection}>
                     <Text style={styles.emailTitle}>Send Receipt via Email</Text>
                     <View style={styles.emailInputContainer}>
@@ -1569,7 +1478,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 </View>
             </ScrollView>
 
-            {/* 🖨️ Bluetooth Printer Settings Modal */}
             {showPrinterModal && (
                 <View style={styles.printerModalOverlay}>
                     <View style={styles.printerModal}>
@@ -1580,7 +1488,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             </TouchableOpacity>
                         </View>
 
-                        {/* Current Printer Status */}
                         <View style={styles.printerStatusSection}>
                             <Text style={styles.printerSectionTitle}>Current Status</Text>
                             {printerStatus.isConnected ? (
@@ -1607,7 +1514,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             )}
                         </View>
 
-                        {/* Available Printers */}
                         <View style={styles.availablePrintersSection}>
                             <View style={styles.printerSectionHeader}>
                                 <Text style={styles.printerSectionTitle}>Available Devices</Text>
@@ -1653,7 +1559,6 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 </View>
             )}
 
-            {/* Action Buttons */}
             <View style={[styles.actionBar, {
                 paddingBottom: Math.max(insets.bottom, 20),
             }]}>
@@ -2042,7 +1947,6 @@ const styles = StyleSheet.create({
         textAlign: 'right',
     },
     
-    // 🖨️ Bluetooth Printer Modal Styles
     printerModalOverlay: {
         position: 'absolute',
         top: 0,

@@ -1,21 +1,17 @@
-// Test script to verify refund quantity handling
+
 console.log('🧪 Testing refund quantity handling...');
 
-// Simulate the safeDecimal function with the fix
 const safeDecimal = (value, precision = 2, max = 999999.99) => {
   if (value == null || isNaN(value) || !isFinite(value)) {
     return 0.00;
   }
-  
-  // CRITICAL FIX: Preserve the sign (negative values for refunds)
+
   const isNegative = value < 0;
   const absoluteValue = Math.abs(value);
-  
-  // Ensure within max range (but preserve negative sign)
+
   const safeAbsValue = Math.min(absoluteValue, max);
   const result = Math.round(safeAbsValue * Math.pow(10, precision)) / Math.pow(10, precision);
-  
-  // Restore the original sign
+
   const finalResult = isNegative ? -result : result;
   
   console.log(`🔧 safeDecimal: ${value} -> ${finalResult} (preservedSign: ${isNegative})`);
@@ -26,7 +22,6 @@ const safeQuantity = (value, precision = 3) => {
   return safeDecimal(value, precision, 9999);
 };
 
-// Test cases
 const testCases = [
   { input: -1, expected: -1, description: 'Refund quantity' },
   { input: 1, expected: 1, description: 'Regular quantity' },

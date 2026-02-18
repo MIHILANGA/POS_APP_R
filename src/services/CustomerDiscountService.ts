@@ -23,7 +23,7 @@ class CustomerDiscountService {
   private discountCache: CustomerDiscountCache = {};
   private readonly CACHE_KEY = 'customer_discount_cache';
   private readonly CACHE_EXPIRY_KEY = 'customer_discount_cache_expiry';
-  private readonly CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+  private readonly CACHE_DURATION = 24 * 60 * 60 * 1000;
 
   static getInstance(): CustomerDiscountService {
     if (!CustomerDiscountService.instance) {
@@ -32,9 +32,6 @@ class CustomerDiscountService {
     return CustomerDiscountService.instance;
   }
 
-  /**
-   * Initialize the service by loading cached discount data
-   */
   async initialize(): Promise<void> {
     try {
       await this.loadFromCache();
@@ -45,9 +42,6 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Check if session information is available
-   */
   async isSessionAvailable(): Promise<boolean> {
     try {
       await this.getSessionInfo();
@@ -58,12 +52,8 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Fetch discount rules for a specific customer from Odoo
-   */
   async fetchCustomerDiscountRules(customerId: number): Promise<CustomerDiscountRule[]> {
     try {
-      // Check if session is available first
       const sessionAvailable = await this.isSessionAvailable();
       if (!sessionAvailable) {
         console.warn('⚠️ Session not available, skipping discount rules fetch for customer:', customerId);
@@ -119,7 +109,6 @@ class CustomerDiscountService {
 
       console.log('✅ Fetched discount rules:', discountRules.length);
 
-      // Cache the rules
       this.discountCache[customerId] = discountRules;
       await this.saveToCache();
 
@@ -130,31 +119,22 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Get discount rules for a customer (from cache or server)
-   */
   async getCustomerDiscountRules(customerId: number, forceRefresh = false): Promise<CustomerDiscountRule[]> {
-    // Check cache first unless force refresh
     if (!forceRefresh && this.discountCache[customerId]) {
       console.log('📋 Using cached discount rules for customer:', customerId);
       return this.discountCache[customerId];
     }
 
-    // For offline-first app, if no cache and no session, return empty
     const sessionAvailable = await this.isSessionAvailable();
     if (!sessionAvailable) {
       console.log('� Offline mode: No discount rules available for customer:', customerId);
       return [];
     }
 
-    // Fetch from server only if online
     console.log('🔄 Fetching discount rules from server for customer:', customerId);
     return await this.fetchCustomerDiscountRules(customerId);
   }
 
-  /**
-   * Calculate discount for a customer based on bill total
-   */
   calculateDiscount(
     customerId: number,
     billTotal: number,
@@ -170,7 +150,6 @@ class CustomerDiscountService {
       };
     }
 
-    // Sort rules by required amount (descending) to find the best match
     const sortedRules = [...rules].sort((a, b) => b.required_amount - a.required_amount);
 
     let applicableRule: CustomerDiscountRule | null = null;
@@ -210,12 +189,8 @@ class CustomerDiscountService {
     };
   }
 
-  /**
-   * Batch fetch discount rules for multiple customers
-   */
   async fetchMultipleCustomerDiscountRules(customerIds: number[]): Promise<void> {
     try {
-      // Check if session is available first
       const sessionAvailable = await this.isSessionAvailable();
       if (!sessionAvailable) {
         console.warn('⚠️ Session not available, skipping batch discount rules fetch for', customerIds.length, 'customers');
@@ -274,7 +249,6 @@ class CustomerDiscountService {
 
       console.log('📊 Retrieved', allRules.length, 'discount rules from server');
 
-      // Group rules by customer
       const rulesByCustomer: CustomerDiscountCache = {};
       allRules.forEach((rule: CustomerDiscountRule) => {
         if (!rulesByCustomer[rule.partner_id]) {
@@ -283,7 +257,6 @@ class CustomerDiscountService {
         rulesByCustomer[rule.partner_id].push(rule);
       });
 
-      // Update cache
       Object.assign(this.discountCache, rulesByCustomer);
       await this.saveToCache();
 
@@ -294,12 +267,8 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Preload discount rules for all customers (for offline use)
-   */
   async preloadAllCustomerDiscountRules(): Promise<void> {
     try {
-      // Check if session is available first
       const sessionAvailable = await this.isSessionAvailable();
       if (!sessionAvailable) {
         console.warn('⚠️ Session not available, skipping discount rules preload');
@@ -310,7 +279,6 @@ class CustomerDiscountService {
 
       console.log('🔄 Preloading ALL customer discount rules for offline use...');
 
-      // Fetch all discount rules without customer filter
       const discountPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -318,10 +286,10 @@ class CustomerDiscountService {
           model: 'sales.discount.lines',
           method: 'search_read',
           args: [
-            [], // No filter - get all discount rules
+            [],
             ['id', 'discount_percentage', 'required_amount', 'formula', 'partner_id']
           ],
-          kwargs: { limit: 10000 }, // Increased limit for all rules
+          kwargs: { limit: 10000 },
         },
         id: new Date().getTime(),
       };
@@ -356,7 +324,6 @@ class CustomerDiscountService {
 
       console.log('🎯 Preloaded', allRules.length, 'total discount rules');
 
-      // Group rules by customer
       const rulesByCustomer: CustomerDiscountCache = {};
       allRules.forEach((rule: CustomerDiscountRule) => {
         if (!rulesByCustomer[rule.partner_id]) {
@@ -365,7 +332,6 @@ class CustomerDiscountService {
         rulesByCustomer[rule.partner_id].push(rule);
       });
 
-      // Replace entire cache with preloaded data
       this.discountCache = rulesByCustomer;
       await this.saveToCache();
 
@@ -373,7 +339,6 @@ class CustomerDiscountService {
       console.log('✅ Preloaded discount rules for', customersWithRules, 'customers');
       console.log('💾 Discount rules cache populated for offline use');
       
-      // Log sample of preloaded data
       if (customersWithRules > 0) {
         const sampleCustomers = Object.keys(rulesByCustomer).slice(0, 3);
         console.log('📋 Sample preloaded discount rules:');
@@ -389,9 +354,6 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Clear discount cache
-   */
   async clearCache(): Promise<void> {
     try {
       this.discountCache = {};
@@ -403,23 +365,14 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Get all cached discount rules
-   */
   getCachedDiscountRules(): CustomerDiscountCache {
     return { ...this.discountCache };
   }
 
-  /**
-   * Check if discount rules are available for a customer (offline mode)
-   */
   hasDiscountRulesForCustomer(customerId: number): boolean {
     return (this.discountCache[customerId]?.length || 0) > 0;
   }
 
-  /**
-   * Get discount statistics for monitoring
-   */
   getDiscountStatistics(): {
     totalCustomersWithRules: number;
     totalRules: number;
@@ -436,9 +389,6 @@ class CustomerDiscountService {
     };
   }
 
-  /**
-   * Load discount cache from AsyncStorage
-   */
   private async loadFromCache(): Promise<void> {
     try {
       const cacheData = await AsyncStorage.getItem(this.CACHE_KEY);
@@ -461,9 +411,6 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Save discount cache to AsyncStorage
-   */
   private async saveToCache(): Promise<void> {
     try {
       const expiry = Date.now() + this.CACHE_DURATION;
@@ -475,9 +422,6 @@ class CustomerDiscountService {
     }
   }
 
-  /**
-   * Get session information from AsyncStorage with better error handling
-   */
   private async getSessionInfo(): Promise<{
     serverAddress: string;
     session_id: string;

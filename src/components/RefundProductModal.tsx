@@ -43,14 +43,12 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Load products when modal becomes visible
   useEffect(() => {
     if (visible) {
       loadProducts();
     }
   }, [visible]);
 
-  // Filter products based on search query
   useEffect(() => {
     if (searchQuery.trim() === '') {
       setFilteredProducts(products);
@@ -68,7 +66,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
       setLoading(true);
       const allProducts = await getAllProducts();
       const productList = allProducts
-        .filter(product => product.odoo_id && product.name) // Filter out invalid products
+        .filter(product => product.odoo_id && product.name)
         .map(product => ({
           id: product.id,
           odoo_id: product.odoo_id!,
@@ -140,7 +138,6 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.backButton}>
             <ArrowLeftIcon width={24} height={24} color="#fff" />
@@ -151,7 +148,6 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
           <View style={styles.headerSpacer} />
         </View>
 
-        {/* Search Bar */}
         <View style={styles.searchContainer}>
           <View style={styles.searchBar}>
             <SearchIcon width={20} height={20} color="#666" />
@@ -165,7 +161,6 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
           </View>
         </View>
 
-        {/* Products List */}
         <View style={styles.content}>
           {loading ? (
             <View style={styles.loadingContainer}>

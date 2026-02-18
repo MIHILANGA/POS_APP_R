@@ -21,9 +21,6 @@ export interface OrderDiscountSummary {
   discountedItems: DiscountedOrderItem[];
 }
 
-/**
- * Apply discount percentage to all order items uniformly
- */
 export function applyDiscountToOrderItems(
   orderItems: any[],
   discountPercentage: number
@@ -49,9 +46,6 @@ export function applyDiscountToOrderItems(
   });
 }
 
-/**
- * Calculate total discount summary for an order
- */
 export function calculateOrderDiscountSummary(
   orderItems: any[],
   discountPercentage: number,
@@ -73,9 +67,6 @@ export function calculateOrderDiscountSummary(
   };
 }
 
-/**
- * Find the best applicable discount rule for a given bill total
- */
 export function findBestDiscountRule(
   discountRules: CustomerDiscountRule[],
   billTotal: number
@@ -84,7 +75,6 @@ export function findBestDiscountRule(
     return null;
   }
 
-  // Sort rules by required amount (descending) to find the best match
   const sortedRules = [...discountRules].sort((a, b) => b.required_amount - a.required_amount);
 
   for (const rule of sortedRules) {
@@ -98,9 +88,6 @@ export function findBestDiscountRule(
   return null;
 }
 
-/**
- * Update order items with discounted prices (for Redux store)
- */
 export function updateOrderItemsWithDiscount(
   orderItems: any[],
   discountPercentage: number
@@ -117,9 +104,8 @@ export function updateOrderItemsWithDiscount(
 
     return {
       ...item,
-      lst_price: discountedPrice, // Update the price
-      total: discountedTotal, // Update the total
-      // Store original values for reference
+      lst_price: discountedPrice,
+      total: discountedTotal, 
       _originalPrice: item._originalPrice || item.lst_price,
       _originalTotal: item._originalTotal || originalTotal,
       _discountPercentage: discountPercentage,
@@ -128,9 +114,6 @@ export function updateOrderItemsWithDiscount(
   });
 }
 
-/**
- * Restore original prices from discounted items (remove discount)
- */
 export function restoreOriginalPrices(orderItems: any[]): any[] {
   return orderItems.map(item => {
     if (item._originalPrice && item._originalTotal) {
@@ -138,7 +121,6 @@ export function restoreOriginalPrices(orderItems: any[]): any[] {
         ...item,
         lst_price: item._originalPrice,
         total: item._originalTotal,
-        // Remove discount-related fields
         _originalPrice: undefined,
         _originalTotal: undefined,
         _discountPercentage: undefined,
@@ -149,16 +131,10 @@ export function restoreOriginalPrices(orderItems: any[]): any[] {
   });
 }
 
-/**
- * Check if order items have discount applied
- */
 export function hasDiscountApplied(orderItems: any[]): boolean {
   return orderItems.some(item => item._discountPercentage && item._discountPercentage > 0);
 }
 
-/**
- * Get discount summary from order items (if discount is already applied)
- */
 export function getDiscountSummaryFromItems(orderItems: any[]): {
   discountPercentage: number;
   totalDiscountAmount: number;
@@ -182,23 +158,14 @@ export function getDiscountSummaryFromItems(orderItems: any[]): {
   };
 }
 
-/**
- * Format discount percentage for display
- */
 export function formatDiscountPercentage(percentage: number): string {
   return `${percentage.toFixed(1)}%`;
 }
 
-/**
- * Format discount amount for display
- */
 export function formatDiscountAmount(amount: number): string {
   return `LKR ${amount.toFixed(2)}`;
 }
 
-/**
- * Validate discount rules
- */
 export function validateDiscountRules(rules: CustomerDiscountRule[]): {
   isValid: boolean;
   errors: string[];
@@ -208,8 +175,6 @@ export function validateDiscountRules(rules: CustomerDiscountRule[]): {
   if (rules.length === 0) {
     return { isValid: true, errors: [] };
   }
-
-  // Check for duplicate required amounts with same formula
   const seen = new Map<string, CustomerDiscountRule>();
   for (const rule of rules) {
     const key = `${rule.required_amount}-${rule.formula}`;
@@ -221,7 +186,6 @@ export function validateDiscountRules(rules: CustomerDiscountRule[]): {
     seen.set(key, rule);
   }
 
-  // Check for invalid percentages
   for (const rule of rules) {
     if (rule.discount_percentage < 0 || rule.discount_percentage > 100) {
       errors.push(
@@ -230,7 +194,6 @@ export function validateDiscountRules(rules: CustomerDiscountRule[]): {
     }
   }
 
-  // Check for invalid amounts
   for (const rule of rules) {
     if (rule.required_amount <= 0) {
       errors.push(

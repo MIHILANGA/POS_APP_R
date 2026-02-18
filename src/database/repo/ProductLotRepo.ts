@@ -1,5 +1,5 @@
 import database from '../index';
-import ProductLot from '../models/Lot'; // Updated import path
+import ProductLot from '../models/Lot';
 
 export const createProductLot = async (data: any) => {
   return database.action(async () => {
@@ -10,7 +10,7 @@ export const createProductLot = async (data: any) => {
       lot.quantity = data.quantity;
       lot.expiration_date = data.expiration_date;
       lot.location_id = data.location_id;
-      lot.product_id = data.product_id; // Assign product_id if needed
+      lot.product_id = data.product_id;
     });
   });
 };
@@ -20,16 +20,12 @@ export const replaceAllProductLots = async (lots: any[]) => {
 
   await database.write(async () => {
     const collection = database.collections.get<ProductLot>('product_lots');
-
-    // Delete all existing lots
     const existingLots = await collection.query().fetch();
     console.log('Deleting existing lots:', existingLots.length);
 
     for (const lot of existingLots) {
       await lot.destroyPermanently();
     }
-
-    // Create new lots
     console.log('Creating new lots:', lots.length);
     for (const lotData of lots) {
       try {
@@ -108,26 +104,17 @@ export const deleteAllProductLots = async () => {
   });
 };
 
-/**
- * 🔄 Update lot quantity by lot name and product ID
- * This is used when refunds with 'finished_good' reason return items to inventory
- * @param productId - The Odoo product ID
- * @param lotName - The lot/serial number name
- * @param quantityToAdd - The quantity to add (can be positive or negative)
- * @returns Updated lot or null if not found
- */
 export const updateLotQuantityByName = async (
   productId: number,
   lotName: string,
   quantityToAdd: number,
-  productNewQty?: number, // Total product quantity after update
+  productNewQty?: number,
 ): Promise<ProductLot | null> => {
   try {
     console.log('🔄 Updating lot quantity:', { productId, lotName, quantityToAdd, productNewQty });
     
     const lotsCollection = database.collections.get<ProductLot>('product_lots');
     
-    // Find lot by product_id and name
     const lots = await lotsCollection
       .query(
         Q.where('product_id', productId),
@@ -138,8 +125,7 @@ export const updateLotQuantityByName = async (
     if (lots.length === 0) {
       console.warn('⚠️ Lot not found:', { productId, lotName });
       console.log('Creating new lot entry for refunded item...');
-      
-      // Get all existing lots for this product to calculate total
+    
       const allLots = await lotsCollection
         .query(Q.where('product_id', productId))
         .fetch();
@@ -147,11 +133,8 @@ export const updateLotQuantityByName = async (
       const existingLotsTotal = allLots.reduce((sum, lot) => sum + (lot.quantity || 0), 0);
       console.log('📊 Existing lots total for product:', { productId, existingLotsTotal, lotsCount: allLots.length });
       
-      // Calculate the correct quantity for the new lot
-      // If productNewQty is provided, use it to ensure lot total matches product quantity
       let newLotQuantity = quantityToAdd;
       if (productNewQty !== undefined) {
-        // New lot should have: productNewQty - existingLotsTotal
         newLotQuantity = productNewQty - existingLotsTotal;
         console.log('📊 Calculated new lot quantity:', {
           productNewQty,
@@ -161,10 +144,9 @@ export const updateLotQuantityByName = async (
         });
       }
       
-      // Create new lot entry if not found - must be inside database.write()
       const newLot = await database.write(async () => {
         return await lotsCollection.create((lot: ProductLot) => {
-          lot.odoo_id = Date.now(); // Temporary ID
+          lot.odoo_id = Date.now();
           lot.name = lotName;
           lot.product_id = productId;
           lot.product_name = '';
@@ -201,7 +183,6 @@ export const updateLotQuantityByName = async (
       newQty,
     });
     
-    // Update the lot quantity
     await database.write(async () => {
       await lot.update(l => {
         l.quantity = newQty;

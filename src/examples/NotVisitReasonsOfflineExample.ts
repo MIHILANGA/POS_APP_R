@@ -1,20 +1,7 @@
-/**
- * Example demonstrating the enhanced offline capabilities of NotVisitReasonsService
- * 
- * This example shows how the service handles:
- * 1. Offline submission with local storage
- * 2. Network connectivity detection
- * 3. Automatic sync with retry mechanism
- * 4. Enhanced error handling and status reporting
- */
-
 import NetInfo from '@react-native-community/netinfo';
 import NotVisitReasonsService from '../services/NotVisitReasonsService';
 
 export class NotVisitReasonsOfflineExample {
-  /**
-   * Example: Submit a not visit reason (works online and offline)
-   */
   static async exampleSubmission() {
     console.log('📝 Example: Submitting customer not visit reason...');
     
@@ -44,18 +31,12 @@ export class NotVisitReasonsOfflineExample {
     }
   }
 
-  /**
-   * Example: Check pending submissions status
-   */
   static async examplePendingStatus() {
     console.log('📋 Example: Checking pending submissions status...');
     
     try {
-      // Get simple count
       const pendingCount = await NotVisitReasonsService.getPendingCount();
       console.log(`📊 Pending submissions: ${pendingCount}`);
-
-      // Get detailed status
       const status = await NotVisitReasonsService.getPendingStatus();
       console.log('📊 Detailed status:', {
         totalPending: status.count,
@@ -78,14 +59,10 @@ export class NotVisitReasonsOfflineExample {
     }
   }
 
-  /**
-   * Example: Manual sync of pending submissions
-   */
   static async exampleManualSync() {
     console.log('🔄 Example: Manual sync of pending submissions...');
     
     try {
-      // Check network connectivity first
       const netInfo = await NetInfo.fetch();
       if (!netInfo.isConnected) {
         console.log('📴 No internet connection, cannot sync');
@@ -116,26 +93,18 @@ export class NotVisitReasonsOfflineExample {
     }
   }
 
-  /**
-   * Example: Complete workflow demonstrating offline capabilities
-   */
   static async exampleCompleteWorkflow() {
     console.log('🚀 Example: Complete offline workflow...');
     
     try {
-      // Step 1: Check initial state
       await this.examplePendingStatus();
-      
-      // Step 2: Submit a not visit reason (works online or offline)
+
       await this.exampleSubmission();
       
-      // Step 3: Check status after submission
       await this.examplePendingStatus();
       
-      // Step 4: Attempt manual sync (if online)
       await this.exampleManualSync();
       
-      // Step 5: Check final status
       await this.examplePendingStatus();
       
       console.log('✅ Complete workflow example finished');
@@ -145,13 +114,8 @@ export class NotVisitReasonsOfflineExample {
     }
   }
 
-  /**
-   * Example: Network state monitoring for UI feedback
-   */
   static setupNetworkMonitoring() {
     console.log('📡 Example: Setting up network monitoring...');
-    
-    // Subscribe to network state changes
     const unsubscribe = NetInfo.addEventListener(state => {
       console.log('📡 Network state changed:', {
         isConnected: state.isConnected,
@@ -161,8 +125,6 @@ export class NotVisitReasonsOfflineExample {
 
       if (state.isConnected && state.isInternetReachable) {
         console.log('🌐 Internet connection restored - triggering auto-sync...');
-        
-        // Automatically sync pending submissions when connection is restored
         NotVisitReasonsService.syncPendingNotVisitReasons()
           .then(result => {
             if (result.syncedCount > 0) {
@@ -177,17 +139,13 @@ export class NotVisitReasonsOfflineExample {
       }
     });
 
-    return unsubscribe; // Call this to stop monitoring
+    return unsubscribe;
   }
 
-  /**
-   * Example: Testing offline resilience
-   */
   static async exampleOfflineResilience() {
     console.log('🧪 Example: Testing offline resilience...');
     
     try {
-      // Simulate multiple submissions while potentially offline
       const submissions = [
         { customer_id: 101, reason_id: 1, additional_details: 'Customer not home' },
         { customer_id: 102, reason_id: 2, additional_details: 'Store closed early' },
@@ -208,11 +166,9 @@ export class NotVisitReasonsOfflineExample {
           message: result.message
         });
         
-        // Small delay between submissions
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
 
-      // Check final status
       const finalStatus = await NotVisitReasonsService.getPendingStatus();
       console.log('📊 Final status after resilience test:', finalStatus);
 
@@ -221,24 +177,3 @@ export class NotVisitReasonsOfflineExample {
     }
   }
 }
-
-// Usage examples:
-// 
-// // Single submission
-// NotVisitReasonsOfflineExample.exampleSubmission();
-// 
-// // Check pending status
-// NotVisitReasonsOfflineExample.examplePendingStatus();
-// 
-// // Manual sync
-// NotVisitReasonsOfflineExample.exampleManualSync();
-// 
-// // Complete workflow
-// NotVisitReasonsOfflineExample.exampleCompleteWorkflow();
-// 
-// // Network monitoring (returns unsubscribe function)
-// const unsubscribe = NotVisitReasonsOfflineExample.setupNetworkMonitoring();
-// // Later: unsubscribe();
-// 
-// // Offline resilience test
-// NotVisitReasonsOfflineExample.exampleOfflineResilience();

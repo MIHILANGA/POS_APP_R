@@ -1,8 +1,3 @@
-/**
- * Type definitions for react-native-bluetooth-escpos-printer
- * Auto-generated for Bluetooth printer integration
- */
-
 declare module 'react-native-bluetooth-escpos-printer' {
   export interface BluetoothDevice {
     name: string;

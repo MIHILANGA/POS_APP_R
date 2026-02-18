@@ -77,8 +77,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
     setLoading(true);
     try {
       console.log('🔍 Loading payments for session:', sessionId);
-
-      // Get today's start and end timestamps
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const todayStart = today.getTime();
@@ -86,8 +84,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       const todayEnd = new Date();
       todayEnd.setHours(23, 59, 59, 999);
       const todayEndTimestamp = todayEnd.getTime();
-
-      // Query orders from today's session
       const orders = await database.read(async () => {
         const ordersCollection = database.collections.get('orders');
         return await ordersCollection
@@ -110,7 +106,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         return;
       }
 
-      // Get all payment lines for these orders
       const paymentLinesCollection = database.collections.get('payment_lines');
       const allPaymentLines = await database.read(async () => {
         const lines = [];
@@ -124,8 +119,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       });
 
       console.log(`💳 Found ${allPaymentLines.length} payment lines`);
-
-      // Group payments by payment method
       const paymentMap = new Map<string, PaymentSummary>();
       let grandTotal = 0;
 
@@ -134,15 +127,11 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         const methodName = paymentData.payment_method_name || 'Unknown';
         const methodType = paymentData.payment_method_type || 'other';
         const amount = paymentData.amount || 0;
-
-        // Find the order for this payment
         const order = orders.find(o => o.id === paymentData.order_id);
         if (!order) continue;
 
         const orderData = order._raw;
         const orderReference = orderData.pos_reference || `Order-${orderData.odoo_id || orderData.sequence_number}`;
-        
-        // Get customer name from partner_id if available
         let customerName = 'Walk-in Customer';
         if (orderData.partner_id && orderData.partner_id > 0) {
           try {
@@ -183,7 +172,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         grandTotal += amount;
       }
 
-      // Convert map to sorted array (highest amount first)
       const summaries = Array.from(paymentMap.values()).sort(
         (a, b) => b.totalAmount - a.totalAmount
       );
@@ -293,7 +281,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#875A7B" />
       
-      {/* Header */}
       <View
         style={[
           styles.header,
@@ -312,7 +299,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         <View style={styles.headerRight} />
       </View>
 
-      {/* Summary Cards */}
       <View style={styles.summaryContainer}>
         <View style={styles.summaryCard}>
           <DollarSignIcon width={28} height={28} color="#875A7B" />
@@ -333,7 +319,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         </View>
       </View>
 
-      {/* Payment Methods List */}
       {paymentSummaries.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>💳</Text>

@@ -57,16 +57,14 @@ interface OrderDetails {
   paymentLines: PaymentLine[];
 }
 
-// 🔧 Updated type definition to use string for dateOrder
 type RouteOrderDetails = {
   orderId: string;
   posReference: string;
-  dateOrder: string; // 🔧 Changed from Date to string
+  dateOrder: string;
   cashierName: string;
   totalAmount: number;
   partnerId?: string | number | null;
   note?: string | null;
-  // 💰 Add discount information
   discountInfo?: {
     customerId: number;
     discountPercentage: number;
@@ -77,7 +75,6 @@ type RouteOrderDetails = {
     subtotal: number;
     total: number;
   } | null;
-  // 💰 Add manual discount (total bill discount)
   manualDiscount?: {
     type: 'percentage' | 'amount';
     percentage: number;
@@ -92,7 +89,7 @@ type RouteOrderDetails = {
     lot_id?: number | null;
     lot_name?: string | null;
     has_lot?: boolean;
-    isFreeItem?: boolean; // Add flag to track free items
+    isFreeItem?: boolean;
     pack_lot_ids?: Array<{
       lot_id: number;
       lot_name: string;
@@ -115,12 +112,10 @@ type RouteOrderDetails = {
 };
 
 const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
-  // Normalize route params to expected RouteOrderDetails shape if needed
   function normalizeOrderDetails(raw: any): RouteOrderDetails {
     if ('posReference' in raw && 'dateOrder' in raw && 'totalAmount' in raw && 'paymentDetails' in raw) {
       return raw as RouteOrderDetails;
     }
-    // Fallback for legacy/alternate shape
     return {
       orderId: raw.orderId,
       posReference: raw.orderId || 'N/A',
@@ -188,35 +183,26 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   const [offlineCustomers, setOfflineCustomers] = useState<any[]>([]);
   const [loadingOfflineCustomers, setLoadingOfflineCustomers] = useState(false);
   const [cashierPhone, setCashierPhone] = useState<string | null>(null);
-  
-  // 🖨️ Bluetooth Printer States
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
   const [printerStatus, setPrinterStatus] = useState<PrinterStatus>({ isConnected: false });
   const [scanningPrinters, setScanningPrinters] = useState(false);
   const [connectingPrinter, setConnectingPrinter] = useState(false);
   const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
-  
-  // Add user profile hook to get employee data
   const { employee, company, companyLogo, loading: profileLoading } = useUserProfile();
 
   const dispatch = useDispatch();
-
-  // Get safe area insets for proper padding
   const insets = useSafeAreaInsets();
 
-  // 🖨️ Load printer status on mount
   useEffect(() => {
     loadPrinterStatus();
   }, []);
 
-  // 🖨️ Load printer status
   const loadPrinterStatus = async () => {
     try {
       const status = await bluetoothPrinterService.getPrinterStatus();
       setPrinterStatus(status);
       
-      // Try to auto-connect if not connected
       if (!status.isConnected) {
         await bluetoothPrinterService.autoConnect();
         const newStatus = await bluetoothPrinterService.getPrinterStatus();
@@ -227,7 +213,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🖨️ Scan for Bluetooth printers
   const handleScanPrinters = async () => {
     setScanningPrinters(true);
     try {
@@ -247,7 +232,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🖨️ Connect to a printer
   const handleConnectPrinter = async (printer: BluetoothPrinter) => {
     setConnectingPrinter(true);
     try {
@@ -265,7 +249,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🖨️ Disconnect printer
   const handleDisconnectPrinter = async () => {
     try {
       await bluetoothPrinterService.disconnectPrinter();
@@ -277,7 +260,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🖨️ Test print
   const handleTestPrint = async () => {
     try {
       await bluetoothPrinterService.testPrint();
@@ -287,7 +269,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🖨️ Print via Bluetooth
   const handleBluetoothPrint = async () => {
     setBluetoothPrinting(true);
     try {
@@ -303,8 +284,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       }
 
       console.log('🖨️ Printing to Bluetooth printer...');
-
-      // Calculate outstanding amounts
       const todayOutstanding = displayData?.payments
         ?.filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
         .reduce((sum, payment) => sum + payment.amount, 0) || 0;
@@ -319,7 +298,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         payments: displayData?.payments?.map(p => ({ name: p.methodName, type: p.methodType, amount: p.amount })),
       });
 
-      // Prepare receipt data matching new template format
       const receiptData = {
         companyName: companyData?.name || 'Company Name',
         companyAddress: companyData?.address?.join(', '),
@@ -334,7 +312,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         previousOutstanding: todayOutstanding > 0 ? previousOutstanding : undefined,
         todayOutstanding: todayOutstanding > 0 ? todayOutstanding : undefined,
         items: (displayData?.items || []).map(item => {
-          // Calculate price before discount if discount exists
           const hasDiscount = (item as any).discount && (item as any).discount > 0;
           const priceBeforeDiscount = hasDiscount 
             ? item.price / (1 - (item as any).discount / 100)
@@ -377,15 +354,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // Helper function to get sales rep contact number
   const getSalesRepContact = (): string | null => {
-    // First try cashierPhone from backend
     if (cashierPhone) {
       console.log('📱 Using fetched cashier phone:', cashierPhone);
       return cashierPhone;
     }
     
-    // Fallback to employee profile
     if (!employee) {
       console.log('📞 No employee data available for phone');
       return null;
@@ -396,8 +370,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       mobile_phone: employee.mobile_phone,
       work_phone: employee.work_phone,
     });
-    
-    // Prefer mobile phone, then work phone
+
     if (employee.mobile_phone) {
       console.log('📱 Using mobile phone:', employee.mobile_phone);
       return employee.mobile_phone;
@@ -406,18 +379,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       console.log('☎️ Using work phone:', employee.work_phone);
       return employee.work_phone;
     }
-    
     console.log('⚠️ No phone number found in employee data');
     return null;
   };
 
-  // Helper function to get sales rep name (fallback to cashier name)
   const getSalesRepName = (): string => {
     if (employee?.name) return employee.name;
     return displayData?.cashierName || 'Unknown';
   };
 
-  // Load complete order details from WatermelonDB
   const loadOrderFromDatabase = useCallback(async () => {
     try {
       setLoading(true);
@@ -459,11 +429,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     loadOrderFromDatabase();
   }, [loadOrderFromDatabase]);
 
-  // Fetch cashier phone number from backend
   useEffect(() => {
     const fetchCashierPhone = async () => {
       try {
-        // Get user ID from AsyncStorage
+
         const userIdStr = await AsyncStorage.getItem('user_id');
         if (!userIdStr) {
           console.log('⚠️ No user ID found in AsyncStorage');
@@ -472,8 +441,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
         const userId = parseInt(userIdStr);
         console.log('📞 Fetching phone for user ID:', userId);
-
-        // Get session info
         const serverAddress = await AsyncStorage.getItem('lastServerAddress');
         const session_id = await AsyncStorage.getItem('session_id');
 
@@ -526,7 +493,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     fetchCashierPhone();
   }, []);
 
-  // Load offline customers from AsyncStorage
   useEffect(() => {
     loadOfflineCustomers();
   }, []);
@@ -561,18 +527,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // Load company data
   useEffect(() => {
     const loadCompanyData = async () => {
       try {
-        // Always use CompanyService for reliable logo data (same as ReprintReceiptScreen)
         const companyFromService = await CompanyService.getCompanyForReceipt();
-        
-        // If we have company logo from user profile hook, use it as backup
         if (companyFromService && !companyFromService.logo && companyLogo) {
           companyFromService.logo = companyLogo;
         }
-        
         setCompanyData(companyFromService);
         
         console.log('🏢 Company data loaded for receipt:', {
@@ -583,7 +544,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         
       } catch (error) {
         console.error('❌ Error loading company data:', error);
-        // Use fallback company data with user profile hook data if available
         const fallbackCompanyData = {
           name: company?.name || 'Your Company Name',
           address: company?.street ? [company.street] : ['Your Company Address'],
@@ -607,20 +567,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     loadCompanyData();
   }, [company, companyLogo]);
 
-  // Get display data (prefer database, fallback to route params)
   const getDisplayData = () => {
     if (dbOrderDetails.order) {
-      // Calculate subtotal from order lines
       const calculatedSubtotal = dbOrderDetails.orderLines.reduce((sum, line) => sum + line.priceSubtotal, 0);
-      
-      // Determine discount type and amounts
       const hasDiscount = dbOrderDetails.order.discountAmount > 0;
       const isCustomerDiscount = dbOrderDetails.order.discountType === 'customer_based';
       const isManualDiscount = dbOrderDetails.order.discountType === 'percentage' || dbOrderDetails.order.discountType === 'amount';
       
       return {
         posReference: dbOrderDetails.order.posReference,
-        // 🔧 Convert Date object to ISO string for consistent formatting
         dateOrder: dbOrderDetails.order.dateOrder instanceof Date 
           ? dbOrderDetails.order.dateOrder.toISOString()
           : dbOrderDetails.order.dateOrder,
@@ -633,9 +588,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         needsSync: dbOrderDetails.order.needsSync,
         isSynced: dbOrderDetails.order.isSynced,
         odooId: dbOrderDetails.order.odooId,
-        // Add customer name from route params
         customerName: orderDetails?.customer?.name || null,
-        // Add subtotal and discount information
         subtotal: dbOrderDetails.order.subtotalBeforeDiscount || calculatedSubtotal,
         customerDiscount: isCustomerDiscount ? dbOrderDetails.order.discountAmount : 0,
         customerDiscountPercentage: isCustomerDiscount ? dbOrderDetails.order.discountPercentage : 0,
@@ -647,12 +600,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           price: line.priceUnit,
           total: line.priceSubtotal,
           discount: line.discount,
-          // 🆕 Include lot information in display
           lot_id: line.lotId,
           lot_name: line.lotName,
           has_lot: line.hasLot,
           pack_lot_ids: line.packLotIds ? JSON.parse(line.packLotIds) : [],
-          // 🆕 Free items are identified by zero price
           isFreeItem: line.priceUnit === 0,
         })),
         payments: dbOrderDetails.paymentLines.map(payment => ({
@@ -663,14 +614,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         })),
       };
     } else {
-      // Fallback to route params
       const calculatedSubtotal = (orderDetails?.items || []).reduce((sum, item) => sum + item.total, 0);
       const customerDiscount = orderDetails?.discountInfo?.discountAmount || 0;
       const billDiscount = orderDetails?.manualDiscount?.amount || 0;
       
       return {
         posReference: orderDetails?.posReference || orderDetails?.orderId || 'N/A',
-        // 🔧 Ensure date is always a string (orderDetails.dateOrder is already typed as string)
         dateOrder: orderDetails?.dateOrder || new Date().toISOString(),
         cashierName: orderDetails?.cashierName || 'Unknown',
         amountTotal: orderDetails?.totalAmount || 0,
@@ -681,9 +630,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         needsSync: true,
         isSynced: false,
         odooId: null,
-        // Add customer name
         customerName: orderDetails?.customer?.name || null,
-        // Add discount and subtotal info
         subtotal: calculatedSubtotal,
         customerDiscount: customerDiscount,
         customerDiscountPercentage: orderDetails?.discountInfo?.discountPercentage || 0,
@@ -697,7 +644,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const displayData = getDisplayData();
 
-  // Add debug logging for customer data and employee profile
   useEffect(() => {
     console.log('📄 ReceiptScreen - Customer data received:', orderDetails?.customer);
     if (orderDetails?.customer) {
@@ -710,7 +656,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       });
     }
     
-    // Debug employee profile loading
     console.log('👤 ReceiptScreen - Employee profile:', {
       hasEmployee: !!employee,
       employeeName: employee?.name,
@@ -719,7 +664,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       profileLoading,
     });
     
-    // Debug date display
     console.log('📅 ReceiptScreen - Date display:', {
       dateOrder: displayData?.dateOrder,
       dateOrderType: typeof displayData?.dateOrder,
@@ -727,12 +671,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     });
   }, [orderDetails?.customer, employee, profileLoading, displayData?.dateOrder]);
 
-  // Debug payment methods to check for credit payments
   useEffect(() => {
     if (displayData?.payments) {
       console.log('💳 ReceiptScreen - Payment methods received:', displayData.payments);
       
-      // Check for both 'pay_later' and 'credit' method types
       const creditPayments = displayData.payments.filter(payment =>
         payment.methodType === 'pay_later' || payment.methodType === 'credit'
       );
@@ -755,7 +697,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [displayData?.payments, orderDetails?.customer]);
 
-  // Validate required data
   useEffect(() => {
     if (!orderDetails && !dbOrderDetails.order) {
       Alert.alert(
@@ -786,9 +727,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [orderDetails, dbOrderDetails, register, sessionId, navigation]);
 
-  // 🆕 Generate HTML receipt content
   const generateReceiptHTML = () => {
-    // Format date BEFORE using it in template strings
     let formattedDate = 'Date not available';
     try {
       console.log('📅 Date formatting - displayData.dateOrder:', displayData?.dateOrder, 'Type:', typeof displayData?.dateOrder);
@@ -804,7 +743,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       formattedDate = 'Date error';
     }
     
-    // Debug logo data
     console.log('🖨️ Generating receipt HTML with company data:', {
       hasCompanyData: !!companyData,
       companyName: companyData?.name,
@@ -840,15 +778,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       </div>
     `).join('');
 
-    // Calculate outstanding amounts
     const todayOutstandingAmount = displayData.payments
       .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
       .reduce((sum, payment) => sum + payment.amount, 0);
     
     const previousOutstandingAmount = dbOrderDetails.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
     const totalOutstandingAmount = todayOutstandingAmount + previousOutstandingAmount;
-
-    // Show outstanding section if there's any credit payment
     const customerOutstanding = todayOutstandingAmount > 0 ? `
       <div style="border-top: 1px solid #ddd; margin: 16px 0; padding-top: 12px;">
         <div style="font-weight: bold; margin-bottom: 8px;">Outstanding Details</div>
@@ -1138,8 +1073,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       </html>
     `;
   };
-
-  // 🆕 Simple HTML-based print function
   const handlePrintReceipt = async () => {
     setPrinting(true);
     try {
@@ -1163,7 +1096,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🆕 Simple preview function
   const handlePrintPreview = async () => {
     try {
       console.log('👀 Generating print preview...');
@@ -1184,7 +1116,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🆕 Simple PDF save function
   const handleSaveAsPDF = async () => {
     try {
       console.log('💾 Saving receipt as PDF...');
@@ -1205,7 +1136,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // 🆕 Simple email function
   const handleSendEmail = async () => {
     if (!email || !email.trim()) {
       Alert.alert('Email Required', 'Please enter an email address to send the receipt.');
@@ -1222,7 +1152,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       console.log('📧 Starting email send process...');
 
-      // Format date BEFORE using it in email template
       let formattedDate = 'Date not available';
       try {
         if (displayData?.dateOrder) {
@@ -1342,7 +1271,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // Auto-sync when receipt screen loads
   useEffect(() => {
     performAutoSync();
   }, []);
@@ -1352,8 +1280,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       setAutoSyncStatus(prev => ({ ...prev, isChecking: true }));
 
       console.log('🔍 Receipt screen loaded - checking for orders to sync...');
-
-      // Check manual offline mode first
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
@@ -1371,8 +1297,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       } catch (error) {
         console.error('❌ Error checking manual offline mode:', error);
       }
-
-      // Check if there are orders to sync
       const syncStatus = await OdooSyncService.getSyncStatus();
 
       if (syncStatus.orders.unsyncedOrders === 0) {
@@ -1384,8 +1308,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         }));
         return;
       }
-
-      // Check internet connection
       const netInfo = await NetInfo.fetch();
       if (!netInfo.isConnected) {
         console.log('❌ No internet connection - skipping auto sync');
@@ -1402,7 +1324,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return;
       }
 
-      // 🆕 Check if we have the necessary session info for sync
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
       const sessionId = await AsyncStorage.getItem('session_id');
       const username = await AsyncStorage.getItem('username');
@@ -1429,7 +1350,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return;
       }
 
-      // Perform auto sync
       console.log(`🔄 Auto-syncing ${syncStatus.orders.unsyncedOrders} orders...`);
       setAutoSyncStatus(prev => ({ ...prev, isChecking: false, isSyncing: true }));
 
@@ -1443,7 +1363,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         syncResult: syncResult,
       }));
 
-      // Show sync result notification
       if (syncResult.success > 0) {
         console.log(`✅ Auto-sync successful: ${syncResult.success} orders synced`);
       }
@@ -1451,8 +1370,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       if (syncResult.failed > 0) {
         console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
         console.log('Sync errors:', syncResult.errors);
-        
-        // 🔍 Check if errors are session-related
+
         const hasSessionErrors = syncResult.errors.some(error => 
           error.includes('No open session') || 
           error.includes('session available')
@@ -1462,17 +1380,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           error.includes('Max retry attempts')
         );
         
-        // 🆕 Show sync failure notification with better formatting and actionable advice
         const errorMessages = syncResult.errors.slice(0, 3).map((error, index) => {
-          // Extract order reference from error if present
           const orderMatch = error.match(/Order ([A-Z0-9-]+):/);
           if (orderMatch) {
             return `${orderMatch[1]}: ${error.split(':').slice(1).join(':').trim()}`;
           }
           return error;
         });
-        
-        // Build error message with helpful advice
         let errorAdvice = '';
         if (hasSessionErrors) {
           errorAdvice = '\n\n💡 Solution: Open a new POS session in Odoo to sync these orders.';
@@ -1496,8 +1410,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     } catch (error) {
       console.error('❌ Error during auto-sync:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
-      
-      // 🆕 If it's a payment method error, show helpful debug info
       if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
         console.log('🔍 Payment method error detected during auto-sync, listing available payment methods...');
         try {
@@ -1517,8 +1429,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleSyncOfflineCustomers = async () => {
-    // DISABLED: This manual customer sync was causing duplicate customer creation
-    // Customer sync is now handled automatically by OdooSyncService with proper duplicate prevention
+
     console.log('⚠️ Manual customer sync disabled - use automatic sync in OdooSyncService instead');
     Alert.alert(
       'Feature Disabled',
@@ -1788,8 +1699,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       const db = database;
       const ordersCollection = db.get('orders');
-      
-      // Get all unsynced orders to check
       const unsyncedOrders = await ordersCollection
         .query(Q.where('needs_sync', true))
         .fetch();
@@ -1798,8 +1707,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       let updatedOrdersCount = 0;
       const currentOrderDetails = [];
-
-      // First, let's examine what partner IDs are in the orders
       for (const order of unsyncedOrders) {
         const typedOrder = order as Order;
         currentOrderDetails.push({
@@ -1818,9 +1725,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         let shouldUpdate = false;
         let matchReason = '';
 
-        // Extract the numeric part from temp customer ID for comparison
-        // tempCustomerId format: "temp_1234567890"
-        // The actual partnerId stored in orders: 1234567890 (numeric)
         const tempIdNumeric = tempCustomerId.startsWith('temp_')
           ? parseInt(tempCustomerId.replace('temp_', ''), 10)
           : null;
@@ -1830,27 +1734,21 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         console.log(`   tempCustomerId: ${tempCustomerId}`);
         console.log(`   tempIdNumeric: ${tempIdNumeric}`);
 
-        // Check multiple possible ways the temp customer ID might be stored:
-        
-        // 1. Direct numeric match (most likely scenario based on CustomerService code)
         if (tempIdNumeric && typedOrder.partnerId === tempIdNumeric) {
           shouldUpdate = true;
           matchReason = 'Numeric temp ID match';
         }
-        
-        // 2. Direct string match
+
         else if (typedOrder.partnerId && String(typedOrder.partnerId) === tempCustomerId) {
           shouldUpdate = true;
           matchReason = 'Direct string match';
         }
         
-        // 3. String numeric match
         else if (tempIdNumeric && String(typedOrder.partnerId) === String(tempIdNumeric)) {
           shouldUpdate = true;
           matchReason = 'String numeric match';
         }
-        
-        // 4. If the temp ID is stored as negative (some systems use this pattern)
+
         else if (tempIdNumeric && typedOrder.partnerId === -tempIdNumeric) {
           shouldUpdate = true;
           matchReason = 'Negative temp ID match';
@@ -1863,7 +1761,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
           await typedOrder.update((orderToUpdate: any) => {
             orderToUpdate.partnerId = newOdooCustomerId;
-            orderToUpdate.needsSync = true; // Ensure it gets synced with new customer ID
+            orderToUpdate.needsSync = true;
           });
 
           updatedOrdersCount++;
@@ -1891,7 +1789,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  // Restrict back button
   useFocusEffect(
     React.useCallback(() => {
       const onBackPress = () => {
@@ -1930,10 +1827,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   }
 
   const handleNewOrder = () => {
-    // Clear any remaining data
     dispatch(clearOrder());
 
-    // Navigate back to ProductScreen
     navigation.reset({
       index: 0,
       routes: [
@@ -1954,18 +1849,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
       <StatusBar hidden={true} />
-      {/* Success Message */}
       <View style={styles.successContainer}>
         <CheckCircleIcon width={32} height={32} color="#28a745" />
         <Text style={styles.successText}>Payment Successful</Text>
         <Text style={styles.amountText}>LKR {displayData.amountTotal.toFixed(2)}</Text>
       </View>
 
-      {/* Receipt - Remove ref and onLayout, keep for display only */}
       <ScrollView style={styles.receiptContainer}>
         <View style={styles.receiptWrapper}>
           <View style={styles.receipt}>
-            {/* Company Logo and Header */}
             <View style={styles.receiptHeader}>
               {companyData?.logo ? (
                 <View style={styles.logoContainer}>
@@ -2000,16 +1892,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               {companyData?.website && <Text style={styles.companyDetails}>{companyData.website}</Text>}
             </View>
 
-            {/* Divider */}
             <View style={styles.divider} />
 
-            {/* Sales Officer */}
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Sales officer</Text>
               <Text style={styles.infoValue}>{getSalesRepName()}</Text>
             </View>
 
-            {/* Sales Rep Contact */}
             {(() => {
               const phone = getSalesRepContact();
               console.log('📞 Rendering phone section:', { hasPhone: !!phone, phone });
@@ -2024,7 +1913,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               return null;
             })()}
 
-            {/* Customer Info */}
             {orderDetails?.customer ? (
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Customer</Text>
@@ -2037,10 +1925,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
             )}
 
-            {/* Divider */}
             <View style={styles.divider} />
 
-            {/* Order Reference and Date */}
             <View style={styles.orderDetailsSection}>
               <Text style={styles.orderRef}>{displayData?.posReference || 'N/A'}</Text>
               <Text style={styles.orderDate}>
@@ -2060,15 +1946,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 })()}
               </Text>
             </View>
-
-            {/* Divider */}
             <View style={styles.divider} />
 
-            {/* Order Items */}
             <View style={styles.itemsSection}>
               {displayData.items.map((item, index) => (
                 <View key={index} style={styles.itemContainer}>
-                  {/* Product Name */}
                   <View style={styles.itemRow}>
                     <Text style={styles.productName}>
                       {item.name}{item.isFreeItem ? ' (free)' : ''}
@@ -2076,14 +1958,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <Text style={styles.itemPrice}>LKR {item.total.toFixed(2)}</Text>
                   </View>
 
-                  {/* Quantity and Unit Price */}
                   <View style={styles.itemSubRow}>
                     <Text style={styles.itemDetails}>
                       {item.quantity.toFixed(2)} Units × LKR {item.price.toFixed(2)} / Units
                     </Text>
                   </View>
 
-                  {/* Lot Information if available */}
                   {item.lot_name && (
                     <View style={styles.itemSubRow}>
                       <Text style={styles.lotInfo}>Lot: {item.lot_name}</Text>
@@ -2093,12 +1973,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               ))}
             </View>
 
-            {/* Divider */}
             <View style={styles.divider} />
 
-            {/* Total Section */}
             <View style={styles.totalSection}>
-              {/* Show discount information if available */}
               {orderDetails?.discountInfo && orderDetails.discountInfo.discountAmount > 0 && (
                 <>
                   <View style={styles.totalRow}>
@@ -2122,8 +1999,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   </View>
                 </>
               )}
-              
-              {/* 💰 Show manual discount (total bill discount) if available */}
+
               {orderDetails?.manualDiscount && orderDetails.manualDiscount.amount > 0 && (
                 <>
                   {!orderDetails?.discountInfo && (
@@ -2151,13 +2027,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
             </View>
 
-            {/* Double line for emphasis */}
             <View style={styles.doubleDivider}>
               <View style={styles.divider} />
               <View style={styles.dividerWithMargin} />
             </View>
 
-            {/* Payment Details */}
             <View style={styles.paymentSection}>
               <Text style={styles.paymentTitle}>Paid With</Text>
               {displayData.payments.map((payment, index) => (
@@ -2168,16 +2042,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               ))}
             </View>
 
-            {/* Customer Outstanding Details */}
+
             {orderDetails?.customer && (
               <>
-                {/* Divider */}
                 <View style={styles.divider} />
 
                 <View style={styles.outstandingSection}>
                   <Text style={styles.outstandingTitle}>Outstanding Details</Text>
-
-                  {/* Today Outstanding - always show, 0 if no credit payments */}
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingLabel}>Today Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
@@ -2188,7 +2059,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     </Text>
                   </View>
 
-                  {/* Previous Outstanding */}
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingLabel}>Previous Outstanding</Text>
                     <Text style={styles.outstandingAmount}>
@@ -2196,10 +2066,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     </Text>
                   </View>
 
-                  {/* Divider line */}
                   <View style={styles.outstandingDivider} />
-
-                  {/* Total Outstanding */}
                   <View style={styles.outstandingRow}>
                     <Text style={styles.outstandingTotalLabel}>Total Outstanding</Text>
                     <Text style={styles.outstandingTotalAmount}>
@@ -2215,21 +2082,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </>
             )}
 
-            {/* Divider */}
             <View style={styles.divider} />
-
-            {/* Thank You Message */}
             <View style={styles.thankYouSection}>
               <Text style={styles.thankYouText}>Thank You!</Text>
             </View>
-
-            {/* Footer */}
             <View style={styles.footer}>
               <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
               <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
             </View>
 
-            {/* Divider */}
             <View style={styles.centerDivider}>
               <View style={styles.subDivider} />
             </View>
@@ -2237,7 +2098,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       </ScrollView>
 
-      {/* Auto-sync Status */}
       {(autoSyncStatus.isChecking || autoSyncStatus.isSyncing) && (
         <View style={styles.syncStatusContainer}>
           <ActivityIndicator size="small" color="#875A7B" />
@@ -2247,7 +2107,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       )}
 
-      {/* 🆕 Show sync results */}
       {autoSyncStatus.syncResult && !autoSyncStatus.isChecking && !autoSyncStatus.isSyncing && (
         <View style={[styles.syncStatusContainer, { backgroundColor: autoSyncStatus.syncResult.failed > 0 ? '#ffebee' : '#e8f5e8' }]}>
           <Text style={[styles.syncStatusText, { color: autoSyncStatus.syncResult.failed > 0 ? '#c62828' : '#2e7d32' }]}>
@@ -2256,9 +2115,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       )}
 
-      {/* Actions - Remove all the loading/ready states */}
       <View style={styles.actions}>
-        {/* 🖨️ Bluetooth Print Button */}
         <TouchableOpacity
           style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
           onPress={handleBluetoothPrint}
@@ -2310,8 +2167,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             )}
           </TouchableOpacity>
         </View>
-
-        {/* 🖨️ Printer Settings Button */}
         <TouchableOpacity 
           style={styles.printerSettingsButton} 
           onPress={() => setShowPrinterModal(true)}
@@ -2328,7 +2183,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         </TouchableOpacity>
       </View>
 
-      {/* 🖨️ Bluetooth Printer Settings Modal */}
       {showPrinterModal && (
         <View style={styles.modalOverlay}>
           <View style={styles.printerModal}>
@@ -2339,7 +2193,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               </TouchableOpacity>
             </View>
 
-            {/* Current Printer Status */}
             <View style={styles.printerStatusSection}>
               <Text style={styles.sectionTitle}>Current Status</Text>
               {printerStatus.isConnected ? (
@@ -2365,8 +2218,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Text style={styles.notConnectedText}>❌ No printer connected</Text>
               )}
             </View>
-
-            {/* Available Printers */}
             <View style={styles.availablePrintersSection}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Available Devices</Text>
@@ -2463,7 +2314,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   receiptWrapper: {
-    // Added wrapper to control overflow
     borderRadius: 8,
     overflow: 'hidden',
   },
@@ -2518,7 +2368,6 @@ const styles = StyleSheet.create({
     marginBottom: 1,
   },
 
-  // Divider
   divider: {
     height: 1,
     backgroundColor: '#ddd',
@@ -2534,7 +2383,6 @@ const styles = StyleSheet.create({
     marginVertical: 6,
   },
 
-  // Info Rows
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2553,41 +2401,39 @@ const styles = StyleSheet.create({
     marginLeft: 20,
   },
 
-  // Order Details
   orderDetailsSection: {
     alignItems: 'center',
-    marginVertical: 4, // 🔧 Reduced from 8 to 4
+    marginVertical: 4,
   },
   orderRef: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 2, // 🔧 Reduced from 4 to 2
+    marginBottom: 2,
   },
   orderDate: {
     fontSize: 14,
     color: '#666',
   },
 
-  // Items Section
   itemsSection: {
-    marginVertical: 4, // 🔧 Reduced from 8 to 4
+    marginVertical: 4,
   },
   itemContainer: {
-    marginBottom: 8, // 🔧 Reduced from 16 to 8
+    marginBottom: 8,
   },
   itemRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 2, // 🔧 Reduced from 4 to 2
+    marginBottom: 2,
   },
   productName: {
     fontSize: 14,
     color: '#333',
     fontWeight: '500',
     flex: 1,
-    lineHeight: 16, // 🔧 Reduced from 18 to 16
+    lineHeight: 16,
   },
   itemPrice: {
     fontSize: 14,
@@ -2597,7 +2443,7 @@ const styles = StyleSheet.create({
   },
   itemSubRow: {
     flexDirection: 'row',
-    marginBottom: 1, // 🔧 Reduced from 2 to 1
+    marginBottom: 1,
   },
   itemDetails: {
     fontSize: 12,
@@ -2610,7 +2456,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Total Section
   totalSection: {
     alignItems: 'flex-end',
     marginVertical: 6,
@@ -2632,7 +2477,6 @@ const styles = StyleSheet.create({
     color: '#333',
   },
 
-  // Payment Section
   paymentSection: {
     marginVertical: 6,
   },
@@ -2657,7 +2501,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Outstanding Section
   outstandingSection: {
     marginVertical: 6,
   },
@@ -2698,30 +2541,27 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
 
-  // Footer
   footer: {
     alignItems: 'center',
-    marginVertical: 6, // 🔧 Reduced from 12 to 6
+    marginVertical: 6,
   },
   footerText: {
     fontSize: 11,
     color: '#666',
     textAlign: 'center',
-    marginBottom: 1, // 🔧 Reduced from 2 to 1
+    marginBottom: 1,
   },
 
-  // Sync Info
   syncInfo: {
     alignItems: 'center',
-    marginTop: 4, // 🔧 Reduced from 8 to 4
+    marginTop: 4,
   },
   syncText: {
     fontSize: 10,
     color: '#666',
-    marginBottom: 1, // 🔧 Reduced from 2 to 1
+    marginBottom: 1,
   },
 
-  // Sync Status
   syncStatusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2737,7 +2577,6 @@ const styles = StyleSheet.create({
     color: '#1976d2',
   },
 
-  // Actions
   actions: {
     padding: 16,
     paddingBottom: Platform.OS === 'android' ? 20 : 16,
@@ -2829,7 +2668,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  // Thank You section styles
+ 
   thankYouSection: {
     alignItems: 'center',
     marginVertical: 12,
@@ -2841,7 +2680,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // Discount-related styles
   subtotalLabel: {
     fontSize: 12,
     color: '#666',
@@ -2889,7 +2727,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
   },
-  // 🖨️ Bluetooth Printer Styles
   bluetoothPrintButton: {
     backgroundColor: '#2196f3',
     flexDirection: 'row',

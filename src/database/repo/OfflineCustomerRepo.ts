@@ -15,7 +15,6 @@ export const createOfflineCustomer = async (data: {
   route_id: number;
   is_company?: boolean;
   synced: boolean;
-  // Custom fields from pos_app_config addon
   customer_code?: string;
   address_code?: string;
   street_custom?: string;
@@ -39,7 +38,6 @@ export const createOfflineCustomer = async (data: {
       customer.route_id = data.route_id;
       customer.is_company = data.is_company;
       customer.synced = data.synced;
-      // Set custom fields from pos_app_config addon
       customer.customer_code = data.customer_code;
       customer.address_code = data.address_code;
       customer.street_custom = data.street_custom;

@@ -132,7 +132,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
         </View>
 
         <View style={styles.form}>
-          {/* Customer Selection */}
           <View style={styles.section}>
             <Text style={styles.label}>Customer *</Text>
             <TouchableOpacity
@@ -145,7 +144,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
             </TouchableOpacity>
           </View>
 
-          {/* Payment Method Selection */}
           <View style={styles.section}>
             <Text style={styles.label}>Payment Method *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.paymentMethodsContainer}>
@@ -171,7 +169,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
             </ScrollView>
           </View>
 
-          {/* Amount Input */}
           <View style={styles.section}>
             <Text style={styles.label}>Amount *</Text>
             <TextInput
@@ -184,7 +181,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
             />
           </View>
 
-          {/* Description Input */}
           <View style={styles.section}>
             <Text style={styles.label}>Description</Text>
             <TextInput
@@ -198,7 +194,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
             />
           </View>
 
-          {/* Summary */}
           {selectedCustomer && selectedPaymentMethod && amount && (
             <View style={styles.summary}>
               <Text style={styles.summaryTitle}>Payment Summary</Text>
@@ -225,7 +220,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
         </View>
       </ScrollView>
 
-      {/* Action Buttons */}
       <View style={styles.actions}>
         <TouchableOpacity
           style={[styles.button, styles.cancelButton]}
@@ -245,7 +239,6 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
         </TouchableOpacity>
       </View>
 
-      {/* Customer Selection Modal */}
       <CustomerListModal
         visible={showCustomerModal}
         onClose={() => setShowCustomerModal(false)}

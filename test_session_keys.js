@@ -1,11 +1,7 @@
-/**
- * Quick test to verify AsyncStorage key consistency across services
- */
 
 const fs = require('fs');
 const path = require('path');
 
-// Function to scan files for AsyncStorage keys
 function scanForAsyncStorageKeys(dirPath) {
   const results = {};
   
@@ -21,7 +17,6 @@ function scanForAsyncStorageKeys(dirPath) {
         });
       }
     } catch (err) {
-      // Ignore errors
     }
   }
   
@@ -38,7 +33,6 @@ function scanForAsyncStorageKeys(dirPath) {
         }
       }
     } catch (err) {
-      // Ignore errors
     }
   }
   
@@ -46,7 +40,6 @@ function scanForAsyncStorageKeys(dirPath) {
   return results;
 }
 
-// Scan the src directory
 const keys = scanForAsyncStorageKeys('./src');
 
 console.log('📊 AsyncStorage Keys Analysis:');
@@ -57,7 +50,6 @@ Object.entries(keys).forEach(([key, files]) => {
   console.log(`   Files: ${files.join(', ')}`);
 });
 
-// Look for potential issues
 const sessionKeys = Object.keys(keys).filter(key => 
   key.includes('server') || 
   key.includes('session') || 

@@ -2,7 +2,6 @@ import {schemaMigrations, addColumns} from '@nozbe/watermelondb/Schema/migration
 
 export default schemaMigrations({
   migrations: [
-    // Migration from version 19 to 20: Add is_allow_for_app field to journals table
     {
       toVersion: 20,
       steps: [
@@ -14,7 +13,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 20 to 21: Add payment_direction field to payment_methods table
     {
       toVersion: 21,
       steps: [
@@ -26,7 +24,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 21 to 22: Add day_outstanding field to orders table
     {
       toVersion: 22,
       steps: [
@@ -38,7 +35,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 22 to 23: Add total_due field to customers table
     {
       toVersion: 23,
       steps: [
@@ -50,7 +46,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 23 to 24: Add custom pos_app_config fields
     {
       toVersion: 24,
       steps: [
@@ -83,7 +78,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 24 to 25: Add mobile field for second phone number
     {
       toVersion: 25,
       steps: [
@@ -101,7 +95,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 25 to 26: Add is_company field for individual/company selection
     {
       toVersion: 26,
       steps: [
@@ -119,7 +112,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 26 to 27: Add check_image field to customer_payments table
     {
       toVersion: 27,
       steps: [
@@ -131,7 +123,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 27 to 28: Add manual discount fields to orders table
     {
       toVersion: 28,
       steps: [
@@ -145,7 +136,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 28 to 29: Add subtotal_before_discount field to orders table
     {
       toVersion: 29,
       steps: [
@@ -157,7 +147,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 29 to 30: Add refund_reason field to order_lines table
     {
       toVersion: 30,
       steps: [
@@ -169,7 +158,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 30 to 31: Add check_date and check_no fields to customer_payments table
     {
       toVersion: 31,
       steps: [
@@ -182,7 +170,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 31 to 32: Add unpaid_invoices_count field to customers table
     {
       toVersion: 32,
       steps: [
@@ -194,7 +181,6 @@ export default schemaMigrations({
         }),
       ],
     },
-    // Migration from version 32 to 33: Add app_order_id and app_payment_id fields
     {
       toVersion: 33,
       steps: [

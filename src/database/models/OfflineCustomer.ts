@@ -15,8 +15,6 @@ export default class OfflineCustomer extends Model {
   @field('route_id') route_id!: number;
   @field('is_company') is_company?: boolean;
   @field('synced') synced!: boolean;
-  
-  // Custom fields from pos_app_config addon
   @field('customer_code') customer_code?: string;
   @field('address_code') address_code?: string;
   @field('street_custom') street_custom?: string;

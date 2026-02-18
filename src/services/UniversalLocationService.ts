@@ -18,13 +18,9 @@ export interface LocationResult {
 class UniversalLocationService {
   private isGettingLocation = false;
 
-  /**
-   * Request location permissions for both Android and iOS
-   */
   async requestLocationPermission(): Promise<boolean> {
     try {
       if (Platform.OS === 'android') {
-        // Check if permissions are already granted
         const fineLocationStatus = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
         );
@@ -35,8 +31,6 @@ class UniversalLocationService {
         if (fineLocationStatus || coarseLocationStatus) {
           return true;
         }
-
-        // Request fine location first
         const fineLocationResult = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
           {
@@ -52,7 +46,6 @@ class UniversalLocationService {
           return true;
         }
 
-        // If fine location denied, request coarse location
         const coarseLocationResult = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
           {
@@ -66,7 +59,6 @@ class UniversalLocationService {
 
         return coarseLocationResult === PermissionsAndroid.RESULTS.GRANTED;
       } else {
-        // iOS permissions
         const permission = PERMISSIONS.IOS.LOCATION_WHEN_IN_USE;
         const currentStatus = await check(permission);
 
@@ -83,9 +75,6 @@ class UniversalLocationService {
     }
   }
 
-  /**
-   * Get current location with multiple fallback strategies
-   */
   async getCurrentLocation(): Promise<LocationResult> {
     if (this.isGettingLocation) {
       return {
@@ -97,7 +86,6 @@ class UniversalLocationService {
     this.isGettingLocation = true;
 
     try {
-      // First check permissions
       const hasPermission = await this.requestLocationPermission();
       if (!hasPermission) {
         this.isGettingLocation = false;
@@ -109,7 +97,6 @@ class UniversalLocationService {
 
       console.log('📍 Starting location capture with multiple fallback strategies...');
 
-      // Strategy 1: High accuracy GPS (for newer devices with good GPS)
       const highAccuracyResult = await this.tryGetLocationWithConfig({
         enableHighAccuracy: true,
         timeout: 15000,
@@ -122,8 +109,6 @@ class UniversalLocationService {
       }
 
       console.log('📍 High accuracy failed, trying network-based location...');
-
-      // Strategy 2: Network-based location (for devices with poor GPS but good network)
       const networkResult = await this.tryGetLocationWithConfig({
         enableHighAccuracy: false,
         timeout: 20000,
@@ -136,8 +121,6 @@ class UniversalLocationService {
       }
 
       console.log('📍 Network location failed, trying passive location...');
-
-      // Strategy 3: Passive location with longer timeout (for older devices)
       const passiveResult = await this.tryGetLocationWithConfig({
         enableHighAccuracy: false,
         timeout: 30000,
@@ -150,8 +133,6 @@ class UniversalLocationService {
       }
 
       console.log('📍 All location strategies failed');
-
-      // Strategy 4: Try with watch position as last resort
       const watchResult = await this.tryWatchPosition();
       
       this.isGettingLocation = false;
@@ -167,9 +148,6 @@ class UniversalLocationService {
     }
   }
 
-  /**
-   * Try to get location with specific configuration
-   */
   private tryGetLocationWithConfig(options: any): Promise<LocationResult> {
     return new Promise((resolve) => {
       Geolocation.getCurrentPosition(
@@ -199,9 +177,6 @@ class UniversalLocationService {
     });
   }
 
-  /**
-   * Try using watch position as fallback (for devices that need continuous monitoring)
-   */
   private tryWatchPosition(): Promise<LocationResult> {
     return new Promise((resolve) => {
       let watchId: number;
@@ -218,7 +193,7 @@ class UniversalLocationService {
             error: 'Location watch timeout - GPS might be disabled or unavailable',
           });
         }
-      }, 45000); // 45 second timeout for watch
+      }, 45000);
 
       watchId = Geolocation.watchPosition(
         (position) => {
@@ -256,32 +231,26 @@ class UniversalLocationService {
         },
         {
           enableHighAccuracy: false,
-          interval: 2000, // Update every 2 seconds
-          fastestInterval: 1000, // Fastest update interval
+          interval: 2000,
+          fastestInterval: 1000,
         }
       );
     });
   }
 
-  /**
-   * Get user-friendly error message based on error code
-   */
   private getLocationErrorMessage(error: any): string {
     switch (error.code) {
-      case 1: // PERMISSION_DENIED
+      case 1:
         return 'Location access denied. Please enable location permission in settings.';
-      case 2: // POSITION_UNAVAILABLE
+      case 2:
         return 'Location unavailable. Please ensure GPS is enabled and try in an open area.';
-      case 3: // TIMEOUT
+      case 3:
         return 'Location request timed out. Please ensure GPS is enabled and try again.';
       default:
         return `Location error: ${error.message || 'Unknown error occurred'}`;
     }
   }
 
-  /**
-   * Check if location services are available
-   */
   async isLocationAvailable(): Promise<boolean> {
     try {
       const hasPermission = await this.requestLocationPermission();
@@ -292,9 +261,6 @@ class UniversalLocationService {
     }
   }
 
-  /**
-   * Get location with user-friendly UI feedback
-   */
   async getCurrentLocationWithUI(): Promise<LocationResult> {
     const result = await this.getCurrentLocation();
     

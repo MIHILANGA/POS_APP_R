@@ -4,7 +4,6 @@ import Journal from '../models/Journal';
 import PaymentMethod from '../models/PaymentMethod';
 
 export class PaymentRepository {
-  // Journal operations
   static async getAllJournals() {
     return await database.collections.get<Journal>('journals').query().fetch();
   }
@@ -16,10 +15,7 @@ export class PaymentRepository {
       .fetch();
   }
 
-  // 🚀 Get journals allowed for app use (now redundant since server-side filtering)
-  // Note: getActiveJournals() now returns only is_allow_for_app=true journals
   static async getAppAllowedJournals() {
-    // Since we filter at server level, all active journals are app-allowed
     return await this.getActiveJournals();
   }
 
@@ -42,7 +38,6 @@ export class PaymentRepository {
       .fetch();
   }
 
-  // Payment Method operations
   static async getAllPaymentMethods() {
     return await database.collections.get<PaymentMethod>('payment_methods').query().fetch();
   }
@@ -53,8 +48,6 @@ export class PaymentRepository {
       .query(Q.where('is_active', true))
       .fetch();
   }
-
-  // 🚀 Get inbound payment methods (in-memory filtering)
   static async getInboundPaymentMethods() {
     const activePaymentMethods = await this.getActivePaymentMethods();
     return activePaymentMethods.filter(method => 
@@ -81,7 +74,6 @@ export class PaymentRepository {
       .fetch();
   }
 
-  // 🚀 Get inbound payment methods for a specific journal (in-memory filtering)
   static async getInboundPaymentMethodsByJournal(journalId: number) {
     const journalMethods = await this.getPaymentMethodsByJournal(journalId);
     const activeMethods = journalMethods.filter(method => method.isActive);
@@ -111,7 +103,6 @@ export class PaymentRepository {
       .fetch();
   }
 
-  // Combined operations
   static async getJournalWithPaymentMethods(journalId: number) {
     const journal = await this.getJournalByOdooId(journalId);
     if (!journal) {
@@ -136,7 +127,6 @@ export class PaymentRepository {
     };
   }
 
-  // Helper methods for payment processing
   static async validatePaymentMethod(paymentMethodId: number): Promise<boolean> {
     const method = await this.getPaymentMethodByOdooId(paymentMethodId);
     return method ? method.isActive : false;

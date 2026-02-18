@@ -8,10 +8,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-/**
- * Simple location test component using only basic JavaScript geolocation API
- * This should work on ALL devices without any external dependencies
- */
 export const SimpleLocationTest: React.FC = () => {
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [lastLocation, setLastLocation] = useState<string>('');
@@ -20,7 +16,6 @@ export const SimpleLocationTest: React.FC = () => {
     setIsGettingLocation(true);
     setLastLocation('Testing...');
 
-    // Use the most basic location API available
     if (!navigator.geolocation) {
       Alert.alert('Error', 'Geolocation not supported on this device');
       setIsGettingLocation(false);

@@ -3,8 +3,6 @@ import database from '../index';
 import CustomerPayment from '../models/CustomerPayment';
 
 export class CustomerPaymentRepo {
-
-  // Get all customer payments for a specific user
   static async getPaymentsByUser(userId: number): Promise<CustomerPayment[]> {
     try {
       const paymentsCollection = database.collections.get<CustomerPayment>('customer_payments');
@@ -16,8 +14,6 @@ export class CustomerPaymentRepo {
       throw error;
     }
   }
-
-  // Get all unsynced customer payments
   static async getUnsyncedPayments(): Promise<CustomerPayment[]> {
     try {
       const paymentsCollection = database.collections.get<CustomerPayment>('customer_payments');
@@ -30,7 +26,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Create a new customer payment
   static async createPayment(paymentData: {
     reference: string;
     customerId: number;
@@ -72,7 +67,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Update payment status
   static async updatePaymentStatus(paymentId: string, status: 'draft' | 'validated' | 'cancelled'): Promise<CustomerPayment> {
     try {
       return await database.write(async () => {
@@ -88,7 +82,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Mark payment as synced
   static async markAsSynced(paymentId: string, odooId: number): Promise<CustomerPayment> {
     try {
       return await database.write(async () => {
@@ -105,7 +98,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Get payment by ID
   static async getPaymentById(paymentId: string): Promise<CustomerPayment> {
     try {
       const paymentsCollection = database.collections.get<CustomerPayment>('customer_payments');
@@ -116,7 +108,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Delete payment
   static async deletePayment(paymentId: string): Promise<void> {
     try {
       await database.write(async () => {
@@ -129,7 +120,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Get payments by customer
   static async getPaymentsByCustomer(customerId: number): Promise<CustomerPayment[]> {
     try {
       const paymentsCollection = database.collections.get<CustomerPayment>('customer_payments');
@@ -142,7 +132,6 @@ export class CustomerPaymentRepo {
     }
   }
 
-  // Generate reference number
   static async generateReference(): Promise<string> {
     try {
       const paymentsCollection = database.collections.get<CustomerPayment>('customer_payments');

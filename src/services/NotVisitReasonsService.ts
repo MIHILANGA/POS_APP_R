@@ -4,14 +4,13 @@ import NetInfo from '@react-native-community/netinfo';
 export interface NotVisitingReason {
   id: number;
   name: string;
-  // Note: description field is not available in the Odoo model
 }
 
 export interface CustomerNotVisitReason {
   id?: number;
   customer_id: number;
   reason_id: number;
-  addtional_details?: string; // Note: matches the Odoo model field name (with typo)
+  addtional_details?: string;
 }
 
 export interface CustomerNotVisitReasonDisplay extends CustomerNotVisitReason {
@@ -23,9 +22,9 @@ class NotVisitReasonsService {
   private static instance: NotVisitReasonsService;
   private reasons: NotVisitingReason[] = [];
   private lastSync = 0;
-  private readonly CACHE_DURATION = 60 * 60 * 1000; // 1 hour
+  private readonly CACHE_DURATION = 60 * 60 * 1000;
   private readonly RETRY_ATTEMPTS = 3;
-  private readonly RETRY_DELAY = 2000; // 2 seconds
+  private readonly RETRY_DELAY = 2000;
 
   private constructor() {}
 
@@ -36,9 +35,6 @@ class NotVisitReasonsService {
     return NotVisitReasonsService.instance;
   }
 
-  /**
-   * Load all not visiting reasons with offline-first approach
-   */
   async getNotVisitingReasons(): Promise<NotVisitingReason[]> {
     const now = Date.now();
     console.log('📋 NotVisitReasonsService: Getting not visiting reasons...');
@@ -48,17 +44,14 @@ class NotVisitReasonsService {
       cacheAge: now - this.lastSync 
     });
     
-    // Always load from cache first for offline-first approach
     if (this.reasons.length === 0) {
       console.log('💾 Loading from cache...');
       await this.loadFromCache();
     }
 
-    // Check network connectivity before trying to sync
     const isConnected = await this.isOnline();
     console.log('🌐 Network status:', isConnected ? 'Online' : 'Offline');
 
-    // Only attempt server sync if online and cache is old
     if (isConnected && (now - this.lastSync > this.CACHE_DURATION)) {
       console.log('🔄 Attempting to sync reasons from server...');
       try {
@@ -66,7 +59,6 @@ class NotVisitReasonsService {
         console.log('✅ Successfully synced reasons from server');
       } catch (error) {
         console.log('❌ Failed to sync reasons from server, using cached data:', error);
-        // Continue with cached data - don't fail the operation
       }
     } else if (!isConnected) {
       console.log('📴 Offline mode: Using cached reasons only');
@@ -74,14 +66,10 @@ class NotVisitReasonsService {
       console.log('⏰ Cache is fresh, no sync needed');
     }
 
-    // Always return cached reasons (offline-first approach)
     console.log('📋 Returning reasons:', this.reasons.length, 'items');
     return this.reasons;
   }
 
-  /**
-   * Load reasons from local cache
-   */
   private async loadFromCache(): Promise<void> {
     try {
       const cachedReasons = await AsyncStorage.getItem('not_visiting_reasons');
@@ -96,9 +84,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Check if device is online
-   */
   private async isOnline(): Promise<boolean> {
     try {
       const netInfo = await NetInfo.fetch();
@@ -109,9 +94,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Get session info for API calls
-   */
   private async getSessionInfo(): Promise<{ serverAddress: string; session_id: string }> {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
@@ -121,9 +103,6 @@ class NotVisitReasonsService {
     return { serverAddress, session_id };
   }
 
-  /**
-   * Sync reasons from server and cache them
-   */
   private async syncReasonsFromServer(): Promise<void> {
     try {
       console.log('🌐 Syncing not visiting reasons from server...');
@@ -172,7 +151,6 @@ class NotVisitReasonsService {
         this.reasons = data.result;
         this.lastSync = Date.now();
         
-        // Cache the data
         await AsyncStorage.setItem('not_visiting_reasons', JSON.stringify(this.reasons));
         await AsyncStorage.setItem('not_visiting_reasons_sync', this.lastSync.toString());
         console.log('💾 Cached reasons successfully');
@@ -185,9 +163,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Submit a customer not visit reason with offline-first approach
-   */
   async submitCustomerNotVisitReason(data: {
     customer_id: number;
     reason_id: number;
@@ -197,38 +172,30 @@ class NotVisitReasonsService {
       const notVisitData: CustomerNotVisitReason = {
         customer_id: data.customer_id,
         reason_id: data.reason_id,
-        addtional_details: data.additional_details || '' // Note: field name matches Odoo model (with typo)
+        addtional_details: data.additional_details || ''
       };
 
       console.log('📝 Submitting not visit reason:', notVisitData);
-
-      // Store in TWO places:
-      // 1. Session storage (for blocking customer selection) - NOT removed until session close
       await this.storeForSession(notVisitData);
       console.log('💾 Stored not visit reason in session storage (for customer blocking)');
       
-      // 2. Pending sync storage (for syncing to server) - removed after successful sync
       const localId = await this.storeForLaterSync(notVisitData);
       console.log('💾 Stored not visit reason in sync queue with ID:', localId);
 
-      // Check network connectivity
       const isConnected = await this.isOnline();
       console.log('🌐 Network status for submission:', isConnected ? 'Online' : 'Offline');
 
       if (isConnected) {
-        // Try to submit to server with retry mechanism
         try {
           const success = await this.submitToServerWithRetry(notVisitData);
           if (success) {
             console.log('✅ Successfully submitted not visit reason to server');
-            // Remove from sync queue (but keep in session storage for blocking)
             await this.removeFromLocalStorage(localId);
             console.log('🗑️ Removed from sync queue (session storage kept for blocking)');
             return { success: true, isOffline: false, message: 'Submitted successfully' };
           }
         } catch (error) {
           console.log('❌ Failed to submit to server after retries, will sync later:', error);
-          // Keep in sync queue for later sync
         }
       }
 
@@ -244,16 +211,10 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Store not visit reason for current session (blocks customer selection)
-   * This is NOT removed until session close
-   */
   private async storeForSession(data: CustomerNotVisitReason): Promise<void> {
     try {
       const existingData = await AsyncStorage.getItem('session_not_visit_reasons');
       const sessionReasons: any[] = existingData ? JSON.parse(existingData) : [];
-      
-      // Check if already exists
       const exists = sessionReasons.some(entry => entry.customer_id === data.customer_id);
       if (!exists) {
         sessionReasons.push({
@@ -268,10 +229,6 @@ class NotVisitReasonsService {
       console.error('❌ Error storing session not visit reason:', error);
     }
   }
-
-  /**
-   * Submit to server with retry mechanism
-   */
   private async submitToServerWithRetry(notVisitData: CustomerNotVisitReason): Promise<boolean> {
     let lastError: Error | null = null;
 
@@ -293,9 +250,8 @@ class NotVisitReasonsService {
           id: new Date().getTime(),
         };
 
-        // Create timeout controller for better error handling
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
 
         try {
           const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
@@ -322,7 +278,7 @@ class NotVisitReasonsService {
           }
 
           if (data.result) {
-            return true; // Success
+            return true;
           }
 
           throw new Error('No result returned from server');
@@ -336,7 +292,6 @@ class NotVisitReasonsService {
         lastError = error as Error;
         console.log(`❌ Attempt ${attempt} failed:`, error);
         
-        // If this isn't the last attempt, wait before retrying
         if (attempt < this.RETRY_ATTEMPTS) {
           console.log(`⏳ Waiting ${this.RETRY_DELAY}ms before retry...`);
           await new Promise(resolve => setTimeout(resolve, this.RETRY_DELAY));
@@ -344,24 +299,21 @@ class NotVisitReasonsService {
       }
     }
 
-    // All attempts failed
     throw lastError || new Error('All submission attempts failed');
-  }  /**
-   * Store not visit reason locally for later sync with enhanced metadata
-   */
+  } 
   private async storeForLaterSync(data: CustomerNotVisitReason): Promise<number> {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       const pendingReasons: any[] = existingData ? JSON.parse(existingData) : [];
       
-      const localId = Date.now(); // Temporary ID for local storage
+      const localId = Date.now();
       const pendingEntry = {
         ...data,
         id: localId,
-        created_at: new Date().toISOString(), // Track when it was created
-        sync_attempts: 0, // Track sync attempts
-        last_sync_attempt: null, // Track last sync attempt
-        status: 'pending' // Track status
+        created_at: new Date().toISOString(),
+        sync_attempts: 0,
+        last_sync_attempt: null,
+        status: 'pending'
       };
 
       pendingReasons.push(pendingEntry);
@@ -381,9 +333,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Remove a successfully synced entry from local storage
-   */
   private async removeFromLocalStorage(localId: number): Promise<void> {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
@@ -404,9 +353,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Get count of pending not visit reasons waiting to be synced
-   */
   async getPendingCount(): Promise<number> {
     try {
       const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
@@ -420,9 +366,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Get detailed status of pending submissions
-   */
   async getPendingStatus(): Promise<{
     count: number;
     oldestSubmission?: string;
@@ -458,9 +401,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Clear all pending submissions (use with caution)
-   */
   async clearPendingSubmissions(): Promise<void> {
     try {
       await AsyncStorage.removeItem('pending_not_visit_reasons');
@@ -470,9 +410,6 @@ class NotVisitReasonsService {
     }
   }
 
-  /**
-   * Sync pending not visit reasons to server with enhanced error handling
-   */
   async syncPendingNotVisitReasons(): Promise<{ 
     syncedCount: number; 
     failedCount: number; 
@@ -482,7 +419,6 @@ class NotVisitReasonsService {
     console.log('🔄 Starting sync of pending not visit reasons...');
     
     try {
-      // Check network connectivity first
       const isConnected = await this.isOnline();
       if (!isConnected) {
         console.log('📴 No internet connection, skipping sync');
@@ -515,13 +451,9 @@ class NotVisitReasonsService {
       for (const reason of pendingReasons) {
         try {
           console.log(`📤 Syncing reason ${reason.id}...`);
-          
-          // Update sync attempt metadata
           reason.sync_attempts = (reason.sync_attempts || 0) + 1;
           reason.last_sync_attempt = new Date().toISOString();
           reason.status = 'syncing';
-
-          // Remove metadata before sending to server
           const { id, created_at, sync_attempts, last_sync_attempt, status, ...reasonData } = reason;
           
           const payload = {
@@ -536,9 +468,8 @@ class NotVisitReasonsService {
             id: new Date().getTime(),
           };
 
-          // Use the same retry mechanism as direct submission
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout for sync
+          const timeoutId = setTimeout(() => controller.abort(), 15000);
 
           try {
             const response = await fetch(`${serverAddress}/web/dataset/call_kw/customer.not.visit.reasons/create`, {
@@ -581,8 +512,7 @@ class NotVisitReasonsService {
           reason.status = 'failed';
           reason.last_error = (error as Error).message;
           
-          // Only keep failed reasons that haven't exceeded max attempts
-          if (reason.sync_attempts < 5) { // Max 5 sync attempts
+          if (reason.sync_attempts < 5) {
             failedReasons.push(reason);
           } else {
             console.log(`⚠️ Reason ${reason.id} exceeded max sync attempts, discarding`);
@@ -590,7 +520,6 @@ class NotVisitReasonsService {
         }
       }
 
-      // Update storage with only failed reasons that can be retried
       if (failedReasons.length > 0) {
         await AsyncStorage.setItem('pending_not_visit_reasons', JSON.stringify(failedReasons));
         console.log(`💾 Saved ${failedReasons.length} failed reasons for retry`);
@@ -620,11 +549,6 @@ class NotVisitReasonsService {
     }
   }
 
-
-
-  /**
-   * Clear all cached data (for testing or reset)
-   */
   async clearCache(): Promise<void> {
     try {
       await AsyncStorage.multiRemove([

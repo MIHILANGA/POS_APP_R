@@ -45,17 +45,13 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
   route,
 }) => {
   const {receiptData} = route.params;
-
-  // Get safe area insets for proper padding
   const insets = useSafeAreaInsets();
 
   const handlePrint = () => {
-    // Implement printing logic here
     Alert.alert('Print', 'Printing functionality would be implemented here');
   };
 
   const handleShare = () => {
-    // Implement sharing logic here
     Alert.alert('Share', 'Sharing functionality would be implemented here');
   };
 
@@ -89,16 +85,12 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
       <ScrollView style={styles.scrollView}>
         <View style={styles.receiptContainer}>
           <View style={styles.receipt}>
-            {/* Header */}
             <View style={styles.receiptHeader}>
               <Text style={styles.companyName}>Your Company Name</Text>
               <Text style={styles.receiptType}>{receiptData.type.replace('_', ' ')}</Text>
             </View>
 
-            {/* Divider */}
             <View style={styles.divider} />
-
-            {/* Receipt Details */}
             <View style={styles.receiptBody}>
               <View style={styles.referenceSection}>
                 <Text style={styles.reference}>{receiptData.reference}</Text>
@@ -135,7 +127,6 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
                 </View>
               </View>
 
-              {/* Amount Section */}
               <View style={styles.amountSection}>
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Amount Paid:</Text>
@@ -144,7 +135,6 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
               </View>
             </View>
 
-            {/* Footer */}
             <View style={styles.receiptFooter}>
               <Text style={styles.footerText}>Thank you for your payment!</Text>
               <Text style={styles.footerText}>
@@ -154,7 +144,6 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
           </View>
         </View>
 
-        {/* Action Buttons */}
         <View style={styles.actions}>
           <TouchableOpacity style={styles.actionButton} onPress={handlePrint}>
             <PrintIcon width={20} height={20} color="#fff" />

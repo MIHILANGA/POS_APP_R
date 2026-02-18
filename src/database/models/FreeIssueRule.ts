@@ -20,7 +20,6 @@ export default class FreeIssueRule extends Model {
 
   @relation('free_issue_lists', 'pos_free_issue_id') freeIssueList: any;
 
-  // Helper methods
   get productIds(): number[] {
     try {
       return JSON.parse(this.product_ids) || [];

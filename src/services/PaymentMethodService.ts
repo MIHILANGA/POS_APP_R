@@ -4,7 +4,6 @@ import PaymentMethod from '../database/models/PaymentMethod';
 import { Q } from '@nozbe/watermelondb';
 
 export class PaymentMethodService {
-  // Fetch payment methods from Odoo for a specific session
   static async fetchPaymentMethodsFromOdoo(sessionId: number): Promise<any[]> {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -15,8 +14,6 @@ export class PaymentMethodService {
       }
 
       console.log(`🔄 Fetching payment methods for session: ${sessionId}`);
-
-      // First, get the session to find the config_id
       const sessionPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -53,7 +50,6 @@ export class PaymentMethodService {
       const configId = sessionData.result[0].config_id[0];
       console.log(`📋 Config ID for session: ${configId}`);
 
-      // Now fetch payment methods for this config
       const paymentMethodPayload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -107,7 +103,6 @@ export class PaymentMethodService {
       return paymentMethodData.result;
 
     } catch (error) {
-      // Check if it's a session error - don't log as error since it's expected when not logged in
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('Session not found') || errorMessage.includes('session')) {
         console.log('ℹ️ No active session - payment methods will use local cache');
@@ -119,19 +114,16 @@ export class PaymentMethodService {
     }
   }
 
-  // Store payment methods in WatermelonDB
   static async storePaymentMethodsInDB(paymentMethods: any[], sessionId: number): Promise<void> {
     try {
       console.log(`💾 Storing ${paymentMethods.length} payment methods in WatermelonDB for session ${sessionId}`);
 
       await database.write(async () => {
-        // First, deactivate all existing payment methods for this session
         const existingMethods = await database.collections
           .get<PaymentMethod>('payment_methods')
           .query(Q.where('session_id', sessionId))
           .fetch();
 
-        // Deactivate existing methods
         await Promise.all(
           existingMethods.map(method =>
             method.update(paymentMethod => {
@@ -140,9 +132,7 @@ export class PaymentMethodService {
           )
         );
 
-        // Add new payment methods
         for (const method of paymentMethods) {
-          // Check if this payment method already exists for this session
           const existingMethod = await database.collections
             .get<PaymentMethod>('payment_methods')
             .query(
@@ -151,20 +141,18 @@ export class PaymentMethodService {
             )
             .fetch();
 
-          // Get journal ID - handle both single ID and [id, name] format
-          let journalId = 1; // Default fallback
+          let journalId = 1;
           if (method.journal_id) {
             if (Array.isArray(method.journal_id)) {
-              journalId = method.journal_id[0]; // Extract ID from [id, name] format
+              journalId = method.journal_id[0];
             } else {
-              journalId = method.journal_id; // Direct ID
+              journalId = method.journal_id;
             }
           }
 
           console.log(`💳 Processing payment method: ${method.name} with journal ID: ${journalId}`);
 
           if (existingMethod.length > 0) {
-            // Update existing method
             await existingMethod[0].update(paymentMethod => {
               paymentMethod.name = method.name;
               paymentMethod.type = method.type || 'cash';
@@ -172,13 +160,12 @@ export class PaymentMethodService {
               paymentMethod.isCashCount = method.is_cash_count || false;
               paymentMethod.splitTransactions = method.split_transactions || false;
               paymentMethod.outstandingAccountId = method.outstanding_account_id ? method.outstanding_account_id[0] : null;
-              paymentMethod.journalId = journalId; // 🆕 Save journal ID
+              paymentMethod.journalId = journalId;
               paymentMethod.isActive = true;
             });
 
             console.log(`🔄 Updated payment method: ${method.name} (Journal ID: ${journalId})`);
           } else {
-            // Create new payment method
             await database.collections
               .get<PaymentMethod>('payment_methods')
               .create(paymentMethod => {
@@ -190,7 +177,7 @@ export class PaymentMethodService {
                 paymentMethod.splitTransactions = method.split_transactions || false;
                 paymentMethod.outstandingAccountId = method.outstanding_account_id ? method.outstanding_account_id[0] : null;
                 paymentMethod.sessionId = sessionId;
-                paymentMethod.journalId = journalId; // 🆕 Save journal ID
+                paymentMethod.journalId = journalId;
                 paymentMethod.isActive = true;
               });
 
@@ -205,11 +192,8 @@ export class PaymentMethodService {
       throw error;
     }
   }
-
-  // Get active payment methods for a session from WatermelonDB
   static async getActivePaymentMethods(sessionId: number | string): Promise<PaymentMethod[]> {
     try {
-      // Convert string to number to ensure consistent database query
       const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
       
       const paymentMethods = await database.collections
@@ -229,25 +213,17 @@ export class PaymentMethodService {
     }
   }
 
-  // Fetch and store payment methods (main method to call)
   static async fetchAndStorePaymentMethods(sessionId: number): Promise<PaymentMethod[]> {
     try {
       console.log(`🔄 Starting payment methods sync for session: ${sessionId}`);
-
-      // Fetch from Odoo
       const odooPaymentMethods = await this.fetchPaymentMethodsFromOdoo(sessionId);
-
-      // Store in WatermelonDB
       await this.storePaymentMethodsInDB(odooPaymentMethods, sessionId);
-
-      // Return the stored payment methods
       const storedMethods = await this.getActivePaymentMethods(sessionId);
 
       console.log(`✅ Payment methods sync completed. Stored ${storedMethods.length} methods.`);
       return storedMethods;
 
     } catch (error) {
-      // Check if it's a session error - don't log as error since it's expected when not logged in
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (errorMessage.includes('Session not found') || errorMessage.includes('session')) {
         console.log('ℹ️ No active session - using local payment methods');
@@ -255,7 +231,6 @@ export class PaymentMethodService {
         console.error('❌ Error in fetchAndStorePaymentMethods:', error);
       }
 
-      // Fallback: try to get from local DB
       console.log('🔄 Falling back to local payment methods...');
       const localMethods = await this.getActivePaymentMethods(sessionId);
 
@@ -267,8 +242,6 @@ export class PaymentMethodService {
       throw error;
     }
   }
-
-  // Clear payment methods for a session (when session is closed)
   static async clearPaymentMethodsForSession(sessionId: number): Promise<void> {
     try {
       await database.write(async () => {
@@ -292,7 +265,6 @@ export class PaymentMethodService {
     }
   }
 
-  // Get all payment methods (for debugging)
   static async getAllPaymentMethods(): Promise<PaymentMethod[]> {
     try {
       const paymentMethods = await database.collections
@@ -307,7 +279,6 @@ export class PaymentMethodService {
     }
   }
 
-  // Get journal ID for a specific payment method
   static async getJournalIdForPaymentMethod(paymentMethodId: number, sessionId: number): Promise<number> {
     try {
       const paymentMethod = await database.collections
@@ -325,15 +296,14 @@ export class PaymentMethodService {
         return journalId;
       } else {
         console.warn(`⚠️ Payment method ${paymentMethodId} not found, using default journal ID 1`);
-        return 1; // Default to cash journal
+        return 1;
       }
     } catch (error) {
       console.error(`❌ Error getting journal ID for payment method ${paymentMethodId}:`, error);
-      return 1; // Default fallback
+      return 1;
     }
   }
 
-  // Get payment method details including journal info
   static async getPaymentMethodDetails(paymentMethodId: number, sessionId: number): Promise<PaymentMethod | null> {
     try {
       const paymentMethods = await database.collections
@@ -352,7 +322,6 @@ export class PaymentMethodService {
     }
   }
 
-  // Debug function to show all payment methods with journal IDs
   static async debugPaymentMethods(sessionId: number): Promise<void> {
     try {
       const paymentMethods = await this.getActivePaymentMethods(sessionId);
@@ -366,28 +335,21 @@ export class PaymentMethodService {
     }
   }
 
-  // 🚀 Ensure default payment methods exist for offline operation
   static async ensureDefaultPaymentMethods(sessionId: number): Promise<PaymentMethod[]> {
     try {
-      // 🔧 OFFLINE FIX: Handle invalid session IDs for offline mode
       let effectiveSessionId = sessionId;
       if (!sessionId || sessionId === 0) {
-        // Create a default offline session ID
-        effectiveSessionId = 999999; // Use a recognizable offline session ID
+        effectiveSessionId = 999999;
         console.log(`⚠️ Invalid session ID (${sessionId}), using offline session ID: ${effectiveSessionId}`);
-        
-        // Store this offline session ID for consistency
         const AsyncStorage = require('@react-native-async-storage/async-storage');
         await AsyncStorage.setItem('pos_session_id', effectiveSessionId.toString());
         console.log('💾 Stored offline session ID in AsyncStorage');
       }
       
-      // First check if we have any payment methods
       const existingMethods = await this.getActivePaymentMethods(effectiveSessionId);
       
       if (existingMethods.length > 0) {
         console.log(`✅ Found ${existingMethods.length} existing payment methods for session ${effectiveSessionId}`);
-        // Also save to backup storage for recovery
         await this.backupPaymentMethods(existingMethods, effectiveSessionId);
         return existingMethods;
       }
@@ -396,7 +358,7 @@ export class PaymentMethodService {
       
       const defaultMethods = [
         {
-          id: 999001, // Use high IDs to avoid conflicts with Odoo IDs
+          id: 999001,
           name: 'Cash (Default)',
           type: 'cash',
           use_payment_terminal: false,
@@ -427,10 +389,7 @@ export class PaymentMethodService {
         }
       ];
 
-      // Store default methods in local database using effective session ID
       await this.storePaymentMethodsInDB(defaultMethods, effectiveSessionId);
-      
-      // Return the stored methods using effective session ID
       const storedMethods = await this.getActivePaymentMethods(effectiveSessionId);
       console.log(`✅ Created and stored ${storedMethods.length} default payment methods for session ${effectiveSessionId}`);
       
@@ -442,24 +401,19 @@ export class PaymentMethodService {
     }
   }
 
-  // � OFFLINE UTILITY: Ensure offline billing setup is complete
   static async ensureOfflineBillingReadiness(): Promise<{ sessionId: number; paymentMethods: PaymentMethod[] }> {
     try {
       console.log('🏪 Ensuring offline billing readiness...');
-      
-      // Get or create offline session ID
       const AsyncStorage = require('@react-native-async-storage/async-storage');
       let sessionId = await AsyncStorage.getItem('pos_session_id');
       
       if (!sessionId) {
-        sessionId = '999999'; // Default offline session ID
+        sessionId = '999999';
         await AsyncStorage.setItem('pos_session_id', sessionId);
         console.log('🆔 Created offline session ID:', sessionId);
       }
       
       const sessionIdNum = parseInt(sessionId, 10);
-      
-      // Ensure payment methods exist for offline billing
       const paymentMethods = await this.ensureDefaultPaymentMethods(sessionIdNum);
       
       console.log(`✅ Offline billing ready with session ${sessionIdNum} and ${paymentMethods.length} payment methods`);
@@ -474,35 +428,26 @@ export class PaymentMethodService {
     }
   }
 
-  // �🚀 Enhanced method to get payment methods with automatic fallback
   static async getPaymentMethodsWithFallback(sessionId: number | string): Promise<PaymentMethod[]> {
     try {
-      // Convert to number for consistent handling
       const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
-      
-      // Try to get from local database first
       let methods = await this.getActivePaymentMethods(numericSessionId);
       
       if (methods.length === 0) {
         console.log('⚠️ No local payment methods found, checking network connectivity...');
-        
-        // 🔄 OFFLINE FIX: Check network connectivity before attempting server calls
         const NetInfo = require('@react-native-community/netinfo');
         const netInfo = await NetInfo.fetch();
         
         if (netInfo.isConnected) {
           console.log('📶 Online: Attempting to fetch from Odoo...');
           try {
-            // Try to fetch from Odoo
             methods = await this.fetchAndStorePaymentMethods(numericSessionId);
           } catch (odooError) {
             console.log('⚠️ Odoo fetch failed, creating default methods...');
-            // If Odoo fails, create default methods
             methods = await this.ensureDefaultPaymentMethods(numericSessionId);
           }
         } else {
           console.log('📵 OFFLINE: Creating default payment methods for offline operation...');
-          // 🔧 OFFLINE FIX: Directly create default methods without trying server
           methods = await this.ensureDefaultPaymentMethods(numericSessionId);
         }
       } else {
@@ -513,20 +458,17 @@ export class PaymentMethodService {
 
     } catch (error) {
       console.error('❌ Error in getPaymentMethodsWithFallback:', error);
-      
-      // Last resort: try to create default methods
       try {
         const numericSessionId = typeof sessionId === 'string' ? parseInt(sessionId, 10) : sessionId;
         console.log('🆘 Last resort: Creating default payment methods...');
         return await this.ensureDefaultPaymentMethods(numericSessionId);
       } catch (defaultError) {
         console.error('❌ Failed to create default payment methods:', defaultError);
-        return []; // Return empty array as last fallback
+        return [];
       }
     }
   }
 
-  // 🛡️ Backup and recovery methods to prevent payment method loss
   static async backupPaymentMethods(methods: PaymentMethod[], sessionId: number): Promise<void> {
     try {
       const backupKey = `payment_methods_backup_${sessionId}`;
@@ -566,9 +508,7 @@ export class PaymentMethodService {
       const parsedBackup = JSON.parse(backupData);
       const methods = parsedBackup.methods || [];
       const timestamp = parsedBackup.timestamp || 0;
-      
-      // Check if backup is not too old (7 days)
-      const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
+      const maxAge = 7 * 24 * 60 * 60 * 1000;
       const age = Date.now() - timestamp;
       
       if (age > maxAge) {
@@ -578,11 +518,8 @@ export class PaymentMethodService {
       }
 
       console.log(`💾 Restoring ${methods.length} payment methods from backup (age: ${Math.round(age / 3600000)}h)`);
-      
-      // Recreate payment methods in database
       await this.storePaymentMethodsInDB(methods, sessionId);
       
-      // Return the restored methods
       const restoredMethods = await this.getActivePaymentMethods(sessionId);
       console.log(`✅ Successfully restored ${restoredMethods.length} payment methods`);
       
@@ -593,11 +530,9 @@ export class PaymentMethodService {
     }
   }
 
-  // 🛡️ Method to prevent accidental deletion of payment methods
   static async protectedClearPaymentMethods(sessionId: number, force: boolean = false): Promise<void> {
     try {
       if (!force) {
-        // Create backup before clearing
         const existingMethods = await this.getActivePaymentMethods(sessionId);
         if (existingMethods.length > 0) {
           await this.backupPaymentMethods(existingMethods, sessionId);
@@ -605,7 +540,6 @@ export class PaymentMethodService {
         }
       }
 
-      // Proceed with clearing
       await database.write(async () => {
         const paymentMethodsCollection = database.collections.get<PaymentMethod>('payment_methods');
         const methodsToDelete = await paymentMethodsCollection.query(
@@ -623,26 +557,21 @@ export class PaymentMethodService {
     }
   }
 
-  // 🔧 Auto-recovery method that tries multiple strategies
   static async performAutoRecovery(sessionId: number): Promise<PaymentMethod[]> {
     try {
       console.log('🔧 Starting auto-recovery for payment methods...');
-
-      // Strategy 1: Try to get existing methods from database
       let methods = await this.getActivePaymentMethods(sessionId);
       if (methods.length > 0) {
         console.log('🔧 Recovery strategy 1: Found existing methods in database');
         return methods;
       }
 
-      // Strategy 2: Try to restore from backup
       methods = await this.restorePaymentMethodsFromBackup(sessionId);
       if (methods.length > 0) {
         console.log('🔧 Recovery strategy 2: Restored from backup');
         return methods;
       }
 
-      // Strategy 3: Try to fetch from Odoo
       try {
         methods = await this.fetchAndStorePaymentMethods(sessionId);
         if (methods.length > 0) {
@@ -653,7 +582,6 @@ export class PaymentMethodService {
         console.warn('🔧 Odoo fetch failed during recovery:', odooError);
       }
 
-      // Strategy 4: Create default methods as last resort
       methods = await this.ensureDefaultPaymentMethods(sessionId);
       console.log('🔧 Recovery strategy 4: Created default methods');
       

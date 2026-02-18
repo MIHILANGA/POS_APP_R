@@ -24,7 +24,7 @@ import CustomerDiscountService from '../services/CustomerDiscountService';
 import CustomerService from '../services/CustomerService';
 
 const LoginScreen = () => {
-  const colorScheme = useColorScheme(); // 🎨 Detect dark/light theme
+  const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   
   const [serverAddress, setServerAddress] = useState('');
@@ -44,7 +44,6 @@ const LoginScreen = () => {
   const navigation = useNavigation();
 
   useEffect(() => {
-    // Load history from AsyncStorage
     const loadHistory = async () => {
       const servers = await AsyncStorage.getItem('serverHistory');
       const usernames = await AsyncStorage.getItem('usernameHistory');
@@ -67,7 +66,6 @@ const LoginScreen = () => {
     } catch { }
   };
 
-  // Function to fetch available databases from the server
   const fetchDatabases = async () => {
     if (!serverAddress) {
       Alert.alert('Error', 'Please enter a server address');
@@ -77,7 +75,6 @@ const LoginScreen = () => {
     setIsLoading(true);
 
     try {
-      // Format the server address with http:// if not present
       let formattedAddress = serverAddress;
       if (!formattedAddress.startsWith('http://') && !formattedAddress.startsWith('https://')) {
         formattedAddress = `http://${formattedAddress}`;
@@ -98,19 +95,15 @@ const LoginScreen = () => {
 
       const data = await response.json();
 
-      // For demonstration purposes, if the server doesn't respond with databases
-      // or if there's an error, we'll show some sample databases
       if (data && data.result) {
         setDatabaseList(data.result);
       } else {
-        // Mock data for testing
         setDatabaseList(['demo', 'production', 'test', 'development']);
       }
 
       setShowDatabaseModal(true);
     } catch (error) {
       console.error('Error fetching databases:', error);
-      // Mock data for testing
       setDatabaseList(['demo', 'production', 'test', 'development']);
       setShowDatabaseModal(true);
     } finally {
@@ -152,7 +145,6 @@ const LoginScreen = () => {
           credentials: 'include',
         });
 
-        // Try to extract session_id from response headers
         let session_id = null;
         if (response.headers && response.headers.get) {
           const setCookie = response.headers.get('set-cookie') || response.headers.get('Set-Cookie');
@@ -165,7 +157,6 @@ const LoginScreen = () => {
         const data = await response.json();
         console.log('Odoo login response:', data);
 
-        // Fallback: Try to get session_id from response JSON
         if (!session_id && data.result && data.result.session_id) {
           session_id = data.result.session_id;
         }
@@ -181,72 +172,55 @@ const LoginScreen = () => {
           await AsyncStorage.setItem('lastServerAddress', formattedAddress);
           await AsyncStorage.setItem('lastDatabase', database);
           await AsyncStorage.setItem('session_id', session_id);
-          await AsyncStorage.setItem('password', password); // Store for API calls
-
-          // Fetch and store company details
+          await AsyncStorage.setItem('password', password);
           try {
             console.log('🏢 Fetching company details after login...');
             await CompanyService.fetchAndStoreCompanyDetails(companyId);
             console.log('✅ Company details stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch company details:', error);
-            // Don't fail login if company fetch fails
           }
 
-          // Fetch and store employee profile
           try {
             console.log('👤 Fetching employee profile after login...');
             await EmployeeService.fetchAndStoreEmployeeProfile(userId);
             console.log('✅ Employee profile stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch employee profile:', error);
-            // Don't fail login if employee profile fetch fails
           }
-
-          // Fetch and store payment data (journals and payment methods)
           try {
             console.log('💳 Fetching payment data after login...');
             await JournalService.syncAllPaymentData();
             console.log('✅ Payment data stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch payment data:', error);
-            // Don't fail login if payment data fetch fails
           }
-
-          // Fetch and store customer outstanding balances
           try {
             console.log('💰 Fetching customer outstanding balances after login...');
             await CustomerService.syncCustomerOutstandingBalances();
             console.log('✅ Customer outstanding balances stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch customer outstanding balances:', error);
-            // Don't fail login if customer outstanding fetch fails
           }
-
-          // Fetch and store free issue data
           try {
             console.log('🎁 Fetching free issue data after login...');
             await FreeIssueService.syncAllFreeIssueData();
             console.log('✅ Free issue data stored successfully');
           } catch (error) {
             console.warn('⚠️ Failed to fetch free issue data:', error);
-            // Don't fail login if free issue data fetch fails
           }
 
-          // Initialize customer discount service
           try {
             console.log('💰 Initializing customer discount service...');
             await CustomerDiscountService.initialize();
             console.log('✅ Customer discount service initialized successfully');
           } catch (error) {
             console.warn('⚠️ Failed to initialize customer discount service:', error);
-            // Don't fail login if discount service initialization fails
           }
 
           saveToHistory('serverHistory', serverAddress);
           saveToHistory('usernameHistory', username);
           Keyboard.dismiss();
-          // navigation will be handled by App.tsx based on Redux state
         } else {
           if (data.error) {
             console.log('Odoo login error:', data.error);
@@ -277,8 +251,6 @@ const LoginScreen = () => {
     await EmployeeService.clearEmployeeProfile();
   };
 
-  // For DashboardScreen: call handleLogoutCleanup on logout
-
   return (
     <KeyboardAvoidingView 
       style={styles.container}
@@ -291,10 +263,6 @@ const LoginScreen = () => {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoContainer}>
-          {/* <Image
-            source={require('./assets/odoo_logo.png')}
-            style={styles.logo}
-          /> */}
           <Text style={styles.title}>🛒 Odoo POS</Text>
           <Text style={styles.subtitle}>Point of Sale System</Text>
         </View>
@@ -422,7 +390,6 @@ const LoginScreen = () => {
       </TouchableOpacity>
       </ScrollView>
 
-      {/* Database Selection Modal */}
       <Modal
         visible={showDatabaseModal}
         transparent={true}

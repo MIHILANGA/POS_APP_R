@@ -29,9 +29,9 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
   const options = {
     mediaType: 'photo' as MediaType,
     includeBase64: true,
-    maxWidth: 600, // Reduced from 800
-    maxHeight: 400, // Reduced from 600
-    quality: 0.5 as any, // Reduced from 0.7 for better compression
+    maxWidth: 600,
+    maxHeight: 400,
+    quality: 0.5 as any,
     allowsEditing: false,
     noData: false,
     storageOptions: {
@@ -40,21 +40,16 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     },
   };
 
-  // Further compress base64 image by reducing quality
   const compressBase64Image = (base64: string): string => {
     try {
-      // Calculate compression ratio based on image size
       const sizeInKB = (base64.length * 3) / 4 / 1024;
       console.log(`📷 Original image size: ${sizeInKB.toFixed(2)} KB`);
       
-      // If image is already small enough, return as is
       if (sizeInKB <= 100) {
         console.log('✅ Image already optimized');
         return base64;
       }
       
-      // For larger images, we rely on the camera options compression
-      // Additional compression could be implemented here if needed
       console.log('📦 Using camera compression settings');
       return base64;
     } catch (error) {
@@ -63,7 +58,6 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     }
   };
 
-  // Request camera permission for Android
   const requestCameraPermission = async (): Promise<boolean> => {
     if (Platform.OS === 'android') {
       try {
@@ -83,11 +77,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         return false;
       }
     }
-    return true; // iOS handles permissions automatically
+    return true;
   };
 
   const handleCameraLaunch = async () => {
-    // Request permission first
     const hasPermission = await requestCameraPermission();
     if (!hasPermission) {
       Alert.alert(
@@ -116,10 +109,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     if (response.assets && response.assets[0]) {
       const asset = response.assets[0];
       if (asset.uri && asset.base64) {
-        // Compress the image before passing it
         const compressedBase64 = compressBase64Image(asset.base64);
-        
-        // Log image size for debugging
         const originalSizeKB = (asset.base64.length * 3) / 4 / 1024;
         const compressedSizeKB = (compressedBase64.length * 3) / 4 / 1024;
         

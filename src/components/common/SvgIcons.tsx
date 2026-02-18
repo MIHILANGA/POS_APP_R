@@ -61,7 +61,6 @@ export const DatabaseIcon = ({ width = 24, height = 24, color = '#666', strokeWi
   </Svg>
 );
 
-// Dashboard Icons
 export const DashboardIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Rect x="3" y="3" width="7" height="7" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -274,7 +273,6 @@ export const SyncIcon = ({ width = 24, height = 24, color = '#666', strokeWidth 
   </Svg>
 );
 
-// Payment & Status Icons
 export const CloudOffIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -318,7 +316,6 @@ export const AddIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth =
   </Svg>
 );
 
-// Print Icon
 export const PrintIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Polyline points="6,9 6,2 18,2 18,9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -327,7 +324,6 @@ export const PrintIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth
   </Svg>
 );
 
-// Share Icon
 export const ShareIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Circle cx="18" cy="5" r="3" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -338,7 +334,6 @@ export const ShareIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth
   </Svg>
 );
 
-// Logout Icon
 export const LogOutIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -347,7 +342,6 @@ export const LogOutIcon = ({ width = 24, height = 24, color = '#fff', strokeWidt
   </Svg>
 );
 
-// WiFi Off Icon (can be used instead of WifiOffIcon)
 export const WifiOffIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Line x1="1" y1="1" x2="23" y2="23" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -360,7 +354,6 @@ export const WifiOffIcon = ({ width = 24, height = 24, color = '#fff', strokeWid
   </Svg>
 );
 
-// Expand Icons
 export const ChevronUpIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Polyline points="18,15 12,9 6,15" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -373,7 +366,6 @@ export const ChevronDownIcon = ({ width = 24, height = 24, color = '#666', strok
   </Svg>
 );
 
-// Gift Icon
 export const GiftIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Polyline points="20,12 20,22 4,22 4,12" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -384,7 +376,6 @@ export const GiftIcon = ({ width = 24, height = 24, color = '#666', strokeWidth 
   </Svg>
 );
 
-// Mail Icon
 export const MailIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -392,7 +383,6 @@ export const MailIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth 
   </Svg>
 );
 
-// Receipt Icon
 export const ReceiptIcon = ({ width = 24, height = 24, color = '#fff', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -403,7 +393,6 @@ export const ReceiptIcon = ({ width = 24, height = 24, color = '#fff', strokeWid
   </Svg>
 );
 
-// Camera Icon
 export const CameraIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -411,7 +400,6 @@ export const CameraIcon = ({ width = 24, height = 24, color = '#666', strokeWidt
   </Svg>
 );
 
-// Photo Icon
 export const PhotoIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Rect x="3" y="3" width="18" height="18" rx="2" ry="2" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -420,7 +408,6 @@ export const PhotoIcon = ({ width = 24, height = 24, color = '#666', strokeWidth
   </Svg>
 );
 
-// XMark Icon (X close button)
 export const XMarkIcon = ({ width = 24, height = 24, color = '#666', strokeWidth = 2 }: IconProps) => (
   <Svg width={width} height={height} viewBox="0 0 24 24" fill="none">
     <Line x1="18" y1="6" x2="6" y2="18" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />

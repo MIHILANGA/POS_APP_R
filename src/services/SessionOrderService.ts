@@ -31,7 +31,6 @@ interface SessionOrderData {
 }
 
 class SessionOrderService {
-  // Fetch orders from Odoo for current session
   static async fetchSessionOrders(sessionId: number): Promise<void> {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -90,7 +89,6 @@ class SessionOrderService {
       const orders = data.result || [];
       console.log(`📋 Found ${orders.length} orders for session`);
 
-      // Fetch order lines for each order
       const ordersWithLines = await Promise.all(
         orders.map(async (order: any) => {
           const lines = await this.fetchOrderLines(
@@ -102,7 +100,6 @@ class SessionOrderService {
         }),
       );
 
-      // Store orders locally
       await this.storeOrdersLocally(ordersWithLines);
     } catch (error) {
       console.error('❌ Error fetching session orders:', error);
@@ -110,7 +107,6 @@ class SessionOrderService {
     }
   }
 
-  // Fetch order lines for a specific order
   private static async fetchOrderLines(
     orderId: number,
     serverAddress: string,
@@ -157,8 +153,6 @@ class SessionOrderService {
       return [];
     }
   }
-
-  // Store orders in local WatermelonDB
   private static async storeOrdersLocally(
     orders: SessionOrderData[],
   ): Promise<void> {
@@ -168,13 +162,11 @@ class SessionOrderService {
       const sessionOrderLinesCollection =
         database.collections.get<SessionOrderLine>('session_order_lines');
 
-      // Clear existing session orders
       const existingOrders = await sessionOrdersCollection.query().fetch();
       for (const order of existingOrders) {
         await order.destroyPermanently();
       }
 
-      // Create new orders
       for (const orderData of orders) {
         const sessionOrder = await sessionOrdersCollection.create(order => {
           order.odooId = orderData.id;
@@ -188,7 +180,7 @@ class SessionOrderService {
           order.sessionId = orderData.session_id;
           order.configId = orderData.config_id;
           order.userId = orderData.user_id;
-          order.cashierName = ''; // Will be populated if needed
+          order.cashierName = '';
           order.amountTotal = orderData.amount_total;
           order.amountTax = orderData.amount_tax;
           order.amountPaid = orderData.amount_paid;
@@ -196,10 +188,9 @@ class SessionOrderService {
           order.state = orderData.state;
           order.dateOrder = new Date(orderData.date_order);
           order.sequenceNumber = orderData.sequence_number;
-          order.note = null; // Set to null since field doesn't exist in Odoo
+          order.note = null;
         });
 
-        // Create order lines
         for (const lineData of orderData.lines) {
           await sessionOrderLinesCollection.create(line => {
             line.sessionOrderId = sessionOrder.id;
@@ -221,7 +212,6 @@ class SessionOrderService {
     });
   }
 
-  // Get stored session orders
   static async getStoredSessionOrders(): Promise<SessionOrder[]> {
     const sessionOrdersCollection =
       database.collections.get<SessionOrder>('session_orders');

@@ -50,10 +50,7 @@ interface PaymentValidationScreenProps {
 export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = ({
   navigation,
 }) => {
-  // Get safe area insets
   const insets = useSafeAreaInsets();
-  
-  // Form state
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
@@ -62,12 +59,8 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [imageUri, setImageUri] = useState<string>('');
   const [imageBase64, setImageBase64] = useState<string>('');
   const [checkNo, setCheckNo] = useState('');
-
-  // Loading states
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
-
-  // Modal states
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
@@ -75,13 +68,9 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [showDatePickerModal, setShowDatePickerModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
-
-  // Data lists
   const [_customers, setCustomers] = useState<any[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-
-  // Search state
   const [unsyncedCount, setUnsyncedCount] = useState(0);
 
   useEffect(() => {
@@ -90,14 +79,12 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   }, []);
 
   useEffect(() => {
-    // Load payment methods when journal changes
     if (selectedJournal) {
       loadPaymentMethodsForJournal(selectedJournal.odooId);
     } else {
       setPaymentMethods([]);
       setSelectedPaymentMethod(null);
     }
-    // Reset check date and check number when journal changes
     setSelectedDate(null);
     setCheckNo('');
   }, [selectedJournal]);
@@ -106,19 +93,13 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     setIsLoading(true);
     try {
       console.log('🔄 PaymentValidationScreen - Loading initial data...');
-
-      // Load customers and journals with offline support
       let customersData: any[] = [];
       let journalsData: any[] = [];
-
-      // Try to load customers (offline-first approach)
       try {
         console.log('👥 Loading customers...');
         const { customers: localCustomers } = await CustomerService.loadLocalData();
         customersData = localCustomers;
         console.log(`✅ Loaded ${customersData.length} customers from local database`);
-
-        // Try to fetch from server in background if online
         CustomerService.fetchCustomers().then(serverCustomers => {
           if (serverCustomers.length > 0) {
             console.log(`📡 Updated with ${serverCustomers.length} customers from server`);
@@ -131,8 +112,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         console.warn('⚠️ Error loading customers:', customerError);
         customersData = [];
       }
-
-      // Try to load journals (offline-first approach)
       try {
         console.log('🏦 Loading journals...');
         journalsData = await DirectPaymentService.getAvailableJournals();
@@ -150,7 +129,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         journals: journalsData.length,
       });
 
-      // Show warning if no journals are available
       if (journalsData.length === 0) {
         setTimeout(() => {
           Alert.alert(
@@ -195,7 +173,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     try {
       const methods = await DirectPaymentService.getPaymentMethodsForJournal(journalId);
       setPaymentMethods(methods);
-      setSelectedPaymentMethod(null); // Reset selection when journal changes
+      setSelectedPaymentMethod(null);
 
       console.log(`💳 Loaded payment methods for journal ${journalId}:`, methods.length);
     } catch (error) {
@@ -205,7 +183,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     }
   };
 
-  // Check if selected journal is a cheque/check journal
   const isChequeJournal = (): boolean => {
     if (!selectedJournal) {
       return false;
@@ -216,7 +193,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
            journalCode.includes('cheque') || journalCode.includes('check');
   };
 
-  // Validate check date is within 60 days (from today to 60 days in the future)
   const validateCheckDate = (date: Date | null): { isValid: boolean; message?: string } => {
     if (!date) {
       return { isValid: false, message: 'Please select a check date' };
@@ -225,12 +201,8 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     try {
       const dateToCheck = new Date(date);
       const currentDate = new Date();
-
-      // Reset time parts to compare only dates
       dateToCheck.setHours(0, 0, 0, 0);
       currentDate.setHours(0, 0, 0, 0);
-
-      // Calculate difference in days
       const diffTime = dateToCheck.getTime() - currentDate.getTime();
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
@@ -268,7 +240,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       return;
     }
 
-    // Validate check date if cheque journal is selected
     if (isChequeJournal()) {
       const validation = validateCheckDate(selectedDate);
       if (!validation.isValid) {
@@ -280,7 +251,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     setIsCreating(true);
 
     try {
-      // Check manual offline mode
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
@@ -337,7 +307,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           {
             text: 'Create Another',
             onPress: () => {
-              // Reset form
               setAmount('');
               setMemo('');
               setSelectedCustomer(null);
@@ -373,7 +342,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
   const handleSyncPayments = async () => {
     try {
-      // Check manual offline mode first
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
@@ -490,9 +458,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           </View>
         </View>
 
-        {/* Form */}
         <View style={styles.formContainer}>
-          {/* Customer Selection */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Customer *</Text>
             <TouchableOpacity
@@ -507,7 +473,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </TouchableOpacity>
           </View>
 
-          {/* Amount Input */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Amount *</Text>
             <View style={styles.inputContainer}>
@@ -523,7 +488,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </View>
           </View>
 
-          {/* Journal Selection */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Journal * {journals.length > 0 && <Text style={styles.countText}>({journals.length} available)</Text>}</Text>
             <TouchableOpacity
@@ -549,7 +513,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             )}
           </View>
 
-          {/* Payment Method Selection */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Payment Method *</Text>
             <TouchableOpacity
@@ -570,7 +533,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </TouchableOpacity>
           </View>
 
-          {/* Check Date Picker - Only visible for cheque journals */}
           {isChequeJournal() && (
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Check Date *</Text>
@@ -595,7 +557,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </View>
           )}
 
-          {/* Check Number - Only visible for cheque journals */}
           {isChequeJournal() && (
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Check Number</Text>
@@ -611,7 +572,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </View>
           )}
 
-          {/* Memo Input */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Memo</Text>
             <View style={styles.inputContainer}>
@@ -628,7 +588,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             </View>
           </View>
 
-          {/* Payment Image */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Payment Image (Optional)</Text>
             <Text style={styles.helpText}>Image will be optimized to reduce file size</Text>
@@ -656,7 +615,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
             )}
           </View>
 
-          {/* Create Button */}
           <TouchableOpacity
             style={[styles.createButton, isCreating && styles.disabledButton]}
             onPress={handleCreatePayment}
@@ -674,7 +632,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         </View>
       </ScrollView>
 
-      {/* Image Picker Modal */}
       <ImagePickerModal
         visible={showImagePickerModal}
         onClose={() => setShowImagePickerModal(false)}
@@ -684,7 +641,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         }}
       />
 
-      {/* Customer Selection Modal */}
       <CustomerListModal
         visible={showCustomerModal}
         onClose={() => setShowCustomerModal(false)}
@@ -695,7 +651,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         skipUnpaidOrderCheck={true}
       />
 
-      {/* Journal Selection Modal */}
       <Modal
         visible={showJournalModal}
         transparent={true}
@@ -721,7 +676,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         </View>
       </Modal>
 
-      {/* Payment Method Selection Modal */}
       <Modal
         visible={showPaymentMethodModal}
         transparent={true}
@@ -747,7 +701,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         </View>
       </Modal>
 
-      {/* Date Picker Modal - Calendar View */}
       <Modal
         visible={showDatePickerModal}
         transparent={true}
@@ -756,7 +709,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       >
         <View style={styles.modalOverlay}>
           <View style={styles.calendarContainer}>
-            {/* Header */}
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Check Date</Text>
               <TouchableOpacity onPress={() => setShowDatePickerModal(false)}>
@@ -764,7 +716,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               </TouchableOpacity>
             </View>
 
-            {/* Month Navigation */}
             <View style={styles.monthNavigation}>
               <TouchableOpacity
                 style={styles.monthButton}
@@ -781,7 +732,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               </TouchableOpacity>
             </View>
 
-            {/* Weekday Headers */}
             <View style={styles.weekdayHeader}>
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
                 <View key={day} style={styles.weekdayCell}>
@@ -790,7 +740,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               ))}
             </View>
 
-            {/* Calendar Grid */}
             <View style={styles.calendarGrid}>
               {(() => {
                 const monthStart = startOfMonth(currentMonth);
@@ -800,7 +749,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
 
-                // Create array with empty cells for days before month starts
                 const calendarDays = Array(startDayOfWeek).fill(null).concat(daysInMonth);
 
                 return calendarDays.map((date, index) => {
@@ -852,7 +800,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               })()}
             </View>
 
-            {/* Footer */}
             <View style={styles.calendarFooter}>
               <Text style={styles.calendarHint}>
                 💡 Select a date from today up to 60 days in the future
@@ -1178,8 +1125,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   imagePreview: {
-    width: 100, // Reduced from 120 to match smaller captured images
-    height: 67, // Reduced from 80 to maintain aspect ratio (3:2)
+    width: 100,
+    height: 67,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#ddd',
@@ -1223,7 +1170,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontWeight: '500',
   },
-  // Calendar styles
   calendarContainer: {
     backgroundColor: '#fff',
     width: '90%',
@@ -1277,7 +1223,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   calendarCell: {
-    width: '14.28%', // 7 days per week
+    width: '14.28%',
     aspectRatio: 1,
     justifyContent: 'center',
     alignItems: 'center',

@@ -1,22 +1,14 @@
-// Example usage of the Payment System
-// This file demonstrates how to use the payment-related services
-
 import {JournalService} from '../services/JournalService';
 import PaymentProcessingService, {PaymentData} from '../services/PaymentProcessingService';
 import PaymentRepository from '../database/repo/PaymentRepository';
 
-/**
- * Example: Complete payment flow
- */
 export async function examplePaymentFlow() {
   try {
     console.log('🚀 Starting example payment flow...');
 
-    // 1. Sync payment data from Odoo (usually done during login)
     console.log('📥 Syncing payment data from Odoo...');
     await JournalService.syncAllPaymentData();
 
-    // 2. Get available payment methods
     console.log('💳 Getting available payment methods...');
     const paymentMethods = await PaymentRepository.getActivePaymentMethods();
     console.log('Available payment methods:', paymentMethods.map(pm => ({
@@ -26,7 +18,6 @@ export async function examplePaymentFlow() {
       isCash: pm.isCashCount,
     })));
 
-    // 3. Get journals
     console.log('🏦 Getting available journals...');
     const journals = await PaymentRepository.getActiveJournals();
     console.log('Available journals:', journals.map(j => ({
@@ -36,7 +27,6 @@ export async function examplePaymentFlow() {
       code: j.code,
     })));
 
-    // 4. Process a single payment
     if (paymentMethods.length > 0) {
       const orderId = `ORDER-${Date.now()}`;
       const paymentData: PaymentData = {
@@ -50,7 +40,6 @@ export async function examplePaymentFlow() {
       console.log('Payment result:', result);
 
       if (result.success) {
-        // 5. Get payment history for the order
         console.log('📋 Getting payment history...');
         const payments = await PaymentProcessingService.getOrderPayments(orderId);
         console.log('Order payments:', payments.map(p => ({
@@ -62,7 +51,6 @@ export async function examplePaymentFlow() {
       }
     }
 
-    // 6. Example: Split payment
     if (paymentMethods.length >= 2) {
       const orderId2 = `ORDER-SPLIT-${Date.now()}`;
       const splitPayments: PaymentData[] = [
@@ -80,11 +68,9 @@ export async function examplePaymentFlow() {
       const splitResults = await PaymentProcessingService.processMultiplePayments(orderId2, splitPayments);
       console.log('Split payment results:', splitResults);
 
-      // Validate total
       const isValid = PaymentProcessingService.validatePaymentTotal(100.00, splitPayments);
       console.log('Payment total is valid:', isValid);
 
-      // Calculate change
       const change = PaymentProcessingService.calculateChange(100.00, 110.00);
       console.log('Change amount:', change);
     }
@@ -96,9 +82,6 @@ export async function examplePaymentFlow() {
   }
 }
 
-/**
- * Example: Get payment methods by type
- */
 export async function exampleGetPaymentMethodsByType() {
   try {
     console.log('🔍 Getting payment methods by type...');
@@ -109,7 +92,6 @@ export async function exampleGetPaymentMethodsByType() {
     const cardMethods = await PaymentRepository.getCardPaymentMethods();
     console.log('Card payment methods:', cardMethods.map(pm => pm.name));
 
-    // Get methods by specific journal
     const journals = await PaymentRepository.getActiveJournals();
     if (journals.length > 0) {
       const journalMethods = await PaymentRepository.getPaymentMethodsByJournal(journals[0].odooId);
@@ -121,14 +103,9 @@ export async function exampleGetPaymentMethodsByType() {
   }
 }
 
-/**
- * Example: Payment refund
- */
 export async function examplePaymentRefund() {
   try {
     console.log('🔄 Example payment refund...');
-
-    // First create a payment
     const paymentMethods = await PaymentRepository.getActivePaymentMethods();
     if (paymentMethods.length === 0) {
       console.log('No payment methods available for refund example');
@@ -144,7 +121,6 @@ export async function examplePaymentRefund() {
     const paymentResult = await PaymentProcessingService.processPayment(orderId, paymentData);
 
     if (paymentResult.success && paymentResult.paymentId) {
-      // Now refund part of the payment
       const refundResult = await PaymentProcessingService.refundPayment(
         orderId,
         paymentResult.paymentId,
@@ -153,8 +129,6 @@ export async function examplePaymentRefund() {
       );
 
       console.log('Refund result:', refundResult);
-
-      // Check payment history after refund
       const payments = await PaymentProcessingService.getOrderPayments(orderId);
       console.log('Payment history after refund:', payments.map(p => ({
         amount: p.amount,
@@ -167,8 +141,6 @@ export async function examplePaymentRefund() {
     console.error('❌ Payment refund example failed:', error);
   }
 }
-
-// Export all examples
 export const PaymentExamples = {
   completeFlow: examplePaymentFlow,
   getMethodsByType: exampleGetPaymentMethodsByType,

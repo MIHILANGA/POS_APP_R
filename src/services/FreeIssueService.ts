@@ -16,8 +16,6 @@ export class FreeIssueService {
       }
 
       console.log('🎁 Fetching complete free issue data from server...');
-
-      // 1. Fetch all pos.free.issue lists
       console.log('📋 Fetching free issue lists...');
       const listPayload = {
         jsonrpc: '2.0',
@@ -54,7 +52,6 @@ export class FreeIssueService {
       const listData = await listResponse.json();
       const freeIssueLists = listData.result || [];
 
-      // 2. Fetch all pos.free.issue.line rules
       console.log('📝 Fetching free issue rules...');
       let freeIssueRules = [];
       if (freeIssueLists.length > 0) {
@@ -93,7 +90,6 @@ export class FreeIssueService {
         }
       }
 
-      // 3. Fetch product details for all free products
       console.log('🛍️ Fetching free product details...');
       const allFreeProductIds = freeIssueRules.flatMap((rule: any) =>
         Array.isArray(rule.qualify_product_ids) ? rule.qualify_product_ids : []
@@ -135,7 +131,6 @@ export class FreeIssueService {
         }
       }
 
-      // 4. Store all data in WatermelonDB sequentially to avoid queue issues
       console.log('💾 Storing data in WatermelonDB...');
 
       console.log('📋 Storing free issue lists...');
@@ -153,7 +148,6 @@ export class FreeIssueService {
         products: productDetails.length,
       });
 
-      // 5. Also keep AsyncStorage for backward compatibility (optional)
       const freeIssueData = {
         lists: freeIssueLists,
         rules: freeIssueRules,
@@ -168,7 +162,6 @@ export class FreeIssueService {
 
     } catch (error) {
       console.error('❌ Error fetching/storing free issue data:', error);
-      // Store empty data in WatermelonDB on error to prevent app crashes
       try {
         await FreeIssueRepository.bulkCreateOrUpdateFreeIssueLists([]);
         await FreeIssueRepository.bulkCreateOrUpdateFreeIssueRules([]);
@@ -181,7 +174,6 @@ export class FreeIssueService {
 
   static async getLocalFreeIssueData() {
     try {
-      // Get data from WatermelonDB
       const data = await FreeIssueRepository.getFreeIssueDataStructure();
 
       if (data.lists.length > 0 || data.rules.length > 0 || data.products.length > 0) {
@@ -189,7 +181,6 @@ export class FreeIssueService {
         return data;
       }
 
-      // Fallback to AsyncStorage if WatermelonDB is empty
       console.log('📱 Falling back to AsyncStorage for free issue data');
       const asyncData = await AsyncStorage.getItem('freeIssueData');
       return asyncData ? JSON.parse(asyncData) : { lists: [], rules: [], products: [] };
@@ -199,7 +190,6 @@ export class FreeIssueService {
     }
   }
 
-  // Legacy method for backward compatibility
   static async getLocalFreeIssueRules() {
     const data = await this.getLocalFreeIssueData();
     return data.rules || [];
@@ -215,7 +205,6 @@ export class FreeIssueService {
     return data.products || [];
   }
 
-  // Check if local free issue data is available
   static async hasLocalFreeIssueData(): Promise<boolean> {
     try {
       const lists = await FreeIssueRepository.getAllFreeIssueLists();
@@ -227,12 +216,11 @@ export class FreeIssueService {
     }
   }
 
-  // Clear local free issue data
   static async clearLocalFreeIssueData(): Promise<void> {
     try {
       await FreeIssueRepository.clearAllFreeIssueData();
-      await AsyncStorage.removeItem('freeIssueData'); // Remove legacy data
-      await AsyncStorage.removeItem('freeIssueRules'); // Remove legacy data
+      await AsyncStorage.removeItem('freeIssueData');
+      await AsyncStorage.removeItem('freeIssueRules');
       await AsyncStorage.removeItem('freeIssueLastSync');
       console.log('✅ Local free issue data cleared');
     } catch (error) {
@@ -249,7 +237,6 @@ export class FreeIssueService {
     });
   }
 
-  // Sync all free issue data (wrapper method for consistency with other services)
   static async syncAllFreeIssueData() {
     console.log('🔄 Syncing all free issue data...');
     await this.fetchAndStoreFreeIssueData();

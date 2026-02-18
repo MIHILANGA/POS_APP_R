@@ -13,7 +13,7 @@ export interface EmployeeProfile {
   employee_type?: string;
   identification_id?: string;
   resource_id?: [number, string];
-  image_1920?: string; // Base64 encoded image
+  image_1920?: string;
   image_1024?: string;
   image_512?: string;
   image_256?: string;
@@ -29,9 +29,6 @@ export class EmployeeService {
   private static database: string = '';
   private static sessionId: string = '';
 
-  /**
-   * Initialize the service with connection details
-   */
   static async initialize() {
     try {
       this.baseUrl = (await AsyncStorage.getItem('lastServerAddress')) || '';
@@ -47,9 +44,6 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Fetch employee profile by user ID
-   */
   static async fetchEmployeeByUserId(userId: number): Promise<EmployeeProfile | null> {
     try {
       await this.initialize();
@@ -101,9 +95,6 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Fetch and store employee profile for the current user
-   */
   static async fetchAndStoreEmployeeProfile(userId: number): Promise<EmployeeProfile | null> {
     try {
       console.log('👤 Fetching employee profile for user ID:', userId);
@@ -111,7 +102,6 @@ export class EmployeeService {
       const employee = await this.fetchEmployeeByUserId(userId);
       
       if (employee) {
-        // Store employee profile in AsyncStorage
         await AsyncStorage.setItem('employee_profile', JSON.stringify(employee));
         console.log('✅ Employee profile stored successfully:', {
           id: employee.id,
@@ -131,9 +121,6 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Get stored employee profile from AsyncStorage
-   */
   static async getStoredEmployeeProfile(): Promise<EmployeeProfile | null> {
     try {
       const profileData = await AsyncStorage.getItem('employee_profile');
@@ -147,9 +134,6 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Clear stored employee profile
-   */
   static async clearEmployeeProfile(): Promise<void> {
     try {
       await AsyncStorage.removeItem('employee_profile');
@@ -159,9 +143,7 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Get employee avatar/photo as base64 string
-   */
+
   static async getEmployeeAvatar(size: '128' | '256' | '512' | '1024' | '1920' = '256'): Promise<string | null> {
     try {
       const profile = await this.getStoredEmployeeProfile();
@@ -170,7 +152,6 @@ export class EmployeeService {
         const imageData = profile[imageField] as string;
         
         if (imageData) {
-          // Return the base64 image data (already includes data:image/jpeg;base64, prefix from Odoo)
           return imageData.startsWith('data:') ? imageData : `data:image/jpeg;base64,${imageData}`;
         }
       }
@@ -181,9 +162,6 @@ export class EmployeeService {
     }
   }
 
-  /**
-   * Update employee profile in local storage (for offline changes)
-   */
   static async updateStoredEmployeeProfile(updates: Partial<EmployeeProfile>): Promise<void> {
     try {
       const currentProfile = await this.getStoredEmployeeProfile();

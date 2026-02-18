@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch } from 'react-redux';
 import { PosOrderService } from '../services/PosOrderService';
-import { ProductUpdateService } from '../services/ProductUpdateService'; // 🆕 Import the service
+import { ProductUpdateService } from '../services/ProductUpdateService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import CustomerService from '../services/CustomerService';
 import PaymentMethod from '../database/models/PaymentMethod';
@@ -58,7 +58,7 @@ interface ValidationScreenProps {
         name: string;
         address?: string;
         total_due?: number;
-        credit?: number; // 🆕 Add credit field from database
+        credit?: number;
       } | null;
       discountInfo?: {
         customerId: number;
@@ -81,39 +81,30 @@ interface PaymentData {
 }
 
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
-  const dispatch = useDispatch(); // Add dispatch
-  
-  // Get safe area insets for proper padding - MUST be at the top with other hooks
+  const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
   
   const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false); // 🆕 Add processing state
-  const [lastSuccessfulLoad, setLastSuccessfulLoad] = useState<number>(0); // Track successful loads
-  const [backupStatus, setBackupStatus] = useState<{ isHealthy: boolean; lastBackup?: number } | null>(null); // Backup health status
-
-  // Refs for TextInputs and ScrollView
+  const [processing, setProcessing] = useState(false);
+  const [lastSuccessfulLoad, setLastSuccessfulLoad] = useState<number>(0);
+  const [backupStatus, setBackupStatus] = useState<{ isHealthy: boolean; lastBackup?: number } | null>(null);
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
   const scrollViewRef = useRef<ScrollView>(null);
-
-  // Get required data from route params
   const totalAmount = route.params?.totalAmount || 0;
   const items = route.params?.items || [];
   const cashierName = route.params?.cashierName || 'Unknown';
   const register = route.params?.register;
-  // Convert sessionId to number to ensure consistent type for database queries
   const sessionId = typeof route.params?.sessionId === 'string' 
     ? parseInt(route.params.sessionId, 10) 
     : route.params?.sessionId;
-  const customer = route.params?.customer; // 🆕 Extract customer data
-  const discountInfo = route.params?.discountInfo; // 💰 Extract customer discount information
-  const orderTotals = route.params?.orderTotals; // 💰 Extract order totals with discount
-  const manualDiscount = route.params?.manualDiscount; // 💰 Extract manual discount (total bill discount)
-  const subtotalBeforeDiscounts = route.params?.subtotalBeforeDiscounts; // 💰 Extract subtotal before any discounts
-
-  // Helper function to safely get customer outstanding amount
+  const customer = route.params?.customer;
+  const discountInfo = route.params?.discountInfo;
+  const orderTotals = route.params?.orderTotals;
+  const manualDiscount = route.params?.manualDiscount;
+  const subtotalBeforeDiscounts = route.params?.subtotalBeforeDiscounts;
   const getCustomerOutstanding = (customerData: any): number => {
     if (!customerData) {
       return 0;
@@ -123,7 +114,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     return totalDue || credit || 0;
   };
 
-  // Log customer data when component loads
   useEffect(() => {
     console.log('💳 ValidationScreen - Route params:', route.params);
     console.log('💳 ValidationScreen - Raw customer data received:', route.params?.customer);
@@ -144,7 +134,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [customer, route.params]);
 
-  // Calculate remaining amount
   const getTotalPaid = () => {
     return Object.values(paymentAmounts).reduce((total, amount) => {
       return total + parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
@@ -161,15 +150,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       let methods: PaymentMethod[] = [];
       let retryCount = 0;
       const maxRetries = 3;
-
-      // Enhanced retry logic with offline-aware fallback strategies
       while (methods.length === 0 && retryCount < maxRetries) {
         try {
           if (retryCount === 0) {
-            // First attempt: Use enhanced method with automatic fallback (includes offline detection)
             methods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
           } else if (retryCount === 1) {
-            // Second attempt: Check network before trying Odoo
             const NetInfo = require('@react-native-community/netinfo');
             const netInfo = await NetInfo.fetch();
             
@@ -181,7 +166,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               methods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
             }
           } else {
-            // Third attempt: Ensure default methods exist
             console.log('💳 Attempt 3: Creating default payment methods...');
             methods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
           }
@@ -190,7 +174,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           retryCount++;
           
           if (retryCount < maxRetries) {
-            // Wait before retrying
             await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
           }
         }
@@ -201,7 +184,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         retryCount++;
       }
 
-      // If still no methods after all attempts, show error with enhanced options
       if (methods.length === 0) {
         Alert.alert(
           'Payment Methods Issue',
@@ -214,7 +196,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
                 const offlineSetup = await PaymentMethodService.ensureOfflineBillingReadiness();
                 console.log(`✅ Offline setup complete: ${offlineSetup.paymentMethods.length} methods available`);
                 
-                // Reload payment methods
                 loadPaymentMethods(false);
               } catch (setupError) {
                 console.error('❌ Failed to setup offline billing:', setupError);
@@ -240,7 +221,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       }
 
       setPaymentMethods(methods);
-      setLastSuccessfulLoad(Date.now()); // Track successful load
+      setLastSuccessfulLoad(Date.now());
       
       console.log(`✅ Successfully loaded ${methods.length} payment methods:`, methods.map(m => ({
         id: m.odooId,
@@ -248,43 +229,35 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         type: m.type,
         isDefault: m.name.includes('Default')
       })));
-
-      // Save to persistent storage for future recovery
       await savePaymentMethodsToStorage(methods);
-
-      // Update backup status - healthy if methods loaded and saved successfully
       setBackupStatus({
         isHealthy: true,
         lastBackup: Date.now()
       });
 
-      // Initialize payment amounts
       initializePaymentAmounts(methods);
 
     } catch (error) {
       console.error('❌ Critical error loading payment methods:', error);
       
-      // Last resort: try multiple fallback strategies
       try {
-        // First try persistent storage
         console.log('💾 Trying persistent storage fallback...');
         const storedMethods = await loadPaymentMethodsFromStorage();
         if (storedMethods.length > 0) {
           console.log('💳 Using methods from persistent storage:', storedMethods.length);
           const displayMethods = createDisplayMethodsFromStored(storedMethods);
           setPaymentMethods(displayMethods);
-          setBackupStatus({ isHealthy: false }); // Using backup, needs refresh
+          setBackupStatus({ isHealthy: false });
           initializePaymentAmounts(displayMethods);
           return;
         }
 
-        // Then try direct database access
         console.log('💾 Trying database fallback...');
         const fallbackMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
         if (fallbackMethods.length > 0) {
           console.log('💳 Using fallback methods from database:', fallbackMethods.length);
           setPaymentMethods(fallbackMethods);
-          setBackupStatus({ isHealthy: false }); // Using fallback, needs refresh
+          setBackupStatus({ isHealthy: false });
           initializePaymentAmounts(fallbackMethods);
           await savePaymentMethodsToStorage(fallbackMethods);
           return;
@@ -299,7 +272,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         [
           { text: 'Force Retry', onPress: () => loadPaymentMethods(true) },
           { text: 'Restart Required', style: 'destructive', onPress: () => {
-            // Could navigate to login or show restart instruction
             Alert.alert('Restart Required', 'Please close and restart the app to resolve this issue.');
           }}
         ]
@@ -309,19 +281,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [sessionId, totalAmount, navigation]);
 
-  // Separate function to initialize payment amounts
   const initializePaymentAmounts = useCallback((methods: PaymentMethod[]) => {
     const initialAmounts: { [key: number]: string } = {};
     let cashMethodFound = false;
 
     methods.forEach(method => {
-      // Check if this is a cash payment method
       const isCashMethod = method.type.toLowerCase() === 'cash' ||
         method.name.toLowerCase().includes('cash') ||
         method.isCashCount;
 
       if (isCashMethod && !cashMethodFound) {
-        // Set the first cash method to the total amount
         initialAmounts[method.odooId] = totalAmount.toFixed(2);
         cashMethodFound = true;
         console.log(`💰 Set cash method "${method.name}" to total amount: ${totalAmount.toFixed(2)}`);
@@ -329,8 +298,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         initialAmounts[method.odooId] = '0.00';
       }
     });
-
-    // If no cash method was found, set the first method to total amount as fallback
     if (!cashMethodFound && methods.length > 0) {
       const firstMethod = methods[0];
       initialAmounts[firstMethod.odooId] = totalAmount.toFixed(2);
@@ -340,12 +307,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     setPaymentAmounts(initialAmounts);
   }, [totalAmount]);
 
-  // 🛡️ Persistence and recovery functions
   const savePaymentMethodsToStorage = useCallback(async (methods: PaymentMethod[]) => {
     try {
       const storageKey = `payment_methods_${sessionId}`;
-      
-      // Serialize only the essential data to avoid circular references
       const serializedMethods = methods.map(method => ({
         id: method.id,
         odooId: method.odooId,
@@ -390,8 +354,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       const storedMethods = parsedData.methods || [];
       const timestamp = parsedData.timestamp || 0;
       
-      // Check if data is not too old (24 hours)
-      const maxAge = 24 * 60 * 60 * 1000; // 24 hours
+
+      const maxAge = 24 * 60 * 60 * 1000;
       const age = Date.now() - timestamp;
       
       if (age > maxAge) {
@@ -401,14 +365,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       }
 
       console.log(`💾 Loaded ${storedMethods.length} payment methods from storage (age: ${Math.round(age / 60000)}min)`);
-      return storedMethods; // Return plain objects, not PaymentMethod instances
+      return storedMethods;
     } catch (error) {
       console.error('❌ Failed to load payment methods from storage:', error);
       return [];
     }
   }, [sessionId]);
 
-  // Helper function to convert stored plain objects to PaymentMethod-compatible objects for display
   const createDisplayMethodsFromStored = useCallback((storedMethods: any[]): any[] => {
     return storedMethods.map(stored => ({
       id: stored.id,
@@ -420,24 +383,20 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       splitTransactions: stored.splitTransactions || false,
       outstandingAccountId: stored.outstandingAccountId || null,
       sessionId: stored.sessionId,
-      isActive: stored.isActive !== false, // Default to true if not specified
+      isActive: stored.isActive !== false,
       journalId: stored.journalId,
       paymentDirection: stored.paymentDirection,
       createdAt: stored.createdAt ? new Date(stored.createdAt) : new Date(),
       updatedAt: stored.updatedAt ? new Date(stored.updatedAt) : new Date(),
     }));
   }, []);
-
-  // Auto-recovery mechanism - runs periodically to check payment method health
   const performHealthCheck = useCallback(async () => {
     try {
       console.log('🏥 Performing payment methods health check...');
       
-      // Check if we have methods in state
       if (paymentMethods.length === 0) {
         console.log('🏥 No methods in state, attempting recovery...');
         
-        // Try to recover from storage first
         const storedMethods = await loadPaymentMethodsFromStorage();
         if (storedMethods.length > 0) {
           console.log('🏥 Recovered methods from storage');
@@ -446,8 +405,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           initializePaymentAmounts(displayMethods);
           return;
         }
-
-        // If storage recovery failed, try to reload from database
         console.log('🏥 Storage recovery failed, trying database...');
         const dbMethods = await PaymentMethodService.getActivePaymentMethods(sessionId);
         if (dbMethods.length > 0) {
@@ -457,8 +414,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           await savePaymentMethodsToStorage(dbMethods);
           return;
         }
-
-        // Last resort: use comprehensive auto-recovery
         console.log('🏥 Triggering comprehensive auto-recovery...');
         const recoveredMethods = await PaymentMethodService.performAutoRecovery(sessionId);
         if (recoveredMethods.length > 0) {
@@ -472,35 +427,27 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [paymentMethods.length, sessionId, loadPaymentMethodsFromStorage, initializePaymentAmounts, savePaymentMethodsToStorage]);
 
-
-
-  // Load payment methods when component mounts
   useEffect(() => {
     loadPaymentMethods();
   }, [loadPaymentMethods]);
 
-  // 🚀 Refresh payment methods when screen comes into focus (after sync on ProductScreen)
   useFocusEffect(
     useCallback(() => {
       console.log('💳 ValidationScreen focused - refreshing payment methods...');
-      // Force refresh payment methods from database (which should have fresh data from sync)
       loadPaymentMethods();
     }, [loadPaymentMethods])
   );
 
-  // 🛡️ Periodic health check to ensure payment methods don't disappear
   useEffect(() => {
     const healthCheckInterval = setInterval(() => {
-      // Only perform health check if we've had at least one successful load
       if (lastSuccessfulLoad > 0 && !loading && !processing) {
         performHealthCheck();
       }
-    }, 30000); // Check every 30 seconds
+    }, 30000);
 
     return () => clearInterval(healthCheckInterval);
   }, [lastSuccessfulLoad, loading, processing, performHealthCheck]);
 
-  // 🛡️ Emergency recovery on payment methods becoming empty unexpectedly
   useEffect(() => {
     if (!loading && paymentMethods.length === 0 && lastSuccessfulLoad > 0) {
       console.log('🚨 Payment methods disappeared unexpectedly - triggering emergency recovery');
@@ -508,7 +455,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [paymentMethods.length, loading, lastSuccessfulLoad, performHealthCheck]);
 
-  // Validate required data when component mounts
   useEffect(() => {
     if (!register || !sessionId) {
       Alert.alert(
@@ -523,14 +469,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       );
     }
   }, [register, sessionId, navigation]);
-
-  // Backup health monitoring - check periodically if backup is needed
   useEffect(() => {
     if (paymentMethods.length === 0) return;
 
     const checkBackupHealth = async () => {
       try {
-        // Check if methods are available and persistent storage is working
+
         const storedMethods = await loadPaymentMethodsFromStorage();
         const hasRecentBackup = backupStatus?.lastBackup && 
           (Date.now() - backupStatus.lastBackup) < 5 * 60 * 1000; // 5 minutes
@@ -538,7 +482,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         if (storedMethods.length > 0 && hasRecentBackup) {
           setBackupStatus(prev => ({ ...prev, isHealthy: true }));
         } else {
-          // Perform auto-backup if needed
           await savePaymentMethodsToStorage(paymentMethods);
           setBackupStatus({
             isHealthy: true,
@@ -551,43 +494,31 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       }
     };
 
-    // Initial check
     checkBackupHealth();
 
-    // Periodic health check every 2 minutes
     const healthInterval = setInterval(checkBackupHealth, 2 * 60 * 1000);
 
     return () => clearInterval(healthInterval);
   }, [paymentMethods.length, backupStatus?.lastBackup]);
 
   const formatAmount = (value: string) => {
-    // Check if the value starts with minus sign
     const isNegative = value.startsWith('-');
-
-    // Remove any non-numeric characters except decimal point and minus sign
     let cleanValue = value.replace(/[^0-9.-]/g, '');
-
-    // Handle negative sign - ensure it's only at the beginning
     if (isNegative && cleanValue.charAt(0) !== '-') {
       cleanValue = '-' + cleanValue;
     }
 
-    // Remove minus sign for processing, add it back later if needed
     const absValue = cleanValue.replace('-', '');
 
-    // If empty, return 0.00 or -0.00
     if (!absValue) { return isNegative ? '-0.00' : '0.00'; }
 
-    // Handle decimal points
     const parts = absValue.split('.');
     if (parts.length > 1) {
-      // Ensure only two decimal places
       cleanValue = parts[0] + '.' + parts[1].slice(0, 2);
     } else {
       cleanValue = absValue;
     }
 
-    // If it's a valid number, format it with 2 decimal places
     const num = parseFloat(cleanValue);
     if (!isNaN(num)) {
       const formatted = num.toFixed(2);
@@ -598,10 +529,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   };
 
   const handleAmountChange = (value: string, methodId: number) => {
-    // Allow numbers, decimal point, and minus sign
     let cleanValue = value.replace(/[^0-9.-]/g, '');
-
-    // Ensure minus sign is only at the beginning
     if (cleanValue.includes('-')) {
       const minusCount = cleanValue.split('-').length - 1;
       if (minusCount > 1 || (cleanValue.indexOf('-') > 0)) {
@@ -611,28 +539,24 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       }
     }
 
-    // Prevent multiple decimal points
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
     if (decimalPoints > 1) { return; }
 
-    // Find the cash method
     const cashMethod = paymentMethods.find(m => m.type.toLowerCase() === 'cash' || m.name.toLowerCase().includes('cash') || m.isCashCount);
     const cashMethodId = cashMethod?.odooId;
 
     setPaymentAmounts(prev => {
-      // If editing the cash method, just update its value
       if (methodId === cashMethodId) {
         return {
           ...prev,
           [methodId]: cleanValue,
         };
       }
-      // Editing a non-cash method: update its value and recalculate cash
       const newAmounts = {
         ...prev,
         [methodId]: cleanValue,
       };
-      // Calculate sum of all non-cash methods
+  
       let nonCashTotal = 0;
       Object.entries(newAmounts).forEach(([id, val]) => {
         const idNum = parseInt(id, 10);
@@ -640,10 +564,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           nonCashTotal += parseFloat(val.replace(/[^0-9.-]/g, '') || '0');
         }
       });
-      // Update cash method value
       if (cashMethodId) {
         let cashValue = (totalAmount - nonCashTotal).toFixed(2);
-        // Prevent negative cash value
         if (parseFloat(cashValue) < 0) cashValue = '0.00';
         newAmounts[cashMethodId] = cashValue;
       }
@@ -653,21 +575,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handleMethodSelect = (methodId: number) => {
     setSelectedMethod(methodId);
-
-    // Clear the current value and focus the input
     setPaymentAmounts(prev => ({
       ...prev,
       [methodId]: '',
     }));
-
-    // Focus the input and scroll to it
     setTimeout(() => {
       inputRefs.current[methodId]?.focus();
       
-      // Scroll to the selected payment method
       const methodIndex = paymentMethods.findIndex(method => method.odooId === methodId);
       if (methodIndex !== -1 && scrollViewRef.current) {
-        const yOffset = 300 + (methodIndex * 70); // Approximate position
+        const yOffset = 300 + (methodIndex * 70);
         scrollViewRef.current.scrollTo({ 
           y: yOffset, 
           animated: true 
@@ -677,7 +594,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   };
 
   const handleInputBlur = (methodId: number) => {
-    // Format the value only when input loses focus
     setPaymentAmounts(prev => ({
       ...prev,
       [methodId]: formatAmount(prev[methodId] || '0'),
@@ -698,18 +614,16 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   };
 
   const handleValidate = async () => {
-    // 🛡️ PROTECTION LAYER 1: Prevent multiple clicks while processing
     if (processing) {
       console.log('🚫 Order creation already in progress, ignoring duplicate click');
       return;
     }
 
-    // 🛡️ PROTECTION LAYER 2: Check transaction cooldown (5 seconds)
     try {
       const lastOrderTime = await AsyncStorage.getItem('last_order_creation_time');
       if (lastOrderTime) {
         const timeSinceLastOrder = Date.now() - parseInt(lastOrderTime, 10);
-        if (timeSinceLastOrder < 5000) { // 5 second cooldown
+        if (timeSinceLastOrder < 5000) {
           Alert.alert(
             'Please Wait',
             `Please wait ${Math.ceil((5000 - timeSinceLastOrder) / 1000)} seconds before creating another order.`
@@ -722,7 +636,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       console.error('❌ Error checking transaction cooldown:', error);
     }
 
-    // Allow validation when remaining amount is 0 or very close to 0 (for floating point precision)
     const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
 
     if (isPaymentComplete) {
@@ -737,8 +650,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           {
             text: 'Confirm',
             onPress: async () => {
-              setProcessing(true); // 🛡️ Set processing state when user confirms
-              // 🛡️ PROTECTION LAYER 3: Set transaction cooldown timestamp
+              setProcessing(true); 
               try {
                 await AsyncStorage.setItem('last_order_creation_time', Date.now().toString());
               } catch (error) {
@@ -761,7 +673,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     try {
       console.log('💳 Starting payment validation with inventory updates...');
 
-      // 💰 Log discount information being processed
       if (discountInfo) {
         console.log('💰 Processing order with customer discount:', {
           customerId: discountInfo.customerId,
@@ -772,8 +683,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       } else {
         console.log('💰 No discount information provided for this order');
       }
-
-      // Prepare payment data with journal IDs
       const paymentData: PaymentData[] = [];
       let creditAmount = 0;
 
@@ -792,7 +701,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               journalId: method.journalId,
             });
 
-            // Track credit payments for outstanding calculation
             if (method.type.toLowerCase() === 'pay_later') {
               creditAmount += amountNum;
             }
@@ -800,21 +708,17 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         }
       }
 
-      // Allow validation without payment methods if total amount is 0
       if (paymentData.length === 0 && totalAmount > 0) {
         Alert.alert('Error', 'No payment methods selected');
         return;
       }
 
       console.log('💰 Credit amount to add to outstanding:', creditAmount);
-
-      // 🆕 Step 1: Update inventory quantities (products and lots) - ONLY for positive quantities
       console.log('📦 Starting inventory updates...');
       console.log('🔍 IMMEDIATE DEBUG: Raw items array:', JSON.stringify(items, null, 2));
 
-      // Prepare inventory items for product quantity updates - FILTER OUT negative quantities
       const inventoryItems = items
-        .filter(item => item.quantity > 0) // Only process positive quantities
+        .filter(item => item.quantity > 0)
         .map(item => ({
           productId: item.id,
           quantity: item.quantity,
@@ -825,7 +729,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log(`📦 Processing inventory updates for ${inventoryItems.length} items (filtered out ${items.length - inventoryItems.length} negative quantity items)`);
 
-      // Log items being skipped
       const skippedItems = items.filter(item => item.quantity <= 0);
       if (skippedItems.length > 0) {
         console.log('⚠️ Skipping inventory updates for returned/damaged items:', skippedItems.map(item => ({
@@ -835,14 +738,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         })));
       }
 
-      // Update product quantities only for positive quantities
+
       if (inventoryItems.length > 0) {
         await ProductUpdateService.updateInventoryBatch(inventoryItems);
       } else {
         console.log('📦 No positive quantity items to update in inventory');
       }
 
-      // 🆕 Update lot quantities for items with lots - ONLY for positive quantities
       console.log('🔍 DEBUG: All items before lot filtering:', items.map(item => ({
         id: item.id,
         name: item.name,
@@ -853,7 +755,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         lot_qty_available: item.lot_qty_available,
       })));
 
-      // Debug item structure to understand the data flow
       console.log('🔍 DEBUG: Detailed item structure analysis:');
       items.forEach((item, index) => {
         console.log(`🔍 Item ${index + 1}:`, {
@@ -868,13 +769,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         });
       });
 
-      // Debug database content before processing lot updates
       await ProductUpdateService.debugDatabaseContent();
 
       console.log('🔍 CRITICAL DEBUG: About to filter items for lot updates');
       console.log('🔍 Total items to check:', items.length);
       
-      // Check each item individually for lot update eligibility
       items.forEach((item, index) => {
         const hasLot = item.has_lot;
         const hasLotId = !!item.lot_id;
@@ -893,7 +792,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       });
 
       const lotUpdates = items
-        .filter(item => item.has_lot && item.lot_id && item.quantity > 0) // Filter out negative quantities
+        .filter(item => item.has_lot && item.lot_id && item.quantity > 0)
         .map(item => ({
           lotId: item.lot_id!,
           productId: item.id,
@@ -916,7 +815,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           console.log('✅ Lot quantity updates completed successfully');
         } catch (error) {
           console.error('❌ Error updating lot quantities:', error);
-          // Don't throw error to prevent order creation failure
         }
       } else {
         console.log('📦 No positive quantity lot items to update');
@@ -934,16 +832,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         });
       }
 
-      // 🆕 Step 2: Update customer outstanding if there's credit payment
       if (customer && creditAmount > 0) {
         console.log('👤 Updating customer outstanding balance...');
-        // Update WatermelonDB customer
         await ProductUpdateService.updateCustomerOutstanding(customer.id, creditAmount);
-        // Update AsyncStorage customer
         await CustomerService.updateCustomerOutstanding(customer.id, creditAmount);
       }
 
-      // Enhanced order data with lot information
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
@@ -957,7 +851,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           price: item.price,
           lst_price: item.price,
           total: item.total,
-          // 💰 CRITICAL FIX: Apply customer discount percentage to each line
           discount: discountInfo?.discountPercentage || 0,
           taxIds: '[]',
           lot_id: item.lot_id || null,
@@ -966,14 +859,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           has_lot: item.has_lot || false,
           tracking: item.tracking || 'none',
           pack_lot_ids: item.pack_lot_ids || [],
-          // 🔄 Include refund reason for refund items
           refund_reason: item.refundReason || null,
         })),
         paymentDetails: paymentData,
         totalAmount: totalAmount,
         partnerId: customer?.id || null,
         note: customer ? `Customer: ${customer.name}${customer.address ? ', ' + customer.address : ''}` : 'Walk-in customer',
-        // 💰 Add manual discount fields for pos_order_discount addon (only if discount exists)
         ...(manualDiscount && manualDiscount.amount > 0 ? {
           discount_type: manualDiscount.type,
           discount_percentage: manualDiscount.percentage,
@@ -994,7 +885,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           paymentsCount: orderData.paymentDetails.length,
           creditAmount: creditAmount,
 
-          // 💰 Discount information
           discountInfo: discountInfo ? {
             customerId: discountInfo.customerId,
             discountPercentage: discountInfo.discountPercentage,
@@ -1002,7 +892,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             appliedRuleId: discountInfo.appliedRuleId,
           } : null,
 
-          // 💰 Sample line discount values
           sampleLineDiscounts: orderData.items.slice(0, 3).map(item => ({
             productName: item.name,
             discount: item.discount,
@@ -1010,7 +899,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             price: item.price,
           })),
 
-          // Inventory update summary
           inventoryUpdates: {
             totalItems: items.length,
             positiveQuantityItems: items.filter(item => item.quantity > 0).length,
@@ -1018,8 +906,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             lotUpdates: items.filter(item => item.has_lot && item.lot_id && item.quantity > 0).length,
             skippedReturns: items.filter(item => item.quantity <= 0).map(item => `${item.name} (${item.quantity})`),
           },
-
-          // Customer info with updated outstanding
           customer: customer ? {
             id: customer.id,
             name: customer.name,
@@ -1029,7 +915,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             creditAdded: creditAmount,
             newTotalDue: getCustomerOutstanding(customer) + creditAmount,
           } : null,
-        });      // Create the order in WatermelonDB with lot information
+        });
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
@@ -1041,11 +927,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           dateOrder: order.dateOrder,
         });
 
-        // Clear the order from Redux after successful creation
         dispatch(clearOrder());
         console.log('🧹 Order cleared from Redux state');
 
-        // Clear saved data from AsyncStorage
         try {
           await AsyncStorage.removeItem('orderLineData');
           await AsyncStorage.removeItem('currentOrderItems');
@@ -1055,7 +939,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           console.error('❌ Error clearing saved data:', error);
         }
 
-        // Navigate to ReceiptScreen with updated customer data
         console.log('📄 Navigating to ReceiptScreen with order data');
         navigation.navigate('Receipt', {
           orderDetails: {
@@ -1066,10 +949,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             totalAmount: orderData.totalAmount,
             partnerId: customer?.id || null,
             note: orderData.note,
-            // 💰 Add discount information to receipt
             discountInfo: discountInfo || null,
             orderTotals: orderTotals || null,
-            // 💰 Add manual discount (total bill discount) to receipt
             manualDiscount: manualDiscount || null,
             items: orderData.items.map(item => ({
               id: item.id,
@@ -1093,7 +974,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               id: customer.id,
               name: customer.name,
               address: customer.address,
-              total_due: getCustomerOutstanding(customer), // 🆕 Original outstanding balance
+              total_due: getCustomerOutstanding(customer),
             } : null,
           },
           register,
@@ -1101,13 +982,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         });
 
       } else {
-        setProcessing(false); // 🆕 Reset processing state on error
+        setProcessing(false);
         Alert.alert('Error', 'Failed to create order in database');
       }
 
     } catch (error) {
       console.error('❌ Error processing payment and creating order:', error);
-      setProcessing(false); // 🆕 Reset processing state on error
+      setProcessing(false);
       Alert.alert('Error', 'Failed to process payment and save order. Please try again.');
     }
   };
@@ -1164,7 +1045,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
       <StatusBar hidden={true} />
-      {/* Header with Back Button */}
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
@@ -1189,9 +1069,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           showsVerticalScrollIndicator={true}
           onScrollBeginDrag={() => Keyboard.dismiss()}
         >
-        {/* Order Summary Section */}
         <View style={styles.totalSection}>
-          {/* Show discount information if available */}
           {discountInfo && discountInfo.discountAmount > 0 && (
             <>
               <Text style={styles.label}>Subtotal (before discount)</Text>
@@ -1224,7 +1102,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           </Text>
         </View>
 
-        {/* 🆕 Customer Info Section */}
         {customer && (
           <View style={styles.customerSection}>
             <View style={styles.customerHeader}>
@@ -1236,7 +1113,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               <Text style={styles.customerAddress}>{customer.address}</Text>
             )}
 
-            {/* Outstanding Balance Display - Always show */}
             <View style={styles.outstandingContainer}>
               <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
               <Text style={[
@@ -1246,8 +1122,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
                 LKR {getCustomerOutstanding(customer).toFixed(2)}
               </Text>
             </View>
-
-            {/* Additional warning for customers with outstanding */}
             {getCustomerOutstanding(customer) > 0 && (
               <View style={styles.outstandingWarning}>
                 <Text style={styles.outstandingWarningText}>
@@ -1256,7 +1130,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               </View>
             )}
 
-            {/* Success message for customers with no outstanding */}
             {getCustomerOutstanding(customer) === 0 && (
               <View style={styles.outstandingSuccess}>
                 <Text style={styles.outstandingSuccessText}>
@@ -1273,7 +1146,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           </View>
         )}
 
-        {/* Payment Methods Section */}
         <View style={styles.methodsSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
@@ -1303,7 +1175,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           )}
         </View>
 
-        {/* Payment Summary */}
         {getTotalPaid() !== 0 && (
           <View style={styles.summarySection}>
             <Text style={styles.sectionTitle}>Payment Summary</Text>
@@ -1341,7 +1212,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         )}
         </ScrollView>
 
-        {/* Validate Button */}
         <TouchableOpacity
           style={[
             styles.validateButton,
@@ -1398,14 +1268,14 @@ const styles = StyleSheet.create({
     color: '#2D3748',
   },
   headerSpacer: {
-    width: 40, // Same width as back button to center the title
+    width: 40,
   },
   content: {
     flex: 1,
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 120, // Extra padding for keyboard and button
+    paddingBottom: 120,
     flexGrow: 1,
   },
   loadingContainer: {
@@ -1574,7 +1444,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#A0AEC0',
   },
   validateButtonProcessing: {
-    backgroundColor: '#805AD5', // Purple color for processing state
+    backgroundColor: '#805AD5',
   },
   validateButtonText: {
     color: '#fff',
@@ -1633,14 +1503,14 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   outstandingPositive: {
-    color: '#D69E2E', // Orange/yellow for positive outstanding
+    color: '#D69E2E',
     backgroundColor: '#FFF5B7',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
   },
   outstandingZero: {
-    color: '#48BB78', // Green for zero outstanding
+    color: '#48BB78',
     backgroundColor: '#E8F5E8',
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -1686,7 +1556,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Discount-related styles
   subtotalAmount: {
     fontSize: 24,
     fontWeight: '600',
@@ -1731,7 +1600,6 @@ const styles = StyleSheet.create({
     color: '#155724',
   },
 
-  // Backup status styles
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1754,7 +1622,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff3cd',
   },
 
-  // ...rest of existing styles...
 });
 
 export default ValidationScreen;

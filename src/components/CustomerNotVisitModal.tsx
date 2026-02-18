@@ -18,13 +18,13 @@ import CustomerListModal from './CustomerListModal';
 interface CustomerNotVisitModalProps {
   visible: boolean;
   onClose: () => void;
-  customers: Customer[]; // Keep for backward compatibility but won't be used directly
+  customers: Customer[];
 }
 
 const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
   visible,
   onClose,
-  customers, // Keep for backward compatibility
+  customers,
 }) => {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedReasonId, setSelectedReasonId] = useState<number | null>(null);
@@ -37,7 +37,6 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
   useEffect(() => {
     if (visible) {
       loadReasons();
-      // Reset form when modal opens
       setSelectedCustomer(null);
       setSelectedReasonId(null);
       setAdditionalDetails('');
@@ -60,7 +59,6 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
   };
 
   const handleSubmit = async () => {
-    // Validation
     if (!selectedCustomer) {
       Alert.alert('Validation Error', 'Please select a customer.');
       return;
@@ -113,7 +111,6 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
 
   const selectedReason = reasons.find(r => r.id === selectedReasonId);
 
-  // Handle customer selection from CustomerListModal
   const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomer(customer);
     setShowCustomerListModal(false);
@@ -141,7 +138,6 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
               </View>
             ) : (
               <>
-                {/* Customer Selection */}
                 <View style={styles.fieldContainer}>
                   <Text style={styles.fieldLabel}>Customer *</Text>
                   <TouchableOpacity
@@ -197,10 +193,8 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
                       ))}
                     </Picker>
                   </View>
-                  {/* Description field is not available in the Odoo model */}
                 </View>
 
-                {/* Additional Details */}
                 <View style={styles.fieldContainer}>
                   <Text style={styles.fieldLabel}>Additional Details (Optional)</Text>
                   <TextInput
@@ -214,7 +208,6 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
                   />
                 </View>
 
-                {/* Submit Button */}
                 <TouchableOpacity
                   style={[
                     styles.submitButton,
@@ -236,14 +229,12 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
             )}
           </ScrollView>
 
-          {/* Close Button */}
           <TouchableOpacity style={styles.closeButton} onPress={onClose}>
             <Text style={styles.closeButtonText}>Cancel</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Customer List Modal */}
       <CustomerListModal
         visible={showCustomerListModal}
         onClose={() => setShowCustomerListModal(false)}
@@ -314,7 +305,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontStyle: 'italic',
   },
-  // reasonDescription style removed since description field is not available
   textArea: {
     borderWidth: 1,
     borderColor: '#ddd',
@@ -353,7 +343,6 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 16,
   },
-  // New customer selection styles
   customerSelectionButton: {
     borderWidth: 1,
     borderColor: '#ddd',

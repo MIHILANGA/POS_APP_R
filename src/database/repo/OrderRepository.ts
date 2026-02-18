@@ -52,10 +52,10 @@ export class OrderRepository {
       lot_qty_available?: number;
       has_lot: boolean;
       tracking?: string;
-      is_free_item?: boolean; // 🆕 Add free item flag
-      rule_id?: number; // 🆕 Add rule ID for free items
-      rule_description?: string; // 🆕 Add rule description
-      refund_reason?: string; // 🔄 Add refund reason
+      is_free_item?: boolean;
+      rule_id?: number;
+      rule_description?: string;
+      refund_reason?: string;
     }>;
     paymentLines: Array<{
       id?: number;
@@ -73,7 +73,6 @@ export class OrderRepository {
     }>;
   }): Promise<OrderWithDetails> {
     return await this.database.write(async () => {
-      // Check if order already exists by odoo_id or pos_reference
       let existingOrder: Order | null = null;
       if (orderData.odoo_id) {
         existingOrder = await this.database
@@ -94,7 +93,6 @@ export class OrderRepository {
       let order: Order;
 
       if (existingOrder) {
-        // Update existing order
         order = await existingOrder.update(record => {
           if (orderData.odoo_id) {
             record.odooId = orderData.odoo_id;
@@ -119,8 +117,6 @@ export class OrderRepository {
           record.isSynced = true;
           record.needsSync = false;
         });
-
-        // Delete existing order lines and payment lines
         const existingOrderLines = await this.database
           .get<OrderLine>('order_lines')
           .query(Q.where('order_id', order.id))
@@ -137,7 +133,6 @@ export class OrderRepository {
           await line.markAsDeleted();
         }
       } else {
-        // Create new order
         order = await this.database.get<Order>('orders').create(record => {
           if (orderData.odoo_id) {
             record.odooId = orderData.odoo_id;
@@ -163,8 +158,6 @@ export class OrderRepository {
           record.needsSync = false;
         });
       }
-
-      // Create order lines
       const orderLines: OrderLine[] = [];
       for (const lineData of orderData.orderLines) {
         const orderLine = await this.database.get<OrderLine>('order_lines').create(record => {
@@ -188,15 +181,14 @@ export class OrderRepository {
           record.lotQtyAvailable = lineData.lot_qty_available || null;
           record.hasLot = lineData.has_lot;
           record.tracking = lineData.tracking || null;
-          record.isFreeItem = lineData.is_free_item || null; // 🆕 Save free item flag
-          record.ruleId = lineData.rule_id || null; // 🆕 Save rule ID
-          record.ruleDescription = lineData.rule_description || null; // 🆕 Save rule description
-          record.refundReason = lineData.refund_reason || null; // 🔄 Save refund reason
+          record.isFreeItem = lineData.is_free_item || null;
+          record.ruleId = lineData.rule_id || null;
+          record.ruleDescription = lineData.rule_description || null;
+          record.refundReason = lineData.refund_reason || null;
         });
         orderLines.push(orderLine);
       }
 
-      // Create payment lines
       const paymentLines: PaymentLine[] = [];
       for (const paymentData of orderData.paymentLines) {
         const paymentLine = await this.database.get<PaymentLine>('payment_lines').create(record => {
@@ -307,8 +299,6 @@ export class OrderRepository {
   async deleteOrder(orderId: string): Promise<void> {
     await this.database.write(async () => {
       const order = await this.database.get<Order>('orders').find(orderId);
-
-      // Delete related order lines and payment lines
       const orderLines = await this.database
         .get<OrderLine>('order_lines')
         .query(Q.where('order_id', orderId))

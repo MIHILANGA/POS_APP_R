@@ -10,9 +10,6 @@ import Product from '../database/models/Product';
 import PaymentMethod from '../database/models/PaymentMethod';
 import Pricelist from '../database/models/Pricelist';
 
-/**
- * OfflineDataProvider - Ensures all essential data is available offline
- */
 export class OfflineDataProvider {
   private static instance: OfflineDataProvider;
   private offlineManager: OfflineManager;
@@ -28,9 +25,6 @@ export class OfflineDataProvider {
     return OfflineDataProvider.instance;
   }
 
-  /**
-   * Initialize and ensure all critical data is available offline
-   */
   async ensureCriticalDataAvailable(): Promise<{
     success: boolean;
     message: string;
@@ -38,13 +32,9 @@ export class OfflineDataProvider {
   }> {
     try {
       console.log('🔄 Checking critical offline data availability...');
-
-      // Use quickDataCheck to verify data availability
       const hasData = await this.offlineManager.quickDataCheck();
       const missing: string[] = [];
       const details: any = {};
-
-      // Check and load customers
       try {
         const customers = await this.offlineManager.getOfflineCustomers();
         if (!customers || customers.length === 0) {
@@ -60,7 +50,6 @@ export class OfflineDataProvider {
         details.customers = 'Failed to load';
       }
 
-      // Check and load products
       try {
         const products = await this.offlineManager.getOfflineProducts();
         if (!products || products.length === 0) {
@@ -76,7 +65,6 @@ export class OfflineDataProvider {
         details.products = 'Failed to load';
       }
 
-      // Check and load payment methods
       try {
         const paymentMethods = await this.offlineManager.getOfflinePaymentMethods();
         if (!paymentMethods || paymentMethods.length === 0) {
@@ -92,7 +80,6 @@ export class OfflineDataProvider {
         details.paymentMethods = 'Failed to load';
       }
 
-      // Check and load pricelists
       try {
         const pricelists = await database.get('pricelists').query().fetch();
         if (!pricelists || pricelists.length === 0) {
@@ -108,7 +95,6 @@ export class OfflineDataProvider {
         details.pricelists = 'Not available';
       }
 
-      // Product lots are optional for basic operation
       try {
         const lots = await this.offlineManager.getOfflineProductLots();
         details.lots = lots && lots.length > 0 ? `Available (${lots.length} lots)` : 'No lots available';
@@ -134,22 +120,16 @@ export class OfflineDataProvider {
     }
   }
 
-  /**
-   * Load customers for offline use
-   */
   private async loadCustomersOffline(): Promise<void> {
     try {
-      // Try to load cached customers first
       const cachedCustomers = await AsyncStorage.getItem('cached_customers');
       if (cachedCustomers) {
         const customers = JSON.parse(cachedCustomers);
         console.log(`📦 Loading ${customers.length} cached customers`);
-        // Store in WatermelonDB
         await this.storeCustomersInDB(customers);
         return;
       }
 
-      // If no cached data, create default customers for offline operation
       await this.createDefaultCustomers();
     } catch (error) {
       console.error('❌ Error loading customers offline:', error);
@@ -157,22 +137,15 @@ export class OfflineDataProvider {
     }
   }
 
-  /**
-   * Load products for offline use
-   */
   private async loadProductsOffline(): Promise<void> {
     try {
-      // Try to load cached products first
       const cachedProducts = await AsyncStorage.getItem('cached_products');
       if (cachedProducts) {
         const products = JSON.parse(cachedProducts);
         console.log(`📦 Loading ${products.length} cached products`);
-        // Store in WatermelonDB
         await this.storeProductsInDB(products);
         return;
       }
-
-      // If no cached data, create default products for offline operation
       await this.createDefaultProducts();
     } catch (error) {
       console.error('❌ Error loading products offline:', error);
@@ -180,12 +153,8 @@ export class OfflineDataProvider {
     }
   }
 
-  /**
-   * Load payment methods for offline use
-   */
   private async loadPaymentMethodsOffline(): Promise<void> {
     try {
-      // Try to load cached payment methods first
       const cachedMethods = await AsyncStorage.getItem('cached_payment_methods');
       if (cachedMethods) {
         const methods = JSON.parse(cachedMethods);
@@ -193,8 +162,6 @@ export class OfflineDataProvider {
         await this.storePaymentMethodsInDB(methods);
         return;
       }
-
-      // Create default payment methods for offline operation
       await this.createDefaultPaymentMethods();
     } catch (error) {
       console.error('❌ Error loading payment methods offline:', error);
@@ -202,12 +169,8 @@ export class OfflineDataProvider {
     }
   }
 
-  /**
-   * Load pricelists for offline use
-   */
   private async loadPricelistsOffline(): Promise<void> {
     try {
-      // Try to load cached pricelists first
       const cachedPricelists = await AsyncStorage.getItem('cached_pricelists');
       if (cachedPricelists) {
         const pricelists = JSON.parse(cachedPricelists);
@@ -215,8 +178,6 @@ export class OfflineDataProvider {
         await this.storePricelistsInDB(pricelists);
         return;
       }
-
-      // Create default pricelist for offline operation
       await this.createDefaultPricelist();
     } catch (error) {
       console.error('❌ Error loading pricelists offline:', error);
@@ -224,9 +185,6 @@ export class OfflineDataProvider {
     }
   }
 
-  /**
-   * Store customers in WatermelonDB
-   */
   private async storeCustomersInDB(customers: any[]): Promise<void> {
     await database.write(async () => {
       const customersCollection = database.collections.get<Customer>('customers');
@@ -249,9 +207,6 @@ export class OfflineDataProvider {
     });
   }
 
-  /**
-   * Store products in WatermelonDB
-   */
   private async storeProductsInDB(products: any[]): Promise<void> {
     await database.write(async () => {
       const productsCollection = database.collections.get<Product>('products');
@@ -281,9 +236,6 @@ export class OfflineDataProvider {
     });
   }
 
-  /**
-   * Store payment methods in WatermelonDB
-   */
   private async storePaymentMethodsInDB(methods: any[]): Promise<void> {
     await database.write(async () => {
       const methodsCollection = database.collections.get<PaymentMethod>('payment_methods');
@@ -309,9 +261,6 @@ export class OfflineDataProvider {
     });
   }
 
-  /**
-   * Store pricelists in WatermelonDB
-   */
   private async storePricelistsInDB(pricelists: any[]): Promise<void> {
     await database.write(async () => {
       const pricelistsCollection = database.collections.get<Pricelist>('pricelists');
@@ -330,9 +279,6 @@ export class OfflineDataProvider {
     });
   }
 
-  /**
-   * Create default customers for offline operation
-   */
   private async createDefaultCustomers(): Promise<void> {
     const defaultCustomers = [
       {
@@ -361,9 +307,6 @@ export class OfflineDataProvider {
     console.log('✅ Created default customers for offline operation');
   }
 
-  /**
-   * Create default products for offline operation
-   */
   private async createDefaultProducts(): Promise<void> {
     const defaultProducts = [
       {
@@ -398,9 +341,6 @@ export class OfflineDataProvider {
     console.log('✅ Created default products for offline operation');
   }
 
-  /**
-   * Create default payment methods for offline operation
-   */
   private async createDefaultPaymentMethods(): Promise<void> {
     const defaultMethods = [
       {
@@ -430,9 +370,6 @@ export class OfflineDataProvider {
     console.log('✅ Created default payment methods for offline operation');
   }
 
-  /**
-   * Create default pricelist for offline operation
-   */
   private async createDefaultPricelist(): Promise<void> {
     const defaultPricelists = [
       {
@@ -447,9 +384,6 @@ export class OfflineDataProvider {
     console.log('✅ Created default pricelist for offline operation');
   }
 
-  /**
-   * Cache data for future offline use
-   */
   async cacheDataForOffline(data: {
     customers?: any[];
     products?: any[];
@@ -477,7 +411,6 @@ export class OfflineDataProvider {
         console.log(`💾 Cached ${data.pricelists.length} pricelists`);
       }
 
-      // Update last cache time
       await AsyncStorage.setItem('last_cache_time', new Date().toISOString());
     } catch (error) {
       console.error('❌ Error caching data for offline:', error);

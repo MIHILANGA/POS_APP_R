@@ -33,7 +33,6 @@ import {
 
 type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
 
-// Custom hook for debounced search
 const useDebounce = (value: string, delay: number) => {
     const [debouncedValue, setDebouncedValue] = useState(value);
 
@@ -50,7 +49,6 @@ const useDebounce = (value: string, delay: number) => {
     return debouncedValue;
 };
 
-// Use utility from dateUtils
 import { formatSriLankanDateTime } from '../utils/dateUtils';
 
 const FilterButton = React.memo(({
@@ -88,22 +86,15 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
     const [syncingOrderIds, setSyncingOrderIds] = useState<Set<string>>(new Set());
-    
-    // Debounce search query to improve performance
     const debouncedSearchQuery = useDebounce(searchQuery, 300);
     
-    // Memoized filter setter to prevent unnecessary re-renders
     const handleFilterTypeChange = useCallback((type: 'all' | 'today' | 'week' | 'month') => {
         setFilterType(type);
     }, []);
-    
-    // Get safe area insets
-    const insets = useSafeAreaInsets();
 
-    // Get current config ID
+    const insets = useSafeAreaInsets();
     const getCurrentConfigId = async (): Promise<number | null> => {
         try {
-            // Try to get config_id from AsyncStorage
             const configId = await AsyncStorage.getItem('config_id');
             return configId ? parseInt(configId, 10) : null;
         } catch (error) {
@@ -112,13 +103,11 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         }
     };
 
-    // Load orders from both OrderService (synced) and WatermelonDB (unsynced)
     const loadOrders = useCallback(async () => {
         try {
             const configId = await getCurrentConfigId();
             setCurrentConfigId(configId);
 
-            // 1. Load synced orders from OrderService
             let syncedOrders: POSOrder[] = [];
             if (configId) {
                 console.log(`📋 Loading synced orders for POS config ${configId}...`);
@@ -130,7 +119,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 console.log(`✅ Loaded ${syncedOrders.length} total synced orders`);
             }
 
-            // 2. Load unsynced orders from WatermelonDB
             console.log('📋 Loading unsynced orders from local database...');
             const { Q } = await import('@nozbe/watermelondb');
             const unsyncedOrders: POSOrder[] = await database.read(async () => {
@@ -145,9 +133,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         .query(Q.where('is_synced', false))
                         .fetch();
 
-                // Convert WatermelonDB Order objects to POSOrder format
                 return unsyncedOrdersQuery.map((order: Order) => {
-                    // Parse the ID safely, defaulting to 0 if invalid
                     let orderId = 0;
                     if (order.odooId) {
                         orderId = order.odooId;
@@ -174,23 +160,17 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     date_order: order.dateOrder.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ''),
                     sequence_number: order.sequenceNumber,
                     note: order.note,
-                    lines: [], // We can load these if needed
+                    lines: [],
                     statement_ids: [],
-                    // Mark as unsynced for UI differentiation
                     _isUnsynced: true,
                     _needsSync: order.needsSync,
-                    // Store the WatermelonDB ID for syncing
                     _watermelonId: order.id,
                 } as POSOrder & { _isUnsynced?: boolean; _needsSync?: boolean; _watermelonId?: string };
                 });
             });
 
             console.log(`✅ Loaded ${unsyncedOrders.length} unsynced orders from local database`);
-
-            // 3. Combine synced and unsynced orders, avoiding duplicates
             const allOrders = [...syncedOrders];
-            
-            // Add unsynced orders that don't already exist in synced orders
             unsyncedOrders.forEach(unsyncedOrder => {
                 const existsInSynced = syncedOrders.some(syncedOrder => 
                     syncedOrder.pos_reference === unsyncedOrder.pos_reference ||
@@ -203,8 +183,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             });
 
             console.log(`✅ Combined total: ${allOrders.length} orders (${syncedOrders.length} synced + ${unsyncedOrders.length} unsynced)`);
-
-            // Sort by date descending (newest first)
             allOrders.sort((a, b) => {
                 try {
                     const dateA = new Date(a.date_order.replace(' ', 'T') + (a.date_order.includes('Z') ? '' : 'Z'));
@@ -224,55 +202,40 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         }
     }, []);
 
-    // Initial load
     useEffect(() => {
         loadOrders();
     }, [loadOrders]);
 
-    // Refresh handler
     const onRefresh = async () => {
         setRefreshing(true);
         try {
-            // Try to sync with server if online
             await OrderService.getInstance().syncWithServer();
             await loadOrders();
         } catch (error) {
             console.error('Error refreshing orders:', error);
-            // Still load local orders even if sync fails
             await loadOrders();
         } finally {
             setRefreshing(false);
         }
     };
 
-    // Memoized date boundaries for filtering (only recalculate when filterType changes)
     const dateBoundaries = useMemo(() => {
         const now = new Date();
-        
-        // Sri Lankan timezone offset (UTC+5:30)
         const SL_OFFSET = 5.5 * 60 * 60 * 1000;
-        
-        // Get current date/time in Sri Lankan timezone
         const nowUtcMs = now.getTime();
         const nowSlMs = nowUtcMs + SL_OFFSET;
         const nowSl = new Date(nowSlMs);
         
-        // Get start of today in Sri Lankan time (midnight 00:00 SLT)
-        // This represents the UTC timestamp for when "today" starts in Sri Lanka
         const todayStartSl = new Date(Date.UTC(
             nowSl.getUTCFullYear(),
             nowSl.getUTCMonth(),
             nowSl.getUTCDate(),
             0, 0, 0, 0
         ));
-        
-        // Convert back to UTC: subtract the SL offset
+
         const todayStart = new Date(todayStartSl.getTime() - SL_OFFSET);
         const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
-        
         const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
-        
-        // Start of current month in Sri Lankan time
         const monthStartSl = new Date(Date.UTC(
             nowSl.getUTCFullYear(),
             nowSl.getUTCMonth(),
@@ -289,36 +252,26 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         };
     }, [filterType]);
 
-    // Memoized search function for better performance
     const searchInOrder = useCallback((order: POSOrder, query: string): boolean => {
-        // Search by order name/reference
         if (order.name?.toLowerCase().includes(query)) {
             return true;
         }
         if (order.pos_reference?.toLowerCase().includes(query)) {
             return true;
         }
-
-        // Search by customer name
         if (order.partner_id && Array.isArray(order.partner_id) &&
             order.partner_id[1]?.toLowerCase().includes(query)) {
             return true;
         }
-
-        // Search by cashier name (use create_uid first, fallback to user_id)
         const cashierField = order.create_uid || order.user_id;
         if (cashierField && Array.isArray(cashierField) &&
             cashierField[1]?.toLowerCase().includes(query)) {
             return true;
         }
-
-        // Search by date (formatted in Sri Lankan time)
         const dateStr = formatSriLankanDateTime(order.date_order);
         if (dateStr.toLowerCase().includes(query)) {
             return true;
         }
-
-        // Search by amount
         if (order.amount_total.toString().includes(query)) {
             return true;
         }
@@ -326,23 +279,15 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         return false;
     }, []);
 
-    // Filter and search orders
     const filteredOrders = useMemo(() => {
         let filtered = orders;
-
-        // Apply date filter using Sri Lankan timezone
         if (filterType !== 'all') {
             filtered = filtered.filter(order => {
                 try {
-                    // Normalize date format to ISO for consistent parsing
-                    // Handle both "2024-12-30 05:53:00" and ISO formats
                     let dateStr = order.date_order;
-                    
-                    // If date has space (Odoo format), convert to ISO with Z
                     if (dateStr.includes(' ') && !dateStr.includes('T')) {
                         dateStr = dateStr.replace(' ', 'T') + 'Z';
                     }
-                    // If already in ISO format but missing Z, add it
                     else if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
                         dateStr = dateStr + 'Z';
                     }
@@ -350,10 +295,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     const orderDate = new Date(dateStr);
                     const orderDateMs = orderDate.getTime();
                     
-                    // Check if date is valid
                     if (isNaN(orderDateMs)) {
                         console.warn(`Invalid date for order ${order.pos_reference}: ${order.date_order}`);
-                        return true; // Include order if date parsing fails
+                        return true;
                     }
                     
                     switch (filterType) {
@@ -369,12 +313,11 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     }
                 } catch (error) {
                     console.error(`Error parsing date for order ${order.pos_reference}:`, error);
-                    return true; // Include order if any error occurs
+                    return true;
                 }
             });
         }
 
-        // Apply search filter with debounced query
         if (debouncedSearchQuery.trim()) {
             const query = debouncedSearchQuery.toLowerCase().trim();
             filtered = filtered.filter(order => searchInOrder(order, query));
@@ -383,28 +326,22 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         return filtered;
     }, [orders, debouncedSearchQuery, filterType, dateBoundaries, searchInOrder]);
 
-    // Calculate total amount for filtered orders
     const totalAmount = useMemo(() => {
         return filteredOrders.reduce((sum, order) => sum + order.amount_total, 0);
     }, [filteredOrders]);
 
-    // Handle order press - navigate to reprint receipt screen
     const handleOrderPress = useCallback((order: POSOrder) => {
         navigation.navigate('ReprintReceipt', {
             order,
         });
     }, [navigation]);
 
-    // Handle sync individual order
     const handleSyncOrder = useCallback(async (order: POSOrder) => {
         const orderKey = order.pos_reference || order.id?.toString() || 'unknown';
         
-        // Prevent multiple sync attempts for the same order
         if (syncingOrderIds.has(orderKey)) {
             return;
         }
-
-        // 🔧 Check if manual offline mode is active
         try {
             const { NetworkService } = require('../services/NetworkService');
             const networkService = NetworkService.getInstance();
@@ -426,12 +363,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             setSyncingOrderIds(prev => new Set(prev).add(orderKey));
             
             console.log(`🔄 Starting sync for order: ${order.pos_reference}`);
-            
-            // Determine the correct order ID to use
-            // For unsynced orders from WatermelonDB, use the _watermelonId
             const orderIdToSync = (order as any)._watermelonId || order.id?.toString();
-            
-            // Validate the order ID before attempting sync
             if (!orderIdToSync || orderIdToSync === 'NaN' || orderIdToSync === '0') {
                 Alert.alert(
                     'Invalid Order',
@@ -441,7 +373,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 return;
             }
             
-            // Use the enhanced syncSingleOrder method with better error handling
             const result = await OdooSyncService.syncSingleOrder(orderIdToSync);
             
             if (result.success) {
@@ -450,8 +381,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     result.message,
                     [{ text: 'OK' }]
                 );
-                
-                // Reload orders to update the UI
                 await loadOrders();
             } else {
                 Alert.alert(
@@ -475,15 +404,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             });
         }
     }, [syncingOrderIds, loadOrders]);
-
-    // Optimized keyExtractor - use pos_reference as fallback to avoid duplicate keys
     const keyExtractor = useCallback((item: POSOrder) => {
-        // Use pos_reference as primary key since it's always unique
-        // Fall back to id only if pos_reference is not available
         return `order-${item.pos_reference || item.id || Math.random()}`;
     }, []);
 
-    // Render order item with React.memo optimization
     const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {
         const isUnsynced = (item as any)._isUnsynced;
         const needsSync = (item as any)._needsSync;
@@ -586,7 +510,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 backgroundColor="#fff" 
                 translucent={false}
             />
-            {/* Header */}
             <View style={[styles.header, {
                 paddingTop: Math.max(insets.top, 15),
             }]}>
@@ -612,7 +535,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 </TouchableOpacity>
             </View>
 
-            {/* Search Bar */}
             <View style={styles.searchContainer}>
                 <View style={styles.searchBar}>
                     <SearchIcon width={20} height={20} color="#666" />
@@ -626,7 +548,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
             </View>
 
-            {/* Filter Buttons */}
             <View style={styles.filtersContainer}>
                 <FilterButton
                     type="all"
@@ -654,7 +575,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 />
             </View>
 
-            {/* Results Summary */}
             <View style={styles.summaryContainer}>
                 <View style={styles.summaryRow}>
                     <Text style={styles.summaryText}>
@@ -667,7 +587,6 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
             </View>
 
-            {/* Orders List */}
             {loading ? (
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color="#875A7B" />
@@ -702,20 +621,18 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         />
                     }
                     showsVerticalScrollIndicator={false}
-                    // Performance optimizations
                     removeClippedSubviews={true}
                     maxToRenderPerBatch={10}
                     updateCellsBatchingPeriod={50}
                     initialNumToRender={15}
                     windowSize={10}
-                    getItemLayout={undefined} // Let FlatList estimate since our items have variable height
+                    getItemLayout={undefined}
                 />
             )}
         </SafeAreaView>
     );
 };
 
-// Helper function to get status color
 const getStatusColor = (status: string): string => {
     switch (status.toLowerCase()) {
         case 'paid':
@@ -961,7 +878,6 @@ const styles = StyleSheet.create({
         color: '#875A7B',
         fontWeight: '500',
     },
-    // New styles for unsynced orders
     unsyncedOrderCard: {
         borderLeftWidth: 4,
         borderLeftColor: '#ff9500',

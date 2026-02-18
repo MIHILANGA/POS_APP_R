@@ -3,8 +3,6 @@ import {CustomerPaymentRepo} from '../database/repo/CustomerPaymentRepo';
 import CustomerPayment from '../database/models/CustomerPayment';
 
 export class CustomerPaymentService {
-
-  // Create a new customer payment
   static async createPayment(paymentData: {
     customerId: number;
     customerName: string;
@@ -14,7 +12,6 @@ export class CustomerPaymentService {
     description?: string;
   }): Promise<CustomerPayment> {
     try {
-      // Get current user info from storage
       const userId = await AsyncStorage.getItem('user_id');
       const userName = await AsyncStorage.getItem('username');
       const sessionId = await AsyncStorage.getItem('session_id');
@@ -23,8 +20,7 @@ export class CustomerPaymentService {
       if (!userId || !userName || !sessionId || !companyId) {
         throw new Error('Missing user session data');
       }
-
-      // Generate reference
+   
       const reference = await CustomerPaymentRepo.generateReference();
 
       const payment = await CustomerPaymentRepo.createPayment({
@@ -56,7 +52,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Get payments for current user
   static async getUserPayments(): Promise<CustomerPayment[]> {
     try {
       const userId = await AsyncStorage.getItem('user_id');
@@ -71,7 +66,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Validate a payment
   static async validatePayment(paymentId: string): Promise<CustomerPayment> {
     try {
       const payment = await CustomerPaymentRepo.updatePaymentStatus(paymentId, 'validated');
@@ -83,7 +77,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Cancel a payment
   static async cancelPayment(paymentId: string): Promise<CustomerPayment> {
     try {
       const payment = await CustomerPaymentRepo.updatePaymentStatus(paymentId, 'cancelled');
@@ -95,7 +88,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Sync payments to Odoo
   static async syncPaymentsToOdoo(): Promise<void> {
     try {
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -113,7 +105,6 @@ export class CustomerPaymentService {
           await this.syncSinglePaymentToOdoo(payment, serverAddress, sessionId);
         } catch (error) {
           console.error(`❌ Failed to sync payment ${payment.reference}:`, error);
-          // Continue with other payments
         }
       }
 
@@ -124,7 +115,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Sync a single payment to Odoo
   private static async syncSinglePaymentToOdoo(
     payment: CustomerPayment,
     serverAddress: string,
@@ -146,7 +136,7 @@ export class CustomerPaymentService {
             communication: payment.description || '',
             payment_type: 'inbound',
             partner_type: 'customer',
-            journal_id: 1, // Default journal, could be dynamic
+            journal_id: 1,
             state: payment.status === 'validated' ? 'posted' : 'draft',
           }],
           kwargs: {},
@@ -182,7 +172,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Get payment by ID
   static async getPaymentById(paymentId: string): Promise<CustomerPayment> {
     try {
       return await CustomerPaymentRepo.getPaymentById(paymentId);
@@ -192,7 +181,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Get payments by customer
   static async getPaymentsByCustomer(customerId: number): Promise<CustomerPayment[]> {
     try {
       return await CustomerPaymentRepo.getPaymentsByCustomer(customerId);
@@ -202,7 +190,6 @@ export class CustomerPaymentService {
     }
   }
 
-  // Format payment data for display
   static formatPaymentForDisplay(payment: CustomerPayment) {
     return {
       id: payment.id,
@@ -218,7 +205,6 @@ export class CustomerPaymentService {
     };
   }
 
-  // Generate receipt data for printing
   static generateReceiptData(payment: CustomerPayment) {
     return {
       type: 'PAYMENT_RECEIPT',

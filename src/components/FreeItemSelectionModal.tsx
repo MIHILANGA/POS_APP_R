@@ -61,7 +61,6 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
       setLoading(true);
       const productsCollection = database.collections.get('products');
       
-      // Parse category ID from refunded product
       let categoryId = null;
       let categName = '';
       if (refundedProduct.categ_id) {
@@ -77,12 +76,10 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
       console.log('🔍 Loading products from category:', categoryId, categName);
       setCategoryName(categName || 'All Products');
 
-      // Get all products
       const allProducts = await productsCollection.query().fetch();
 
       let categoryProducts: Product[];
 
-      // If no category found, show all products
       if (!categoryId) {
         console.warn('⚠️ Refunded product has no category - showing all products');
         categoryProducts = allProducts
@@ -99,11 +96,9 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
           }))
           .filter(p => p.odoo_id && p.name && p.qty_available > 0);
       } else {
-        // Filter by category - must match the refunded product's category ID
         console.log(`🔍 Filtering products with category ID: ${categoryId}`);
         categoryProducts = allProducts
           .filter((p: any) => {
-            // First check pos_categ_ids (array of category IDs)
             if (p._raw.pos_categ_ids) {
               try {
                 const posCategIds = JSON.parse(p._raw.pos_categ_ids);
@@ -114,8 +109,6 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
                 console.warn('Failed to parse pos_categ_ids:', e);
               }
             }
-            
-            // Then check categ_id (single category as [id, name])
             if (p._raw.categ_id) {
               try {
                 const categData = JSON.parse(p._raw.categ_id);
@@ -141,7 +134,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
             qty_available: p._raw.qty_available || 0,
             categ_id: p._raw.categ_id,
           }))
-          .filter(p => p.odoo_id && p.name && p.qty_available > 0); // Only products with stock
+          .filter(p => p.odoo_id && p.name && p.qty_available > 0);
         
         console.log(`✅ Found ${categoryProducts.length} products in category "${categName}" (ID: ${categoryId})`);
       }
@@ -156,14 +149,12 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
     }
   }, [refundedProduct]);
 
-  // Load products from same category when modal becomes visible
   useEffect(() => {
     if (visible && refundedProduct) {
       loadProductsFromCategory();
     }
   }, [visible, refundedProduct, loadProductsFromCategory]);
 
-  // Filter products based on search query
   useEffect(() => {
     let filtered: Product[] = [];
     
@@ -176,16 +167,13 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
       );
     }
     
-    // Add refunded product at the top if it matches search and has stock
     if (refundedProduct && refundedProduct.qty_available > 0) {
       const matchesSearch = searchQuery.trim() === '' ||
         refundedProduct.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         refundedProduct.display_name.toLowerCase().includes(searchQuery.toLowerCase());
       
       if (matchesSearch) {
-        // Remove refunded product from list if already there to avoid duplicates
         filtered = filtered.filter(p => p.odoo_id !== refundedProduct.odoo_id);
-        // Add at the top
         filtered = [refundedProduct, ...filtered];
       }
     }
@@ -218,7 +206,6 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
       return;
     }
 
-    // Allow any quantity selection - no validation needed
     onConfirm(Array.from(selectedItems.values()));
     setSelectedItems(new Map());
     setSearchQuery('');
@@ -355,7 +342,6 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
           <View style={styles.backButton} />
         </View>
 
-        {/* Refunded Item Display */}
         <View style={styles.refundedItemContainer}>
           <Text style={styles.refundedItemLabel}>Refunded Item:</Text>
           <Text style={styles.refundedItemText}>

@@ -38,14 +38,10 @@ export class DataAvailabilityService {
     return DataAvailabilityService.instance;
   }
 
-  /**
-   * Check if all essential data is available for POS operations
-   */
   async checkDataAvailability(sessionId?: number): Promise<DataAvailabilityResult> {
     console.log('🔍 Checking data availability for POS operations...');
     
     try {
-      // Run all checks in parallel for better performance
       const [
         productsCheck,
         lotsCheck,
@@ -77,7 +73,6 @@ export class DataAvailabilityService {
         pricelistItems: pricelistItemsCheck,
       };
 
-      // Determine missing data
       const missingData: string[] = [];
       
       if (!productsCheck.available) missingData.push('products');
@@ -85,13 +80,11 @@ export class DataAvailabilityService {
       if (!paymentMethodsCheck.available) missingData.push('payment methods');
       if (!customersCheck.available) missingData.push('customers');
       
-      // Optional data (won't block operation but should be noted)
       const optionalMissing: string[] = [];
       if (!lotsCheck.available) optionalMissing.push('lot numbers');
       if (!freeIssueCheck.available) optionalMissing.push('free issue data');
       if (!pricelistsCheck.available) optionalMissing.push('pricelists');
 
-      // Essential data must be available, optional data is just logged
       const isAvailable = missingData.length === 0;
 
       console.log('📊 Data availability check results:', {
@@ -125,9 +118,6 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if products are available in WatermelonDB
-   */
   private async checkProducts(): Promise<{ count: number; available: boolean }> {
     try {
       const products = await database.get<Product>('products')
@@ -145,15 +135,12 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if lot numbers are available in WatermelonDB
-   */
   private async checkLots(): Promise<{ count: number; available: boolean }> {
     try {
       const lots = await database.get<Lot>('lots').query().fetch();
       
       const count = lots.length;
-      const available = true; // Lots are optional, so always consider available
+      const available = true;
       
       console.log(`🏷️ Lots check: ${count} lots (optional data)`);
       return { count, available };
@@ -163,9 +150,6 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if categories are available in AsyncStorage
-   */
   private async checkCategories(): Promise<{ count: number; available: boolean }> {
     try {
       const categoriesData = await AsyncStorage.getItem('localCategories');
@@ -182,15 +166,11 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if payment methods are available in WatermelonDB
-   */
   private async checkPaymentMethods(sessionId?: number): Promise<{ count: number; available: boolean }> {
     try {
       let query = database.get<PaymentMethod>('payment_methods')
         .query(Q.where('is_active', true));
-      
-      // If sessionId is provided, filter by session
+    
       if (sessionId) {
         query = database.get<PaymentMethod>('payment_methods')
           .query(
@@ -212,9 +192,6 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if customers are available in WatermelonDB
-   */
   private async checkCustomers(): Promise<{ count: number; available: boolean }> {
     try {
       const customers = await database.get<Customer>('customers').query().fetch();
@@ -230,9 +207,6 @@ export class DataAvailabilityService {
     }
   }
 
-  /**
-   * Check if free issue data is available in WatermelonDB
-   */
   private async checkFreeIssueData(): Promise<{ count: number; available: boolean }> {
     try {
       const [lists, rules, products] = await Promise.all([
@@ -248,19 +222,16 @@ export class DataAvailabilityService {
       ]);
       
       const totalCount = lists.length + rules.length + products.length;
-      const available = true; // Free issue data is optional
+      const available = true;
       
       console.log(`🎁 Free issue data check: ${totalCount} items (${lists.length} lists, ${rules.length} rules, ${products.length} products) - optional data`);
       return { count: totalCount, available };
     } catch (error) {
       console.error('❌ Error checking free issue data:', error);
-      return { count: 0, available: true }; // Free issue data is optional
+      return { count: 0, available: true };
     }
   }
 
-  /**
-   * Check if pricelists are available in WatermelonDB
-   */
   private async checkPricelists(): Promise<{ count: number; available: boolean }> {
     try {
       const pricelists = await database.get<Pricelist>('pricelists')
@@ -268,19 +239,16 @@ export class DataAvailabilityService {
         .fetch();
       
       const count = pricelists.length;
-      const available = true; // Pricelists are optional
+      const available = true;
       
       console.log(`💰 Pricelists check: ${count} pricelists - optional data`);
       return { count, available };
     } catch (error) {
       console.error('❌ Error checking pricelists:', error);
-      return { count: 0, available: true }; // Pricelists are optional
+      return { count: 0, available: true };
     }
   }
 
-  /**
-   * Check if pricelist items are available in WatermelonDB
-   */
   private async checkPricelistItems(): Promise<{ count: number; available: boolean }> {
     try {
       const pricelistItems = await database.get<PricelistItem>('pricelist_items')
@@ -288,19 +256,16 @@ export class DataAvailabilityService {
         .fetch();
       
       const count = pricelistItems.length;
-      const available = true; // Pricelist items are optional
+      const available = true;
       
       console.log(`🏷️ Pricelist items check: ${count} items - optional data`);
       return { count, available };
     } catch (error) {
       console.error('❌ Error checking pricelist items:', error);
-      return { count: 0, available: true }; // Pricelist items are optional
+      return { count: 0, available: true };
     }
   }
 
-  /**
-   * Get a summary of available data for display purposes
-   */
   async getDataSummary(sessionId?: number): Promise<string> {
     const result = await this.checkDataAvailability(sessionId);
     
@@ -339,28 +304,20 @@ export class DataAvailabilityService {
       : 'No data available';
   }
 
-  /**
-   * Quick check if minimum data is available for basic POS operations
-   */
   async hasMinimumData(): Promise<boolean> {
     try {
       console.log('🚦 Checking minimum data for POS operations...');
       
-      // Check products
       const productsCount = await database.get<Product>('products')
         .query(Q.where('available_in_pos', true))
         .fetchCount();
       
-      // Check categories  
       const categoriesData = await AsyncStorage.getItem('localCategories');
       const categoriesCount = categoriesData ? JSON.parse(categoriesData).length : 0;
-      
-      // Check payment methods (any active ones)
       const paymentMethodsCount = await database.get<PaymentMethod>('payment_methods')
         .query(Q.where('is_active', true))
         .fetchCount();
       
-      // Check customers
       const customersCount = await database.get<Customer>('customers')
         .query()
         .fetchCount();
