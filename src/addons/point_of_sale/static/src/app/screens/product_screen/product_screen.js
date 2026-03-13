@@ -1,33 +1,33 @@
-import { registry } from '@web/core/registry';
-import { useService } from '@web/core/utils/hooks';
-import { useBarcodeReader } from '@point_of_sale/app/barcode/barcode_reader_hook';
-import { _t } from '@web/core/l10n/translation';
-import { usePos } from '@point_of_sale/app/store/pos_hook';
-import { Component, onMounted, useEffect, useState, reactive, onWillRender } from '@odoo/owl';
-import { CategorySelector } from '@point_of_sale/app/generic_components/category_selector/category_selector';
-import { Input } from '@point_of_sale/app/generic_components/inputs/input/input';
+import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
+import { useBarcodeReader } from "@point_of_sale/app/barcode/barcode_reader_hook";
+import { _t } from "@web/core/l10n/translation";
+import { usePos } from "@point_of_sale/app/store/pos_hook";
+import { Component, onMounted, useEffect, useState, reactive, onWillRender } from "@odoo/owl";
+import { CategorySelector } from "@point_of_sale/app/generic_components/category_selector/category_selector";
+import { Input } from "@point_of_sale/app/generic_components/inputs/input/input";
 import {
     BACKSPACE,
     Numpad,
     getButtons,
     DEFAULT_LAST_ROW,
-} from '@point_of_sale/app/generic_components/numpad/numpad';
-import { ActionpadWidget } from '@point_of_sale/app/screens/product_screen/action_pad/action_pad';
-import { Orderline } from '@point_of_sale/app/generic_components/orderline/orderline';
-import { OrderWidget } from '@point_of_sale/app/generic_components/order_widget/order_widget';
-import { OrderSummary } from '@point_of_sale/app/screens/product_screen/order_summary/order_summary';
-import { ProductInfoPopup } from './product_info_popup/product_info_popup';
-import { ProductCard } from '@point_of_sale/app/generic_components/product_card/product_card';
+} from "@point_of_sale/app/generic_components/numpad/numpad";
+import { ActionpadWidget } from "@point_of_sale/app/screens/product_screen/action_pad/action_pad";
+import { Orderline } from "@point_of_sale/app/generic_components/orderline/orderline";
+import { OrderWidget } from "@point_of_sale/app/generic_components/order_widget/order_widget";
+import { OrderSummary } from "@point_of_sale/app/screens/product_screen/order_summary/order_summary";
+import { ProductInfoPopup } from "./product_info_popup/product_info_popup";
+import { ProductCard } from "@point_of_sale/app/generic_components/product_card/product_card";
 import {
     ControlButtons,
     ControlButtonsPopup,
-} from '@point_of_sale/app/screens/product_screen/control_buttons/control_buttons';
-import { pick } from '@web/core/utils/objects';
-import { unaccent } from '@web/core/utils/strings';
-import { CameraBarcodeScanner } from '@point_of_sale/app/screens/product_screen/camera_barcode_scanner';
+} from "@point_of_sale/app/screens/product_screen/control_buttons/control_buttons";
+import { pick } from "@web/core/utils/objects";
+import { unaccent } from "@web/core/utils/strings";
+import { CameraBarcodeScanner } from "@point_of_sale/app/screens/product_screen/camera_barcode_scanner";
 
 export class ProductScreen extends Component {
-    static template = 'point_of_sale.ProductScreen';
+    static template = "point_of_sale.ProductScreen";
     static components = {
         ActionpadWidget,
         Numpad,
@@ -45,19 +45,18 @@ export class ProductScreen extends Component {
     setup() {
         super.setup();
         this.pos = usePos();
-        this.ui = useState(useService('ui'));
-        this.dialog = useService('dialog');
-        this.notification = useService('notification');
-        this.numberBuffer = useService('number_buffer');
+        this.ui = useState(useService("ui"));
+        this.dialog = useService("dialog");
+        this.notification = useService("notification");
+        this.numberBuffer = useService("number_buffer");
         this.state = useState({
-            previousSearchWord: '',
+            previousSearchWord: "",
             currentOffset: 0,
             quantityByProductTmplId: {},
         });
         this._searchTriggered = false;
         onMounted(() => {
             this.pos.openOpeningControl();
-            this.pos.addPendingOrder([this.currentOrder.id]);
             // Call `reset` when the `onMounted` callback in `numberBuffer.use` is done.
             // We don't do this in the `mounted` lifecycle method because it is called before
             // the callbacks in `onMounted` hook.
@@ -66,12 +65,12 @@ export class ProductScreen extends Component {
 
         onWillRender(() => {
             // If its a shared order it can be paid from another POS
-            if (this.currentOrder?.state !== 'draft') {
+            if (this.currentOrder?.state !== "draft") {
                 this.pos.add_new_order();
             }
         });
 
-        this.barcodeReader = useService('barcode_reader');
+        this.barcodeReader = useService("barcode_reader");
 
         useBarcodeReader({
             product: this._barcodeProductAction,
@@ -108,7 +107,7 @@ export class ProductScreen extends Component {
     getChildCategories(selectedCategory) {
         return selectedCategory
             ? [...selectedCategory.child_ids]
-            : this.pos.models['pos.category'].filter((category) => !category.parent_id);
+            : this.pos.models["pos.category"].filter((category) => !category.parent_id);
     }
 
     getCategoriesList(list, allParents, depth) {
@@ -124,9 +123,12 @@ export class ProductScreen extends Component {
     }
 
     getCategoriesAndSub() {
-        const rootCategories = this.pos.models['pos.category'].filter(
-            (category) => !category.parent_id
-        );
+        const { limit_categories, iface_available_categ_ids } = this.pos.config;
+        let rootCategories = this.pos.models["pos.category"].getAll();
+        if (limit_categories && iface_available_categ_ids.length > 0) {
+            rootCategories = iface_available_categ_ids;
+        }
+        rootCategories = rootCategories.filter((category) => !category.parent_id);
         const selected = this.pos.selectedCategory ? [this.pos.selectedCategory] : [];
         const allParents = selected.concat(this.pos.selectedCategory?.allParents || []).reverse();
         return this.getCategoriesList(rootCategories, allParents, 0)
@@ -136,7 +138,7 @@ export class ProductScreen extends Component {
 
     getChildCategoriesInfo(category) {
         return {
-            ...pick(category, 'id', 'name', 'color'),
+            ...pick(category, "id", "name", "color"),
             imgSrc:
                 this.pos.config.show_category_images && category.has_image
                     ? `/web/image?model=pos.category&field=image_128&id=${category.id}`
@@ -148,37 +150,37 @@ export class ProductScreen extends Component {
 
     getNumpadButtons() {
         const colorClassMap = {
-            [this.env.services.localization.decimalPoint]: 'o_colorlist_item_color_transparent_6',
-            Backspace: 'o_colorlist_item_color_transparent_1',
-            '-': 'o_colorlist_item_color_transparent_3',
+            [this.env.services.localization.decimalPoint]: "o_colorlist_item_color_transparent_6",
+            Backspace: "o_colorlist_item_color_transparent_1",
+            "-": "o_colorlist_item_color_transparent_3",
         };
 
         return getButtons(DEFAULT_LAST_ROW, [
-            { value: 'quantity', text: _t('Qty') },
-            { value: 'discount', text: _t('%'), disabled: !this.pos.config.manual_discount },
+            { value: "quantity", text: _t("Qty") },
+            { value: "discount", text: _t("%"), disabled: !this.pos.config.manual_discount },
             {
-                value: 'price',
-                text: _t('Price'),
+                value: "price",
+                text: _t("Price"),
                 disabled: !this.pos.cashierHasPriceControlRights(),
             },
             BACKSPACE,
         ]).map((button) => ({
             ...button,
             class: `
-                ${colorClassMap[button.value] || ''}
-                ${this.pos.numpadMode === button.value ? 'active' : ''}
-                ${button.value === 'quantity' ? 'numpad-qty rounded-0 rounded-top mb-0' : ''}
-                ${button.value === 'price' ? 'numpad-price rounded-0 rounded-bottom mt-0' : ''}
+                ${colorClassMap[button.value] || ""}
+                ${this.pos.numpadMode === button.value ? "active" : ""}
+                ${button.value === "quantity" ? "numpad-qty rounded-0 rounded-top mb-0" : ""}
+                ${button.value === "price" ? "numpad-price rounded-0 rounded-bottom mt-0" : ""}
                 ${
-                    button.value === 'discount'
-                        ? 'numpad-discount my-0 rounded-0 border-top border-bottom'
-                        : ''
+                    button.value === "discount"
+                        ? "numpad-discount my-0 rounded-0 border-top border-bottom"
+                        : ""
                 }
             `,
         }));
     }
     onNumpadClick(buttonValue) {
-        if (['quantity', 'discount', 'price'].includes(buttonValue)) {
+        if (["quantity", "discount", "price"].includes(buttonValue)) {
             this.numberBuffer.capture();
             this.numberBuffer.reset();
             this.pos.numpadMode = buttonValue;
@@ -205,11 +207,11 @@ export class ProductScreen extends Component {
         return productTmplValIds.length > 1 ? product.name : product.display_name;
     }
     async _getProductByBarcode(code) {
-        let product = this.pos.models['product.product'].getBy('barcode', code.base_code);
+        let product = this.pos.models["product.product"].getBy("barcode", code.base_code);
 
         if (!product) {
-            const productPackaging = this.pos.models['product.packaging'].getBy(
-                'barcode',
+            const productPackaging = this.pos.models["product.packaging"].getBy(
+                "barcode",
                 code.base_code
             );
             product = productPackaging && productPackaging.product_id;
@@ -217,14 +219,14 @@ export class ProductScreen extends Component {
 
         if (!product) {
             const records = await this.pos.data.callRelated(
-                'pos.session',
-                'find_product_by_barcode',
+                "pos.session",
+                "find_product_by_barcode",
                 [odoo.pos_session_id, code.base_code, this.pos.config.id]
             );
             await this.pos.processProductAttributes();
 
-            if (records && records['product.product'].length > 0) {
-                product = records['product.product'][0];
+            if (records && records["product.product"].length > 0) {
+                product = records["product.product"][0];
                 await this.pos._loadMissingPricelistItems([product]);
             }
         }
@@ -247,9 +249,9 @@ export class ProductScreen extends Component {
         this.numberBuffer.reset();
     }
     async _getPartnerByBarcode(code) {
-        let partner = this.pos.models['res.partner'].getBy('barcode', code.code);
+        let partner = this.pos.models["res.partner"].getBy("barcode", code.code);
         if (!partner) {
-            partner = await this.pos.data.searchRead('res.partner', [['barcode', '=', code.code]]);
+            partner = await this.pos.data.searchRead("res.partner", [["barcode", "=", code.code]]);
             partner = partner.length > 0 && partner[0];
         }
         return partner;
@@ -276,13 +278,13 @@ export class ProductScreen extends Component {
      * It then uses these values to retrieve the product and add it to the current order.
      */
     async _barcodeGS1Action(parsed_results) {
-        const productBarcode = parsed_results.find((element) => element.type === 'product');
-        const lotBarcode = parsed_results.find((element) => element.type === 'lot');
+        const productBarcode = parsed_results.find((element) => element.type === "product");
+        const lotBarcode = parsed_results.find((element) => element.type === "lot");
         const product = await this._getProductByBarcode(productBarcode);
 
         if (!product) {
             this.barcodeReader.showNotFoundNotification(
-                parsed_results.find((element) => element.type === 'product')
+                parsed_results.find((element) => element.type === "product")
             );
             return;
         }
@@ -317,7 +319,7 @@ export class ProductScreen extends Component {
             this.selectedOrderlineQuantity,
             this.selectedOrderlineDisplayName,
             this.selectedOrderlineTotal,
-        ].join(',');
+        ].join(",");
     }
 
     switchPane() {
@@ -338,13 +340,24 @@ export class ProductScreen extends Component {
     }
 
     get products() {
-        return this.pos.models['product.product'].getAll();
+        const { limit_categories, iface_available_categ_ids } = this.pos.config;
+        if (limit_categories && iface_available_categ_ids.length > 0) {
+            const productIds = new Set([]);
+            for (const categ of iface_available_categ_ids) {
+                const categoryProducts = this.getProductsByCategory(categ);
+                for (const p of categoryProducts) {
+                    productIds.add(p.id);
+                }
+            }
+            return this.pos.models["product.product"].filter((p) => productIds.has(p.id));
+        }
+        return this.pos.models["product.product"].getAll();
     }
 
     get productsToDisplay() {
         let list = [];
 
-        if (this.searchWord !== '') {
+        if (this.searchWord !== "") {
             if (!this._searchTriggered) {
                 this.pos.setSelectedCategory(0);
                 this._searchTriggered = true;
@@ -379,7 +392,7 @@ export class ProductScreen extends Component {
             }
         }
 
-        return this.searchWord !== ''
+        return this.searchWord !== ""
             ? filteredList
             : filteredList.sort((a, b) => a.display_name.localeCompare(b.display_name));
     }
@@ -390,9 +403,13 @@ export class ProductScreen extends Component {
             ? this.getProductsByCategory(this.pos.selectedCategory)
             : this.products;
 
-        return products.filter((p) =>
-            unaccent(p.searchString, false).toLowerCase().includes(words)
-        );
+        const filteredProducts = products.filter((p) => unaccent(p.searchString).includes(words));
+        return filteredProducts.sort((a, b) => {
+            const nameA = unaccent(a.searchString);
+            const nameB = unaccent(b.searchString);
+            // Sort by match index, push non-matching items to the end, and use alphabetical order as a tiebreaker
+            return nameA.indexOf(words) - nameB.indexOf(words) || nameA.localeCompare(nameB);
+        });
     }
 
     addMainProductsToDisplay(products) {
@@ -411,7 +428,7 @@ export class ProductScreen extends Component {
     getProductsByCategory(category) {
         const allCategoryIds = category.getAllChildren().map((cat) => cat.id);
         const products = allCategoryIds.flatMap(
-            (catId) => this.pos.models['product.product'].getBy('pos_categ_ids', catId) || []
+            (catId) => this.pos.models["product.product"].getBy("pos_categ_ids", catId) || []
         );
         // Remove duplicates since owl doesn't like it.
         return Array.from(new Set(products));
@@ -437,6 +454,18 @@ export class ProductScreen extends Component {
         }
     }
 
+    loadProductFromDBDomain(searchProductWord) {
+        return [
+            "|",
+            "|",
+            ["name", "ilike", searchProductWord],
+            ["default_code", "ilike", searchProductWord],
+            ["barcode", "ilike", searchProductWord],
+            ["available_in_pos", "=", true],
+            ["sale_ok", "=", true],
+        ];
+    }
+
     async loadProductFromDB() {
         const { searchProductWord } = this.pos;
         if (!searchProductWord) {
@@ -444,25 +473,17 @@ export class ProductScreen extends Component {
         }
 
         this.pos.setSelectedCategory(0);
-        const domain = [
-            '|',
-            '|',
-            ['name', 'ilike', searchProductWord],
-            ['default_code', 'ilike', searchProductWord],
-            ['barcode', 'ilike', searchProductWord],
-            ['available_in_pos', '=', true],
-            ['sale_ok', '=', true],
-        ];
+        const domain = this.loadProductFromDBDomain(searchProductWord);
 
         const { limit_categories, iface_available_categ_ids } = this.pos.config;
         if (limit_categories && iface_available_categ_ids.length > 0) {
             const categIds = iface_available_categ_ids.map((categ) => categ.id);
-            domain.push(['pos_categ_ids', 'in', categIds]);
+            domain.push(["pos_categ_ids", "in", categIds]);
         }
         const product = await this.pos.data.searchRead(
-            'product.product',
+            "product.product",
             domain,
-            this.pos.data.fields['product.product'],
+            this.pos.data.fields["product.product"],
             {
                 context: { display_default_code: false },
                 offset: this.state.currentOffset,
@@ -475,15 +496,13 @@ export class ProductScreen extends Component {
     }
 
     async addProductToOrder(product) {
-        console.log('Add Product To Order Method...');
         await reactive(this.pos).addLineToCurrentOrder({ product_id: product }, {});
     }
 
     async onProductInfoClick(product) {
-        console.log('On Product Info Click Method...');
         const info = await reactive(this.pos).getProductInfo(product, 1);
         this.dialog.add(ProductInfoPopup, { info: info, product: product });
     }
 }
 
-registry.category('pos_screens').add('ProductScreen', ProductScreen);
+registry.category("pos_screens").add("ProductScreen", ProductScreen);

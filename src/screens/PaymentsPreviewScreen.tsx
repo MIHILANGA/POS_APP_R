@@ -13,11 +13,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import bluetoothPrinterService from '../services/BluetoothPrinterService';
+import DirectPaymentService from '../services/DirectPaymentService';
+import Order from '../database/models/Order';
+import OrderLine from '../database/models/OrderLine';
 import {
   ArrowLeftIcon,
   DollarSignIcon,
   CreditCardIcon,
   CalendarIcon,
+  PrintIcon,
 } from '../components/common/SvgIcons';
 
 interface PaymentSummary {
@@ -52,6 +58,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
+  const [isPrinting, setIsPrinting] = useState(false);
   const [paymentSummaries, setPaymentSummaries] = useState<PaymentSummary[]>([]);
   const [totalAmount, setTotalAmount] = useState(0);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -71,6 +78,163 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       }
       return newSet;
     });
+  };
+
+  const handlePrintStockReport = async () => {
+    setIsPrinting(true);
+    try {
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      if (!status.isConnected) {
+        Alert.alert('Printer Not Connected', 'Please connect to a Bluetooth printer first.');
+        return;
+      }
+
+      const ProductReportService = (await import('../services/ProductReportService')).default;
+      const reportService = ProductReportService.getInstance();
+      const reportData = await (reportService as any).fetchProductReportData();
+      const availableProducts = reportData.filter(
+        (p: any) => p.qty_available > 0 || p.sold_quantity > 0 || p.free_issue_quantity > 0
+      );
+
+      if (availableProducts.length === 0) {
+        Alert.alert('No Data', 'No stock data available to print.');
+        return;
+      }
+
+      const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
+      const totalOnHand = availableProducts.reduce((s: number, p: any) => s + p.qty_available, 0);
+      const totalReturned = availableProducts.reduce((s: number, p: any) => s + p.returned_quantity, 0);
+      const totalFreeIssue = availableProducts.reduce((s: number, p: any) => s + p.free_issue_quantity, 0);
+
+      // Bill count from local DB
+      let billCount = 0;
+      try {
+        const allOrders = await database.get<Order>('orders')
+          .query(Q.where('session_id', sessionId))
+          .fetch();
+        billCount = allOrders.filter(
+          (o: any) => o.state !== 'cancel' && !o.refundedOrderId
+        ).length;
+      } catch (e) {
+        console.warn('Could not fetch bill count:', e);
+      }
+
+      // Print count
+      const printCountKey = `stock_report_print_count_${sessionId}`;
+      const prev = parseInt(await AsyncStorage.getItem(printCountKey) || '0', 10);
+      const printCount = prev + 1;
+      await AsyncStorage.setItem(printCountKey, String(printCount));
+
+      const success = await bluetoothPrinterService.printStockReport({
+        products: availableProducts.map((p: any) => ({
+          name: p.name,
+          default_code: p.default_code,
+          qty_available: p.qty_available,
+          sold_quantity: p.sold_quantity,
+          returned_quantity: p.returned_quantity,
+          free_issue_quantity: p.free_issue_quantity,
+        })),
+        salesRepName,
+        totalOnHand,
+        totalReturned,
+        totalFreeIssue,
+        billCount,
+        printCount,
+        // POS bill payments — already in paymentSummaries state, reuse directly
+        paymentSummaries: paymentSummaries.map(ps => ({
+          paymentMethodName: ps.paymentMethodName,
+          totalAmount: ps.totalAmount,
+          count: ps.count,
+        })),
+        // Customer direct payments — separate section
+        directPaymentSummaries: await (async () => {
+          const directMap: Record<string, { totalAmount: number; count: number }> = {};
+          try {
+            const allPM = await DirectPaymentService.getAvailablePaymentMethods();
+            const pmToJournal: Record<number, string> = {};
+            for (const pm of allPM) {
+              const jId = (pm as any).journalId;
+              if (jId) {
+                const journal = await DirectPaymentService.getJournalById(jId);
+                if (journal) pmToJournal[(pm as any).odooId] = (journal as any).name;
+              }
+            }
+            const userId = await AsyncStorage.getItem('user_id');
+            const currentUserId = userId ? parseInt(userId, 10) : null;
+            const nowMs = Date.now();
+
+            // Fetch session start_at from Odoo backend
+            let sessionStartMs: number = (() => { const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+            try {
+              const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+              const odooSessionId = await AsyncStorage.getItem('session_id');
+              const posSessionId = await AsyncStorage.getItem('pos_session_id');
+              if (serverAddress && odooSessionId && posSessionId) {
+                const resp = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Cookie: `session_id=${odooSessionId}` },
+                  body: JSON.stringify({
+                    jsonrpc: '2.0', method: 'call',
+                    params: {
+                      model: 'pos.session', method: 'read',
+                      args: [[parseInt(posSessionId, 10)], ['start_at']],
+                      kwargs: {},
+                    },
+                    id: Date.now(),
+                  }),
+                });
+                const json = await resp.json();
+                const startAt: string | undefined = json?.result?.[0]?.start_at;
+                if (startAt) {
+                  sessionStartMs = new Date(startAt.replace(' ', 'T') + 'Z').getTime();
+                  console.log('📅 Session start_at (UTC):', startAt, '→', sessionStartMs);
+                }
+              }
+            } catch (sessionErr) {
+              console.warn('⚠️ Could not fetch session start_at, using start of today:', sessionErr);
+            }
+
+            const { default: db } = await import('../database');
+            const allCPs = await db.collections.get('customer_payments').query().fetch();
+            for (const cp of allCPs) {
+              const ts: number = (cp as any)._raw?.payment_date ?? 0;
+              const tsMs = ts > 1e10 ? ts : ts * 1000;
+              const status: string = (cp as any)._raw?.status ?? '';
+              const cpUserId: number = (cp as any)._raw?.user_id;
+              if (
+                tsMs >= sessionStartMs &&
+                tsMs <= nowMs &&
+                status !== 'cancelled' &&
+                (!currentUserId || cpUserId === currentUserId)
+              ) {
+                const pmId: number = (cp as any)._raw?.payment_method_id ?? 0;
+                const name: string = (pmId && pmToJournal[pmId])
+                  ? pmToJournal[pmId]
+                  : ((cp as any)._raw?.payment_method_name ?? 'Unknown');
+                const amount: number = (cp as any)._raw?.amount ?? 0;
+                if (!directMap[name]) directMap[name] = { totalAmount: 0, count: 0 };
+                directMap[name].totalAmount += amount;
+                directMap[name].count += 1;
+              }
+            }
+          } catch (cpErr) {
+            console.warn('⚠️ Could not load direct payments:', cpErr);
+          }
+          return Object.entries(directMap)
+            .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
+            .sort((a, b) => b.totalAmount - a.totalAmount);
+        })(),
+      });
+
+      if (success) {
+        Alert.alert('Success', 'Stock report printed successfully!');
+      }
+    } catch (error) {
+      console.error('❌ Print error:', error);
+      Alert.alert('Print Error', `Failed to print: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   const loadPaymentsData = async () => {
@@ -296,7 +460,16 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
           <ArrowLeftIcon width={24} height={24} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.title}>Payments Preview</Text>
-        <View style={styles.headerRight} />
+        <TouchableOpacity
+          style={[styles.printButton, isPrinting && styles.printButtonDisabled]}
+          onPress={handlePrintStockReport}
+          disabled={isPrinting}
+        >
+          {isPrinting
+            ? <ActivityIndicator size="small" color="#fff" />
+            : <PrintIcon width={20} height={20} color="#fff" />}
+          <Text style={styles.printButtonText}>{isPrinting ? 'Printing...' : 'Print'}</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.summaryContainer}>
@@ -373,6 +546,25 @@ const styles = StyleSheet.create({
     color: '#fff',
     flex: 1,
     letterSpacing: 0.5,
+  },
+  printButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  printButtonDisabled: {
+    opacity: 0.5,
+  },
+  printButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
   },
   headerRight: {
     width: 40,

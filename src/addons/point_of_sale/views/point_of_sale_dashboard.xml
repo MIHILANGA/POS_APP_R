@@ -111,9 +111,9 @@
                         </div>
                         <div class="row g-0 pb-4 ms-2 mt-auto">
                             <div name="card_left" class="col-6">
-                                <button t-if="record.current_session_state.raw_value != 'closing_control'" class="btn btn-success" name="open_ui" type="object" style="background-color: yellow !important">
-                                    <t t-if="record.current_session_state.raw_value === 'opened'">Continue Your Selling</t>
-                                    <t t-else="">Open Your Register </t>
+                                <button t-if="record.current_session_state.raw_value != 'closing_control'" class="btn btn-primary" name="open_ui" type="object">
+                                    <t t-if="record.current_session_state.raw_value === 'opened'">Continue Selling</t>
+                                    <t t-else="">Open Register</t>
                                 </button>
                                 <button t-else="" class="btn btn-secondary" name="open_existing_session_cb" type="object">Close</button>
                             </div>

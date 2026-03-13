@@ -38,6 +38,7 @@ export interface OrderItem {
   ruleDescription?: string;
 
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
+  has_lot?: boolean;
 }
 
 interface CustomerDiscount {

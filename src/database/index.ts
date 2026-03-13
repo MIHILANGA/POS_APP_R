@@ -15,6 +15,7 @@ import FreeIssueRule from './models/FreeIssueRule';
 import FreeIssueProduct from './models/FreeIssueProduct';
 import Pricelist from './models/Pricelist';
 import PricelistItem from './models/PricelistItem';
+import POSDueOrder from './models/POSDueOrder';
 
 import Order from './models/Order';
 import OrderLine from './models/OrderLine';
@@ -44,6 +45,7 @@ const database = new Database({
     FreeIssueProduct,
     Pricelist,
     PricelistItem,
+    POSDueOrder,
   ],
   actionsEnabled: true,
 } as any);

@@ -1,17 +1,17 @@
-import { rpc } from '@web/core/network/rpc';
-import { registry } from '@web/core/registry';
-import { user } from '@web/core/user';
-import { downloadReport } from '@web/webclient/actions/reports/utils';
+import { rpc } from "@web/core/network/rpc";
+import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
+import { downloadReport } from "@web/webclient/actions/reports/utils";
 
 export const reportService = {
-    dependencies: ['ui', 'orm', 'pos'],
+    dependencies: ["ui", "orm", "pos"],
     start(env, { ui, orm, pos }) {
         const reportActionsCache = {};
         return {
             async doAction(reportXmlId, active_ids) {
                 ui.block();
                 try {
-                    reportActionsCache[reportXmlId] ||= rpc('/web/action/load', {
+                    reportActionsCache[reportXmlId] ||= rpc("/web/action/load", {
                         action_id: reportXmlId,
                     });
                     const reportAction = await reportActionsCache[reportXmlId];
@@ -19,7 +19,7 @@ export const reportService = {
                     await downloadReport(
                         rpc,
                         { ...reportAction, context: { active_ids } },
-                        'pdf',
+                        "pdf",
                         user.context
                     );
                 } finally {
@@ -30,4 +30,4 @@ export const reportService = {
     },
 };
 
-registry.category('services').add('report', reportService);
+registry.category("services").add("report", reportService);

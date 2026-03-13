@@ -1,15 +1,15 @@
-import { parseFloat as oParseFloat } from '@web/views/fields/parsers';
-import { barcodeService } from '@barcodes/barcode_service';
-import { registry } from '@web/core/registry';
-import { session } from '@web/session';
-import { EventBus, onWillDestroy, useComponent } from '@odoo/owl';
+import { parseFloat as oParseFloat } from "@web/views/fields/parsers";
+import { barcodeService } from "@barcodes/barcode_service";
+import { registry } from "@web/core/registry";
+import { session } from "@web/session";
+import { EventBus, onWillDestroy, useComponent } from "@odoo/owl";
 
 const INPUT_KEYS = new Set(
-    ['Delete', 'Backspace', '+1', '+2', '+5', '+10', '+20', '+50'].concat(
-        '0123456789+-.,'.split('')
+    ["Delete", "Backspace", "+1", "+2", "+5", "+10", "+20", "+50"].concat(
+        "0123456789+-.,".split("")
     )
 );
-const CONTROL_KEYS = new Set(['Enter', 'Esc']);
+const CONTROL_KEYS = new Set(["Enter", "Esc"]);
 const ALLOWED_KEYS = new Set([...INPUT_KEYS, ...CONTROL_KEYS]);
 const getDefaultConfig = () => ({
     decimalPoint: false,
@@ -55,7 +55,7 @@ const getDefaultConfig = () => ({
  * - Write more integration tests. NumberPopup can be used as test component.
  */
 class NumberBuffer extends EventBus {
-    static serviceDependencies = ['mail.sound_effects', 'localization'];
+    static serviceDependencies = ["mail.sound_effects", "localization"];
     constructor() {
         super();
         this.setup(...arguments);
@@ -63,9 +63,9 @@ class NumberBuffer extends EventBus {
     setup(services) {
         this.isReset = false;
         this.bufferHolderStack = [];
-        this.sound = services['mail.sound_effects'];
+        this.sound = services["mail.sound_effects"];
         this.defaultDecimalPoint = services.localization.decimalPoint;
-        window.addEventListener('keyup', this._onKeyboardInput.bind(this));
+        window.addEventListener("keyup", this._onKeyboardInput.bind(this));
     }
     /**
      * @returns {String} value of the buffer, e.g. '-95.79'
@@ -80,16 +80,16 @@ class NumberBuffer extends EventBus {
      * @param {String} val
      */
     set(val) {
-        this.state.buffer = !isNaN(parseFloat(val)) ? val : '';
-        this.trigger('buffer-update', this.state.buffer);
+        this.state.buffer = !isNaN(parseFloat(val)) ? val : "";
+        this.trigger("buffer-update", this.state.buffer);
     }
     /**
      * Resets the buffer to empty string.
      */
     reset() {
         this.isReset = true;
-        this.state.buffer = '';
-        this.trigger('buffer-update', this.state.buffer);
+        this.state.buffer = "";
+        this.trigger("buffer-update", this.state.buffer);
     }
     /**
      * Calling this function, we immediately invoke the `handler` method
@@ -130,7 +130,7 @@ class NumberBuffer extends EventBus {
 
         this.bufferHolderStack.push({
             component: currentComponent,
-            state: config.state ? config.state : { buffer: '', toStartOver: false },
+            state: config.state ? config.state : { buffer: "", toStartOver: false },
             config,
         });
         this._setUp();
@@ -166,18 +166,18 @@ class NumberBuffer extends EventBus {
         );
     }
     sendKey(key) {
-        const event = new CustomEvent('', {
+        const event = new CustomEvent("", {
             detail: {
                 key: key,
             },
         });
-        Object.defineProperty(event, 'target', { value: {} });
+        Object.defineProperty(event, "target", { value: {} });
 
         return this._bufferEvents(this._onInput((event) => event.detail.key))(event);
     }
     _bufferEvents(handler) {
         return (event) => {
-            if (['INPUT', 'TEXTAREA'].includes(event.target.tagName) || !this.eventsBuffer) {
+            if (["INPUT", "TEXTAREA"].includes(event.target.tagName) || !this.eventsBuffer) {
                 return;
             }
             clearTimeout(this._timeout);
@@ -216,9 +216,9 @@ class NumberBuffer extends EventBus {
         };
     }
     _handleInput(key) {
-        if (key === 'Enter' && this.config.triggerAtEnter) {
+        if (key === "Enter" && this.config.triggerAtEnter) {
             this.config.triggerAtEnter(this.state);
-        } else if (key === 'Esc' && this.config.triggerAtEsc) {
+        } else if (key === "Esc" && this.config.triggerAtEsc) {
             this.config.triggerAtEsc(this.state);
         } else if (INPUT_KEYS.has(key)) {
             this._updateBuffer(key);
@@ -236,38 +236,38 @@ class NumberBuffer extends EventBus {
      */
     _updateBuffer(input) {
         const isEmpty = (val) => {
-            return val === '' || val === null;
+            return val === "" || val === null;
         };
         if (input === undefined || input === null) {
             return;
         }
         const isFirstInput = isEmpty(this.state.buffer);
-        if (input === ',' || input === '.') {
+        if (input === "," || input === ".") {
             if (this.state.toStartOver) {
-                this.state.buffer = '';
+                this.state.buffer = "";
             }
             if (isFirstInput) {
-                this.state.buffer = '0' + this.decimalPoint;
-            } else if (!this.state.buffer.length || this.state.buffer === '-') {
-                this.state.buffer += '0' + this.decimalPoint;
+                this.state.buffer = "0" + this.decimalPoint;
+            } else if (!this.state.buffer.length || this.state.buffer === "-") {
+                this.state.buffer += "0" + this.decimalPoint;
             } else if (this.state.buffer.indexOf(this.decimalPoint) < 0) {
                 this.state.buffer = this.state.buffer + this.decimalPoint;
             }
-        } else if (input === 'Delete') {
+        } else if (input === "Delete") {
             if (this.isReset) {
-                this.state.buffer = '';
+                this.state.buffer = "";
                 this.isReset = false;
                 return;
             }
-            this.state.buffer = isEmpty(this.state.buffer) ? null : '';
-        } else if (input === 'Backspace') {
+            this.state.buffer = isEmpty(this.state.buffer) ? null : "";
+        } else if (input === "Backspace") {
             if (this.isReset) {
-                this.state.buffer = '';
+                this.state.buffer = "";
                 this.isReset = false;
                 return;
             }
             if (this.state.toStartOver) {
-                this.state.buffer = '';
+                this.state.buffer = "";
             }
             const buffer = this.state.buffer;
             if (isEmpty(buffer)) {
@@ -276,42 +276,38 @@ class NumberBuffer extends EventBus {
                 const nCharToRemove = buffer[buffer.length - 1] === this.decimalPoint ? 2 : 1;
                 this.state.buffer = buffer.substring(0, buffer.length - nCharToRemove);
             }
-        } else if (input === '+') {
-            if (this.state.buffer[0] === '-') {
+        } else if (input === "+") {
+            if (this.state.buffer[0] === "-") {
                 this.state.buffer = this.state.buffer.substring(1, this.state.buffer.length);
             }
-        } else if (input === '-') {
+        } else if (input === "-") {
             if (isFirstInput) {
-                this.state.buffer = '-0';
-            } else if (this.state.buffer[0] === '-') {
+                this.state.buffer = "-0";
+            } else if (this.state.buffer[0] === "-") {
                 this.state.buffer = this.state.buffer.substring(1, this.state.buffer.length);
             } else {
-                this.state.buffer = '-' + this.state.buffer;
+                this.state.buffer = "-" + this.state.buffer;
             }
-        } else if (input[0] === '+' && !isNaN(parseFloat(input))) {
+        } else if (input[0] === "+" && !isNaN(parseFloat(input))) {
             // when input is like '+10', '+50', etc
             const inputValue = oParseFloat(input.slice(1));
             const currentBufferValue = this.state.buffer ? oParseFloat(this.state.buffer) : 0;
-            // FIXME POSREF: the `buffer` shouldn't be dependent on the currency.
-            this.state.buffer = this.component.env.utils.formatCurrency(
-                inputValue + currentBufferValue,
-                false
-            );
+            this.state.buffer = (inputValue + currentBufferValue).toString();
         } else if (!isNaN(parseInt(input, 10))) {
             if (this.state.toStartOver) {
                 // when we want to erase the current buffer for a new value
-                this.state.buffer = '';
+                this.state.buffer = "";
             }
             if (isFirstInput) {
-                this.state.buffer = '' + input;
+                this.state.buffer = "" + input;
             } else if (this.state.buffer.length > 12) {
-                this.sound.play('bell');
+                this.sound.play("bell");
             } else {
                 this.state.buffer += input;
             }
         }
-        if (this.state.buffer === '-') {
-            this.state.buffer = '';
+        if (this.state.buffer === "-") {
+            this.state.buffer = "";
         }
         // once an input is accepted and updated the buffer,
         // the buffer should not be in reset state anymore.
@@ -319,7 +315,7 @@ class NumberBuffer extends EventBus {
         // it should not be in a start the buffer over state anymore.
         this.state.toStartOver = false;
 
-        this.trigger('buffer-update', this.state.buffer);
+        this.trigger("buffer-update", this.state.buffer);
     }
 }
 
@@ -330,4 +326,4 @@ export const numberBufferService = {
     },
 };
 
-registry.category('services').add('number_buffer', numberBufferService);
+registry.category("services").add("number_buffer", numberBufferService);

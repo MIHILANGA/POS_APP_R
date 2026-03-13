@@ -380,6 +380,20 @@ class CustomerService {
             customer_code: createdCustomer.customer_code,
           });
 
+          // Persist to local storage so the customer appears after modal close/reopen
+          try {
+            const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+            const localCustomers: Customer[] = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+            const alreadyExists = localCustomers.some(c => c.id === createdCustomer.id);
+            if (!alreadyExists) {
+              localCustomers.unshift(createdCustomer);
+              await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
+              console.log('✅ CustomerService - Online customer saved to local storage');
+            }
+          } catch (saveError) {
+            console.warn('⚠️ CustomerService - Could not persist customer to local storage:', saveError);
+          }
+
           return createdCustomer;
         } else {
           console.error('❌ CustomerService - Invalid customer data received from server');
@@ -677,21 +691,29 @@ class CustomerService {
       const Order = (await import('../database/models/Order')).default;
       const {Q} = await import('@nozbe/watermelondb');
 
-      const unsyncedOrders = await database
+      // Include orders that are either unsynced OR were recently updated (within 30 min).
+      // This prevents Odoo's delayed outstanding computation from wiping local values
+      // immediately after sync — Odoo can take several minutes to reflect new outstanding.
+      const thirtyMinutesAgo = Date.now() - 30 * 60 * 1000;
+
+      const relevantOrders = await database
         .get<Order>('orders')
         .query(
-          Q.where('is_synced', false),
-          Q.where('partner_id', Q.notEq(null))
+          Q.where('partner_id', Q.notEq(null)),
+          Q.or(
+            Q.where('is_synced', false),
+            Q.where('updated_at', Q.gte(thirtyMinutesAgo))
+          )
         )
         .fetch();
       
       const customerIds = new Set<number>(
-        unsyncedOrders
+        relevantOrders
           .map(order => order.partnerId)
           .filter((id): id is number => id !== null && id !== undefined)
       );
       
-      console.log(`📋 Found ${customerIds.size} customers with unsynced orders:`, Array.from(customerIds));
+      console.log(`📋 Found ${customerIds.size} customers with unsynced or recently-updated orders:`, Array.from(customerIds));
       return customerIds;
     } catch (error) {
       console.error('❌ Error getting customer IDs with unsynced orders:', error);

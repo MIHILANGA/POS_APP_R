@@ -81,8 +81,8 @@ android {
         applicationId "com.newapp.richi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "3.1"
+        versionCode 5
+        versionName "4.1"
     }
     signingConfigs {
         debug {
@@ -91,7 +91,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (project.hasProperty('ANDROID_KEYSTORE_FILE')) {
+                storeFile file(project.property('ANDROID_KEYSTORE_FILE'))
+                storePassword project.property('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias project.property('ANDROID_KEY_ALIAS')
+                keyPassword project.property('ANDROID_KEY_PASSWORD')
+            }
+        }
     }
+
+    def hasReleaseSigningProps = project.hasProperty('ANDROID_KEYSTORE_FILE') &&
+            project.hasProperty('ANDROID_KEYSTORE_PASSWORD') &&
+            project.hasProperty('ANDROID_KEY_ALIAS') &&
+            project.hasProperty('ANDROID_KEY_PASSWORD')
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
@@ -99,7 +113,7 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigningProps ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

@@ -20,6 +20,8 @@ import RefundProductModal from '../components/RefundProductModal';
 import FreeItemSelectionModal from '../components/FreeItemSelectionModal';
 import LotNumberModal from '../components/LotNumberModal';
 import RefundReasonModal from '../components/RefundReasonModal';
+import DueOrdersModal from '../components/DueOrdersModal';
+import { POSDueOrder } from '../services/DirectPaymentService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -99,6 +101,7 @@ interface Customer {
   total_due?: number;
   property_product_pricelist?: number;
   pricelist_name?: string;
+  unpaid_invoices_count?: number;
 }
 
 interface OrderLineScreenProps {
@@ -135,9 +138,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
   const [pendingRefundData, setPendingRefundData] = useState<{product: any, lotNumber: string, quantity: number} | null>(null);
+  const [remainingBatchRefunds, setRemainingBatchRefunds] = useState<Array<{product: any, quantity: number, reason: any}>>([]);
+  const [selectedRefundOrder, setSelectedRefundOrder] = useState<any>(null);
+  const selectedRefundOrderRef = useRef<any>(null);
   const [isKeypadMinimized, setIsKeypadMinimized] = useState(false);
   const [showRefundReasonModal, setShowRefundReasonModal] = useState(false);
   const [currentRefundReason, setCurrentRefundReason] = useState<'expired' | 'factory_damage' | 'finished_good' | 'transport_damage' | null>(null);
+  const [showRefundDueOrdersModal, setShowRefundDueOrdersModal] = useState(false);
+  const [selectedRefundDueOrders, setSelectedRefundDueOrders] = useState<POSDueOrder[]>([]);
   const [showManualDiscountModal, setShowManualDiscountModal] = useState(false);
   const [manualDiscountType, setManualDiscountType] = useState<'percentage' | 'amount'>('percentage');
   const [manualDiscountValue, setManualDiscountValue] = useState<number>(0);
@@ -265,6 +273,52 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   useEffect(() => {
     loadSavedData();
   }, []);
+
+  // Detect refund order from route params
+  useEffect(() => {
+    const refundOrderFromRoute = route.params?.refundOrder;
+    const refundTypeFromRoute = route.params?.refundType;
+    
+    if (refundOrderFromRoute) {
+      console.log('🔄 Refund order detected from route:', {
+        hasOrder: !!refundOrderFromRoute,
+        orderId: refundOrderFromRoute.id,
+        odooId: refundOrderFromRoute.odooId,
+        posReference: refundOrderFromRoute.posReference,
+        orderLinesCount: refundOrderFromRoute.orderLines?.length,
+        refundType: refundTypeFromRoute,
+      });
+      
+      setSelectedRefundOrder(refundOrderFromRoute);
+      selectedRefundOrderRef.current = refundOrderFromRoute;
+      
+      if (refundTypeFromRoute) {
+        setRefundType(refundTypeFromRoute);
+        console.log('✅ Refund type set to:', refundTypeFromRoute);
+      }
+      
+      // Load customer if present
+      if (refundOrderFromRoute.partner_id && Array.isArray(refundOrderFromRoute.partner_id)) {
+        const customerId = refundOrderFromRoute.partner_id[0];
+        const customerName = refundOrderFromRoute.partner_id[1];
+        const customer = {
+          id: customerId,
+          name: customerName,
+        } as Customer;
+        setSelectedCustomer(customer);
+        console.log('✅ Customer loaded for refund:', customerName, 'ID:', customerId);
+      }
+      
+      // Open refund modal after delay
+      console.log('🔓 Opening refund modal after 200ms delay...');
+      const timer = setTimeout(() => {
+        console.log('🔓 NOW opening refund modal');
+        setShowRefundModal(true);
+      }, 200);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [route.params?.refundOrder, route.params?.refundType]);
 
   const loadSavedData = async () => {
     try {
@@ -779,6 +833,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       pack_lot_ids: item.pack_lot_ids,
       has_lot: !!item.lot_id || !!item.pack_lot_ids,
     })));
+
+    // 🔄 Get refunded order ID if this is a refund order
+    const refundedOrderId = selectedRefundOrder?.odooId || null;
+    console.log('🔄 Refunded order ID for this order:', refundedOrderId);
+
     navigation.navigate('Validation', {
       totalAmount,
       items: itemsForPayment,
@@ -800,6 +859,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         amount: manualDiscountAmount,
       } : null,
       subtotalBeforeDiscounts: subtotalBeforeDiscounts,
+      // 🔄 Pass refunded order ID for proper refund linking
+      refundedOrderId: refundedOrderId,
+      // 💸 Pass selected due orders for cash refund credit to customer account
+      selectedRefundDueOrders: selectedRefundDueOrders.length > 0 ? selectedRefundDueOrders : undefined,
     });
   };
 
@@ -847,6 +910,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           setShowRefundModal(false);
           setShowLotModal(false);
           setSelectedRefundProduct(null);
+          setSelectedRefundDueOrders([]);
           customerPricingAppliedRef.current = false;
           lastCustomerIdRef.current = null;
           manuallyEditedItemsRef.current.clear();
@@ -985,17 +1049,55 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   const handleItemRefundOnly = () => {
-    setRefundType('item');
-    setCurrentRefundReason(null);
-    setShowRefundModal(true);
-    setShowMoreDropdown(false);
+    const hasDiscount =
+      (customerDiscount && customerDiscount.discountAmount > 0) ||
+      manualDiscountAmount > 0;
+
+    const doRefund = () => {
+      setRefundType('item');
+      setCurrentRefundReason(null);
+      setShowRefundModal(true);
+      setShowMoreDropdown(false);
+    };
+
+    if (hasDiscount) {
+      Alert.alert(
+        'අවවාදයයි / Warning',
+        'වට්ටමක් යොදවා ඇත. වට්ටමක් සක්‍රියව තිබියදී අයිතමය ආපසු ගෙවීමක් සැකසීම නිර්දේශ නොකරයි.\n\nA discount has been applied. Processing an item refund while a discount is active is not recommended.',
+        [
+          { text: 'Cancel / අවලංගු කරන්න', style: 'cancel' },
+          { text: 'Continue Anyway / එසේ වුවත් ඉදිරියට යන්න', onPress: doRefund },
+        ]
+      );
+    } else {
+      doRefund();
+    }
   };
 
   const handleCashRefund = () => {
-    setRefundType('cash');
-    setCurrentRefundReason(null);
-    setShowRefundModal(true);
-    setShowMoreDropdown(false);
+    const hasDiscount =
+      (customerDiscount && customerDiscount.discountAmount > 0) ||
+      manualDiscountAmount > 0;
+
+    const doRefund = () => {
+      setRefundType('cash');
+      setCurrentRefundReason(null);
+      setShowRefundModal(true);
+      setShowMoreDropdown(false);
+    };
+
+    if (hasDiscount) {
+      Alert.alert(
+        'අවවාදයයි / Warning',
+        'වට්ටමක් යොදවා ඇත. වට්ටමක් සක්‍රියව තිබියදී කැස්හ් ආපසු ගෙවීමක් සැකසීම නිර්දේශ නොකරයි.\n\nA discount has been applied. Processing a cash refund while a discount is active is not recommended.',
+        [
+          { text: 'Cancel / අවලංගු කරන්න', style: 'cancel' },
+          { text: 'Continue Anyway / එසේ වුවත් ඉදිරියට යන්න', onPress: doRefund },
+        ]
+      );
+    } else {
+      doRefund();
+    }
   };
 
   const handleRefundReasonConfirm = (reason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage') => {
@@ -1017,6 +1119,98 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     setShowRefundReasonModal(true);
   };
 
+  // Process next item in the batch refund queue (for item refunds)
+  const processNextBatchItem = (items: Array<{product: any, quantity: number, reason: any}>) => {
+    if (items.length === 0) {
+      setRemainingBatchRefunds([]);
+      return;
+    }
+    
+    // Take first item
+    const nextItem = items[0];
+    const remaining = items.slice(1);
+    
+    // Update queue
+    setRemainingBatchRefunds(remaining);
+    
+    // Prepare data
+    const { product, quantity, reason } = nextItem;
+    
+    // Prepare refund product data
+    const refundProduct = {
+      ...product,
+      original_qty: product.originalQty,
+      original_price: product.originalPrice,
+      original_discount: product.originalDiscount,
+    };
+
+    setSelectedRefundProduct(refundProduct);
+    setCurrentRefundReason(reason);
+    
+    const lotNumber = `BATCH-${Date.now()}-${product.odoo_id}`;
+    setPendingRefundData({ product: refundProduct, lotNumber, quantity });
+    
+    // Show free item modal
+    setTimeout(() => {
+      setShowFreeItemSelectionModal(true);
+    }, 300);
+  };
+
+  // Handle batch refund selection (multiple products at once)
+  const handleBatchRefundSelection = async (selections: Array<{product: any, quantity: number, reason: any}>) => {
+    console.log('🔄 Processing batch refund:', {
+      itemCount: selections.length,
+      refundType
+    });
+
+    setShowRefundModal(false);
+
+    if (refundType === 'item') {
+      // 🆕 Use sequential processing logic for Item Refunds to allow Free Item selection
+      processNextBatchItem(selections);
+    } else {
+      // 🆕 Optimized Cash Batch Processing (Single Dispatch)
+      try {
+        let currentList = [...orderItems];
+        
+        for (const selection of selections) {
+          const { product, quantity, reason } = selection;
+          
+          // Prepare product with refund information
+          const refundProduct = {
+            ...product,
+            original_qty: product.originalQty,
+            original_price: product.originalPrice,
+            original_discount: product.originalDiscount,
+          };
+          
+          console.log('🔥 Batch refund product prepared:', {
+            productName: refundProduct.name,
+            originalDiscount: product.originalDiscount,
+            originalDiscountMapped: refundProduct.original_discount,
+          });
+          
+          const lotNumber = `BATCH-${Date.now()}-${product.odoo_id}`;
+          
+          // Chain the updates: pass currentList and capture the returned list
+          const updatedList = await addRefundItemToOrder(refundProduct, lotNumber, quantity, [], reason, currentList);
+          if (updatedList) {
+            currentList = updatedList;
+          }
+        }
+
+        Alert.alert(
+          'Refund Items Added',
+          `Successfully added ${selections.length} item(s) to refund order`,
+          [{ text: 'OK' }]
+        );
+      } catch (error) {
+        console.error('❌ Error processing batch refund:', error);
+        Alert.alert('Error', 'Failed to process some refund items');
+      }
+    }
+  };
+
   const handleLotNumberConfirm = (lotNumber: string, quantity: number) => {
     if (selectedRefundProduct && currentRefundReason) {
       if (refundType === 'item') {
@@ -1028,7 +1222,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const handleFreeItemsConfirm = async (selectedFreeItems: Array<{product: any, quantity: number}>) => {
+  const handleFreeItemsConfirm = async (selectedFreeItems: Array<{product: any, quantity: number}>, applyDiscount: boolean) => {
     if (pendingRefundData && currentRefundReason) {
       const itemsWithLots = await Promise.all(
         selectedFreeItems.map(async (item) => {
@@ -1070,10 +1264,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         pendingRefundData.lotNumber,
         pendingRefundData.quantity,
         itemsWithLots,
-        currentRefundReason
+        currentRefundReason,
+        undefined,
+        applyDiscount
       );
       setPendingRefundData(null);
       setShowFreeItemSelectionModal(false);
+
+      // 🔄 Check if there are more items in the batch refund queue
+      if (remainingBatchRefunds.length > 0) {
+        processNextBatchItem(remainingBatchRefunds);
+      }
     }
   };
 
@@ -1082,7 +1283,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     lotNumber: string,
     quantity: number,
     selectedFreeItems: Array<{product: any, quantity: number}>,
-    refundReason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage'
+    refundReason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage',
+    existingItems?: any[],
+    applyDiscountToFreeItems: boolean = true
   ) => {
     try {
       console.log('🔄 Processing refund for:', {
@@ -1098,12 +1301,34 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       const refundPrice = product.lst_price;
       const refundValue = quantity * refundPrice;
+      
+      // Apply discount if available
+      let appliedCustomerDiscount = 0;
+      
+      console.log('🔥 DEBUG discount check:', {
+        hasOriginalDiscount: product.original_discount !== undefined && product.original_discount !== null,
+        originalDiscountValue: product.original_discount,
+        hasOrderDiscount: selectedRefundOrderRef.current?.discountPercentage > 0,
+        orderDiscountValue: selectedRefundOrderRef.current?.discountPercentage,
+      });
+      
+      if (product.original_discount !== undefined && product.original_discount !== null) {
+        appliedCustomerDiscount = product.original_discount;
+        console.log(`💰 Applying original line discount: ${appliedCustomerDiscount}%`);
+      } else if (selectedRefundOrderRef.current?.discountPercentage > 0) {
+        appliedCustomerDiscount = selectedRefundOrderRef.current.discountPercentage;
+        console.log(`💰 Applying customer discount from original order: ${appliedCustomerDiscount}%`);
+      }
+
+      const discountMultiplier = appliedCustomerDiscount > 0 ? (100 - appliedCustomerDiscount) / 100 : 1;
+      const totalAfterDiscount = quantity * refundPrice * discountMultiplier;
+      
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: refundType === 'cash' ? `[CASH-REFUND] ${product.name}` : `[ITEM-REFUND] ${product.name}`,
         quantity: -quantity,
         lst_price: refundPrice,
-        total: -(quantity * refundPrice),
+        total: -totalAfterDiscount,
         image_128: product.image_128,
         lot_id: lotNumber ? Date.now() : null,
         lot_name: lotNumber || null,
@@ -1119,18 +1344,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.log('🔄 Created refund item:', {
         name: refundItem.name,
         refundReason: refundItem.refundReason,
-        refundReasonType: typeof refundItem.refundReason,
-        hasRefundReason: !!refundItem.refundReason,
         price: refundItem.lst_price,
-        total: refundItem.total,
+        discountPercentage: appliedCustomerDiscount,
+        totalAfterDiscount: refundItem.total,
       });
 
-      let updatedItems = [...orderItems, refundItem];
+      const baseItems = existingItems || orderItems;
+      let updatedItems = [...baseItems, refundItem];
       let alertMessage = '';
 
       if (refundType === 'item' && selectedFreeItems.length > 0) {
         alertMessage = `Item refund for ${product.name} has been added to the order.`;
         console.log('🎁 Adding selected free items from modal:', selectedFreeItems);
+        console.log('💰 Apply discount to free items:', applyDiscountToFreeItems);
         
         let totalFreeItemsValue = 0;
         
@@ -1140,7 +1366,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           const freeLotId = (freeItemSelection as any).lot_id;
           const freeLotName = (freeItemSelection as any).lot_name;
           const freeLotQty = (freeItemSelection as any).lot_qty_available;
-          const freeItemValue = freeQty * freeProduct.lst_price;
+          
+          // 💰 Apply the same discount to free items as the refund item (if checkbox is checked)
+          const freeItemPrice = freeProduct.lst_price;
+          const freeItemValueBeforeDiscount = freeQty * freeItemPrice;
+          const freeItemValue = applyDiscountToFreeItems 
+            ? freeItemValueBeforeDiscount * discountMultiplier 
+            : freeItemValueBeforeDiscount;
           totalFreeItemsValue += freeItemValue;
           
           const freeItem: OrderItem = {
@@ -1165,15 +1397,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           };
           
           updatedItems.push(freeItem);
-          console.log(`✅ Added free item: ${freeProduct.name} x${freeQty} = Rs.${freeItemValue.toFixed(2)}${freeLotName ? ` (Lot: ${freeLotName})` : ''}`);
+          console.log(`✅ Added free item: ${freeProduct.name} x${freeQty} = Rs.${freeItemValue.toFixed(2)}${(applyDiscountToFreeItems && appliedCustomerDiscount > 0) ? ` (${appliedCustomerDiscount}% discount applied)` : ''}${freeLotName ? ` (Lot: ${freeLotName})` : ''}`);
         }
         
-        const priceDifference = refundValue - totalFreeItemsValue;
+        // 💰 Calculate price difference using DISCOUNTED values
+        const discountedRefundValue = Math.abs(totalAfterDiscount);
+        const priceDifference = discountedRefundValue - totalFreeItemsValue;
         
         const totalFreeQty = selectedFreeItems.reduce((sum, item) => sum + item.quantity, 0);
         alertMessage += `\n\n🎁 ${selectedFreeItems.length} FREE ITEM(S) ADDED (${totalFreeQty} total qty)`;
-        alertMessage += `\n\n💰 Refund Value: Rs.${refundValue.toFixed(2)}`;
-        alertMessage += `\n💰 Free Items Value: Rs.${totalFreeItemsValue.toFixed(2)}`;
+        alertMessage += `\n\n💰 Refund Value: Rs.${discountedRefundValue.toFixed(2)}${appliedCustomerDiscount > 0 ? ` (after ${appliedCustomerDiscount}% discount)` : ''}`;
+        alertMessage += `\n💰 Free Items Value: Rs.${totalFreeItemsValue.toFixed(2)}${(applyDiscountToFreeItems && appliedCustomerDiscount > 0) ? ` (after ${appliedCustomerDiscount}% discount)` : ''}`;
         
         if (priceDifference > 0) {
           alertMessage += `\n✅ Bill Deduction: Rs.${priceDifference.toFixed(2)}`;
@@ -1240,17 +1474,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setShowLotModal(false);
       setCurrentRefundReason(null);
       setShowRefundReasonModal(false);
-      Alert.alert(
-        'Refund Processed',
-        alertMessage,
-        [{ text: 'OK', style: 'default' }]
-      );
+      
+      // Only show alert if not batch processing
+      if (!existingItems) {
+        Alert.alert(
+          'Refund Processed',
+          alertMessage,
+          [{ text: 'OK', style: 'default' }]
+        );
+      }
+      
+      // Return updated items for batch processing
+      return updatedItems;
 
     } catch (error) {
       console.error('❌ Error processing refund:', error);
       Alert.alert('Error', 'Failed to process refund. Please try again.');
+      return null;
     }
-  }, [orderItems, refundType, dispatch]);
+  }, [orderItems, refundType, dispatch, selectedRefundOrderRef]);
 
   const handleMoreButtonPress = () => {
     setShowMoreDropdown(!showMoreDropdown);
@@ -1261,7 +1503,24 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       Alert.alert('No Items', 'Please add items to the order before applying discount.');
       return;
     }
-    setShowManualDiscountModal(true);
+
+    const hasRefundItems = orderItems.some(
+      item => item.quantity < 0 ||
+        (item.name && (item.name.startsWith('[ITEM-REFUND]') || item.name.startsWith('[CASH-REFUND]')))
+    );
+
+    if (hasRefundItems) {
+      Alert.alert(
+        'අවවාදයයි / Warning',
+        'Refund අයිතම දැනටමත් ඇණවුමේ ඇත.Refund අයිතම පවතින අතරතුර වට්ටමක් එකතු කිරීම නිර්දේශ නොකරයි.\n\nRefund items are already in the order. Adding a discount while refund items are present is not recommended.',
+        [
+          { text: 'Cancel / අවලංගු කරන්න', style: 'cancel' },
+          { text: 'Continue Anyway / එසේ වුවත් ඉදිරියට යන්න', onPress: () => setShowManualDiscountModal(true) },
+        ]
+      );
+    } else {
+      setShowManualDiscountModal(true);
+    }
   };
 
   const handleApplyManualDiscount = () => {
@@ -1341,7 +1600,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           )}
           {isRefund && (
             <Text style={styles.refundBadge}>
-              {item.total < 0 ? 'CASH REFUND' : 'ITEM REFUND'}
+              {item.name.includes('[CASH-REFUND]') ? 'CASH REFUND' : 'ITEM REFUND'}
             </Text>
           )}
           {isFreeItem && (
@@ -1402,6 +1661,33 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     return selectedCustomer && orderItems.length > 0;
   }, [selectedCustomer, orderItems.length]);
 
+  const hasCashRefundItems = useMemo(() => {
+    return orderItems.some(item => item.name && item.name.startsWith('[CASH-REFUND]'));
+  }, [orderItems]);
+
+  // True when the order has at least one normal (non-refund, non-free) sale item
+  const hasNormalSaleItems = useMemo(() => {
+    return orderItems.some(
+      item => !item.isFreeItem && !(item.name && item.name.startsWith('[CASH-REFUND]')),
+    );
+  }, [orderItems]);
+
+  // Auto-unselect a "restricted" customer (2+ unpaid bills) the moment a normal sale item
+  // is added to the order (e.g. after going to the product page)
+  useEffect(() => {
+    const unpaidCount = (selectedCustomer as any)?.unpaid_invoices_count ?? 0;
+    if (hasNormalSaleItems && unpaidCount >= 2) {
+      const name = selectedCustomer?.name;
+      setSelectedCustomer(null);
+      Alert.alert(
+        'Customer Unselected',
+        `${name} has ${unpaidCount} unpaid bill${unpaidCount !== 1 ? 's' : ''} and cannot be used for a regular sale order. The customer has been unselected.`,
+        [{ text: 'OK' }],
+      );
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasNormalSaleItems]);
+
   const renderOrderItem_old = ({ item, index }: { item: any; index: number }) => {
     const itemKey = getItemKey(item, index);
     const isSelected = selectedItemKey === itemKey;
@@ -1436,7 +1722,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           )}
           {isRefund && (
             <Text style={styles.refundBadge}>
-              {item.total < 0 ? 'CASH REFUND' : 'ITEM REFUND'}
+              {item.name.includes('[CASH-REFUND]') ? 'CASH REFUND' : 'ITEM REFUND'}
             </Text>
           )}
           {isFreeItem && (
@@ -1621,6 +1907,36 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           </TouchableOpacity>
         </View>
 
+        {/* Link refund to customer due orders - visible when cash refund items exist */}
+        {hasCashRefundItems && selectedCustomer && (
+          <View style={styles.refundLinkContainer}>
+            <TouchableOpacity
+              style={[
+                styles.refundLinkButton,
+                selectedRefundDueOrders.length > 0 && styles.refundLinkButtonActive,
+              ]}
+              onPress={() => setShowRefundDueOrdersModal(true)}
+            >
+              <Text style={[
+                styles.refundLinkButtonText,
+                selectedRefundDueOrders.length > 0 && styles.refundLinkButtonTextActive,
+              ]}>
+                {selectedRefundDueOrders.length > 0
+                  ? `\u2713 ${selectedRefundDueOrders.length} Order(s) Linked for Refund`
+                  : '\ud83d\udd17 Link Refund to Customer Order'}
+              </Text>
+            </TouchableOpacity>
+            {selectedRefundDueOrders.length > 0 && (
+              <TouchableOpacity
+                style={styles.refundLinkClear}
+                onPress={() => setSelectedRefundDueOrders([])}
+              >
+                <Text style={styles.refundLinkClearText}>\u2715</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
         {showMoreDropdown && (
           <View style={styles.dropdownContainer}>
             <TouchableOpacity
@@ -1768,6 +2084,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         visible={showCustomerModal}
         onClose={() => setShowCustomerModal(false)}
         onSelectCustomer={handleCustomerSelect}
+        skipUnpaidOrderCheck={!hasNormalSaleItems}
       />
 
       <FreeIssueModal
@@ -1800,7 +2117,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         visible={showRefundModal}
         onClose={() => setShowRefundModal(false)}
         onSelectProduct={handleRefundProductSelect}
+        onConfirmSelection={handleBatchRefundSelection}
         refundType={refundType}
+        selectedOrder={selectedRefundOrder}
       />
 
       <LotNumberModal
@@ -1821,6 +2140,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         refundedProduct={pendingRefundData?.product || null}
         refundQuantity={pendingRefundData?.quantity || 0}
       />
+
+      <DueOrdersModal
+        visible={showRefundDueOrdersModal}
+        customerId={selectedCustomer?.id || null}
+        customerName={selectedCustomer?.name || ''}
+        onClose={() => setShowRefundDueOrdersModal(false)}
+        onSelectOrders={(orders) => {
+          setSelectedRefundDueOrders(orders);
+          setShowRefundDueOrdersModal(false);
+        }}
+      />
+
       {showManualDiscountModal && (
         <View style={styles.modalOverlay}>
           <View style={styles.discountModalContainer}>
@@ -2432,6 +2763,48 @@ const styles = StyleSheet.create({
   discountModalButtonText: {
     color: '#fff',
     fontSize: 16,
+    fontWeight: 'bold',
+  },
+  refundLinkContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#fffbf0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#dee2e6',
+  },
+  refundLinkButton: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#fff3cd',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ffc107',
+    alignItems: 'center',
+  },
+  refundLinkButtonActive: {
+    backgroundColor: '#875A7B',
+    borderColor: '#875A7B',
+  },
+  refundLinkButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#856404',
+  },
+  refundLinkButtonTextActive: {
+    color: '#fff',
+  },
+  refundLinkClear: {
+    marginLeft: 8,
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: '#f0f0f0',
+  },
+  refundLinkClearText: {
+    fontSize: 16,
+    color: '#666',
     fontWeight: 'bold',
   },
 });

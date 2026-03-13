@@ -346,6 +346,9 @@ export class OdooSyncService {
               await PosOrderService.markOrderAsSynced(order.id, syncedOrderId);
               console.log(`✅ Order ${order.posReference} marked as synced with Odoo ID: ${syncedOrderId}`);
 
+              // Auto-reconcile refund credit note with selected invoice (if applicable)
+              await OdooSyncService.processPendingRefundReconciliation(order.id, syncedOrderId, serverAddress, sessionId);
+
               if (!syncResult.wasIgnored) {
                 await this.fixStockMoveQuantitiesForLots(serverAddress, sessionId, syncedOrderId, orderDetails);
               } else {
@@ -1388,6 +1391,20 @@ export class OdooSyncService {
     orderDetails: OrderWithDetails,
   ): Promise<any> {
     console.log(`📋 Preparing native Odoo order data for ${order.posReference}...`);
+    
+    // 🔄 Check if this is a refund order
+    const isRefundOrder = order.refundedOrderId || 
+      orderDetails.orderLines.some(line => line.qty < 0);
+    
+    if (isRefundOrder) {
+      console.log(`🔄 REFUND ORDER DETECTED for ${order.posReference}:`, {
+        refundedOrderId: order.refundedOrderId,
+        hasNegativeLines: orderDetails.orderLines.some(line => line.qty < 0),
+        amountTotal: order.amountTotal,
+        orderLinesCount: orderDetails.orderLines.length,
+      });
+    }
+    
     const safeInteger = (value: number, max: number = 2147483647): number => {
       if (value == null || isNaN(value) || !isFinite(value)) {
         console.log(`🔧 Invalid integer value ${value} replaced with 0`);
@@ -1426,16 +1443,23 @@ export class OdooSyncService {
     const validateOrderData = (orderData: any): { isValid: boolean; issues: string[] } => {
       const issues: string[] = [];
       
+      // Check if this is a refund order (has refunded_order_id or has negative lines)
+      const isRefundOrder = orderData.refunded_order_id || 
+        (orderData.lines && orderData.lines.some((line: any) => line[2].qty < 0));
+      
       if (!orderData.pos_reference) issues.push('Missing pos_reference');
       if (!orderData.session_id || orderData.session_id <= 0) issues.push('Invalid session_id');
       if (!orderData.config_id || orderData.config_id <= 0) issues.push('Invalid config_id');
       if (!orderData.user_id || orderData.user_id <= 0) issues.push('Invalid user_id');
-      if (orderData.amount_total === null || orderData.amount_total === undefined) {
-        issues.push('Missing amount_total');
+      
+      // Check amounts - allow negative for refund orders
+      if (!isRefundOrder) {
+        if (orderData.amount_total < 0) issues.push('Negative amount_total');
+        if (orderData.amount_paid < 0) issues.push('Negative amount_paid');
+      } else {
+        console.log('✅ Refund order detected - allowing negative amounts');
       }
-      if (orderData.amount_paid === null || orderData.amount_paid === undefined) {
-        issues.push('Missing amount_paid');
-      }
+      
       if (!orderData.lines || orderData.lines.length === 0) {
         issues.push('No order lines');
       } else {
@@ -1444,24 +1468,31 @@ export class OdooSyncService {
           if (!lineData.product_id || lineData.product_id <= 0) {
             issues.push(`Line ${index + 1}: Invalid product_id`);
           }
-          if (lineData.qty === 0 || lineData.qty === null || lineData.qty === undefined) {
-            issues.push(`Line ${index + 1}: Invalid quantity`);
+          // 🔧 FIX: Allow negative quantities for refund lines
+          if (lineData.qty === 0) {
+            issues.push(`Line ${index + 1}: Invalid quantity (zero)`);
           }
         });
       }
       
-      if (!orderData.payment_ids || orderData.payment_ids.length === 0) {
-        issues.push('No payment lines');
+      // Check payments - SKIP for zero-amount orders (refunds with equal replacements)
+      if (orderData.amount_total !== 0) {
+        if (!orderData.payment_ids || orderData.payment_ids.length === 0) {
+          issues.push('No payment lines');
+        } else {
+          orderData.payment_ids.forEach((payment: any, index: number) => {
+            const paymentData = payment[2];
+            if (!paymentData.payment_method_id || paymentData.payment_method_id <= 0) {
+              issues.push(`Payment ${index + 1}: Invalid payment_method_id`);
+            }
+            // Allow negative payment amounts for refund orders
+            if (!isRefundOrder && paymentData.amount <= 0) {
+              issues.push(`Payment ${index + 1}: Invalid amount`);
+            }
+          });
+        }
       } else {
-        orderData.payment_ids.forEach((payment: any, index: number) => {
-          const paymentData = payment[2];
-          if (!paymentData.payment_method_id || paymentData.payment_method_id <= 0) {
-            issues.push(`Payment ${index + 1}: Invalid payment_method_id`);
-          }
-          if (paymentData.amount === 0 || paymentData.amount === null || paymentData.amount === undefined) {
-            issues.push(`Payment ${index + 1}: Invalid amount`);
-          }
-        });
+        console.log('✅ Zero-amount order - skipping payment validation');
       }
       
       return { isValid: issues.length === 0, issues };
@@ -1582,7 +1613,9 @@ export class OdooSyncService {
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`, 
         pack_lot_ids: packLotIds,
         tax_ids: [[6, false, []]],
-        ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
+        // 🔄 Always include refund fields (as false if not set) for Odoo compatibility
+        refund_reason: line.refundReason || false,
+        refunded_orderline_id: line.refundedOrderlineId || false,
       };
 
       console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -1642,7 +1675,7 @@ export class OdooSyncService {
       name: order.posReference,
       uuid: this.generateUniqueUUID(order.posReference, order.sessionId),
       pos_reference: order.posReference,
-      app_order_id: order.appOrderId,
+      app_order_id: order.appOrderId || false,
       partner_id: order.partnerId || false,
       session_id: safeInteger(order.sessionId),
       config_id: safeInteger(order.configId),
@@ -1657,9 +1690,15 @@ export class OdooSyncService {
       day_outstanding: order.dayOutstanding ? safeDecimal(order.dayOutstanding, 2) : 0.0,
 
       ...(order.fiscalPositionId ? { fiscal_position_id: safeInteger(order.fiscalPositionId) } : {}),
+      
+      // 🔄 Always include refunded_order_id (as false if not set) for Odoo compatibility
+      refunded_order_id: order.refundedOrderId || false,
 
       state: 'paid',
-      to_invoice: order.partnerId && order.amountTotal > 0 ? true : false,
+      
+      // Invoice whenever a customer (partnerId) is set, regardless of amount sign
+      // This ensures refund-only orders (negative total) also create an invoice/credit note
+      to_invoice: order.partnerId ? true : false,
       
       lines: lines,
       payment_ids: paymentIds,
@@ -1686,6 +1725,26 @@ export class OdooSyncService {
         priceUnit: line[2].price_unit,
       })),
     });
+    
+    // 🔄 Log refund order details for debugging
+    if (isRefundOrder) {
+      console.log(`🔄 REFUND ORDER SUMMARY for ${order.posReference}:`, {
+        refunded_order_id: nativeOrderData.refunded_order_id,
+        amount_total: nativeOrderData.amount_total,
+        refund_lines: lines.filter((line: any) => line[2].qty < 0).map((line: any) => ({
+          product_id: line[2].product_id,
+          product_name: line[2].full_product_name,
+          qty: line[2].qty,
+          refund_reason: line[2].refund_reason,
+          refunded_orderline_id: line[2].refunded_orderline_id,
+        })),
+        free_items: lines.filter((line: any) => line[2].qty > 0).map((line: any) => ({
+          product_id: line[2].product_id,
+          product_name: line[2].full_product_name,
+          qty: line[2].qty,
+        })),
+      });
+    }
 
     const validation = validateOrderData(nativeOrderData);
     if (!validation.isValid) {
@@ -3658,6 +3717,83 @@ export class OdooSyncService {
     }
   }
 
+  // ============================================================
+  // 🔄 REFUND CREDIT NOTE AUTO-RECONCILIATION
+  // ============================================================
+
+  static async processPendingRefundReconciliation(
+    localOrderId: string,
+    syncedOdooOrderId: number,
+    serverAddress: string,
+    sessionId: string,
+  ): Promise<void> {
+    const pendingKey = `pending_refund_reconcile_${localOrderId}`;
+    try {
+      const pendingData = await AsyncStorage.getItem(pendingKey);
+      if (!pendingData) return;
+
+      const { dueOrderAccountMoveIds }: { dueOrderAccountMoveIds: (number | number[])[] } = JSON.parse(pendingData);
+      if (!dueOrderAccountMoveIds || dueOrderAccountMoveIds.length === 0) {
+        await AsyncStorage.removeItem(pendingKey);
+        return;
+      }
+
+      // Normalise: each element might be [id, name] tuple or plain integer
+      const invoiceMoveIds: number[] = dueOrderAccountMoveIds.map(v =>
+        Array.isArray(v) ? (v as number[])[0] : (v as number),
+      );
+
+      console.log(`💸 Auto-reconciling refund for Odoo order ${syncedOdooOrderId} → invoices:`, invoiceMoveIds);
+
+      // Call the pos_refund_reconcile addon – single server-side method handles everything
+      const response = await fetch(
+        `${serverAddress}/web/dataset/call_kw/pos.order/auto_reconcile_refund_with_invoices`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Cookie': `session_id=${sessionId}` },
+          credentials: 'include',
+          body: JSON.stringify({
+            jsonrpc: '2.0', method: 'call', id: Date.now(),
+            params: {
+              model: 'pos.order',
+              method: 'auto_reconcile_refund_with_invoices',
+              args: [syncedOdooOrderId, invoiceMoveIds],
+              kwargs: {},
+            },
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (data.error) {
+        console.error('❌ Auto-reconcile RPC error:', data.error?.data?.message || data.error);
+        // Keep pending key → will retry on next sync
+        return;
+      }
+
+      const result = data.result;
+      if (result?.success) {
+        console.log(
+          `✅ Auto-reconciled credit note "${result.credit_note_name}" with ${result.reconciled} invoice(s)`,
+        );
+        await AsyncStorage.removeItem(pendingKey);
+      } else if (result?.error?.includes('not posted')) {
+        // Credit note not yet posted – retry next time
+        console.warn('⚠️ Credit note not posted yet, will retry on next sync');
+      } else {
+        console.warn('⚠️ Auto-reconcile returned:', result);
+        if ((result?.reconciled ?? 0) > 0) {
+          await AsyncStorage.removeItem(pendingKey);
+        }
+        // If errors list is non-empty but reconciled === 0, keep for retry
+      }
+    } catch (error) {
+      console.error(`❌ Error in processPendingRefundReconciliation:`, error);
+      // Keep pending data so it retries on next sync
+    }
+  }
+
   private static async fixStockMoveQuantitiesForLots(
     serverAddress: string,
     sessionId: string,
@@ -4368,6 +4504,10 @@ export class OdooSyncService {
               if (syncedOrderId) {
                 await PosOrderService.markOrderAsSynced(order.id, syncedOrderId);
                 console.log(`✅ Alternative sync successful for order ${order.posReference}`);
+
+                // Auto-reconcile refund credit note with selected invoice (if applicable)
+                await OdooSyncService.processPendingRefundReconciliation(order.id, syncedOrderId, serverAddress, session_id);
+
                 successCount++;
               } else {
                 console.warn(`⚠️ Alternative sync completed but no order ID returned for ${order.posReference}`);

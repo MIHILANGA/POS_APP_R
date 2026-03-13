@@ -1,6 +1,4 @@
-import { _t } from '@web/core/l10n/translation';
-
-const { DateTime } = luxon;
+import { _t } from "@web/core/l10n/translation";
 
 export default class IndexedDB {
     constructor(dbName, dbVersion, dbStores) {
@@ -27,7 +25,7 @@ export default class IndexedDB {
         this.dbInstance = indexedDB;
         const dbInstance = indexedDB.open(this.dbName, this.dbVersion);
         dbInstance.onerror = (event) => {
-            console.error('Database error: ' + event.target.errorCode);
+            console.error("Database error: " + event.target.errorCode);
         };
         dbInstance.onsuccess = (event) => {
             this.db = event.target.result;
@@ -43,7 +41,7 @@ export default class IndexedDB {
     }
 
     async promises(storeName, arrData, method) {
-        if (method !== 'delete') {
+        if (method !== "delete") {
             const data = await this.readAll([storeName]);
             const storeData = data[storeName];
             if (storeData?.length > 0) {
@@ -61,16 +59,14 @@ export default class IndexedDB {
                         delete alreadyExists.write_date;
                     }
 
-                    if (!alreadyExists || JSON.stringify(alreadyExists) !== JSON.stringify(data)) {
-                        arrData[idx].write_date = DateTime.now().toFormat('yyyy-MM-dd HH:mm:ss');
-                    } else {
+                    if (alreadyExists && JSON.stringify(alreadyExists) === JSON.stringify(data)) {
                         delete arrData[idx];
                     }
                 }
             }
         }
 
-        const transaction = this.getNewTransaction([storeName], 'readwrite');
+        const transaction = this.getNewTransaction([storeName], "readwrite");
         if (!transaction) {
             return false;
         }
@@ -84,9 +80,7 @@ export default class IndexedDB {
             });
         });
 
-        return Promise.allSettled(promises).then((results) => {
-            return results;
-        });
+        return Promise.allSettled(promises).then((results) => results);
     }
     getNewTransaction(dbStore) {
         try {
@@ -94,9 +88,9 @@ export default class IndexedDB {
                 return false;
             }
 
-            return this.db.transaction(dbStore, 'readwrite');
+            return this.db.transaction(dbStore, "readwrite");
         } catch (e) {
-            console.info('DATABASE is not ready yet', e);
+            console.info("DATABASE is not ready yet", e);
             return false;
         }
     }
@@ -109,13 +103,13 @@ export default class IndexedDB {
     }
 
     create(storeName, arrData) {
-        return this.promises(storeName, arrData, 'put');
+        return this.promises(storeName, arrData, "put");
     }
 
     readAll(storeName = [], retry = 0) {
         const storeNames =
             storeName.length > 0 ? storeName : this.dbStores.map((store) => store[1]);
-        const transaction = this.getNewTransaction(storeNames, 'readonly');
+        const transaction = this.getNewTransaction(storeNames, "readonly");
 
         if (!transaction && retry < 5) {
             return this.readAll(storeName, retry + 1);
@@ -130,7 +124,7 @@ export default class IndexedDB {
                     const request = objectStore.getAll();
 
                     request.onerror = () => {
-                        console.warn('Internal error reading data from the indexed database.');
+                        console.warn("Internal error reading data from the indexed database.");
                         reject();
                     };
                     request.onsuccess = (event) => {
@@ -140,18 +134,18 @@ export default class IndexedDB {
                 })
         );
 
-        return Promise.allSettled(promises).then((results) => {
-            return results.reduce((acc, result) => {
-                if (result.status === 'fulfilled') {
+        return Promise.allSettled(promises).then((results) =>
+            results.reduce((acc, result) => {
+                if (result.status === "fulfilled") {
                     return { ...acc, ...result.value };
                 } else {
                     return acc;
                 }
-            }, {});
-        });
+            }, {})
+        );
     }
 
     delete(storeName, uuids) {
-        return this.promises(storeName, uuids, 'delete');
+        return this.promises(storeName, uuids, "delete");
     }
 }

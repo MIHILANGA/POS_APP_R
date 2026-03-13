@@ -1,11 +1,11 @@
-import { Dialog } from '@web/core/dialog/dialog';
-import { Component, useState, onMounted } from '@odoo/owl';
-import { usePos } from '../pos_hook';
-import { ProductCard } from '@point_of_sale/app/generic_components/product_card/product_card';
-import { floatIsZero } from '@web/core/utils/numbers';
+import { Dialog } from "@web/core/dialog/dialog";
+import { Component, useState, onMounted } from "@odoo/owl";
+import { usePos } from "../pos_hook";
+import { ProductCard } from "@point_of_sale/app/generic_components/product_card/product_card";
+import { floatIsZero } from "@web/core/utils/numbers";
 
 export class ComboConfiguratorPopup extends Component {
-    static template = 'point_of_sale.ComboConfiguratorPopup';
+    static template = "point_of_sale.ComboConfiguratorPopup";
     static components = { ProductCard, Dialog };
     static props = {
         product: Object,
@@ -58,7 +58,7 @@ export class ComboConfiguratorPopup extends Component {
     formattedComboPrice(comboItem) {
         const extra_price = comboItem.extra_price;
         if (floatIsZero(extra_price)) {
-            return '';
+            return "";
         } else {
             const product = comboItem.product_id;
             const price = this.pos.getProductPrice(product, extra_price);
@@ -70,7 +70,7 @@ export class ComboConfiguratorPopup extends Component {
         return Object.values(this.state.combo)
             .filter((x) => x) // we only keep the non-zero values
             .map((x) => {
-                const combo_item_id = this.pos.models['product.combo.item'].get(x);
+                const combo_item_id = this.pos.models["product.combo.item"].get(x);
                 return {
                     combo_item_id: combo_item_id,
                     configuration: this.state.configuration[combo_item_id.id],
@@ -79,7 +79,6 @@ export class ComboConfiguratorPopup extends Component {
     }
 
     async onClickProduct({ product, combo_item }, ev) {
-        console.log('On Click Product Function.');
         if (product.isConfigurable() && product.product_template_variant_value_ids.length === 0) {
             const payload = await this.pos.openConfigurator(product);
             if (payload) {

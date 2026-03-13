@@ -1,36 +1,36 @@
-import { registry } from '@web/core/registry';
-import { useService } from '@web/core/utils/hooks';
-import { formatDateTime, parseDateTime } from '@web/core/l10n/dates';
-import { parseFloat } from '@web/views/fields/parsers';
-import { _t } from '@web/core/l10n/translation';
-import { AlertDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
-import { ActionpadWidget } from '@point_of_sale/app/screens/product_screen/action_pad/action_pad';
-import { BackButton } from '@point_of_sale/app/screens/product_screen/action_pad/back_button/back_button';
-import { InvoiceButton } from '@point_of_sale/app/screens/ticket_screen/invoice_button/invoice_button';
-import { Orderline } from '@point_of_sale/app/generic_components/orderline/orderline';
-import { OrderWidget } from '@point_of_sale/app/generic_components/order_widget/order_widget';
-import { CenteredIcon } from '@point_of_sale/app/generic_components/centered_icon/centered_icon';
-import { SearchBar } from '@point_of_sale/app/screens/ticket_screen/search_bar/search_bar';
-import { usePos } from '@point_of_sale/app/store/pos_hook';
-import { Component, onMounted, onWillStart, useState } from '@odoo/owl';
+import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
+import { formatDateTime, parseDateTime } from "@web/core/l10n/dates";
+import { parseFloat } from "@web/views/fields/parsers";
+import { _t } from "@web/core/l10n/translation";
+import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { ActionpadWidget } from "@point_of_sale/app/screens/product_screen/action_pad/action_pad";
+import { BackButton } from "@point_of_sale/app/screens/product_screen/action_pad/back_button/back_button";
+import { InvoiceButton } from "@point_of_sale/app/screens/ticket_screen/invoice_button/invoice_button";
+import { Orderline } from "@point_of_sale/app/generic_components/orderline/orderline";
+import { OrderWidget } from "@point_of_sale/app/generic_components/order_widget/order_widget";
+import { CenteredIcon } from "@point_of_sale/app/generic_components/centered_icon/centered_icon";
+import { SearchBar } from "@point_of_sale/app/screens/ticket_screen/search_bar/search_bar";
+import { usePos } from "@point_of_sale/app/store/pos_hook";
+import { Component, onMounted, onWillStart, useState } from "@odoo/owl";
 import {
     BACKSPACE,
     Numpad,
     getButtons,
     ZERO,
     DECIMAL,
-} from '@point_of_sale/app/generic_components/numpad/numpad';
-import { PosOrderLineRefund } from '@point_of_sale/app/models/pos_order_line_refund';
-import { fuzzyLookup } from '@web/core/utils/search';
-import { parseUTCString } from '@point_of_sale/utils';
-import { useTrackedAsync } from '@point_of_sale/app/utils/hooks';
-import { ConnectionLostError } from '@web/core/network/rpc';
+} from "@point_of_sale/app/generic_components/numpad/numpad";
+import { PosOrderLineRefund } from "@point_of_sale/app/models/pos_order_line_refund";
+import { fuzzyLookup } from "@web/core/utils/search";
+import { parseUTCString } from "@point_of_sale/utils";
+import { useTrackedAsync } from "@point_of_sale/app/utils/hooks";
+import { ConnectionLostError } from "@web/core/network/rpc";
 
 const NBR_BY_PAGE = 30;
 
 export class TicketScreen extends Component {
     static storeOnOrder = false;
-    static template = 'point_of_sale.TicketScreen';
+    static template = "point_of_sale.TicketScreen";
     static components = {
         ActionpadWidget,
         InvoiceButton,
@@ -58,9 +58,9 @@ export class TicketScreen extends Component {
 
     setup() {
         this.pos = usePos();
-        this.ui = useState(useService('ui'));
-        this.dialog = useService('dialog');
-        this.numberBuffer = useService('number_buffer');
+        this.ui = useState(useService("ui"));
+        this.dialog = useService("dialog");
+        this.numberBuffer = useService("number_buffer");
         this.doPrint = useTrackedAsync((_selectedSyncedOrder) => this.print(_selectedSyncedOrder));
         this.numberBuffer.use({
             triggerAtInput: (event) => this._onUpdateSelectedOrderline(event),
@@ -106,17 +106,17 @@ export class TicketScreen extends Component {
     async onFilterSelected(selectedFilter) {
         this.state.filter = selectedFilter;
 
-        if (this.state.filter == 'SYNCED') {
+        if (this.state.filter == "SYNCED") {
             await this._fetchSyncedOrders();
         }
     }
     getNumpadButtons() {
         return getButtons(
-            [{ value: '-', text: '+/-', disabled: true }, ZERO, DECIMAL],
+            [{ value: "-", text: "+/-", disabled: true }, ZERO, DECIMAL],
             [
-                { value: 'quantity', text: _t('Qty'), class: 'active border-primary' },
-                { value: 'discount', text: _t('% Disc'), disabled: true },
-                { value: 'price', text: _t('Price'), disabled: true },
+                { value: "quantity", text: _t("Qty"), class: "active border-primary" },
+                { value: "discount", text: _t("% Disc"), disabled: true },
+                { value: "price", text: _t("Price"), disabled: true },
                 BACKSPACE,
             ]
         );
@@ -124,7 +124,7 @@ export class TicketScreen extends Component {
     async onSearch(search) {
         this.state.search = search;
         this.state.page = 1;
-        if (this.state.filter == 'SYNCED') {
+        if (this.state.filter == "SYNCED") {
             await this._fetchSyncedOrders();
         }
     }
@@ -152,7 +152,7 @@ export class TicketScreen extends Component {
         }
     }
     async onInvoiceOrder(orderId) {
-        const order = this.pos.models['pos.order'].get(orderId);
+        const order = this.pos.models["pos.order"].get(orderId);
         this.setSelectedOrder(order);
     }
     onClickOrderline(orderline) {
@@ -164,7 +164,7 @@ export class TicketScreen extends Component {
     }
     onClickRefundOrderUid(orderUuid) {
         // Open the refund order.
-        const refundOrder = this.pos.models['pos.order'].find((order) => order.uuid == orderUuid);
+        const refundOrder = this.pos.models["pos.order"].find((order) => order.uuid == orderUuid);
         if (refundOrder) {
             this._setOrder(refundOrder);
         }
@@ -195,7 +195,7 @@ export class TicketScreen extends Component {
                 return this.numberBuffer.reset();
             }
 
-            if (buffer == null || buffer == '') {
+            if (buffer == null || buffer == "") {
                 toRefundDetail.qty = 0;
             } else {
                 const quantity = Math.abs(parseFloat(buffer));
@@ -203,9 +203,9 @@ export class TicketScreen extends Component {
                     this.numberBuffer.reset();
                     if (!toRefundDetail.line.combo_parent_id) {
                         this.dialog.add(AlertDialog, {
-                            title: _t('Maximum Exceeded'),
+                            title: _t("Maximum Exceeded"),
                             body: _t(
-                                'The requested quantity to be refunded is higher than the ordered quantity. %s is requested while only %s can be refunded.',
+                                "The requested quantity to be refunded is higher than the ordered quantity. %s is requested while only %s can be refunded.",
                                 quantity,
                                 refundableQty
                             ),
@@ -255,19 +255,19 @@ export class TicketScreen extends Component {
         const lines = [];
         for (const refundDetail of this._getRefundableDetails(partner, order)) {
             const refundLine = refundDetail.line;
-            const line = this.pos.models['pos.order.line'].create({
+            const line = this.pos.models["pos.order.line"].create({
                 qty: -refundDetail.qty,
                 price_unit: refundLine.price_unit,
                 product_id: refundLine.product_id,
                 order_id: destinationOrder,
                 discount: refundLine.discount,
-                tax_ids: refundLine.tax_ids.map((tax) => ['link', tax]),
+                tax_ids: refundLine.tax_ids.map((tax) => ["link", tax]),
                 refunded_orderline_id: refundLine,
                 pack_lot_ids: refundLine.pack_lot_ids.map((packLot) => [
-                    'create',
+                    "create",
                     { lot_name: packLot.lot_name },
                 ]),
-                price_type: 'automatic',
+                price_type: "automatic",
             });
             lines.push(line);
             refundDetail.destination_order_uuid = destinationOrder.uuid;
@@ -281,16 +281,16 @@ export class TicketScreen extends Component {
                 .map((l) => l.refund_orderline_ids)
                 .flat();
             refundComboParent.update({
-                combo_line_ids: [['link', ...children]],
+                combo_line_ids: [["link", ...children]],
             });
         }
 
         //Add a check too see if the fiscal position exist in the pos
         if (order.fiscal_position_not_found) {
             this.dialog.add(AlertDialog, {
-                title: _t('Fiscal Position not found'),
+                title: _t("Fiscal Position not found"),
                 body: _t(
-                    'The fiscal position used in the original order is not loaded. Make sure it is loaded by adding it in the pos configuration.'
+                    "The fiscal position used in the original order is not loaded. Make sure it is loaded by adding it in the pos configuration."
                 ),
             });
             return;
@@ -323,7 +323,7 @@ export class TicketScreen extends Component {
         this.state.selectedOrderUuid = order?.uuid || null;
     }
     getSelectedOrder() {
-        return this.pos.models['pos.order'].getBy('uuid', this.state.selectedOrderUuid) || null;
+        return this.pos.models["pos.order"].getBy("uuid", this.state.selectedOrderUuid) || null;
     }
     getSelectedOrderlineId() {
         if (this.getSelectedOrder()) {
@@ -333,23 +333,23 @@ export class TicketScreen extends Component {
     get isOrderSynced() {
         return (
             this.getSelectedOrder()?.uiState.locked &&
-            (this.getSelectedOrder().get_screen_data().name === '' ||
-                this.state.filter === 'SYNCED')
+            (this.getSelectedOrder().get_screen_data().name === "" ||
+                this.state.filter === "SYNCED")
         );
     }
     activeOrderFilter(o) {
-        const screen = ['ReceiptScreen', 'TipScreen'];
+        const screen = ["ReceiptScreen", "TipScreen"];
         const oScreen = o.get_screen_data();
         return (!o.finalized || screen.includes(oScreen.name)) && o.uiState.displayed;
     }
     getFilteredOrderList() {
-        const orderModel = this.pos.models['pos.order'];
+        const orderModel = this.pos.models["pos.order"];
         let orders =
-            this.state.filter === 'SYNCED'
+            this.state.filter === "SYNCED"
                 ? orderModel.filter((o) => o.finalized && o.uiState.displayed)
                 : orderModel.filter(this.activeOrderFilter);
 
-        if (this.state.filter && !['ACTIVE_ORDERS', 'SYNCED'].includes(this.state.filter)) {
+        if (this.state.filter && !["ACTIVE_ORDERS", "SYNCED"].includes(this.state.filter)) {
             orders = orders.filter((order) => {
                 const screen = order.get_screen_data();
                 return this._getScreenToStatusMap()[screen.name] === this.state.filter;
@@ -363,19 +363,19 @@ export class TicketScreen extends Component {
 
         const sortOrders = (orders, ascending = false) =>
             orders.sort((a, b) => {
-                const dateA = parseUTCString(a.date_order, 'yyyy-MM-dd HH:mm:ss');
-                const dateB = parseUTCString(b.date_order, 'yyyy-MM-dd HH:mm:ss');
+                const dateA = parseUTCString(a.date_order, "yyyy-MM-dd HH:mm:ss");
+                const dateB = parseUTCString(b.date_order, "yyyy-MM-dd HH:mm:ss");
 
                 if (a.date_order !== b.date_order) {
                     return ascending ? dateA - dateB : dateB - dateA;
                 } else {
-                    const nameA = parseInt(a.name.replace(/\D/g, '')) || 0;
-                    const nameB = parseInt(b.name.replace(/\D/g, '')) || 0;
+                    const nameA = parseInt(a.name.replace(/\D/g, "")) || 0;
+                    const nameB = parseInt(b.name.replace(/\D/g, "")) || 0;
                     return ascending ? nameA - nameB : nameB - nameA;
                 }
             });
 
-        if (this.state.filter === 'SYNCED') {
+        if (this.state.filter === "SYNCED") {
             return sortOrders(orders).slice(
                 (this.state.page - 1) * NBR_BY_PAGE,
                 this.state.page * NBR_BY_PAGE
@@ -397,14 +397,14 @@ export class TicketScreen extends Component {
         return order.get_cardholder_name();
     }
     getCashier(order) {
-        return order.employee_id ? order.employee_id.name : '';
+        return order.employee_id ? order.employee_id.name : "";
     }
     getStatus(order) {
         if (
             order.uiState?.locked &&
-            (order.get_screen_data().name === '' || this.state.filter === 'SYNCED')
+            (order.get_screen_data().name === "" || this.state.filter === "SYNCED")
         ) {
-            return _t('Paid');
+            return _t("Paid");
         } else {
             const screen = order.get_screen_data();
             return this._getOrderStates().get(this._getScreenToStatusMap()[screen.name])?.text;
@@ -427,14 +427,14 @@ export class TicketScreen extends Component {
      * Hide the delete button if one of the payments is a 'done' electronic payment.
      */
     shouldHideDeleteButton(order) {
-        const orders = this.pos.models['pos.order'].filter((o) => !o.finalized);
+        const orders = this.pos.models["pos.order"].filter((o) => !o.finalized);
         return (
             (orders.length === 1 && orders[0].lines.length === 0) ||
             (this.ui.isSmall && order != this.getSelectedOrder()) ||
             this.isDefaultOrderEmpty(order) ||
             order.finalized ||
             order.payment_ids.some(
-                (payment) => payment.is_electronic() && payment.get_payment_status() === 'done'
+                (payment) => payment.is_electronic() && payment.get_payment_status() === "done"
             ) ||
             order.finalized
         );
@@ -444,7 +444,7 @@ export class TicketScreen extends Component {
         return selectedOrder ? order.id && order.id == selectedOrder.id : false;
     }
     showCardholderName() {
-        return this.pos.models['pos.payment.method'].some((method) => method.use_payment_terminal);
+        return this.pos.models["pos.payment.method"].some((method) => method.use_payment_terminal);
     }
     getSearchBarConfig() {
         return {
@@ -461,7 +461,7 @@ export class TicketScreen extends Component {
     }
     getPageNumber() {
         if (!this.pos.ticketScreenState.totalCount) {
-            return '1/1';
+            return `1/1`;
         } else {
             return `${this.state.page}/${this.getNbrPages()}`;
         }
@@ -485,7 +485,7 @@ export class TicketScreen extends Component {
         this.pos.switchPaneTicketScreen();
     }
     closeTicketScreen() {
-        this.pos.ticket_screen_mobile_pane = 'left';
+        this.pos.ticket_screen_mobile_pane = "left";
         this.pos.closeScreen();
     }
     /**
@@ -499,7 +499,7 @@ export class TicketScreen extends Component {
     _getEmptyOrder(partner) {
         let emptyOrderForPartner = null;
         let emptyOrder = null;
-        for (const order of this.pos.models['pos.order'].filter((order) => !order.finalized)) {
+        for (const order of this.pos.models["pos.order"].filter((order) => !order.finalized)) {
             if (order.get_orderlines().length === 0 && order.payment_ids.length === 0) {
                 if (order.get_partner() === partner) {
                     emptyOrderForPartner = order;
@@ -588,11 +588,11 @@ export class TicketScreen extends Component {
         this.closeTicketScreen();
     }
     _getOrderList() {
-        return this.pos.models['pos.order'].getAll();
+        return this.pos.models["pos.order"].getAll();
     }
     _getFilterOptions() {
         const orderStates = this._getOrderStates();
-        orderStates.set('SYNCED', { text: _t('Paid') });
+        orderStates.set("SYNCED", { text: _t("Paid") });
         return orderStates;
     }
     /**
@@ -602,20 +602,20 @@ export class TicketScreen extends Component {
         const fields = {
             TRACKING_NUMBER: {
                 repr: (order) => order.tracking_number,
-                displayName: _t('Order Number'),
-                modelField: 'tracking_number',
+                displayName: _t("Order Number"),
+                modelField: "tracking_number",
             },
             RECEIPT_NUMBER: {
                 repr: (order) => order.pos_reference,
-                displayName: _t('Receipt Number'),
-                modelField: 'pos_reference',
+                displayName: _t("Receipt Number"),
+                modelField: "pos_reference",
             },
             DATE: {
                 repr: (order) => this.getDate(order),
-                displayName: _t('Date'),
-                modelField: 'date_order',
+                displayName: _t("Date"),
+                modelField: "date_order",
                 formatSearch: (searchTerm) => {
-                    const includesTime = searchTerm.includes(':');
+                    const includesTime = searchTerm.includes(":");
                     let parsedDateTime;
                     try {
                         parsedDateTime = parseDateTime(searchTerm);
@@ -623,24 +623,24 @@ export class TicketScreen extends Component {
                         return searchTerm;
                     }
                     if (includesTime) {
-                        return parsedDateTime.toUTC().toFormat('yyyy-MM-dd HH:mm:ss');
+                        return parsedDateTime.toUTC().toFormat("yyyy-MM-dd HH:mm:ss");
                     } else {
-                        return parsedDateTime.toFormat('yyyy-MM-dd');
+                        return parsedDateTime.toFormat("yyyy-MM-dd");
                     }
                 },
             },
             PARTNER: {
                 repr: (order) => order.get_partner_name(),
-                displayName: _t('Customer'),
-                modelField: 'partner_id.complete_name',
+                displayName: _t("Customer"),
+                modelField: "partner_id.complete_name",
             },
         };
 
         if (this.showCardholderName()) {
             fields.CARDHOLDER_NAME = {
                 repr: (order) => order.get_cardholder_name(),
-                displayName: _t('Cardholder Name'),
-                modelField: 'payment_ids.cardholder_name',
+                displayName: _t("Cardholder Name"),
+                modelField: "payment_ids.cardholder_name",
             };
         }
 
@@ -651,29 +651,29 @@ export class TicketScreen extends Component {
      */
     _getScreenToStatusMap() {
         return {
-            ProductScreen: 'ONGOING',
-            PaymentScreen: 'PAYMENT',
-            ReceiptScreen: 'RECEIPT',
+            ProductScreen: "ONGOING",
+            PaymentScreen: "PAYMENT",
+            ReceiptScreen: "RECEIPT",
         };
     }
     _getOrderStates() {
         // We need the items to be ordered, therefore, Map is used instead of normal object.
         const states = new Map();
-        states.set('ACTIVE_ORDERS', {
-            text: _t('All active orders'),
+        states.set("ACTIVE_ORDERS", {
+            text: _t("All active orders"),
         });
         // The spaces are important to make sure the following states
         // are under the category of `All active orders`.
-        states.set('ONGOING', {
-            text: _t('Ongoing'),
+        states.set("ONGOING", {
+            text: _t("Ongoing"),
             indented: true,
         });
-        states.set('PAYMENT', {
-            text: _t('Payment'),
+        states.set("PAYMENT", {
+            text: _t("Payment"),
             indented: true,
         });
-        states.set('RECEIPT', {
-            text: _t('Receipt'),
+        states.set("RECEIPT", {
+            text: _t("Receipt"),
             indented: true,
         });
         return states;
@@ -689,7 +689,7 @@ export class TicketScreen extends Component {
             if (searchField.formatSearch) {
                 searchTerm = searchField.formatSearch(searchTerm);
             }
-            return [[searchField.modelField, 'ilike', `%${searchTerm}%`]];
+            return [[searchField.modelField, "ilike", `%${searchTerm}%`]];
         } else {
             return [];
         }
@@ -705,8 +705,8 @@ export class TicketScreen extends Component {
         const offset = screenState.offsetByDomain[JSON.stringify(domain)] || 0;
         const config_id = this.pos.config.id;
         const { ordersInfo, totalCount } = await this.pos.data.call(
-            'pos.order',
-            'search_paid_order_ids',
+            "pos.order",
+            "search_paid_order_ids",
             [],
             {
                 config_id,
@@ -724,7 +724,7 @@ export class TicketScreen extends Component {
 
         const idsNotInCacheOrOutdated = ordersInfo
             .filter((orderInfo) => {
-                const order = this.pos.models['pos.order'].get(orderInfo[0]);
+                const order = this.pos.models["pos.order"].get(orderInfo[0]);
 
                 if (order && parseUTCString(orderInfo[1]) > parseUTCString(order.date_order)) {
                     return true;
@@ -735,9 +735,9 @@ export class TicketScreen extends Component {
             .map((info) => info[0]);
 
         if (idsNotInCacheOrOutdated.length > 0) {
-            await this.pos.data.read('pos.order', Array.from(new Set(idsNotInCacheOrOutdated)));
+            await this.pos.data.read("pos.order", Array.from(new Set(idsNotInCacheOrOutdated)));
         }
     }
 }
 
-registry.category('pos_screens').add('TicketScreen', TicketScreen);
+registry.category("pos_screens").add("TicketScreen", TicketScreen);

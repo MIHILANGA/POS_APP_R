@@ -104,3 +104,77 @@ To learn more about React Native, take a look at the following resources:
 2. User need to have accounting previlege to create payments otherwise it's not
 3. Journals need to allow for the app to perform payments
 4. Need to install * phonenumbers * library inside the vps or server
+
+## GitHub-Only APK Update Flow (No Play Store)
+
+This project supports automatic APK release from GitHub tags.
+
+### 1. Add GitHub repository secrets
+
+In your GitHub repo: Settings -> Secrets and variables -> Actions -> New repository secret
+
+- `ANDROID_KEYSTORE_BASE64`: Base64 of your release keystore file
+- `ANDROID_KEYSTORE_PASSWORD`: Keystore password
+- `ANDROID_KEY_ALIAS`: Key alias
+- `ANDROID_KEY_PASSWORD`: Key password
+
+Generate base64 on Windows PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("D:\path\to\your\release.keystore"))
+```
+
+Important:
+- Use the SAME keystore used by your already-installed client app.
+- If signature changes, Android will not install as update (it will ask uninstall first).
+
+### 2. Create and push release tag
+
+Each time you want to send an update:
+
+```bash
+git add .
+git commit -m "release: v4.1.0"
+git push
+git tag v4.1.0
+git push origin v4.1.0
+```
+
+### 3. What happens automatically
+
+GitHub Actions workflow `android-release.yml` will:
+
+1. Install dependencies
+2. Build signed release APK
+3. Publish APK in GitHub Releases
+
+Your APK will be available in:
+
+- Releases page: `https://github.com/<owner>/<repo>/releases`
+
+### 4. Send update to client
+
+Share the latest release link with the client. They download and install the APK.
+
+If they already have your app installed with the same signing key, Android upgrades the app in-place (data is preserved).
+
+### 5. In-app update check (implemented)
+
+On Dashboard open, the app checks latest GitHub release and shows a top banner if a newer APK is available.
+
+Files:
+- `src/config/updateConfig.ts` (GitHub owner/repo)
+- `src/services/AppUpdateService.ts` (version check + latest APK URL)
+- `src/screens/DashboardScreen.tsx` (top update banner + Update button)
+
+If needed, change repo target in `src/config/updateConfig.ts`:
+
+```ts
+export const UPDATE_CONFIG = {
+  owner: 'CygnusRND',
+  repo: 'Richi-POS-App',
+  allowPrerelease: false,
+};
+```
+
+When user taps `Update`, app opens the latest APK download URL from GitHub Releases.

@@ -353,50 +353,37 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
           );
           return;
         } else {
-          console.log('✅ No not visit reason found - proceeding to GPS validation');
+          console.log('✅ No not visit reason found - proceeding to customer selection');
         }
       } else {
         console.log('ℹ️ No session reasons found in storage');
       }
+
+      // GEO LOCATION CHECKING
       console.log('📍 Validating customer location before selection:', customer.name);
-      
       setGpsLoadingMessage('🛰️ Acquiring A-GPS satellites...');
       setShowGPSLoading(true);
-      setTimeout(() => {
-        setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
-      }, 2000);
-      setTimeout(() => {
-        setGpsLoadingMessage('📍 Calculating accurate distance...');
-      }, 5000);
-
+      setTimeout(() => { setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...'); }, 2000);
+      setTimeout(() => { setGpsLoadingMessage('📍 Calculating accurate distance...'); }, 5000);
       const validation = await validateCustomerLocation(customer.google_location, 50);
-      
       setShowGPSLoading(false);
-      
       if (validation.isValid) {
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.log(`✅ Location validated in ${modeText} mode, customer within range`);
         showLocationValidationAlert(validation, customer.name);
-
         onSelectCustomer(customer);
       } else {
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
         console.warn(`❌ Location validation failed in ${modeText} mode:`, validation.error);
-
-        showLocationValidationAlert(
-          validation,
-          customer.name,
-          () => handleCustomerSelect(customer)
-        );
+        showLocationValidationAlert(validation, customer.name, () => handleCustomerSelect(customer));
       }
     } catch (error) {
-      setShowGPSLoading(false);
       setLoading(false);
       console.error('❌ Error during customer selection:', error);
-      
+
       Alert.alert(
         'Selection Error',
-        'An error occurred while validating customer location. Please try again.\n\n� A-GPS validation works offline using GPS + WiFi + Cell towers.\n\n💡 Tips:\n• Move to an open outdoor area\n• Turn ON WiFi (helps GPS even without connection)\n• Enable "High accuracy" GPS mode\n• Wait 10-20 seconds for satellites\n• Ensure device has clear view of sky\n• Avoid indoor/underground areas',
+        'An error occurred while selecting the customer. Please try again.',
         [
           { text: 'Retry', onPress: () => handleCustomerSelect(customer) },
           { text: 'Cancel', style: 'cancel' },

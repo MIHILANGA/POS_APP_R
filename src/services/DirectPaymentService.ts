@@ -8,6 +8,16 @@ import PaymentMethod from '../database/models/PaymentMethod';
 import Customer from '../database/models/Customer';
 import {generateAppPaymentId} from '../utils/generateUUID';
 
+export interface POSDueOrder {
+  id: number;
+  pos_reference: string;
+  date_order: string;
+  amount_total: number;
+  invoice_amount_residual: number;
+  account_move_id: number | false;
+  invoice_payment_state: string;
+}
+
 export interface DirectPaymentData {
   customerId: number;
   customerName: string;
@@ -20,6 +30,7 @@ export interface DirectPaymentData {
   checkImage?: string;
   checkDate?: string;
   checkNo?: string;
+  posDueOrderIds?: number[];
 }
 
 export interface DirectPaymentResult {
@@ -31,9 +42,9 @@ export interface DirectPaymentResult {
 }
 
 export class DirectPaymentService {
-  static async reduceCustomerOutstanding(customerId: number, amount: number): Promise<void> {
+  static async reduceCustomerOutstanding(customerId: number, amount: number, fullyPaidOrdersCount: number = 0): Promise<void> {
     try {
-      console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}`);
+      console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}, fully paid orders: ${fullyPaidOrdersCount}`);
       let customerFound = false;
       try {
         await database.write(async () => {
@@ -46,10 +57,15 @@ export class DirectPaymentService {
             const customer = customers[0];
             const currentOutstanding = customer.total_due || 0;
             const newOutstanding = Math.max(0, currentOutstanding - amount);
+            const currentUnpaidCount = customer.unpaid_invoices_count || 0;
+            const newUnpaidCount = Math.max(0, currentUnpaidCount - fullyPaidOrdersCount);
 
             await customer.update(record => {
               record.total_due = newOutstanding;
-              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
+              if (fullyPaidOrdersCount > 0) {
+                record.unpaid_invoices_count = newUnpaidCount;
+              }
+              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}, unpaid count: ${currentUnpaidCount} → ${newUnpaidCount}`);
             });
 
             console.log(`✅ Updated customer outstanding in WatermelonDB: ${customer.name}`);
@@ -71,11 +87,16 @@ export class DirectPaymentService {
               const customer = customers[customerIndex];
               const currentOutstanding = customer.total_due || 0;
               const newOutstanding = Math.max(0, currentOutstanding - amount);
+              const currentUnpaidCount = customer.unpaid_invoices_count || 0;
+              const newUnpaidCount = Math.max(0, currentUnpaidCount - fullyPaidOrdersCount);
               
               customers[customerIndex].total_due = newOutstanding;
+              if (fullyPaidOrdersCount > 0) {
+                customers[customerIndex].unpaid_invoices_count = newUnpaidCount;
+              }
               await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
               
-              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}`);
+              console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}, unpaid count: ${currentUnpaidCount} → ${newUnpaidCount}`);
               console.log(`✅ Updated customer outstanding in AsyncStorage: ${customer.name}`);
               customerFound = true;
             }
@@ -109,7 +130,7 @@ export class DirectPaymentService {
 
 
   private static async getSessionInfo(): Promise<{ serverAddress: string; session_id: string; user_id: number }> {
-    const serverAddress = await AsyncStorage.getItem('server_address');
+    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
     const user_id = await this.getCurrentUserId();
 
@@ -123,7 +144,7 @@ export class DirectPaymentService {
 
     if (!serverAddress || !session_id || !user_id) {
       const missing = [];
-      if (!serverAddress) missing.push('server_address');
+      if (!serverAddress) missing.push('lastServerAddress');
       if (!session_id) missing.push('session_id');
       if (!user_id) missing.push('user_id');
       
@@ -310,11 +331,271 @@ export class DirectPaymentService {
     }
   }
 
+  static async getCustomerDueOrders(customerId: number): Promise<POSDueOrder[]> {
+    try {
+      console.log('📋 Fetching due orders for customer:', customerId);
+      
+      // Try to fetch from server first
+      try {
+        const sessionInfo = await this.getSessionInfo();
+        const { serverAddress, session_id } = sessionInfo;
+
+        const payload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.order',
+            method: 'search_read',
+            args: [
+              [
+                ['partner_id', 'child_of', customerId],
+                ['state', 'in', ['paid', 'done', 'invoiced']],
+                ['account_move', '!=', false],
+                ['account_move.move_type', '=', 'out_invoice'],
+                ['account_move.payment_state', 'in', ['not_paid', 'partial']],
+              ],
+              [
+                'id',
+                'pos_reference',
+                'date_order',
+                'amount_total',
+                'invoice_amount_residual',
+                'invoice_payment_state',
+                'account_move',
+              ],
+            ],
+            kwargs: { limit: 100 },
+          },
+          id: new Date().getTime(),
+        };
+
+        const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        });
+
+        const data = await response.json();
+
+        if (data.error) {
+          console.error('❌ Error fetching due orders from server:', data.error);
+          throw new Error('Server error');
+        }
+
+        const orders = data.result || [];
+        const filteredOrders = orders.filter(
+          (order: any) => order.invoice_amount_residual > 0
+        );
+
+        console.log(`✅ Found ${filteredOrders.length} due orders from server for customer ${customerId}`);
+        
+        // Save to local DB for offline use
+        await this.saveDueOrdersToLocal(customerId, filteredOrders);
+
+        return filteredOrders.map((order: any) => ({
+          id: order.id,
+          pos_reference: order.pos_reference,
+          date_order: order.date_order,
+          amount_total: order.amount_total,
+          invoice_amount_residual: order.invoice_amount_residual,
+          account_move_id: order.account_move,
+          invoice_payment_state: order.invoice_payment_state,
+        }));
+      } catch (networkError) {
+        console.log('⚠️ Network error or offline, fetching from local DB...');
+        
+        // Fallback to local database
+        const localOrders = await database.collections
+          .get('pos_due_orders')
+          .query(Q.where('customer_id', customerId), Q.where('invoice_amount_residual', Q.gt(0)))
+          .fetch();
+
+        console.log(`📱 Found ${localOrders.length} due orders from local DB for customer ${customerId}`);
+
+        return localOrders.map((order: any) => ({
+          id: order.odooId,
+          pos_reference: order.posReference,
+          date_order: order.dateOrder,
+          amount_total: order.amountTotal,
+          invoice_amount_residual: order.invoiceAmountResidual,
+          account_move_id: order.accountMoveId,
+          invoice_payment_state: order.invoicePaymentState,
+        }));
+      }
+    } catch (error) {
+      console.error('❌ Error fetching customer due orders:', error);
+      return [];
+    }
+  }
+
+  static async saveDueOrdersToLocal(customerId: number, orders: any[]): Promise<void> {
+    try {
+      await database.write(async () => {
+        const posDueOrdersCollection = database.collections.get('pos_due_orders');
+        
+        // Delete existing orders for this customer
+        const existingOrders = await posDueOrdersCollection
+          .query(Q.where('customer_id', customerId))
+          .fetch();
+        
+        for (const order of existingOrders) {
+          await order.destroyPermanently();
+        }
+
+        // Insert new orders
+        for (const order of orders) {
+          await posDueOrdersCollection.create((newOrder: any) => {
+            newOrder.odooId = order.id;
+            newOrder.customerId = customerId;
+            newOrder.posReference = order.pos_reference;
+            newOrder.dateOrder = order.date_order;
+            newOrder.amountTotal = order.amount_total;
+            newOrder.invoiceAmountResidual = order.invoice_amount_residual;
+            newOrder.accountMoveId = typeof order.account_move === 'number' ? order.account_move : order.account_move[0];
+            newOrder.invoicePaymentState = order.invoice_payment_state;
+          });
+        }
+
+        console.log(`💾 Saved ${orders.length} due orders to local DB for customer ${customerId}`);
+      });
+    } catch (error) {
+      console.error('❌ Error saving due orders to local DB:', error);
+    }
+  }
+
+  static async getOrdersByIds(orderIds: number[]): Promise<POSDueOrder[]> {
+    try {
+      if (!orderIds || orderIds.length === 0) {
+        return [];
+      }
+
+      console.log('📋 Fetching orders by IDs:', orderIds);
+      
+      // Try server first
+      try {
+        const sessionInfo = await this.getSessionInfo();
+        const { serverAddress, session_id } = sessionInfo;
+
+        const payload = {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.order',
+            method: 'search_read',
+            args: [
+              [['id', 'in', orderIds]],
+              [
+                'id',
+                'pos_reference',
+                'date_order',
+                'amount_total',
+                'invoice_amount_residual',
+                'invoice_payment_state',
+                'account_move',
+              ],
+            ],
+            kwargs: {},
+          },
+          id: new Date().getTime(),
+        };
+
+        const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/search_read`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        });
+
+        const data = await response.json();
+
+        if (data.error) {
+          console.error('❌ Error fetching orders by IDs from server:', data.error);
+          throw new Error('Server error');
+        }
+
+        const orders = data.result || [];
+        console.log(`✅ Found ${orders.length} orders by IDs from server`);
+
+        return orders.map((order: any) => ({
+          id: order.id,
+          pos_reference: order.pos_reference,
+          date_order: order.date_order,
+          amount_total: order.amount_total,
+          invoice_amount_residual: order.invoice_amount_residual,
+          account_move_id: order.account_move,
+          invoice_payment_state: order.invoice_payment_state,
+        }));
+      } catch (networkError) {
+        console.log('⚠️ Network error or offline, fetching from local DB...');
+        
+        // Fallback to local database
+        const localOrders = await database.collections
+          .get('pos_due_orders')
+          .query(Q.where('odoo_id', Q.oneOf(orderIds)))
+          .fetch();
+
+        console.log(`📱 Found ${localOrders.length} orders from local DB`);
+
+        return localOrders.map((order: any) => ({
+          id: order.odooId,
+          pos_reference: order.posReference,
+          date_order: order.dateOrder,
+          amount_total: order.amountTotal,
+          invoice_amount_residual: order.invoiceAmountResidual,
+          account_move_id: order.accountMoveId,
+          invoice_payment_state: order.invoicePaymentState,
+        }));
+      }
+    } catch (error) {
+      console.error('❌ Error fetching orders by IDs:', error);
+      return [];
+    }
+  }
+
   static async createDirectPayment(
     paymentData: DirectPaymentData,
   ): Promise<DirectPaymentResult> {
     try {
       console.log('💰 Creating direct payment...', paymentData);
+      
+      // Calculate how many orders will be FULLY paid by allocating payment across orders
+      let fullyPaidOrdersCount = 0;
+      if (paymentData.posDueOrderIds && paymentData.posDueOrderIds.length > 0) {
+        try {
+          const orders = await this.getOrdersByIds(paymentData.posDueOrderIds);
+          
+          // Sort orders by residual amount (smallest first) to maximize fully paid count
+          const sortedOrders = [...orders].sort((a, b) => a.invoice_amount_residual - b.invoice_amount_residual);
+          
+          let remainingPayment = paymentData.amount;
+          
+          // Allocate payment to each order in sequence
+          for (const order of sortedOrders) {
+            if (remainingPayment >= order.invoice_amount_residual) {
+              // This order will be fully paid
+              fullyPaidOrdersCount++;
+              remainingPayment -= order.invoice_amount_residual;
+              console.log(`✅ Order ${order.pos_reference} (${order.invoice_amount_residual}) will be fully paid`);
+            } else {
+              // This order will be partially paid
+              console.log(`⚠️ Order ${order.pos_reference} will be partially paid (${remainingPayment} of ${order.invoice_amount_residual})`);
+              break; // No more orders can be fully paid
+            }
+          }
+          
+          console.log(`📊 Payment allocation: ${fullyPaidOrdersCount} of ${orders.length} orders will be fully paid`);
+        } catch (error) {
+          console.error('❌ Error calculating fully paid orders:', error);
+        }
+      }
+      
       const paymentMethod = await PaymentRepository.getPaymentMethodByOdooId(
         paymentData.paymentMethodId,
       );
@@ -366,6 +647,7 @@ export class DirectPaymentService {
             payment.checkImage = paymentData.checkImage || '';
             payment.checkDate = paymentData.checkDate || '';
             payment.checkNo = paymentData.checkNo || '';
+            payment.posDueOrderIds = paymentData.posDueOrderIds ? JSON.stringify(paymentData.posDueOrderIds) : '';
             payment.status = 'draft';
             payment.userId = parseInt(userId, 10);
             payment.userName = userName;
@@ -416,9 +698,9 @@ export class DirectPaymentService {
       }
 
       try {
-        console.log(`💰 Reducing customer ${paymentData.customerId} outstanding by ${paymentData.amount}`);
-        await this.reduceCustomerOutstanding(paymentData.customerId, paymentData.amount);
-        console.log('✅ Customer outstanding balance updated successfully');
+        console.log(`💰 Reducing customer ${paymentData.customerId} outstanding by ${paymentData.amount}, fully paid orders: ${fullyPaidOrdersCount}`);
+        await this.reduceCustomerOutstanding(paymentData.customerId, paymentData.amount, fullyPaidOrdersCount);
+        console.log('✅ Customer outstanding balance and unpaid count updated successfully');
       } catch (outstandingError) {
         console.warn('⚠️ Failed to update customer outstanding balance:', outstandingError);
       }
@@ -475,9 +757,21 @@ export class DirectPaymentService {
         check_date: paymentData.checkDate || false,
       };
 
+      // Only include pos_due_order_ids if there are actual order IDs to link
+      if (paymentData.posDueOrderIds && paymentData.posDueOrderIds.length > 0) {
+        odooPaymentData.pos_due_order_ids = [[6, 0, paymentData.posDueOrderIds]];
+        console.log('🔗 Linking payment to POS orders:', paymentData.posDueOrderIds);
+      }
+
       console.log('📤 Syncing payment to Odoo:', {
-        ...odooPaymentData,
-        check_image: odooPaymentData.check_image ? '[image data]' : false,
+        reference: payment.reference,
+        partner_id: odooPaymentData.partner_id,
+        amount: odooPaymentData.amount,
+        journal_id: odooPaymentData.journal_id,
+        payment_method_line_id: odooPaymentData.payment_method_line_id,
+        has_check_image: !!paymentData.checkImage,
+        pos_due_order_ids: odooPaymentData.pos_due_order_ids || 'none',
+        memo: odooPaymentData.memo,
       });
 
       const response = await fetch(`${serverAddress}/web/dataset/call_kw`, {
@@ -774,6 +1068,240 @@ export class DirectPaymentService {
       return [];
     }
   }
+
+  static async fetchPaymentsFromServer(): Promise<number> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const sessionId = await AsyncStorage.getItem('session_id');
+      const userIdStr = await AsyncStorage.getItem('user_id');
+      const userName = await AsyncStorage.getItem('username') || '';
+      const companyIdStr = await AsyncStorage.getItem('company_id');
+
+      if (!serverAddress || !sessionId || !userIdStr) {
+        console.warn('⚠️ fetchPaymentsFromServer: missing session info, skipping');
+        return 0;
+      }
+
+      const userId = parseInt(userIdStr, 10);
+      const companyId = companyIdStr ? parseInt(companyIdStr, 10) : 0;
+
+      console.log('📥 Fetching payments from Odoo server for user:', userId);
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `session_id=${sessionId}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'account.payment',
+            method: 'search_read',
+            args: [[['create_uid', '=', userId], ['payment_type', '=', 'inbound']]],
+            kwargs: {
+              fields: [
+                'id', 'name', 'app_payment_id', 'partner_id', 'amount', 'date',
+                'state', 'payment_method_line_id', 'journal_id', 'memo',
+              ],
+              limit: 200,
+              order: 'date desc',
+            },
+          },
+          id: Date.now(),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error.data?.message || data.error.message || 'Odoo API error');
+      }
+
+      const serverPayments: any[] = data.result || [];
+      console.log(`📥 Fetched ${serverPayments.length} payments from server`);
+
+      if (serverPayments.length === 0) {
+        return 0;
+      }
+
+      const collection = database.collections.get<CustomerPayment>('customer_payments');
+      const allLocal = await collection.query().fetch();
+
+      // Build lookup maps for deduplication — use > 0 check, NOT truthy, to handle 0 default
+      const byOdooId = new Map<number, CustomerPayment>();
+      const byAppPaymentId = new Map<string, CustomerPayment>();
+      const byReference = new Map<string, CustomerPayment>();
+
+      for (const p of allLocal) {
+        const raw = (p as any)._raw;
+        if (raw.odoo_id > 0) {
+          byOdooId.set(raw.odoo_id, p);
+        }
+        if (raw.app_payment_id) {
+          byAppPaymentId.set(raw.app_payment_id, p);
+        }
+        if (raw.reference) {
+          byReference.set(raw.reference, p);
+        }
+      }
+
+      let upserted = 0;
+
+      await database.write(async () => {
+        for (const sp of serverPayments) {
+          const odooId: number = sp.id;
+          const appPaymentId: string = sp.app_payment_id || '';
+          const serverRef: string = sp.name || '';
+          const status = sp.state === 'posted' ? 'posted' : sp.state === 'cancel' ? 'cancelled' : 'draft';
+
+          // Check all three keys — if ANY match, this record already exists locally
+          const existing =
+            byOdooId.get(odooId) ||
+            (appPaymentId ? byAppPaymentId.get(appPaymentId) : undefined) ||
+            (serverRef ? byReference.get(serverRef) : undefined);
+
+          if (existing) {
+            const raw = (existing as any)._raw;
+            const needsUpdate =
+              raw.status !== status ||
+              (raw.odoo_id !== odooId && odooId > 0);
+
+            if (needsUpdate) {
+              await existing.update((rec: any) => {
+                rec.status = status;
+                if (odooId > 0) {
+                  rec.odooId = odooId;
+                }
+                rec.isSynced = true;
+                rec.needsSync = false;
+              });
+              upserted++;
+            }
+          } else {
+            // Genuinely new payment from server — create local record
+            const customerId: number = Array.isArray(sp.partner_id) ? sp.partner_id[0] : (sp.partner_id || 0);
+            const customerName: string = Array.isArray(sp.partner_id) ? sp.partner_id[1] : '';
+            const paymentMethodId: number = Array.isArray(sp.payment_method_line_id) ? sp.payment_method_line_id[0] : 0;
+            const paymentMethodName: string = Array.isArray(sp.payment_method_line_id) ? sp.payment_method_line_id[1] : '';
+            const paymentDate: number = sp.date ? new Date(sp.date).getTime() : Date.now();
+
+            await collection.create((rec: any) => {
+              rec.odooId = odooId;
+              rec.reference = serverRef || `PAY/${odooId}`;
+              rec.appPaymentId = appPaymentId;
+              rec.customerId = customerId;
+              rec.customerName = customerName;
+              rec.amount = sp.amount || 0;
+              rec.paymentMethodId = paymentMethodId;
+              rec.paymentMethodName = paymentMethodName;
+              rec.paymentDate = paymentDate;
+              rec.description = sp.memo || '';
+              rec.checkImage = '';
+              rec.checkDate = '';
+              rec.checkNo = '';
+              rec.posDueOrderIds = '';
+              rec.status = status;
+              rec.userId = userId;
+              rec.userName = userName;
+              rec.sessionId = 0;
+              rec.companyId = companyId;
+              rec.isSynced = true;
+              rec.needsSync = false;
+            });
+            upserted++;
+          }
+        }
+      });
+
+      console.log(`✅ Upserted ${upserted} payments from server into local DB`);
+      return upserted;
+    } catch (error) {
+      console.error('❌ Error fetching payments from server:', error);
+      return 0;
+    }
+  }
+
+  static async deduplicateLocalPayments(): Promise<number> {
+    try {
+      const collection = database.collections.get<CustomerPayment>('customer_payments');
+      const allLocal = await collection.query().fetch();
+
+      if (allLocal.length === 0) {
+        return 0;
+      }
+
+      // Group records by the best unique key available
+      // Priority: app_payment_id > reference
+      const groups = new Map<string, CustomerPayment[]>();
+
+      for (const p of allLocal) {
+        const raw = (p as any)._raw;
+        // Use app_payment_id as the primary dedup key (most specific)
+        // Fall back to reference (payment name)
+        const key = (raw.app_payment_id && raw.app_payment_id.trim())
+          ? `app:${raw.app_payment_id.trim()}`
+          : `ref:${(raw.reference || '').trim()}`;
+
+        if (!key || key === 'ref:') {
+          continue; // can't dedup without a key
+        }
+
+        const group = groups.get(key) || [];
+        group.push(p);
+        groups.set(key, group);
+      }
+
+      const toDelete: CustomerPayment[] = [];
+
+      for (const [, group] of groups) {
+        if (group.length <= 1) {
+          continue;
+        }
+
+        // Sort: prefer records with odoo_id > 0 first, then by created_at desc
+        group.sort((a, b) => {
+          const aRaw = (a as any)._raw;
+          const bRaw = (b as any)._raw;
+          const aHasOdoo = (aRaw.odoo_id || 0) > 0 ? 1 : 0;
+          const bHasOdoo = (bRaw.odoo_id || 0) > 0 ? 1 : 0;
+          if (bHasOdoo !== aHasOdoo) {
+            return bHasOdoo - aHasOdoo;
+          }
+          return (bRaw.created_at || 0) - (aRaw.created_at || 0);
+        });
+
+        // Keep first (best), mark rest for deletion
+        for (let i = 1; i < group.length; i++) {
+          toDelete.push(group[i]);
+        }
+      }
+
+      if (toDelete.length === 0) {
+        console.log('✅ No duplicate payments found in local DB');
+        return 0;
+      }
+
+      console.log(`🧹 Removing ${toDelete.length} duplicate payment records from local DB`);
+
+      await database.write(async () => {
+        for (const dup of toDelete) {
+          await dup.destroyPermanently();
+        }
+      });
+
+      console.log(`✅ Removed ${toDelete.length} duplicates`);
+      return toDelete.length;
+    } catch (error) {
+      console.error('❌ Error deduplicating local payments:', error);
+      return 0;
+    }
+  }
+
   static async getUnsyncedPaymentsCount(): Promise<number> {
     try {
       const unsynced = await database.collections

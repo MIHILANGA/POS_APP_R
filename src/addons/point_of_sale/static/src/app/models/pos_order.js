@@ -1,26 +1,28 @@
-import { registry } from '@web/core/registry';
-import { Base } from './related_models';
-import { _t } from '@web/core/l10n/translation';
-import { formatDate, formatDateTime, serializeDateTime } from '@web/core/l10n/dates';
-import { omit } from '@web/core/utils/objects';
-import { parseUTCString, qrCodeSrc, random5Chars, uuidv4, gte, lt } from '@point_of_sale/utils';
-import { floatIsZero, roundPrecision } from '@web/core/utils/numbers';
-import { computeComboItems } from './utils/compute_combo_items';
-import { accountTaxHelpers } from '@account/helpers/account_tax';
+import { registry } from "@web/core/registry";
+import { Base } from "./related_models";
+import { _t } from "@web/core/l10n/translation";
+import { formatDate, formatDateTime, serializeDateTime } from "@web/core/l10n/dates";
+import { omit } from "@web/core/utils/objects";
+import { parseUTCString, qrCodeSrc, random5Chars, uuidv4, gte, lt } from "@point_of_sale/utils";
+import { floatIsZero, roundPrecision } from "@web/core/utils/numbers";
+import { roundCurrency } from "@point_of_sale/app/models/utils/currency";
+import { computeComboItems } from "./utils/compute_combo_items";
+import { accountTaxHelpers } from "@account/helpers/account_tax";
+import { toRaw } from "@odoo/owl";
 
 const { DateTime } = luxon;
 const formatCurrency = registry.subRegistries.formatters.content.monetary[1];
 
 export class PosOrder extends Base {
-    static pythonModel = 'pos.order';
+    static pythonModel = "pos.order";
 
     setup(vals) {
         super.setup(vals);
 
-        if (!this.session_id && (!this.finalized || typeof this.id !== 'number')) {
+        if (!this.session_id?.id && (!this.finalized || typeof this.id !== "number")) {
             this.update({ session_id: this.session });
 
-            if (this.state === 'draft' && this.lines.length == 0 && this.payment_ids.length == 0) {
+            if (this.state === "draft" && this.lines.length == 0 && this.payment_ids.length == 0) {
                 this._isResidual = true;
             }
         }
@@ -30,16 +32,16 @@ export class PosOrder extends Base {
         this.nb_print = vals.nb_print || 0;
         this.to_invoice = vals.to_invoice || false;
         this.shipping_date = vals.shipping_date || false;
-        this.state = vals.state || 'draft';
+        this.state = vals.state || "draft";
         this.uuid = vals.uuid ? vals.uuid : uuidv4();
         this.last_order_preparation_change = vals.last_order_preparation_change
             ? JSON.parse(vals.last_order_preparation_change)
             : {
                   lines: {},
-                  generalNote: '',
-                  sittingMode: 'dine in',
+                  generalNote: "",
+                  sittingMode: "dine in",
               };
-        this.general_note = vals.general_note || '';
+        this.general_note = vals.general_note || "";
         this.tracking_number =
             vals.tracking_number && !isNaN(parseInt(vals.tracking_number))
                 ? vals.tracking_number
@@ -49,7 +51,7 @@ export class PosOrder extends Base {
             this.lines = [];
         }
 
-        if (!this.user_id && this.models['res.users']) {
+        if (!this.user_id && this.models["res.users"]) {
             this.user_id = this.user;
         }
 
@@ -62,25 +64,25 @@ export class PosOrder extends Base {
                 screen_data: {},
                 selected_orderline_uuid: undefined,
                 selected_paymentline_uuid: undefined,
-                locked: this.state !== 'draft',
+                locked: this.state !== "draft",
                 // Pos restaurant specific to most proper way is to override this
                 TipScreen: {
-                    inputTipAmount: '',
+                    inputTipAmount: "",
                 },
             };
         }
     }
 
     get user() {
-        return this.models['res.users'].getFirst();
+        return this.models["res.users"].getFirst();
     }
 
     get company() {
-        return this.models['res.company'].getFirst();
+        return this.models["res.company"].getFirst();
     }
 
     get config() {
-        return this.models['pos.config'].getFirst();
+        return this.models["pos.config"].getFirst();
     }
 
     get currency() {
@@ -88,15 +90,15 @@ export class PosOrder extends Base {
     }
 
     get pickingType() {
-        return this.models['stock.picking.type'].getFirst();
+        return this.models["stock.picking.type"].getFirst();
     }
 
     get session() {
-        return this.models['pos.session'].getFirst();
+        return this.models["pos.session"].getFirst();
     }
 
     get finalized() {
-        return this.state !== 'draft';
+        return this.state !== "draft";
     }
 
     get totalQuantity() {
@@ -104,14 +106,14 @@ export class PosOrder extends Base {
     }
 
     get isUnsyncedPaid() {
-        return this.finalized && typeof this.id === 'string';
+        return this.finalized && typeof this.id === "string";
     }
 
     get originalSplittedOrder() {
-        return this.models['pos.order'].find((o) => o.uuid === this.uiState.splittedOrderUuid);
+        return this.models["pos.order"].find((o) => o.uuid === this.uiState.splittedOrderUuid);
     }
     getEmailItems() {
-        return [_t('the receipt')].concat(this.is_to_invoice() ? [_t('the invoice')] : []);
+        return [_t("the receipt")].concat(this.is_to_invoice() ? [_t("the invoice")] : []);
     }
 
     /**
@@ -132,14 +134,14 @@ export class PosOrder extends Base {
                 ? 1
                 : -1;
 
-        const baseLines = orderLines.map((line) => {
-            return accountTaxHelpers.prepare_base_line_for_taxes_computation(
+        const baseLines = orderLines.map((line) =>
+            accountTaxHelpers.prepare_base_line_for_taxes_computation(
                 line,
                 line.prepareBaseLineForTaxesComputationExtraValues({
                     quantity: documentSign * line.qty,
                 })
-            );
-        });
+            )
+        );
         accountTaxHelpers.add_tax_details_in_base_lines(baseLines, company);
         accountTaxHelpers.round_base_lines_tax_details(baseLines, company);
 
@@ -213,6 +215,7 @@ export class PosOrder extends Base {
     }
 
     getRoundedRemaining(roundingMethod, remaining) {
+        remaining = roundCurrency(remaining, this.currency);
         let { rounding_method: method, rounding } = roundingMethod;
         if (
             lt(remaining, 0, {
@@ -221,14 +224,14 @@ export class PosOrder extends Base {
         ) {
             // oppose the rounding method if remaining is negative
             method =
-                method === 'UP'
-                    ? 'DOWN'
-                    : method === 'DOWN'
-                    ? 'UP'
-                    : method === 'HALF-UP'
-                    ? 'HALF-DOWN'
-                    : method === 'HALF-DOWN'
-                    ? 'HALF-UP'
+                method === "UP"
+                    ? "DOWN"
+                    : method === "DOWN"
+                    ? "UP"
+                    : method === "HALF-UP"
+                    ? "HALF-DOWN"
+                    : method === "HALF-DOWN"
+                    ? "HALF-UP"
                     : method;
         }
         if (floatIsZero(remaining, this.currency.decimal_places)) {
@@ -249,13 +252,13 @@ export class PosOrder extends Base {
 
         return {
             orderlines: this.getSortedOrderlines().map((l) =>
-                omit(l.getDisplayData(), 'internalNote')
+                omit(l.getDisplayData(), "internalNote")
             ),
             taxTotals: taxTotals,
-            label_total: _t('TOTAL'),
-            label_rounding: _t('Rounding'),
-            label_change: _t('CHANGE'),
-            label_discounts: _t('Discounts'),
+            label_total: _t("TOTAL"),
+            label_rounding: _t("Rounding"),
+            label_change: _t("CHANGE"),
+            label_discounts: _t("Discounts"),
             show_rounding: !floatIsZero(order_rounding, this.currency.decimal_places),
             order_rounding: order_rounding,
             show_change: !floatIsZero(order_change, this.currency.decimal_places),
@@ -269,7 +272,7 @@ export class PosOrder extends Base {
             tax_details: this.get_tax_details(),
             change: this.amount_return,
             name: this.pos_reference,
-            generalNote: this.general_note || '',
+            generalNote: this.general_note || "",
             invoice_id: null, //TODO
             cashier: this.getCashierName(),
             date: formatDateTime(parseUTCString(this.date_order)),
@@ -286,7 +289,7 @@ export class PosOrder extends Base {
                 ...headerData,
                 trackingNumber: this.tracking_number,
             },
-            screenName: 'ReceiptScreen',
+            screenName: "ReceiptScreen",
         };
     }
     getCashierName() {
@@ -306,7 +309,7 @@ export class PosOrder extends Base {
     }
 
     get isBooked() {
-        return Boolean(this.uiState.booked || !this.is_empty() || typeof this.id === 'number');
+        return Boolean(this.uiState.booked || !this.is_empty() || typeof this.id === "number");
     }
 
     get hasChange() {
@@ -325,9 +328,9 @@ export class PosOrder extends Base {
                 orderlineIdx.push(line.preparationKey);
 
                 if (this.last_order_preparation_change.lines[line.preparationKey]) {
-                    this.last_order_preparation_change.lines[line.preparationKey].quantity =
+                    this.last_order_preparation_change.lines[line.preparationKey]["quantity"] =
                         line.get_quantity();
-                    this.last_order_preparation_change.lines[line.preparationKey].note =
+                    this.last_order_preparation_change.lines[line.preparationKey]["note"] =
                         line.getNote();
                 } else {
                     this.last_order_preparation_change.lines[line.preparationKey] = {
@@ -340,7 +343,7 @@ export class PosOrder extends Base {
                         product_id: line.get_product().id,
                         name: line.get_full_product_name(),
                         basic_name: line.get_product().name,
-                        display_name: line.get_product().name,
+                        display_name: line.get_product().display_name,
                         note: line.getNote(),
                         quantity: line.get_quantity(),
                     };
@@ -353,14 +356,14 @@ export class PosOrder extends Base {
         // Checks whether an orderline has been deleted from the order since it
         // was last sent to the preparation tools or updated. If so we delete older changes.
         for (const [key, change] of Object.entries(this.last_order_preparation_change.lines)) {
-            const orderline = this.models['pos.order.line'].getBy('uuid', change.uuid);
+            const orderline = this.models["pos.order.line"].getBy("uuid", change.uuid);
             const lineNote = orderline?.note;
             const changeNote = change?.note;
             if (!orderline || (lineNote && changeNote && changeNote.trim() !== lineNote.trim())) {
                 delete this.last_order_preparation_change.lines[key];
             }
         }
-        this.last_order_preparation_change.sittingMode = this.takeaway ? 'takeaway' : 'dine in';
+        this.last_order_preparation_change.sittingMode = this.takeaway ? "takeaway" : "dine in";
         this.last_order_preparation_change.generalNote = this.general_note;
     }
 
@@ -372,34 +375,13 @@ export class PosOrder extends Base {
         return this.lines.length === 0;
     }
 
-    generate_unique_id() {
-        // Generates a public identification number for the order.
-        // The generated number must be unique and sequential. They are made 12 digit long
-        // to fit into EAN-13 barcodes, should it be needed
-
-        function zero_pad(num, size) {
-            var s = '' + num;
-            while (s.length < size) {
-                s = '0' + s;
-            }
-            return s;
-        }
-        return (
-            zero_pad(this.session.id, 5) +
-            '-' +
-            zero_pad(this.session.login_number, 3) +
-            '-' +
-            zero_pad(this.sequence_number, 4)
-        );
-    }
-
     updateSavedQuantity() {
         this.lines.forEach((line) => line.updateSavedQuantity());
     }
 
     assert_editable() {
         if (this.finalized) {
-            throw new Error('Finalized Order cannot be modified');
+            throw new Error("Finalized Order cannot be modified");
         }
         return true;
     }
@@ -431,7 +413,7 @@ export class PosOrder extends Base {
         return line
             ._getProductTaxesAfterFiscalPosition()
             .map((tax) => tax.id)
-            .join(',');
+            .join(",");
     }
 
     /**
@@ -486,7 +468,7 @@ export class PosOrder extends Base {
 
         const lines_to_recompute = this.lines.filter(
             (line) =>
-                line.price_type === 'original' &&
+                line.price_type === "original" &&
                 !(line.combo_line_ids?.length || line.combo_parent_id)
         );
 
@@ -501,7 +483,7 @@ export class PosOrder extends Base {
 
         const attributes_prices = {};
         const combo_parent_lines = this.lines.filter(
-            (line) => line.price_type === 'original' && line.combo_line_ids?.length
+            (line) => line.price_type === "original" && line.combo_line_ids?.length
         );
         for (const pLine of combo_parent_lines) {
             attributes_prices[pLine.id] = computeComboItems(
@@ -519,12 +501,12 @@ export class PosOrder extends Base {
                     }
                 }),
                 pricelist,
-                this.models['decimal.precision'].getAll(),
-                this.models['product.template.attribute.value'].getAllBy('id')
+                this.models["decimal.precision"].getAll(),
+                this.models["product.template.attribute.value"].getAllBy("id")
             );
         }
         const combo_children_lines = this.lines.filter(
-            (line) => line.price_type === 'original' && line.combo_parent_id
+            (line) => line.price_type === "automatic" && line.combo_parent_id
         );
         combo_children_lines.forEach((line) => {
             line.set_unit_price(
@@ -554,7 +536,7 @@ export class PosOrder extends Base {
             }
         }
         if (!this.lines.length) {
-            this.general_note = ''; // reset general note on empty order
+            this.general_note = ""; // reset general note on empty order
         }
         this.select_orderline(this.get_last_orderline());
         return true;
@@ -601,7 +583,7 @@ export class PosOrder extends Base {
             return false;
         } else {
             const totalAmountDue = this.getDefaultAmountDueToPayIn(payment_method);
-            const newPaymentline = this.models['pos.payment'].create({
+            const newPaymentline = this.models["pos.payment"].create({
                 pos_order_id: this,
                 payment_method_id: payment_method,
             });
@@ -610,9 +592,9 @@ export class PosOrder extends Base {
 
             if (
                 payment_method.payment_terminal ||
-                payment_method.payment_method_type === 'qr_code'
+                payment_method.payment_method_type === "qr_code"
             ) {
-                newPaymentline.set_payment_status('pending');
+                newPaymentline.set_payment_status("pending");
             }
             return newPaymentline;
         }
@@ -661,7 +643,7 @@ export class PosOrder extends Base {
     electronic_payment_in_progress() {
         return this.payment_ids.some(function (pl) {
             if (pl.payment_status) {
-                return !['done', 'reversed'].includes(pl.payment_status);
+                return !["done", "reversed"].includes(pl.payment_status);
             } else {
                 return false;
             }
@@ -675,16 +657,16 @@ export class PosOrder extends Base {
         const line = lines.find(function (line) {
             var status = line.get_payment_status();
             return (
-                status && !['done', 'reversed', 'reversing', 'pending', 'retry'].includes(status)
+                status && !["done", "reversed", "reversing", "pending", "retry"].includes(status)
             );
         });
 
         if (line) {
-            line.set_payment_status('waitingCancel');
+            line.set_payment_status("waitingCancel");
             line.payment_method_id.payment_terminal
                 .send_payment_cancel(this, line.uuid)
                 .finally(function () {
-                    line.set_payment_status('retry');
+                    line.set_payment_status("retry");
                 });
         }
     }
@@ -732,7 +714,7 @@ export class PosOrder extends Base {
     _reduce_total_discount_callback(sum, orderLine) {
         let discountUnitPrice =
             orderLine.getUnitDisplayPriceBeforeDiscount() * (orderLine.get_discount() / 100);
-        if (orderLine.display_discount_policy() === 'without_discount') {
+        if (orderLine.display_discount_policy() === "without_discount") {
             discountUnitPrice +=
                 orderLine.get_taxed_lst_unit_price() -
                 orderLine.getUnitDisplayPriceBeforeDiscount();
@@ -749,8 +731,9 @@ export class PosOrder extends Base {
                         orderLine.get_all_prices().priceWithTaxBeforeDiscount -
                         orderLine.get_all_prices().priceWithTax;
                     if (
-                        orderLine.display_discount_policy() === 'without_discount' &&
-                        !(orderLine.price_type === 'manual')
+                        orderLine.display_discount_policy() === "without_discount" &&
+                        !(orderLine.price_type === "manual") &&
+                        orderLine.discount == 0
                     ) {
                         sum +=
                             (orderLine.get_taxed_lst_unit_price() -
@@ -770,7 +753,7 @@ export class PosOrder extends Base {
 
     // TODO: This won't work with round globally. Remove the usage of this because it's the wrong way to do that.
     get_total_tax_of_lines(lines) {
-        if (this.company.tax_calculation_rounding_method === 'round_globally') {
+        if (this.company.tax_calculation_rounding_method === "round_globally") {
             // As always, we need:
             // 1. For each tax, sum their amount across all order lines
             // 2. Round that result
@@ -939,6 +922,9 @@ export class PosOrder extends Base {
         this.assert_editable();
         this.update({ partner_id: partner });
         this.updatePricelistAndFiscalPosition(partner);
+        if (partner.company_type == "company") {
+            this.set_to_invoice(true);
+        }
     }
 
     get_partner() {
@@ -946,12 +932,12 @@ export class PosOrder extends Base {
     }
 
     get_partner_name() {
-        return this.partner_id ? this.partner_id.name : '';
+        return this.partner_id ? this.partner_id.name : "";
     }
 
     get_cardholder_name() {
         const card_payment_line = this.payment_ids.find((pl) => pl.cardholder_name);
-        return card_payment_line ? card_payment_line.cardholder_name : '';
+        return card_payment_line ? card_payment_line.cardholder_name : "";
     }
 
     /* ---- Screen Status --- */
@@ -959,31 +945,31 @@ export class PosOrder extends Base {
     // different active screens per order. This method is used to
     // store the screen status.
     set_screen_data(value) {
-        this.uiState.screen_data.value = value;
+        this.uiState.screen_data["value"] = value;
     }
 
     get_current_screen_data() {
-        return this.uiState.screen_data.value ?? { name: 'ProductScreen' };
+        return this.uiState.screen_data["value"] ?? { name: "ProductScreen" };
     }
 
     //see set_screen_data
     get_screen_data() {
-        const screen = this.uiState?.screen_data?.value;
+        const screen = this.uiState?.screen_data?.["value"];
         // If no screen data is saved
         //   no payment line -> product screen
         //   with payment line -> payment screen
         if (!screen) {
             if (!this.finalized && this.payment_ids.length > 0) {
-                return { name: 'PaymentScreen' };
+                return { name: "PaymentScreen" };
             } else if (!this.finalized) {
-                return { name: 'ProductScreen' };
+                return { name: "ProductScreen" };
             }
         }
         if (!this.finalized && this.payment_ids.length > 0) {
-            return { name: 'PaymentScreen' };
+            return { name: "PaymentScreen" };
         }
 
-        return screen || { name: '' };
+        return screen || { name: "" };
     }
 
     wait_for_push_order() {
@@ -992,18 +978,18 @@ export class PosOrder extends Base {
 
     updatePricelistAndFiscalPosition(newPartner) {
         let newPartnerPricelist, newPartnerFiscalPosition;
-        const defaultFiscalPosition = this.models['account.fiscal.position'].find(
+        const defaultFiscalPosition = this.models["account.fiscal.position"].find(
             (position) => position.id === this.config.default_fiscal_position_id?.id
         );
 
         if (newPartner) {
             newPartnerFiscalPosition = newPartner.property_account_position_id
-                ? this.models['account.fiscal.position'].find(
+                ? this.models["account.fiscal.position"].find(
                       (position) => position.id === newPartner.property_account_position_id?.id
                   )
                 : defaultFiscalPosition;
             newPartnerPricelist =
-                this.models['product.pricelist'].find(
+                this.models["product.pricelist"].find(
                     (pricelist) => pricelist.id === newPartner.property_product_pricelist?.id
                 ) || this.config.pricelist_id;
         } else {
@@ -1060,7 +1046,7 @@ export class PosOrder extends Base {
 
         if (
             data.last_order_preparation_change &&
-            typeof data.last_order_preparation_change === 'object'
+            typeof data.last_order_preparation_change === "object"
         ) {
             data.last_order_preparation_change = JSON.stringify(data.last_order_preparation_change);
         }
@@ -1081,11 +1067,12 @@ export class PosOrder extends Base {
                 amount: formatCurrency(pl.get_amount()),
             })),
             change: this.get_change() && formatCurrency(this.get_change()),
-            generalNote: this.general_note || '',
+            generalNote: this.general_note || "",
+            qrPaymentData: toRaw(this.get_selected_paymentline()?.qrPaymentData),
         };
     }
     getFloatingOrderName() {
-        return this.floating_order_name || this.tracking_number.toString() || '';
+        return this.floating_order_name || this.tracking_number.toString() || "";
     }
 
     sortBySequenceAndCategory(a, b) {
@@ -1123,14 +1110,14 @@ export class PosOrder extends Base {
         }
     }
     getName() {
-        return this.getFloatingOrderName() || '';
+        return this.getFloatingOrderName() || "";
     }
     get hasItemsOrPayLater() {
         return (
             this.lines.length > 0 ||
-            this.payment_ids.some((p) => p.payment_method_id.type === 'pay_later')
+            this.payment_ids.some((p) => p.payment_method_id.type === "pay_later")
         );
     }
 }
 
-registry.category('pos_available_models').add(PosOrder.pythonModel, PosOrder);
+registry.category("pos_available_models").add(PosOrder.pythonModel, PosOrder);

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="view_account_payment_form_pos_due_orders" model="ir.ui.view">
+            <field name="name">account.payment.form.pos.due.orders</field>
+            <field name="model">account.payment</field>
+            <field name="inherit_id" ref="account.view_account_payment_form"/>
+            <field name="arch" type="xml">
+                <notebook name="payment_notebook" position="before">
+                    <field name="available_pos_due_order_ids" invisible="1"/>
+                </notebook>
+                <notebook name="payment_notebook" position="inside">
+                    <page string="POS Due Orders" name="pos_due_orders"
+                          invisible="partner_type != 'customer' or payment_type != 'inbound' or not partner_id">
+                        <group>
+                            <field name="total_pos_due_amount" widget="monetary" readonly="1" string="Total Selected Due"/>
+                        </group>
+                        <separator string="Select POS Orders to Pay"/>
+                        <field name="pos_due_order_ids" nolabel="1"
+                               domain="[('id', 'in', available_pos_due_order_ids)]"
+                               readonly="state != 'draft'">
+                            <list>
+                                <field name="pos_reference" string="Receipt #"/>
+                                <field name="date_order" string="Date"/>
+                                <field name="amount_total" string="Total" widget="monetary"/>
+                                <field name="invoice_amount_residual" string="Due" widget="monetary"/>
+                                <field name="account_move" string="Invoice" optional="show"/>
+                                <field name="currency_id" column_invisible="1"/>
+                            </list>
+                        </field>
+                    </page>
+                </notebook>
+            </field>
+        </record>
+
+        <record id="view_account_payment_tree_pos_due_orders" model="ir.ui.view">
+            <field name="name">account.payment.tree.pos.due.orders</field>
+            <field name="model">account.payment</field>
+            <field name="inherit_id" ref="account.view_account_payment_tree"/>
+            <field name="arch" type="xml">
+                <field name="partner_id" position="after">
+                    <field name="pos_due_order_ids" string="POS Orders" optional="hide" widget="many2many_tags"/>
+                </field>
+            </field>
+        </record>
+    </data>
+</odoo>

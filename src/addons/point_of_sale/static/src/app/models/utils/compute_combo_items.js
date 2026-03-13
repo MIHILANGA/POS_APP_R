@@ -1,4 +1,4 @@
-import { roundDecimals } from '@web/core/utils/numbers';
+import { roundDecimals } from "@web/core/utils/numbers";
 
 export const computeComboItems = (
     parentProduct,
@@ -10,7 +10,7 @@ export const computeComboItems = (
     const comboItems = [];
     const parentLstPrice = parentProduct.get_price(pricelist, 1);
     const originalTotal = childLineConf.reduce((acc, conf) => {
-        const originalPrice = conf.combo_item_id.combo_id.base_price;
+        const originalPrice = conf.combo_item_id.combo_id.base_price || 0;
         return acc + originalPrice;
     }, 0);
 
@@ -19,8 +19,8 @@ export const computeComboItems = (
         const comboItem = conf.combo_item_id;
         const combo = comboItem.combo_id;
         let priceUnit = roundDecimals(
-            (combo.base_price * parentLstPrice) / originalTotal,
-            decimalPrecision.find((dp) => dp.name === 'Product Price').digits
+            originalTotal ? (combo.base_price * parentLstPrice) / originalTotal : 0.0,
+            decimalPrecision.find((dp) => dp.name === "Product Price").digits
         );
         remainingTotal -= priceUnit;
         if (comboItem.id == childLineConf[childLineConf.length - 1].combo_item_id.id) {

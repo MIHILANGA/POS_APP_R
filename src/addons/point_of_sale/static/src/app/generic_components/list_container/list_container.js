@@ -1,8 +1,8 @@
-import { Component, useEffect, useRef, xml } from '@odoo/owl';
-import { useIsChildLarger } from '@point_of_sale/app/utils/hooks';
-import { useService } from '@web/core/utils/hooks';
-import { Dialog } from '@web/core/dialog/dialog';
-import { _t } from '@web/core/l10n/translation';
+import { Component, useEffect, useRef, xml } from "@odoo/owl";
+import { useIsChildLarger } from "@point_of_sale/app/utils/hooks";
+import { useService } from "@web/core/utils/hooks";
+import { Dialog } from "@web/core/dialog/dialog";
+import { _t } from "@web/core/l10n/translation";
 
 class ListContainerDialog extends Component {
     static components = { Dialog };
@@ -21,7 +21,7 @@ class ListContainerDialog extends Component {
         </Dialog>
     `;
     setup() {
-        this.title = _t('Choose an order');
+        this.title = _t("Choose an order");
     }
 }
 
@@ -34,7 +34,7 @@ export class ListContainer extends Component {
         forceSmall: { type: Boolean, optional: true },
     };
     static defaultProps = {
-        class: '',
+        class: "",
     };
     static template = xml`
         <div class="overflow-hidden d-flex flex-grow-1" t-attf-class="{{props.class}}">
@@ -53,10 +53,10 @@ export class ListContainer extends Component {
         </div>
     `;
     setup() {
-        this.container = useRef('container');
+        this.container = useRef("container");
         this.sizing = useIsChildLarger(this.container);
-        this.ui = useService('ui');
-        this.dialog = useService('dialog');
+        this.ui = useService("ui");
+        this.dialog = useService("dialog");
 
         useEffect(
             () => {

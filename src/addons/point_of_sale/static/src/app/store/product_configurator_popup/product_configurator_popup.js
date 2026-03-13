@@ -1,18 +1,18 @@
-import { Dialog } from '@web/core/dialog/dialog';
-import { Component, onMounted, useRef, useState, useSubEnv } from '@odoo/owl';
-import { usePos } from '../pos_hook';
-import { useRefListener, useService } from '@web/core/utils/hooks';
-import { ProductInfoBanner } from '@point_of_sale/app/components/product_info_banner/product_info_banner';
+import { Dialog } from "@web/core/dialog/dialog";
+import { Component, onMounted, useRef, useState, useSubEnv } from "@odoo/owl";
+import { usePos } from "../pos_hook";
+import { useRefListener, useService } from "@web/core/utils/hooks";
+import { ProductInfoBanner } from "@point_of_sale/app/components/product_info_banner/product_info_banner";
 
 export class BaseProductAttribute extends Component {
-    static template = '';
-    static props = ['attributeLine'];
+    static template = "";
+    static props = ["attributeLine"];
     setup() {
         this.attributeLine = this.props.attributeLine;
         this.values = this.attributeLine.product_template_value_ids;
         this.state = useState({
             attribute_value_ids: this.values[0].id.toString(),
-            custom_value: '',
+            custom_value: "",
         });
         onMounted(() => {
             this.env.attribute_components.push(this);
@@ -22,7 +22,7 @@ export class BaseProductAttribute extends Component {
 
     getValue() {
         const attribute_value_ids =
-            this.attributeLine.attribute_id.display_type === 'multi'
+            this.attributeLine.attribute_id.display_type === "multi"
                 ? this.values.filter((val) => this.state.attribute_value_ids[val.id])
                 : [this.values.find((val) => val.id === parseInt(this.state.attribute_value_ids))];
 
@@ -35,7 +35,7 @@ export class BaseProductAttribute extends Component {
                 }
                 return val.name;
             })
-            .join(', ');
+            .join(", ");
         const hasCustom = attribute_value_ids.some((val) => val.is_custom);
 
         return {
@@ -48,17 +48,17 @@ export class BaseProductAttribute extends Component {
     }
 
     getFormatPriceExtra(val) {
-        const sign = val < 0 ? '- ' : '+ ';
+        const sign = val < 0 ? "- " : "+ ";
         return sign + this.env.utils.formatCurrency(Math.abs(val));
     }
 }
 
 export class RadioProductAttribute extends BaseProductAttribute {
-    static template = 'point_of_sale.RadioProductAttribute';
+    static template = "point_of_sale.RadioProductAttribute";
 
     setup() {
         super.setup();
-        this.root = useRef('root');
+        this.root = useRef("root");
         onMounted(this.onMounted);
     }
     onMounted() {
@@ -66,30 +66,30 @@ export class RadioProductAttribute extends BaseProductAttribute {
         // a matching `value` attribute. In our case, we use `t-att-value` so `value` is
         // not found yet and no radio is selected by default.
         // We then manually select the first input of each radio attribute.
-        this.root.el.querySelector('input[type=radio]').checked = true;
+        this.root.el.querySelector("input[type=radio]").checked = true;
     }
 }
 
 export class PillsProductAttribute extends BaseProductAttribute {
-    static template = 'point_of_sale.PillsProductAttribute';
+    static template = "point_of_sale.PillsProductAttribute";
 }
 
 export class SelectProductAttribute extends BaseProductAttribute {
-    static template = 'point_of_sale.SelectProductAttribute';
+    static template = "point_of_sale.SelectProductAttribute";
 }
 
 export class ColorProductAttribute extends BaseProductAttribute {
-    static template = 'point_of_sale.ColorProductAttribute';
+    static template = "point_of_sale.ColorProductAttribute";
 }
 
 export class MultiProductAttribute extends BaseProductAttribute {
-    static template = 'point_of_sale.MultiProductAttribute';
+    static template = "point_of_sale.MultiProductAttribute";
 
     setup() {
         super.setup();
         this.state = useState({
             attribute_value_ids: {},
-            custom_value: '',
+            custom_value: "",
         });
 
         this.initAttribute();
@@ -103,7 +103,7 @@ export class MultiProductAttribute extends BaseProductAttribute {
 }
 
 export class ProductConfiguratorPopup extends Component {
-    static template = 'point_of_sale.ProductConfiguratorPopup';
+    static template = "point_of_sale.ProductConfiguratorPopup";
     static components = {
         RadioProductAttribute,
         ProductInfoBanner,
@@ -113,7 +113,7 @@ export class ProductConfiguratorPopup extends Component {
         MultiProductAttribute,
         Dialog,
     };
-    static props = ['product', 'getPayload', 'close'];
+    static props = ["product", "getPayload", "close"];
 
     setup() {
         useSubEnv({
@@ -121,14 +121,14 @@ export class ProductConfiguratorPopup extends Component {
             computeProductProduct: this.computeProductProduct.bind(this),
         });
         this.pos = usePos();
-        this.ui = useState(useService('ui'));
-        this.inputArea = useRef('input-area');
+        this.ui = useState(useService("ui"));
+        this.inputArea = useRef("input-area");
         this.state = useState({
             product: this.props.product,
             payload: this.env.attribute_components,
         });
-        useRefListener(this.inputArea, 'touchend', this.computeProductProduct.bind(this));
-        useRefListener(this.inputArea, 'click', this.computeProductProduct.bind(this));
+        useRefListener(this.inputArea, "touchend", this.computeProductProduct.bind(this));
+        useRefListener(this.inputArea, "click", this.computeProductProduct.bind(this));
     }
     computePayload() {
         const attribute_custom_values = [];
@@ -143,8 +143,8 @@ export class ProductConfiguratorPopup extends Component {
                 // for custom values, it will never be a multiple attribute
                 attribute_custom_values[valueIds[0]] = custom_value;
             }
-            const attr = this.pos.data.models['product.template.attribute.value'].get(valueIds[0]);
-            if (attr && attr.attribute_id.create_variant !== 'always') {
+            const attr = this.pos.data.models["product.template.attribute.value"].get(valueIds[0]);
+            if (attr && attr.attribute_id.create_variant !== "always") {
                 price_extra += extra;
             }
         });
@@ -159,12 +159,12 @@ export class ProductConfiguratorPopup extends Component {
     computeProductProduct() {
         let product = this.props.product;
         const formattedPayload = this.computePayload();
-        const alwaysVariants = this.props.product.attribute_line_ids.every(
-            (line) => line.attribute_id.create_variant === 'always'
+        const hasVariants = this.props.product.attribute_line_ids.some(
+            (line) => line.attribute_id.create_variant !== "no_variant"
         );
 
-        if (alwaysVariants) {
-            const newProduct = this.pos.models['product.product']
+        if (hasVariants) {
+            const newProduct = this.pos.models["product.product"]
                 .filter((p) => p.raw?.product_template_variant_value_ids?.length > 0)
                 .find((p) =>
                     p.raw.product_template_variant_value_ids.every((v) =>
@@ -203,7 +203,7 @@ export class ProductConfiguratorPopup extends Component {
         const attribute_value_ids = [];
         this.state.payload.forEach((att_component) => {
             const { valueIds } = att_component.getValue();
-            if (att_component.attributeLine.attribute_id.create_variant === 'always') {
+            if (att_component.attributeLine.attribute_id.create_variant === "always") {
                 attribute_value_ids.push(valueIds);
             }
         });

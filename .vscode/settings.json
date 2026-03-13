@@ -2,5 +2,6 @@
     "python.languageServer": "None",
     "java.configuration.updateBuildConfiguration": "interactive",
     "java.compile.nullAnalysis.mode": "automatic",
-    "xml.symbols.enabled": false
+    "xml.symbols.enabled": false,
+    "editor.fontSize": 13
 }

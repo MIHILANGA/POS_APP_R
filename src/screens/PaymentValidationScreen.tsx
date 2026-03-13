@@ -33,7 +33,8 @@ import {
 } from '../components/common/SvgIcons';
 import CustomerListModal from '../components/CustomerListModal';
 import ImagePickerModal from '../components/ImagePickerModal';
-import DirectPaymentService, { DirectPaymentData } from '../services/DirectPaymentService';
+import DueOrdersModal from '../components/DueOrdersModal';
+import DirectPaymentService, { DirectPaymentData, POSDueOrder } from '../services/DirectPaymentService';
 import CustomerService from '../services/CustomerService';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
@@ -66,12 +67,14 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
   const [showImagePickerModal, setShowImagePickerModal] = useState(false);
   const [showDatePickerModal, setShowDatePickerModal] = useState(false);
+  const [showDueOrdersModal, setShowDueOrdersModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [_customers, setCustomers] = useState<any[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [unsyncedCount, setUnsyncedCount] = useState(0);
+  const [selectedDueOrders, setSelectedDueOrders] = useState<POSDueOrder[]>([]);
 
   useEffect(() => {
     loadInitialData();
@@ -87,6 +90,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     }
     setSelectedDate(null);
     setCheckNo('');
+    // Don't clear selected due orders when journal changes
   }, [selectedJournal]);
 
   const loadInitialData = async () => {
@@ -264,7 +268,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       }
 
       const paymentData: DirectPaymentData = {
-        customerId: selectedCustomer.odoo_id || (typeof selectedCustomer.id === 'string' ? parseInt(selectedCustomer.id, 10) : selectedCustomer.id),
+        customerId: selectedCustomer.id,
         customerName: selectedCustomer.name || 'Unknown Customer',
         amount: parseFloat(amount),
         journalId: selectedJournal.odooId,
@@ -275,6 +279,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         checkImage: imageBase64 || undefined,
         checkDate: isChequeJournal() && selectedDate ? selectedDate.toISOString().split('T')[0] : undefined,
         checkNo: isChequeJournal() && checkNo.trim() ? checkNo.trim() : undefined,
+        posDueOrderIds: selectedDueOrders.length > 0 ? selectedDueOrders.map(o => o.id) : undefined,
       };
 
       console.log('💰 Creating payment with data:', {
@@ -291,40 +296,9 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           isOffline: result.isOffline,
         });
         
-        const message = result.isOffline
-          ? 'Payment created successfully and saved locally.\n\nIt will sync to Odoo when you have internet connection.'
-          : 'Payment created and synced to Odoo successfully!';
-
-        Alert.alert('Success', message, [
-          {
-            text: 'View Pay Slip',
-            onPress: () => {
-              if (result.paymentId) {
-                navigation.navigate('PaySlip', { paymentId: result.paymentId });
-              }
-            },
-          },
-          {
-            text: 'Create Another',
-            onPress: () => {
-              setAmount('');
-              setMemo('');
-              setSelectedCustomer(null);
-              setSelectedJournal(null);
-              setSelectedPaymentMethod(null);
-              setPaymentMethods([]);
-              setImageUri('');
-              setImageBase64('');
-              setSelectedDate(null);
-              setCheckNo('');
-              checkUnsyncedPayments();
-            },
-          },
-          {
-            text: 'Go Back',
-            onPress: () => navigation.goBack(),
-          },
-        ]);
+        if (result.paymentId) {
+          navigation.navigate('PaySlip', { paymentId: result.paymentId });
+        }
       } else {
         Alert.alert('Error', result.error || 'Failed to create payment');
       }
@@ -472,6 +446,60 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               <ChevronDownIcon width={16} height={16} color="#666" />
             </TouchableOpacity>
           </View>
+
+          {selectedCustomer && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>POS Due Orders (Optional)</Text>
+              <Text style={styles.helpText}>
+                Select specific orders to link this payment to their invoices
+              </Text>
+              <TouchableOpacity
+                style={styles.dueOrdersButton}
+                onPress={() => setShowDueOrdersModal(true)}
+              >
+                <PlusIcon width={20} height={20} color="#875A7B" />
+                <Text style={styles.dueOrdersButtonText}>
+                  {selectedDueOrders.length > 0
+                    ? `${selectedDueOrders.length} order(s) selected`
+                    : 'Select Due Orders'}
+                </Text>
+              </TouchableOpacity>
+
+              {selectedDueOrders.length > 0 && (
+                <View style={styles.selectedOrdersContainer}>
+                  {selectedDueOrders.map((order) => (
+                    <View key={order.id} style={styles.selectedOrderChip}>
+                      <Text style={styles.selectedOrderText}>
+                        {order.pos_reference}
+                      </Text>
+                      <Text style={styles.selectedOrderAmount}>
+                        Rs. {order.invoice_amount_residual.toFixed(2)}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          const newOrders = selectedDueOrders.filter(o => o.id !== order.id);
+                          setSelectedDueOrders(newOrders);
+                          if (newOrders.length > 0) {
+                            const total = newOrders.reduce((sum, o) => sum + o.invoice_amount_residual, 0);
+                            setAmount(total.toFixed(2));
+                          }
+                        }}
+                        style={styles.removeOrderButton}
+                      >
+                        <CloseIcon width={14} height={14} color="#666" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                  <View style={styles.totalSelectedRow}>
+                    <Text style={styles.totalSelectedLabel}>Total Due:</Text>
+                    <Text style={styles.totalSelectedAmount}>
+                      Rs. {selectedDueOrders.reduce((sum, o) => sum + o.invoice_amount_residual, 0).toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Amount *</Text>
@@ -647,8 +675,20 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         onSelectCustomer={(customer) => {
           setSelectedCustomer(customer);
           setShowCustomerModal(false);
+          setSelectedDueOrders([]);
         }}
         skipUnpaidOrderCheck={true}
+      />
+
+      <DueOrdersModal
+        visible={showDueOrdersModal}
+        customerId={selectedCustomer?.id || null}
+        customerName={selectedCustomer?.name || ''}
+        onClose={() => setShowDueOrdersModal(false)}
+        onSelectOrders={(orders, totalAmount) => {
+          setSelectedDueOrders(orders);
+          setAmount(totalAmount.toFixed(2));
+        }}
       />
 
       <Modal
@@ -1284,5 +1324,73 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     textAlign: 'center',
+  },
+  dueOrdersButton: {
+    borderWidth: 1,
+    borderColor: '#875A7B',
+    borderRadius: 8,
+    padding: 12,
+    backgroundColor: '#fff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  dueOrdersButtonText: {
+    fontSize: 16,
+    color: '#875A7B',
+    fontWeight: '600',
+  },
+  selectedOrdersContainer: {
+    marginTop: 12,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 8,
+    padding: 12,
+    gap: 8,
+  },
+  selectedOrderChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 6,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    gap: 8,
+  },
+  selectedOrderText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '600',
+  },
+  selectedOrderAmount: {
+    fontSize: 14,
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  removeOrderButton: {
+    padding: 4,
+    backgroundColor: '#f0f0f0',
+    borderRadius: 12,
+  },
+  totalSelectedRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 8,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  totalSelectedLabel: {
+    fontSize: 15,
+    color: '#666',
+    fontWeight: '600',
+  },
+  totalSelectedAmount: {
+    fontSize: 18,
+    color: '#875A7B',
+    fontWeight: 'bold',
   },
 });

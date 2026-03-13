@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates id="template" xml:space="preserve">
 
-    <!-- Serial Number Input Box -->
     <t t-name="point_of_sale.EditListInput">
         <div class="input-group mb-3">
             <input
-                type="text" 
+                type="text"
                 placeholder="Serial/Lot Number"
                 t-att-readOnly="!props.customInput"
                 t-att-value="props.item.text"

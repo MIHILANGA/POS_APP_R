@@ -31,4 +31,5 @@ export default class OrderLine extends Model {
   @field('rule_id') ruleId!: number | null;
   @field('rule_description') ruleDescription!: string | null;
   @field('refund_reason') refundReason!: string | null;
+  @field('refunded_orderline_id') refundedOrderlineId!: number | null;
 }

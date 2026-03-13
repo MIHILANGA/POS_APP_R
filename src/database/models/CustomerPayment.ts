@@ -24,6 +24,7 @@ export default class CustomerPayment extends Model {
   @field('check_image') checkImage?: string;
   @field('check_date') checkDate?: string;
   @field('check_no') checkNo?: string;
+  @field('pos_due_order_ids') posDueOrderIds?: string; // JSON string of order IDs
   @field('status') status!: string;
   @field('user_id') userId!: number;
   @field('user_name') userName!: string;

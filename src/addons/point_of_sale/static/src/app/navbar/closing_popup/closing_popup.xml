@@ -5,7 +5,7 @@
         <Dialog contentClass="'close-pos-popup'">
             <t t-set-slot="header">
                 <div class="d-flex flex-grow-1 justify-content-between">
-                    <h4 class="align-middle my-1">Closing Register</h4> 
+                    <h4 class="align-middle my-1">Closing Register</h4>
                     <div class="total-orders fw-bolder align-middle my-1">
                         <t t-esc="props.orders_details.quantity"/> orders:
                         <span class="amount" t-esc="env.utils.formatCurrency(props.orders_details.amount)"/>

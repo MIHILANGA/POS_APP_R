@@ -221,6 +221,7 @@ export class PosOrderService {
           orderRecord.discountPercentage = orderData.discount_percentage || 0;
           orderRecord.discountAmount = orderData.discount_amount || 0;
           orderRecord.subtotalBeforeDiscount = orderData.subtotal_before_discount || 0;
+          orderRecord.refundedOrderId = orderData.refundedOrderId || null; // 🔄 Store refunded order ID
           orderRecord.createdAt = new Date();
           orderRecord.updatedAt = new Date();
         });
@@ -287,6 +288,7 @@ export class PosOrderService {
               line.ruleId = item.ruleId || null;
               line.ruleDescription = item.ruleDescription || null;
               line.refundReason = item.refund_reason || null;
+              line.refundedOrderlineId = item.refunded_orderline_id || null; // 🔄 Store refunded order line ID
             });
 
           orderLines.push(orderLine);

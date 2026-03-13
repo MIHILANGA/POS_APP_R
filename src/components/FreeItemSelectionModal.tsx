@@ -60,90 +60,33 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
     try {
       setLoading(true);
       const productsCollection = database.collections.get('products');
-      
-      let categoryId = null;
-      let categName = '';
-      if (refundedProduct.categ_id) {
-        try {
-          const categData = JSON.parse(refundedProduct.categ_id);
-          categoryId = Array.isArray(categData) ? categData[0] : null;
-          categName = Array.isArray(categData) && categData[1] ? categData[1] : 'Unknown Category';
-        } catch (e) {
-          console.warn('Failed to parse category:', e);
-        }
-      }
 
-      console.log('🔍 Loading products from category:', categoryId, categName);
-      setCategoryName(categName || 'All Products');
+      console.log('🔍 Loading all available products');
+      setCategoryName('All Products');
 
       const allProducts = await productsCollection.query().fetch();
 
-      let categoryProducts: Product[];
+      const availableProducts: Product[] = allProducts
+        .map((p: any) => ({
+          id: p._raw.id,
+          odoo_id: p._raw.odoo_id,
+          name: p._raw.name,
+          display_name: p._raw.display_name || p._raw.name,
+          lst_price: p._raw.lst_price || 0,
+          image_128: p._raw.image_128,
+          tracking: p._raw.tracking || 'none',
+          qty_available: p._raw.qty_available || 0,
+          categ_id: p._raw.categ_id,
+        }))
+        .filter(p => p.odoo_id && p.name && p.qty_available > 0);
 
-      if (!categoryId) {
-        console.warn('⚠️ Refunded product has no category - showing all products');
-        categoryProducts = allProducts
-          .map((p: any) => ({
-            id: p._raw.id,
-            odoo_id: p._raw.odoo_id,
-            name: p._raw.name,
-            display_name: p._raw.display_name || p._raw.name,
-            lst_price: p._raw.lst_price || 0,
-            image_128: p._raw.image_128,
-            tracking: p._raw.tracking || 'none',
-            qty_available: p._raw.qty_available || 0,
-            categ_id: p._raw.categ_id,
-          }))
-          .filter(p => p.odoo_id && p.name && p.qty_available > 0);
-      } else {
-        console.log(`🔍 Filtering products with category ID: ${categoryId}`);
-        categoryProducts = allProducts
-          .filter((p: any) => {
-            if (p._raw.pos_categ_ids) {
-              try {
-                const posCategIds = JSON.parse(p._raw.pos_categ_ids);
-                if (Array.isArray(posCategIds) && posCategIds.includes(categoryId)) {
-                  return true;
-                }
-              } catch (e) {
-                console.warn('Failed to parse pos_categ_ids:', e);
-              }
-            }
-            if (p._raw.categ_id) {
-              try {
-                const categData = JSON.parse(p._raw.categ_id);
-                const pCategId = Array.isArray(categData) ? categData[0] : null;
-                if (pCategId === categoryId) {
-                  return true;
-                }
-              } catch (e) {
-                console.warn('Failed to parse categ_id:', e);
-              }
-            }
-            
-            return false;
-          })
-          .map((p: any) => ({
-            id: p._raw.id,
-            odoo_id: p._raw.odoo_id,
-            name: p._raw.name,
-            display_name: p._raw.display_name || p._raw.name,
-            lst_price: p._raw.lst_price || 0,
-            image_128: p._raw.image_128,
-            tracking: p._raw.tracking || 'none',
-            qty_available: p._raw.qty_available || 0,
-            categ_id: p._raw.categ_id,
-          }))
-          .filter(p => p.odoo_id && p.name && p.qty_available > 0);
-        
-        console.log(`✅ Found ${categoryProducts.length} products in category "${categName}" (ID: ${categoryId})`);
-      }
+      console.log(`✅ Found ${availableProducts.length} available products`);
 
-      setProducts(categoryProducts);
-      setFilteredProducts(categoryProducts);
+      setProducts(availableProducts);
+      setFilteredProducts(availableProducts);
     } catch (error) {
-      console.error('Error loading category products:', error);
-      Alert.alert('Error', 'Failed to load products from category');
+      console.error('Error loading products:', error);
+      Alert.alert('Error', 'Failed to load products');
     } finally {
       setLoading(false);
     }

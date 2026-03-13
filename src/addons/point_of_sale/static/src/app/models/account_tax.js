@@ -1,11 +1,11 @@
-import { registry } from '@web/core/registry';
-import { Base } from './related_models';
+import { registry } from "@web/core/registry";
+import { Base } from "./related_models";
 
 export class AccountTax extends Base {
-    static pythonModel = 'account.tax';
+    static pythonModel = "account.tax";
 
     get sum_repartition_factor() {
-        if (this.amount_type !== 'group') {
+        if (this.amount_type !== "group") {
             const factorSum = this.repartition_line_ids.reduce(
                 (sum, line) => sum + line.factor_percent,
                 0
@@ -18,4 +18,4 @@ export class AccountTax extends Base {
     }
 }
 
-registry.category('pos_available_models').add(AccountTax.pythonModel, AccountTax);
+registry.category("pos_available_models").add(AccountTax.pythonModel, AccountTax);

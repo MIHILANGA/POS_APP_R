@@ -1,5 +1,5 @@
-import { _t } from '@web/core/l10n/translation';
-import { htmlToCanvas } from '@point_of_sale/app/printer/render_service';
+import { _t } from "@web/core/l10n/translation";
+import { htmlToCanvas } from "@point_of_sale/app/printer/render_service";
 /**
  * Implements basic printer functions.
  */
@@ -26,7 +26,7 @@ export class BasePrinter {
         while (this.receiptQueue.length > 0) {
             receipt = this.receiptQueue.shift();
             image = this.processCanvas(
-                await htmlToCanvas(receipt, { addClass: 'pos-receipt-print' })
+                await htmlToCanvas(receipt, { addClass: "pos-receipt-print" })
             );
             try {
                 printResult = await this.sendPrintingJob(image);
@@ -46,11 +46,11 @@ export class BasePrinter {
     }
 
     async sendPrintingJob() {
-        throw new Error('Not implemented');
+        throw new Error("Not implemented");
     }
 
     openCashbox() {
-        throw new Error('Not implemented');
+        throw new Error("Not implemented");
     }
 
     /**
@@ -58,7 +58,7 @@ export class BasePrinter {
      * @param {DOMElement} canvas
      */
     processCanvas(canvas) {
-        return canvas.toDataURL('image/jpeg').replace('data:image/jpeg;base64,', '');
+        return canvas.toDataURL("image/jpeg").replace("data:image/jpeg;base64,", "");
     }
 
     /**
@@ -69,8 +69,8 @@ export class BasePrinter {
         return {
             successful: false,
             message: {
-                title: _t('Connection to IoT Box failed'),
-                body: _t('Please check if the IoT Box is still connected.'),
+                title: _t("Connection to IoT Box failed"),
+                body: _t("Please check if the IoT Box is still connected."),
             },
         };
     }
@@ -83,9 +83,9 @@ export class BasePrinter {
         return {
             successful: false,
             message: {
-                title: _t('Connection to the printer failed'),
+                title: _t("Connection to the printer failed"),
                 body: _t(
-                    'Please check if the printer is still connected. \n' +
+                    "Please check if the printer is still connected. \n" +
                         "Some browsers don't allow HTTP calls from websites to devices in the network (for security reasons). " +
                         "If it is the case, you will need to follow Odoo's documentation for " +
                         "'Self-signed certificate for ePOS printers' and 'Secure connection (HTTPS)' to solve the issue. "

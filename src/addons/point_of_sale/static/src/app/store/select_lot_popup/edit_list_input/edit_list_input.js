@@ -1,7 +1,7 @@
-import { Component, useState, useRef, useEffect } from '@odoo/owl';
+import { Component, useState, useRef, useEffect } from "@odoo/owl";
 
 export class EditListInput extends Component {
-    static template = 'point_of_sale.EditListInput';
+    static template = "point_of_sale.EditListInput";
     static props = {
         item: Object,
         deletable: Boolean,
@@ -22,7 +22,7 @@ export class EditListInput extends Component {
             selectedOptionValue: null,
             hideOptions: false,
         });
-        const optionsDropdownRef = useRef('options-dropdown');
+        const optionsDropdownRef = useRef("options-dropdown");
         useEffect(
             (el) => {
                 this.setupOptionsDropdown(el);
@@ -38,19 +38,19 @@ export class EditListInput extends Component {
         return options.filter((o) => o.includes(this.props.item.text));
     }
     onKeyup(event) {
-        if (event.key === 'Enter') {
+        if (event.key === "Enter") {
             if (this.state.selectedOptionValue) {
                 this.onSelectOption(this.state.selectedOptionValue);
-            } else if (event.target.value.trim() !== '') {
+            } else if (event.target.value.trim() !== "") {
                 this.props.createNewItem();
             }
         }
     }
     onKeydown(event) {
         let optionSelectionRelativeMove = 0;
-        if (event.key === 'ArrowDown') {
+        if (event.key === "ArrowDown") {
             optionSelectionRelativeMove = 1;
-        } else if (event.key === 'ArrowUp') {
+        } else if (event.key === "ArrowUp") {
             optionSelectionRelativeMove = -1;
         }
 
@@ -73,13 +73,13 @@ export class EditListInput extends Component {
                     nextSelectedOptionIndex = 0;
                 }
                 this.state.selectedOptionValue = this.displayedOptions[nextSelectedOptionIndex];
-                const optionsEl = document.querySelectorAll('.options-dropdown .option');
+                const optionsEl = document.querySelectorAll(".options-dropdown .option");
                 if (optionsEl?.length > nextSelectedOptionIndex) {
                     const nextSelectedOptionEl = optionsEl[nextSelectedOptionIndex];
                     if (nextSelectedOptionEl) {
                         nextSelectedOptionEl.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'center',
+                            behavior: "smooth",
+                            block: "center",
                         });
                     }
                 }
@@ -104,9 +104,9 @@ export class EditListInput extends Component {
         }
         const inputRect = inputEl.getBoundingClientRect();
 
-        optionsDropdownEl.style.left = inputRect.left + 'px';
-        optionsDropdownEl.style.top = inputRect.top + inputRect.height + 'px';
-        optionsDropdownEl.style.width = inputRect.width + 'px';
+        optionsDropdownEl.style.left = inputRect.left + "px";
+        optionsDropdownEl.style.top = inputRect.top + inputRect.height + "px";
+        optionsDropdownEl.style.width = inputRect.width + "px";
     }
     resetOptionsDropdown() {
         if (this.state.hideOptions) {

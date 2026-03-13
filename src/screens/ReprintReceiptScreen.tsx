@@ -12,6 +12,7 @@ import {
     TextInput,
     StatusBar,
     Platform,
+    Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackScreenProps } from '@react-navigation/stack';
@@ -21,6 +22,8 @@ import {
     PrintIcon,
     MailIcon,
     ShareIcon,
+    RefundIcon,
+    CloseIcon,
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
 import { NetworkService } from '../services/NetworkService';
@@ -52,6 +55,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [companyData, setCompanyData] = useState<CompanyData | null>(null);
     const [fetchedOrderData, setFetchedOrderData] = useState<any>(null);
     const [orderLines, setOrderLines] = useState<any[]>([]);
+    const [rawOrderLines, setRawOrderLines] = useState<any[]>([]);
     const [paymentLines, setPaymentLines] = useState<any[]>([]);
     const [isOnline, setIsOnline] = useState(false);
     const receiptRef = useRef<View>(null);
@@ -60,6 +64,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [scanningPrinters, setScanningPrinters] = useState(false);
     const [connectingPrinter, setConnectingPrinter] = useState(false);
     const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
+    const [showRefundTypeModal, setShowRefundTypeModal] = useState(false);
     
     const insets = useSafeAreaInsets();
 
@@ -345,6 +350,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     setFetchedOrderData(serverData.order);
 
                     if (serverData.lines && serverData.lines.length > 0) {
+                        // Store raw lines for refund processing
+                        setRawOrderLines(serverData.lines);
+                        
                         lines = await Promise.all(serverData.lines.map(async (line: any) => {
                             let actualLotNumbers: string[] = [];
                             if (line.pack_lot_ids && line.pack_lot_ids.length > 0) {
@@ -406,6 +414,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
                                     tracking: line.tracking || undefined,
                                     pack_lot_ids: JSON.stringify(line.pack_lot_ids || []),
+                                    isFreeItem: (line.price_unit === 0 && line.price_subtotal === 0) || false,
                                 })),
                                 paymentLines: serverData.payments.map((payment: any) => ({
                                     odoo_id: payment.id,
@@ -477,6 +486,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     discount: line.discount,
                                     product_uom: 'Units',
                                     actual_lot_numbers: actualLotNumbers,
+                                    isFreeItem: line.isFreeItem || (line.priceUnit === 0 && (line.priceSubtotalIncl || line.priceSubtotal) === 0) || false,
                                 };
                             });
 
@@ -517,18 +527,23 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                         }).filter((lot: any) => lot);
                                     }
                                     
+                                    const priceUnit = lineData.price_unit || lineData.price || 0;
+                                    const qty = lineData.qty || lineData.quantity || 1;
+                                    const total = (lineData.qty || lineData.quantity || 1) * priceUnit;
+                                    
                                     return {
                                         id: lineData.id || index,
                                         name: lineData.full_product_name || lineData.product_id?.[1] || lineData.name || 'Unknown Product',
-                                        quantity: lineData.qty || lineData.quantity || 1,
-                                        price: lineData.price_unit || lineData.price || 0,
-                                        total: (lineData.qty || lineData.quantity || 1) * (lineData.price_unit || lineData.price || 0),
+                                        quantity: qty,
+                                        price: priceUnit,
+                                        total: total,
                                         lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : (lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0 ? `${lineData.pack_lot_ids.length} lot(s)` : null),
                                         has_lot: !!(lineData.pack_lot_ids && lineData.pack_lot_ids.length > 0),
                                         discount: lineData.discount || 0,
                                         product_uom: 'Units',
                                         pack_lot_ids: lineData.pack_lot_ids || [],
                                         actual_lot_numbers: actualLotNumbers,
+                                        isFreeItem: (priceUnit === 0 && total === 0) || false,
                                     };
                                 } else {
                                     let actualLotNumbers = [];
@@ -543,18 +558,23 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                         }).filter((lot: any) => lot);
                                     }
                                     
+                                    const priceUnit = line.price_unit || line.price || 0;
+                                    const qty = line.quantity || line.qty || 1;
+                                    const total = qty * priceUnit;
+                                    
                                     return {
                                         id: line.id || index,
                                         name: line.full_product_name || line.name || line.product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
-                                        quantity: line.quantity || line.qty || 1,
-                                        price: line.price_unit || line.price || 0,
-                                        total: (line.quantity || line.qty || 1) * (line.price_unit || line.price || 0),
+                                        quantity: qty,
+                                        price: priceUnit,
+                                        total: total,
                                         lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : (line.pack_lot_ids && line.pack_lot_ids.length > 0 ? `${line.pack_lot_ids.length} lot(s)` : null),
                                         has_lot: !!(line.pack_lot_ids && line.pack_lot_ids.length > 0),
                                         discount: line.discount || 0,
                                         product_uom: 'Units',
                                         pack_lot_ids: line.pack_lot_ids || [],
                                         actual_lot_numbers: actualLotNumbers,
+                                        isFreeItem: (priceUnit === 0 && total === 0) || false,
                                     };
                                 }
                             });
@@ -780,20 +800,16 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 ? order.partner_id[1]
                 : undefined;
             
-            const todayOutstanding = paymentLines
-                .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
-                .reduce((sum, payment) => sum + payment.amount, 0);
-            
             const receiptData = {
                 companyName: companyData?.name || 'Malindu Dairy (Pvt) Ltd',
                 companyAddress: companyData?.address 
-                    ? (Array.isArray(companyData.address) ? companyData.address.join(', ') : companyData.address)
+                    ? (Array.isArray(companyData.address) ? companyData.address.filter(line => line && line.trim()).join(', ') : companyData.address)
                     : undefined,
                 companyPhone: companyData?.phone || undefined,
                 companyEmail: companyData?.email || undefined,
                 companyWebsite: companyData?.website || undefined,
                 orderNumber: order.pos_reference || order.name || 'N/A',
-                orderDate: order.date_order,
+                orderDate: order.date_order ? formatSriLankanDateTime(order.date_order) : 'N/A',
                 cashierName: fetchedOrderData && Array.isArray(fetchedOrderData.create_uid)
                     ? fetchedOrderData.create_uid[1]
                     : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown'),
@@ -822,7 +838,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 billDiscount: 0,
                 billDiscountPercentage: 0,
                 total: order.amount_total,
-                todayOutstanding: todayOutstanding > 0 ? todayOutstanding : undefined,
+                todayOutstanding: undefined,
                 previousOutstanding: undefined,
                 payments: paymentLines.map(payment => ({
                     methodName: payment.methodName,
@@ -839,6 +855,74 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             Alert.alert('Print Error', 'Failed to print receipt via Bluetooth. Please try again.');
         } finally {
             setPrinting(false);
+        }
+    };
+
+    // Handle refund navigation
+    const handleRefund = async () => {
+        try {
+            if (rawOrderLines.length === 0) {
+                Alert.alert('No Order Lines', 'This order has no items to refund.');
+                return;
+            }
+            
+            // Show refund type selection modal
+            setShowRefundTypeModal(true);
+        } catch (error) {
+            console.error('Error opening refund type selection:', error);
+            Alert.alert('Error', 'Failed to open refund selection');
+        }
+    };
+
+    const handleRefundTypeSelection = (refundType: 'cash' | 'item') => {
+        try {
+            setShowRefundTypeModal(false);
+            
+            // Transform order lines to the format expected by RefundProductModal
+            const transformedOrderLines = rawOrderLines.map((line: any) => {
+                const productId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
+                const productName = Array.isArray(line.product_id) ? line.product_id[1] : line.full_product_name;
+                
+                return {
+                    odoo_id: line.id,
+                    product_id: productId,
+                    product_name: productName || line.full_product_name || 'Unknown Product',
+                    qty: line.qty || 0,
+                    price_unit: line.price_unit || 0,
+                    price_subtotal: line.price_subtotal || 0,
+                    discount: line.discount || 0,
+                };
+            });
+            
+            // Prepare order with transformed order lines
+            const orderForRefund = {
+                ...order,
+                id: order.id,
+                odooId: order.id,
+                posReference: order.pos_reference || order.name,
+                partner_id: order.partner_id,
+                partnerId: Array.isArray(order.partner_id) ? order.partner_id[0] : order.partner_id,
+                orderLines: transformedOrderLines,
+            };
+            
+            console.log('🔄 Navigating to refund with order:', {
+                orderId: order.id,
+                posRef: order.pos_reference,
+                refundType: refundType,
+                orderLinesCount: transformedOrderLines.length,
+            });
+            
+            // Navigate to OrderLineScreen with the order for refund
+            navigation.navigate('OrderLine', {
+                orderItems: [],
+                totalAmount: 0,
+                cashierName: order.user_id?.[1] || order.create_uid?.[1] || 'Cashier',
+                refundOrder: orderForRefund,
+                refundType: refundType,
+            });
+        } catch (error) {
+            console.error('Error navigating to refund:', error);
+            Alert.alert('Error', 'Failed to open refund screen');
         }
     };
 
@@ -864,7 +948,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
     const generateReceiptHTML = () => {
         const items = orderLines.map(item => `
-            <div style="margin-bottom: 12px;">
+            <div style="margin-bottom: 4px;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                     <span style="font-weight: 500; flex: 1;">${item.name}</span>
                     <span style="font-weight: bold;">${formatCurrency(item.total)}</span>
@@ -892,25 +976,25 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             font-family: Arial, sans-serif;
                             max-width: 280px;
                             margin: 0 auto;
-                            padding: 16px;
+                            padding: 8px 16px 8px 28px;
                             font-size: 12px;
-                            line-height: 1.3;
+                            line-height: 1.1;
                         }
                         .receipt-header {
                             text-align: center;
-                            margin-bottom: 12px;
+                            margin-bottom: 6px;
                         }
                         .company-logo {
                             width: 50px;
                             height: 50px;
-                            margin: 0 auto 4px auto;
+                            margin: 0 auto 2px auto;
                             border-radius: 4px;
                             object-fit: contain;
                         }
                         .company-name {
                             font-size: 16px;
                             font-weight: bold;
-                            margin-bottom: 4px;
+                            margin-bottom: 2px;
                         }
                         .address-line {
                             font-size: 10px;
@@ -925,7 +1009,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .divider {
                             border-top: 1px solid #ddd;
-                            margin: 12px 0;
+                            margin: 6px 0;
                         }
                         .info-row {
                             display: flex;
@@ -934,7 +1018,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .order-details {
                             text-align: center;
-                            margin: 16px 0;
+                            margin: 6px 0;
                         }
                         .order-ref {
                             font-size: 16px;
@@ -947,7 +1031,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .total-section {
                             text-align: right;
-                            margin: 16px 0;
+                            margin: 6px 0;
                         }
                         .total-row {
                             display: flex;
@@ -965,18 +1049,18 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .double-divider {
                             border-top: 1px solid #ddd;
-                            margin: 16px 0 2px 0;
+                            margin: 6px 0 2px 0;
                         }
                         .payment-section {
-                            margin: 16px 0;
+                            margin: 6px 0;
                         }
                         .payment-title {
                             font-weight: bold;
-                            margin-bottom: 8px;
+                            margin-bottom: 4px;
                         }
                         .footer {
                             text-align: center;
-                            margin-top: 20px;
+                            margin-top: 8px;
                         }
                         .footer-text {
                             font-size: 11px;
@@ -985,7 +1069,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .center-divider {
                             text-align: center;
-                            margin-top: 30px;
+                            margin-top: 8px;
                         }
                         .sub-divider {
                             display: inline-block;
@@ -1039,7 +1123,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <div class="divider"></div>
 
                     <!-- Items -->
-                    <div style="margin: 16px 0;">
+                    <div style="margin: 6px 0;">
                         ${items}
                     </div>
 
@@ -1256,17 +1340,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         />
                     </TouchableOpacity>
                     <TouchableOpacity
-                        style={styles.actionButton}
-                        onPress={handleShare}
-                    >
-                        <ShareIcon width={20} height={20} color="#875A7B" />
-                    </TouchableOpacity>
-                    <TouchableOpacity
                         style={[styles.actionButton, printing && styles.disabledButton]}
                         onPress={handlePrint}
                         disabled={printing}
                     >
                         <PrintIcon width={20} height={20} color={printing ? '#ccc' : '#875A7B'} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={handleShare}
+                    >
+                        <ShareIcon width={20} height={20} color="#875A7B" />
                     </TouchableOpacity>
                 </View>
             </View>
@@ -1580,10 +1664,56 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 >
                     <PrintIcon width={24} height={24} color="#fff" />
                     <Text style={styles.actionButtonText}>
-                        {printerStatus.isConnected ? '🖨️ Bluetooth' : '⚙️ Bluetooth'}
+                        {printerStatus.isConnected ? 'Bluetooth' : 'Bluetooth'}
                     </Text>
                 </TouchableOpacity>
+                
+
             </View>
+
+            {/* Refund Type Selection Modal */}
+            <Modal
+                visible={showRefundTypeModal}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setShowRefundTypeModal(false)}
+            >
+                <View style={styles.refundModalOverlay}>
+                    <View style={styles.refundModalContainer}>
+                        <View style={styles.refundModalHeader}>
+                            <Text style={styles.refundModalTitle}>Select Refund Type</Text>
+                            <TouchableOpacity
+                                onPress={() => setShowRefundTypeModal(false)}
+                                style={styles.refundModalCloseButton}
+                            >
+                                <CloseIcon width={24} height={24} color="#666" />
+                            </TouchableOpacity>
+                        </View>
+                        
+                        <View style={styles.refundModalContent}>
+                            <TouchableOpacity
+                                style={styles.refundTypeButton}
+                                onPress={() => handleRefundTypeSelection('cash')}
+                            >
+                                <Text style={styles.refundTypeButtonText}>💰 Cash Refund</Text>
+                                <Text style={styles.refundTypeButtonDescription}>
+                                    Return money to customer
+                                </Text>
+                            </TouchableOpacity>
+                            
+                            <TouchableOpacity
+                                style={styles.refundTypeButton}
+                                onPress={() => handleRefundTypeSelection('item')}
+                            >
+                                <Text style={styles.refundTypeButtonText}>🔄 Item Refund</Text>
+                                <Text style={styles.refundTypeButtonDescription}>
+                                    Exchange for other items
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -1909,6 +2039,15 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         borderRadius: 8,
     },
+    refundButton: {
+        flex: 1,
+        backgroundColor: '#dc3545',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 16,
+        borderRadius: 8,
+    },
     actionButtonText: {
         color: '#fff',
         fontSize: 16,
@@ -2136,6 +2275,55 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: '#1565c0',
         lineHeight: 20,
+    },
+    refundModalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    refundModalContainer: {
+        backgroundColor: '#fff',
+        borderRadius: 12,
+        width: '85%',
+        maxWidth: 400,
+        overflow: 'hidden',
+    },
+    refundModalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 20,
+        backgroundColor: '#875A7B',
+    },
+    refundModalTitle: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#fff',
+    },
+    refundModalCloseButton: {
+        padding: 4,
+    },
+    refundModalContent: {
+        padding: 20,
+        gap: 12,
+    },
+    refundTypeButton: {
+        padding: 20,
+        backgroundColor: '#f8f9fa',
+        borderRadius: 8,
+        borderWidth: 2,
+        borderColor: '#dee2e6',
+    },
+    refundTypeButtonText: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#212529',
+        marginBottom: 4,
+    },
+    refundTypeButtonDescription: {
+        fontSize: 14,
+        color: '#6c757d',
     },
 });
 

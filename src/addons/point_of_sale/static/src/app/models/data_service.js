@@ -1,22 +1,22 @@
-import { Reactive, effect } from '@web/core/utils/reactive';
-import { createRelatedModels } from '@point_of_sale/app/models/related_models';
-import { registry } from '@web/core/registry';
-import { Mutex } from '@web/core/utils/concurrency';
-import { markRaw } from '@odoo/owl';
-import { batched } from '@web/core/utils/timing';
-import IndexedDB from './utils/indexed_db';
-import { DataServiceOptions } from './data_service_options';
-import { getOnNotified, uuidv4 } from '@point_of_sale/utils';
-import { browser } from '@web/core/browser/browser';
-import { ConnectionLostError, RPCError } from '@web/core/network/rpc';
-import { _t } from '@web/core/l10n/translation';
+import { Reactive, effect } from "@web/core/utils/reactive";
+import { createRelatedModels } from "@point_of_sale/app/models/related_models";
+import { registry } from "@web/core/registry";
+import { Mutex } from "@web/core/utils/concurrency";
+import { markRaw } from "@odoo/owl";
+import { batched } from "@web/core/utils/timing";
+import IndexedDB from "./utils/indexed_db";
+import { DataServiceOptions } from "./data_service_options";
+import { getOnNotified, uuidv4 } from "@point_of_sale/utils";
+import { browser } from "@web/core/browser/browser";
+import { ConnectionLostError, RPCError } from "@web/core/network/rpc";
+import { _t } from "@web/core/l10n/translation";
 
 const { DateTime } = luxon;
 const INDEXED_DB_VERSION = 1;
 
 export class PosData extends Reactive {
     static modelToLoad = []; // When empty all models are loaded
-    static serviceDependencies = ['orm', 'bus_service'];
+    static serviceDependencies = ["orm", "bus_service"];
 
     constructor() {
         super();
@@ -52,7 +52,7 @@ export class PosData extends Reactive {
             [this.records]
         );
 
-        browser.addEventListener('online', () => {
+        browser.addEventListener("online", () => {
             if (this.network.offline) {
                 this.network.offline = false;
                 this.network.warningTriggered = false; // Avoid the display of the offline popup multiple times
@@ -61,11 +61,11 @@ export class PosData extends Reactive {
             this.syncData();
         });
 
-        browser.addEventListener('offline', () => {
+        browser.addEventListener("offline", () => {
             this.network.offline = true;
         });
 
-        this.bus.addEventListener('connect', this.reconnectWebSocket.bind(this));
+        this.bus.addEventListener("connect", this.reconnectWebSocket.bind(this));
     }
 
     intializeWebsocket() {
@@ -81,7 +81,7 @@ export class PosData extends Reactive {
             const channel = channels.pop();
             this.connectWebSocket(channel.channel, channel.method);
 
-            console.warn('Reconnecting to channel', channel.channel);
+            console.warn("Reconnecting to channel", channel.channel);
         }
     }
 
@@ -138,7 +138,7 @@ export class PosData extends Reactive {
         // This methods will add uiState to the serialized object
         const dataFormatter = (record) => {
             const serializedData = record.serialize();
-            const uiState = typeof record.uiState === 'object' ? record.serializeState() : '{}';
+            const uiState = typeof record.uiState === "object" ? record.serializeState() : "{}";
             return { ...serializedData, JSONuiState: JSON.stringify(uiState), id: record.id };
         };
 
@@ -203,9 +203,9 @@ export class PosData extends Reactive {
             }
         }
 
-        if (data['product.product']) {
-            data['product.product'] = data['product.product'].filter(
-                (p) => !this.models['product.product'].get(p.id)
+        if (data["product.product"]) {
+            data["product.product"] = data["product.product"].filter(
+                (p) => !this.models["product.product"].get(p.id)
             );
         }
 
@@ -233,12 +233,12 @@ export class PosData extends Reactive {
 
     async loadInitialData() {
         try {
-            return await this.orm.call('pos.session', 'load_data', [
+            return await this.orm.call("pos.session", "load_data", [
                 odoo.pos_session_id,
                 PosData.modelToLoad,
             ]);
         } catch (error) {
-            let message = _t('An error occurred while loading the Point of Sale: \n');
+            let message = _t("An error occurred while loading the Point of Sale: \n");
             if (error instanceof RPCError) {
                 message += error.data.message;
             } else {
@@ -259,7 +259,7 @@ export class PosData extends Reactive {
             data[model] = values.data;
         }
 
-        for (const posModel of registry.category('pos_available_models').getAll()) {
+        for (const posModel of registry.category("pos_available_models").getAll()) {
             const pythonModel = posModel.pythonModel;
             const extraFields = posModel.extraFields || {};
 
@@ -282,17 +282,29 @@ export class PosData extends Reactive {
         this.relations = relations;
         this.models = models;
 
-        const order = data['pos.order'] || [];
-        const orderlines = data['pos.order.line'] || [];
+        const order = data["pos.order"] || [];
+        const orderlines = data["pos.order.line"] || [];
 
-        delete data['pos.order'];
-        delete data['pos.order.line'];
+        delete data["pos.order"];
+        delete data["pos.order.line"];
 
         this.models.loadData(data, this.modelToLoad);
-        this.models.loadData({ 'pos.order': order, 'pos.order.line': orderlines });
+        this.models.loadData({ "pos.order": order, "pos.order.line": orderlines });
         const dbData = await this.loadIndexedDBData();
-        this.loadedIndexedDBProducts = dbData ? dbData['product.product'] : [];
+        this.loadedIndexedDBProducts = dbData ? dbData["product.product"] : [];
+        this.sanitizeData();
         this.network.loading = false;
+    }
+
+    sanitizeData() {
+        const order_to_delete = this.models["pos.order"].filter((order) =>
+            order.lines.some((line) => line.is_reward_line && !line.coupon_id)
+        );
+        for (const order of order_to_delete) {
+            for (let i = order.lines.length - 1; i >= 0; i--) {
+                order.lines[i].delete();
+            }
+        }
     }
 
     async execute({
@@ -306,7 +318,7 @@ export class PosData extends Reactive {
         kwargs = {},
         fields = [],
         options = [],
-        uuid = '',
+        uuid = "",
     }) {
         this.network.loading = true;
 
@@ -323,29 +335,29 @@ export class PosData extends Reactive {
 
             if (
                 this.fields[model] &&
-                fields.sort().join(',') !== this.fields[model].sort().join(',')
+                fields.sort().join(",") !== this.fields[model].sort().join(",")
             ) {
                 limitedFields = true;
             }
 
             switch (type) {
-                case 'write':
+                case "write":
                     result = await this.orm.write(model, ids, values);
                     break;
-                case 'delete':
+                case "delete":
                     result = await this.orm.unlink(model, ids);
                     break;
-                case 'call':
+                case "call":
                     result = await this.orm.call(model, method, args, kwargs);
                     break;
-                case 'read':
+                case "read":
                     queue = false;
                     result = await this.orm.read(model, ids, fields, {
                         ...options,
                         load: false,
                     });
                     break;
-                case 'search_read':
+                case "search_read":
                     queue = false;
                     result = await this.orm.searchRead(model, args, fields, {
                         ...options,
@@ -353,7 +365,7 @@ export class PosData extends Reactive {
                     });
             }
 
-            if (type === 'create') {
+            if (type === "create") {
                 const response = await this.orm.create(model, values);
                 values[0].id = response[0];
                 result = values;
@@ -361,7 +373,7 @@ export class PosData extends Reactive {
 
             const nonExistentRecords = [];
             if (limitedFields) {
-                const X2MANY_TYPES = new Set(['many2many', 'one2many']);
+                const X2MANY_TYPES = new Set(["many2many", "one2many"]);
 
                 for (const record of result) {
                     const localRecord = this.models[model].get(record.id);
@@ -372,7 +384,7 @@ export class PosData extends Reactive {
                             const fieldsParams = this.relations[model][field];
 
                             if (!fieldsParams) {
-                                console.info('Warning, attempt to load a non-existent field.');
+                                console.info("Warning, attempt to load a non-existent field.");
                                 continue;
                             }
 
@@ -380,13 +392,13 @@ export class PosData extends Reactive {
                                 formattedForUpdate[field] = value
                                     .filter((id) => this.models[fieldsParams.relation].get(id))
                                     .map((id) => [
-                                        'link',
+                                        "link",
                                         this.models[fieldsParams.relation].get(id),
                                     ]);
-                            } else if (fieldsParams.type === 'many2one') {
+                            } else if (fieldsParams.type === "many2one") {
                                 if (this.models[fieldsParams.relation].get(value)) {
                                     formattedForUpdate[field] = [
-                                        'link',
+                                        "link",
                                         this.models[fieldsParams.relation].get(value),
                                     ];
                                 }
@@ -402,7 +414,7 @@ export class PosData extends Reactive {
 
                 if (nonExistentRecords.length) {
                     console.warn(
-                        'Warning, attempt to load a non-existent record with limited fields.'
+                        "Warning, attempt to load a non-existent record with limited fields."
                     );
                     result = nonExistentRecords;
                 }
@@ -429,7 +441,7 @@ export class PosData extends Reactive {
             if (
                 queue &&
                 !uuids.includes(uuid) &&
-                method !== 'sync_from_ui' &&
+                method !== "sync_from_ui" &&
                 error instanceof ConnectionLostError
             ) {
                 this.network.unsyncData.push({
@@ -483,7 +495,7 @@ export class PosData extends Reactive {
 
                 const values = records.map((record) => record[rel.name]).flat();
                 const missing = values.filter((value) => {
-                    if (!value || typeof value !== 'number' || idsMap[rel.relation]?.has(value)) {
+                    if (!value || typeof value !== "number" || idsMap[rel.relation]?.has(value)) {
                         return false;
                     }
 
@@ -583,7 +595,7 @@ export class PosData extends Reactive {
 
     async searchRead(model, domain = [], fields = [], options = {}, queue = false) {
         return await this.execute({
-            type: 'search_read',
+            type: "search_read",
             model,
             args: domain,
             fields,
@@ -593,42 +605,42 @@ export class PosData extends Reactive {
     }
 
     async read(model, ids, fields = [], options = [], queue = false) {
-        return await this.execute({ type: 'read', model, ids, fields, options, queue });
+        return await this.execute({ type: "read", model, ids, fields, options, queue });
     }
 
     async call(model, method, args = [], kwargs = {}, queue = false) {
-        return await this.execute({ type: 'call', model, method, args, kwargs, queue });
+        return await this.execute({ type: "call", model, method, args, kwargs, queue });
     }
 
     // In a silent call we ignore the error and return false instead
     async silentCall(model, method, args = [], kwargs = {}, queue = false) {
         try {
-            return await this.execute({ type: 'call', model, method, args, kwargs, queue });
+            return await this.execute({ type: "call", model, method, args, kwargs, queue });
         } catch (e) {
-            console.warn('Silent call failed:', e);
+            console.warn("Silent call failed:", e);
             return false;
         }
     }
 
     async callRelated(model, method, args = [], kwargs = {}, queue = true) {
-        const data = await this.execute({ type: 'call', model, method, args, kwargs, queue });
+        const data = await this.execute({ type: "call", model, method, args, kwargs, queue });
         this.deviceSync.dispatch(data);
         const results = this.models.loadData(data, [], true);
         return results;
     }
 
     async create(model, values, queue = true) {
-        return await this.execute({ type: 'create', model, values, queue });
+        return await this.execute({ type: "create", model, values, queue });
     }
 
     async ormWrite(model, ids, values, queue = true) {
-        const result = await this.execute({ type: 'write', model, ids, values, queue });
+        const result = await this.execute({ type: "write", model, ids, values, queue });
         this.deviceSync.dispatch({ [model]: ids.map((id) => ({ id })) });
         return result;
     }
 
     async ormDelete(model, ids, queue = true) {
-        return await this.execute({ type: 'delete', model, ids, queue });
+        return await this.execute({ type: "delete", model, ids, queue });
     }
 
     localDeleteCascade(record, removeFromServer = false) {
@@ -666,4 +678,4 @@ export const PosDataService = {
     },
 };
 
-registry.category('services').add('pos_data', PosDataService);
+registry.category("services").add("pos_data", PosDataService);

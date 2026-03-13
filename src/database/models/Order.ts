@@ -41,6 +41,7 @@ export default class Order extends Model {
   @field('discount_percentage') discountPercentage!: number;
   @field('discount_amount') discountAmount!: number;
   @field('subtotal_before_discount') subtotalBeforeDiscount!: number;
+  @field('refunded_order_id') refundedOrderId!: number | null;
 
   @json('order_lines', value => value) orderLines!: any[];
   @json('payment_lines', value => value) paymentLines!: any[];

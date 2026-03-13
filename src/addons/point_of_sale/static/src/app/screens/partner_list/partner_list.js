@@ -1,16 +1,16 @@
-import { _t } from '@web/core/l10n/translation';
-import { useService } from '@web/core/utils/hooks';
-import { Dialog } from '@web/core/dialog/dialog';
-import { PartnerLine } from '@point_of_sale/app/screens/partner_list/partner_line/partner_line';
-import { usePos } from '@point_of_sale/app/store/pos_hook';
-import { Input } from '@point_of_sale/app/generic_components/inputs/input/input';
-import { Component, useState } from '@odoo/owl';
-import { useHotkey } from '@web/core/hotkeys/hotkey_hook';
-import { unaccent } from '@web/core/utils/strings';
+import { _t } from "@web/core/l10n/translation";
+import { useService } from "@web/core/utils/hooks";
+import { Dialog } from "@web/core/dialog/dialog";
+import { PartnerLine } from "@point_of_sale/app/screens/partner_list/partner_line/partner_line";
+import { usePos } from "@point_of_sale/app/store/pos_hook";
+import { Input } from "@point_of_sale/app/generic_components/inputs/input/input";
+import { Component, useState } from "@odoo/owl";
+import { useHotkey } from "@web/core/hotkeys/hotkey_hook";
+import { unaccent } from "@web/core/utils/strings";
 
 export class PartnerList extends Component {
     static components = { PartnerLine, Dialog, Input };
-    static template = 'point_of_sale.PartnerList';
+    static template = "point_of_sale.PartnerList";
     static props = {
         partner: {
             optional: true,
@@ -22,16 +22,16 @@ export class PartnerList extends Component {
 
     setup() {
         this.pos = usePos();
-        this.ui = useState(useService('ui'));
-        this.notification = useService('notification');
-        this.dialog = useService('dialog');
+        this.ui = useState(useService("ui"));
+        this.notification = useService("notification");
+        this.dialog = useService("dialog");
 
         this.state = useState({
             query: null,
-            previousQuery: '',
+            previousQuery: "",
             currentOffset: 0,
         });
-        useHotkey('enter', () => this.onEnter());
+        useHotkey("enter", () => this.onEnter());
     }
     async editPartner(p = false) {
         const partner = await this.pos.editPartner(p);
@@ -61,12 +61,12 @@ export class PartnerList extends Component {
             .some((order) => order.partner?.id === partner.id);
         const stateOverride = {
             search: {
-                fieldName: 'PARTNER',
+                fieldName: "PARTNER",
                 searchTerm: partner.name,
             },
-            filter: partnerHasActiveOrders ? '' : 'SYNCED',
+            filter: partnerHasActiveOrders ? "" : "SYNCED",
         };
-        this.pos.showScreen('TicketScreen', { stateOverride });
+        this.pos.showScreen("TicketScreen", { stateOverride });
     }
 
     confirm() {
@@ -74,17 +74,19 @@ export class PartnerList extends Component {
         this.pos.closeTempScreen();
     }
     getPartners() {
-        const searchWord = unaccent((this.state.query || '').trim(), false).toLowerCase();
-        const partners = this.pos.models['res.partner'].getAll();
+        const searchWord = unaccent((this.state.query || "").trim(), false).toLowerCase();
+        const partners = this.pos.models["res.partner"].getAll();
         const exactMatches = partners.filter((partner) => partner.exactMatch(searchWord));
 
         if (exactMatches.length > 0) {
             return exactMatches;
         }
+        const numberString = searchWord.replace(/[+\s()-]/g, "");
+        const isSearchWordNumber = /^[0-9]+$/.test(numberString);
 
         const availablePartners = searchWord
             ? partners.filter((p) =>
-                  unaccent(p.searchString, false).toLowerCase().includes(searchWord)
+                  unaccent(p.searchString).includes(isSearchWordNumber ? numberString : searchWord)
               )
             : partners
                   .slice(0, 1000)
@@ -93,7 +95,7 @@ export class PartnerList extends Component {
                           ? -1
                           : this.props.partner?.id === b.id
                           ? 1
-                          : (a.name || '').localeCompare(b.name || '')
+                          : (a.name || "").localeCompare(b.name || "")
                   );
 
         return availablePartners;
@@ -124,25 +126,25 @@ export class PartnerList extends Component {
         const limit = 30;
         if (this.state.query) {
             const search_fields = [
-                'name',
-                'parent_name',
+                "name",
+                "parent_name",
                 ...this.getPhoneSearchTerms(),
-                'email',
-                'barcode',
-                'street',
-                'zip',
-                'city',
-                'state_id',
-                'country_id',
-                'vat',
+                "email",
+                "barcode",
+                "street",
+                "zip",
+                "city",
+                "state_id",
+                "country_id",
+                "vat",
             ];
             domain = [
-                ...Array(search_fields.length - 1).fill('|'),
-                ...search_fields.map((field) => [field, 'ilike', this.state.query + '%']),
+                ...Array(search_fields.length - 1).fill("|"),
+                ...search_fields.map((field) => [field, "ilike", this.state.query + "%"]),
             ];
         }
 
-        const result = await this.pos.data.searchRead('res.partner', domain, [], {
+        const result = await this.pos.data.searchRead("res.partner", domain, [], {
             limit: limit,
             offset: this.state.currentOffset,
         });
@@ -151,6 +153,6 @@ export class PartnerList extends Component {
     }
 
     getPhoneSearchTerms() {
-        return ['phone', 'mobile'];
+        return ["phone", "mobile"];
     }
 }

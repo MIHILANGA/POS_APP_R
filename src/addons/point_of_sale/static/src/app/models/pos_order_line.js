@@ -1,15 +1,15 @@
-import { registry } from '@web/core/registry';
-import { constructFullProductName, uuidv4 } from '@point_of_sale/utils';
-import { Base } from './related_models';
-import { parseFloat } from '@web/views/fields/parsers';
-import { formatFloat, roundDecimals, roundPrecision, floatIsZero } from '@web/core/utils/numbers';
-import { roundCurrency, formatCurrency } from './utils/currency';
-import { _t } from '@web/core/l10n/translation';
-import { getTaxesAfterFiscalPosition } from '@point_of_sale/app/models/utils/tax_utils';
-import { accountTaxHelpers } from '@account/helpers/account_tax';
+import { registry } from "@web/core/registry";
+import { constructFullProductName, uuidv4 } from "@point_of_sale/utils";
+import { Base } from "./related_models";
+import { parseFloat } from "@web/views/fields/parsers";
+import { formatFloat, roundDecimals, roundPrecision, floatIsZero } from "@web/core/utils/numbers";
+import { roundCurrency, formatCurrency } from "./utils/currency";
+import { _t } from "@web/core/l10n/translation";
+import { getTaxesAfterFiscalPosition } from "@point_of_sale/app/models/utils/tax_utils";
+import { accountTaxHelpers } from "@account/helpers/account_tax";
 
 export class PosOrderline extends Base {
-    static pythonModel = 'pos.order.line';
+    static pythonModel = "pos.order.line";
 
     setup(vals) {
         super.setup(vals);
@@ -20,7 +20,7 @@ export class PosOrderline extends Base {
         this.uuid = vals.uuid ? vals.uuid : uuidv4();
         this.skip_change = vals.skip_change || false;
         this.set_full_product_name();
-        //this.barcode = this.get_barcodes();
+
         // Data that are not saved in the backend
         this.uiState = {
             hasChange: true,
@@ -32,10 +32,6 @@ export class PosOrderline extends Base {
         this.full_product_name = constructFullProductName(this);
     }
 
-    // get_barcodes(){
-    //     this.barcode = this.product_id.barcode;
-    // }
-
     setOptions(options) {
         if (options.uiState) {
             this.uiState = { ...this.uiState, ...options.uiState };
@@ -43,15 +39,15 @@ export class PosOrderline extends Base {
 
         if (options.code) {
             const code = options.code;
-            const blockMerge = ['weight', 'quantity', 'discount'];
+            const blockMerge = ["weight", "quantity", "discount"];
             const product_packaging_by_barcode =
-                this.models['product.packaging'].getAllBy('barcode');
+                this.models["product.packaging"].getAllBy("barcode");
 
             if (blockMerge.includes(code.type)) {
                 this.set_quantity(code.value);
-            } else if (code.type === 'price') {
+            } else if (code.type === "price") {
                 this.set_unit_price(code.value);
-                this.price_type = 'manual';
+                this.price_type = "manual";
             }
 
             if (product_packaging_by_barcode[code.code]) {
@@ -67,13 +63,13 @@ export class PosOrderline extends Base {
     }
 
     get quantityStr() {
-        let qtyStr = '';
+        let qtyStr = "";
         const unit = this.product_id.uom_id;
 
         if (unit) {
             if (unit.rounding) {
-                const decimals = this.models['decimal.precision'].find(
-                    (dp) => dp.name === 'Product Unit of Measure'
+                const decimals = this.models["decimal.precision"].find(
+                    (dp) => dp.name === "Product Unit of Measure"
                 ).digits;
                 qtyStr = formatFloat(this.qty, {
                     digits: [69, decimals],
@@ -82,22 +78,22 @@ export class PosOrderline extends Base {
                 qtyStr = this.qty.toFixed(0);
             }
         } else {
-            qtyStr = '' + this.qty;
+            qtyStr = "" + this.qty;
         }
 
         return qtyStr;
     }
 
     get company() {
-        return this.models['res.company'].getFirst();
+        return this.models["res.company"].getFirst();
     }
 
     get config() {
-        return this.models['pos.config'].getFirst();
+        return this.models["pos.config"].getFirst();
     }
 
     get session() {
-        return this.models['pos.session'].getFirst();
+        return this.models["pos.session"].getFirst();
     }
 
     get currency() {
@@ -105,7 +101,7 @@ export class PosOrderline extends Base {
     }
 
     get pickingType() {
-        return this.models['stock.picking.type'].getFirst();
+        return this.models["stock.picking.type"].getFirst();
     }
 
     // To be overrided
@@ -125,7 +121,7 @@ export class PosOrderline extends Base {
             }))
             .concat(
                 Array.from(Array(nExtraLines)).map((_) => ({
-                    text: '',
+                    text: "",
                 }))
             );
         return isAllowOnlyOneLot ? [tempLines[0]] : tempLines;
@@ -161,7 +157,7 @@ export class PosOrderline extends Base {
         }
 
         for (const newLotLine of newPackLotLines) {
-            this.models['pos.pack.operation.lot'].create({
+            this.models["pos.pack.operation.lot"].create({
                 lot_name: newLotLine.lot_name,
                 pos_order_line_id: this,
             });
@@ -176,18 +172,18 @@ export class PosOrderline extends Base {
 
     // FIXME related models update stuff
     set_product_lot(product) {
-        this.has_product_lot = product.tracking !== 'none';
+        this.has_product_lot = product.tracking !== "none";
         this.pack_lot_ids = this.has_product_lot && [];
         this.setDirty();
     }
 
     set_discount(discount) {
         const parsed_discount =
-            typeof discount === 'number'
+            typeof discount === "number"
                 ? discount
                 : isNaN(parseFloat(discount))
                 ? 0
-                : parseFloat('' + discount);
+                : parseFloat("" + discount);
 
         const disc = Math.min(Math.max(parsed_discount || 0, 0), 100);
         this.discount = disc;
@@ -211,9 +207,9 @@ export class PosOrderline extends Base {
     set_quantity(quantity, keep_price) {
         this.order_id.assert_editable();
         const quant =
-            typeof quantity === 'number' ? quantity : parseFloat('' + (quantity ? quantity : 0));
+            typeof quantity === "number" ? quantity : parseFloat("" + (quantity ? quantity : 0));
 
-        const allLineToRefundUuids = this.models['pos.order'].reduce((acc, order) => {
+        const allLineToRefundUuids = this.models["pos.order"].reduce((acc, order) => {
             Object.assign(acc, order.uiState.lineToRefund);
             return acc;
         }, {});
@@ -223,9 +219,9 @@ export class PosOrderline extends Base {
             const maxQtyToRefund = refundDetails.line.qty - refundDetails.line.refunded_qty;
             if (quant > 0) {
                 return {
-                    title: _t('Positive quantity not allowed'),
+                    title: _t("Positive quantity not allowed"),
                     body: _t(
-                        'Only a negative quantity is allowed for this refund line. Click on +/- to modify the quantity to be refunded.'
+                        "Only a negative quantity is allowed for this refund line. Click on +/- to modify the quantity to be refunded."
                     ),
                 };
             } else if (quant == 0) {
@@ -234,9 +230,9 @@ export class PosOrderline extends Base {
                 refundDetails.qty = -quant;
             } else {
                 return {
-                    title: _t('Greater than allowed'),
+                    title: _t("Greater than allowed"),
                     body: _t(
-                        'The requested quantity to be refunded is higher than the refundable quantity.'
+                        "The requested quantity to be refunded is higher than the refundable quantity."
                     ),
                 };
             }
@@ -244,8 +240,8 @@ export class PosOrderline extends Base {
         const unit = this.product_id.uom_id;
         if (unit) {
             if (unit.rounding) {
-                const decimals = this.models['decimal.precision'].find(
-                    (dp) => dp.name === 'Product Unit of Measure'
+                const decimals = this.models["decimal.precision"].find(
+                    (dp) => dp.name === "Product Unit of Measure"
                 ).digits;
                 const rounding = Math.max(unit.rounding, Math.pow(10, -decimals));
                 this.qty = roundPrecision(quant, rounding);
@@ -257,7 +253,7 @@ export class PosOrderline extends Base {
         }
 
         // just like in sale.order changing the qty will recompute the unit price
-        if (!keep_price && this.price_type === 'original') {
+        if (!keep_price && this.price_type === "original") {
             this.set_unit_price(
                 this.product_id.get_price(
                     this.order_id.pricelist_id,
@@ -274,7 +270,7 @@ export class PosOrderline extends Base {
     get_quantity_str_with_unit() {
         const unit = this.product_id.uom_id;
         if (this.is_pos_groupable()) {
-            return this.quantityStr + ' ' + unit.name;
+            return this.quantityStr + " " + unit.name;
         } else {
             return this.quantityStr;
         }
@@ -283,7 +279,7 @@ export class PosOrderline extends Base {
     get_required_number_of_lots() {
         var lots_required = 1;
 
-        if (this.product_id.tracking == 'serial') {
+        if (this.product_id.tracking == "serial") {
             lots_required = Math.abs(this.qty);
         }
 
@@ -308,8 +304,8 @@ export class PosOrderline extends Base {
     }
 
     can_be_merged_with(orderline) {
-        const productPriceUnit = this.models['decimal.precision'].find(
-            (dp) => dp.name === 'Product Price'
+        const productPriceUnit = this.models["decimal.precision"].find(
+            (dp) => dp.name === "Product Price"
         ).digits;
         const price = window.parseFloat(
             roundDecimals(this.price_unit || 0, productPriceUnit).toFixed(productPriceUnit)
@@ -332,7 +328,10 @@ export class PosOrderline extends Base {
             this.is_pos_groupable() &&
             // don't merge discounted orderlines
             this.get_discount() === 0 &&
-            floatIsZero(price - order_line_price - orderline.get_price_extra(), this.currency) &&
+            floatIsZero(
+                price - order_line_price - orderline.get_price_extra(),
+                this.currency.decimal_places
+            ) &&
             !this.isLotTracked() &&
             this.full_product_name === orderline.full_product_name &&
             isSameCustomerNote &&
@@ -343,7 +342,7 @@ export class PosOrderline extends Base {
 
     isLotTracked() {
         return (
-            this.product_id.tracking === 'lot' &&
+            this.product_id.tracking === "lot" &&
             (this.pickingType.use_create_lots || this.pickingType.use_existing_lots)
         );
     }
@@ -359,7 +358,7 @@ export class PosOrderline extends Base {
         this.order_id.assert_editable();
         this.set_quantity(this.get_quantity() + orderline.get_quantity());
         this.update({
-            pack_lot_ids: [['link', ...orderline.pack_lot_ids]],
+            pack_lot_ids: [["link", ...orderline.pack_lot_ids]],
         });
     }
 
@@ -398,24 +397,24 @@ export class PosOrderline extends Base {
             ? price
             : isNaN(parseFloat(price))
             ? 0
-            : parseFloat('' + price);
+            : parseFloat("" + price);
         this.price_unit = roundDecimals(
             parsed_price || 0,
-            this.models['decimal.precision'].find((dp) => dp.name === 'Product Price').digits
+            this.models["decimal.precision"].find((dp) => dp.name === "Product Price").digits
         );
         this.setDirty();
     }
 
     get_unit_price() {
-        const digits = this.models['decimal.precision'].find(
-            (dp) => dp.name === 'Product Price'
+        const digits = this.models["decimal.precision"].find(
+            (dp) => dp.name === "Product Price"
         ).digits;
         // round and truncate to mimic _symbol_set behavior
         return window.parseFloat(roundDecimals(this.price_unit || 0, digits).toFixed(digits));
     }
 
     get_unit_display_price() {
-        if (this.config.iface_tax_included === 'total') {
+        if (this.config.iface_tax_included === "total") {
             return this.get_all_prices(1).priceWithTax;
         } else {
             return this.get_all_prices(1).priceWithoutTax;
@@ -423,7 +422,7 @@ export class PosOrderline extends Base {
     }
 
     getUnitDisplayPriceBeforeDiscount() {
-        if (this.config.iface_tax_included === 'total') {
+        if (this.config.iface_tax_included === "total") {
             return this.get_all_prices(1).priceWithTaxBeforeDiscount;
         } else {
             return this.get_all_prices(1).priceWithoutTaxBeforeDiscount;
@@ -439,7 +438,7 @@ export class PosOrderline extends Base {
     }
 
     get_display_price() {
-        if (this.config.iface_tax_included === 'total') {
+        if (this.config.iface_tax_included === "total") {
             return this.get_price_with_tax();
         } else {
             return this.get_price_without_tax();
@@ -461,7 +460,7 @@ export class PosOrderline extends Base {
         accountTaxHelpers.round_base_lines_tax_details([baseLine], company);
         const taxDetails = baseLine.tax_details;
 
-        if (this.config.iface_tax_included === 'total') {
+        if (this.config.iface_tax_included === "total") {
             return taxDetails.total_included_currency;
         } else {
             return taxDetails.total_excluded_currency;
@@ -560,10 +559,10 @@ export class PosOrderline extends Base {
             this.order_id.pricelist_id,
             this.get_quantity()
         );
-        if (pricelistRule && pricelistRule.compute_price === 'percentage') {
-            return 'without_discount';
+        if (pricelistRule && pricelistRule.compute_price === "percentage") {
+            return "without_discount";
         }
-        return 'with_discount';
+        return "with_discount";
     }
 
     get_lst_price() {
@@ -580,7 +579,7 @@ export class PosOrderline extends Base {
     }
 
     set_customer_note(note) {
-        this.customer_note = note || '';
+        this.customer_note = note || "";
         this.setDirty();
     }
 
@@ -631,7 +630,7 @@ export class PosOrderline extends Base {
 
     get_old_unit_display_price() {
         return (
-            this.display_discount_policy() === 'without_discount' &&
+            this.display_discount_policy() === "without_discount" &&
             roundCurrency(this.get_unit_display_price(), this.currency) <
                 roundCurrency(this.get_taxed_lst_unit_price(), this.currency) &&
             this.get_taxed_lst_unit_price()
@@ -639,12 +638,12 @@ export class PosOrderline extends Base {
     }
 
     getPriceString() {
-        return this.get_discount_str() === '100'
+        return this.get_discount_str() === "100"
             ? // free if the discount is 100
-              _t('Free')
+              _t("Free")
             : this.combo_line_ids.length > 0
             ? // empty string if it is a combo parent line
-              ''
+              ""
             : formatCurrency(this.get_display_price(), this.currency);
     }
 
@@ -652,20 +651,19 @@ export class PosOrderline extends Base {
         return {
             productName: this.get_full_product_name(),
             price: this.getPriceString(),
-            // barcode: this.barcode(),
             qty: this.get_quantity_str(),
-            unit: this.product_id.uom_id ? this.product_id.uom_id.name : '',
+            unit: this.product_id.uom_id ? this.product_id.uom_id.name : "",
             unitPrice: formatCurrency(this.get_unit_display_price(), this.currency),
             oldUnitPrice: this.get_old_unit_display_price()
                 ? formatCurrency(this.get_old_unit_display_price(), this.currency)
-                : '',
+                : "",
             discount: this.get_discount_str(),
-            customerNote: this.get_customer_note() || '',
+            customerNote: this.get_customer_note() || "",
             internalNote: this.getNote(),
-            comboParent: this.combo_parent_id?.get_full_product_name?.() || '',
+            comboParent: this.combo_parent_id?.get_full_product_name?.() || "",
             packLotLines: this.pack_lot_ids.map(
                 (l) =>
-                    `${l.pos_order_line_id.product_id.tracking == 'lot' ? 'Lot Number' : 'SN'} ${
+                    `${l.pos_order_line_id.product_id.tracking == "lot" ? "Lot Number" : "SN"} ${
                         l.lot_name
                     }`
             ),
@@ -675,11 +673,15 @@ export class PosOrderline extends Base {
             ),
             taxGroupLabels: [
                 ...new Set(
-                    this.product_id.taxes_id
+                    getTaxesAfterFiscalPosition(
+                        this.product_id.taxes_id,
+                        this.order_id.fiscal_position_id,
+                        this.models
+                    )
                         ?.map((tax) => tax.tax_group_id.pos_receipt_label)
                         .filter((label) => label)
                 ),
-            ].join(' '),
+            ].join(" "),
         };
     }
 
@@ -704,7 +706,7 @@ export class PosOrderline extends Base {
         this.price_extra = parseFloat(price_extra) || 0.0;
     }
     getNote() {
-        return this.note || '';
+        return this.note || "";
     }
     setNote(note) {
         this.setDirty();
@@ -714,7 +716,7 @@ export class PosOrderline extends Base {
         this.uiState.hasChange = isChange;
     }
     get_discount_str() {
-        return this.discount ? this.discount.toString() : '';
+        return this.discount ? this.discount.toString() : "";
     }
     get_quantity() {
         return this.qty;
@@ -735,10 +737,6 @@ export class PosOrderline extends Base {
     isSelected() {
         return this.order_id?.uiState?.selected_orderline_uuid === this.uuid;
     }
-
-    // barcode(){
-    //     return this.product_id.barcode || "Helloooo";
-    // }
 }
 
-registry.category('pos_available_models').add(PosOrderline.pythonModel, PosOrderline);
+registry.category("pos_available_models").add(PosOrderline.pythonModel, PosOrderline);

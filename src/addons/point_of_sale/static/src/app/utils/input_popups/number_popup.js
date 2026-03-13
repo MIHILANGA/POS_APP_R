@@ -1,11 +1,11 @@
-import { _t } from '@web/core/l10n/translation';
-import { useBus, useService } from '@web/core/utils/hooks';
-import { Component, useState } from '@odoo/owl';
-import { Dialog } from '@web/core/dialog/dialog';
-import { Numpad, buttonsType } from '@point_of_sale/app/generic_components/numpad/numpad';
+import { _t } from "@web/core/l10n/translation";
+import { useBus, useService } from "@web/core/utils/hooks";
+import { Component, useState } from "@odoo/owl";
+import { Dialog } from "@web/core/dialog/dialog";
+import { Numpad, buttonsType } from "@point_of_sale/app/generic_components/numpad/numpad";
 
 export class NumberPopup extends Component {
-    static template = 'point_of_sale.NumberPopup';
+    static template = "point_of_sale.NumberPopup";
     static components = { Numpad, Dialog };
     static props = {
         title: { type: String, optional: true },
@@ -21,15 +21,15 @@ export class NumberPopup extends Component {
         close: Function,
     };
     static defaultProps = {
-        title: _t('Confirm?'),
-        startingValue: '',
+        title: _t("Confirm?"),
+        startingValue: "",
         isValid: () => true,
         formatDisplayedValue: (x) => x,
         feedback: () => false,
     };
 
     setup() {
-        this.numberBuffer = useService('number_buffer');
+        this.numberBuffer = useService("number_buffer");
         this.numberBuffer.use({
             triggerAtEnter: () => this.confirm(),
             triggerAtEscape: () => this.cancel(),
@@ -37,7 +37,7 @@ export class NumberPopup extends Component {
         this.state = useState({
             buffer: this.props.startingValue,
         });
-        useBus(this.numberBuffer, 'buffer-update', ({ detail: value }) => {
+        useBus(this.numberBuffer, "buffer-update", ({ detail: value }) => {
             this.state.buffer = value;
         });
     }

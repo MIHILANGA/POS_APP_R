@@ -1,5 +1,5 @@
-import { Component, useExternalListener, useState } from '@odoo/owl';
-import { useAutofocus, useService } from '@web/core/utils/hooks';
+import { Component, useExternalListener, useState } from "@odoo/owl";
+import { useAutofocus, useService } from "@web/core/utils/hooks";
 
 /**
  * This is a simple configurable search bar component. It has search fields
@@ -24,7 +24,7 @@ import { useAutofocus, useService } from '@web/core/utils/hooks';
  * field of the event.
  */
 export class SearchBar extends Component {
-    static template = 'point_of_sale.SearchBar';
+    static template = "point_of_sale.SearchBar";
     static props = {
         config: Object,
         placeholder: String,
@@ -33,16 +33,16 @@ export class SearchBar extends Component {
     };
 
     setup() {
-        this.ui = useState(useService('ui'));
+        this.ui = useState(useService("ui"));
         useAutofocus();
-        useExternalListener(window, 'click', this._hideOptions);
+        useExternalListener(window, "click", this._hideOptions);
         this.filterOptionsList = [...this.props.config.filter.options.keys()];
         this.searchFieldsList = [...this.props.config.searchFields.keys()];
         const defaultSearchFieldId = this.searchFieldsList.indexOf(
             this.props.config.defaultSearchDetails.fieldName
         );
         this.state = useState({
-            searchInput: this.props.config.defaultSearchDetails.searchTerm || '',
+            searchInput: this.props.config.defaultSearchDetails.searchTerm || "",
             selectedSearchFieldId: defaultSearchFieldId == -1 ? 0 : defaultSearchFieldId,
             showSearchFields: false,
             showFilterOptions: false,
@@ -57,7 +57,7 @@ export class SearchBar extends Component {
      * When pressing vertical arrow keys, do not move the input cursor.
      */
     onSearchInputKeydown(event) {
-        if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+        if (["ArrowUp", "ArrowDown"].includes(event.key)) {
             event.preventDefault();
         }
     }
@@ -66,9 +66,9 @@ export class SearchBar extends Component {
      * When enter key is pressed, trigger search event if there is searchInput.
      */
     onSearchInputKeyup(event) {
-        if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+        if (["ArrowUp", "ArrowDown"].includes(event.key)) {
             this.state.selectedSearchFieldId = this._fieldIdToSelect(event.key);
-        } else if (event.key === 'Enter' || this.state.searchInput == '') {
+        } else if (event.key === "Enter" || this.state.searchInput == "") {
             this._onClickSearchField(this.searchFieldsList[this.state.selectedSearchFieldId]);
         } else {
             if (this.state.selectedSearchFieldId === -1 && this.searchFieldsList.length) {
@@ -99,7 +99,7 @@ export class SearchBar extends Component {
             return 0;
         }
         const current = this.state.selectedSearchFieldId || length;
-        return (current + (key === 'ArrowDown' ? 1 : -1)) % length;
+        return (current + (key === "ArrowDown" ? 1 : -1)) % length;
     }
     _hideOptions() {
         this.state.showFilterOptions = false;

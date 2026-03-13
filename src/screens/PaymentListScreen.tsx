@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,13 +8,17 @@ import {
   SafeAreaView,
   RefreshControl,
   Alert,
+  Modal,
 } from 'react-native';
 import { CustomerPaymentService } from '../services/CustomerPaymentService';
 import DirectPaymentService from '../services/DirectPaymentService';
 import CustomerPayment from '../database/models/CustomerPayment';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import {
   ArrowLeftIcon,
+  ArrowRightIcon,
+  CalendarIcon,
   CloudOffIcon,
   SyncIcon,
   AddIcon,
@@ -35,18 +39,56 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
   const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
+  const [pmToJournalMap, setPmToJournalMap] = useState<Record<number, string>>({});
 
-  const loadPayments = useCallback(async () => {
+  const [filterDate, setFilterDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
+  const [showDateFilterModal, setShowDateFilterModal] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
+
+  const loadPayments = useCallback(async (fetchFromServer = false) => {
     setIsLoading(true);
     try {
-      const userPayments = await CustomerPaymentService.getUserPayments();
+      // Pull from Odoo server first if online
+      if (fetchFromServer && isOnline) {
+        try {
+          const upserted = await DirectPaymentService.fetchPaymentsFromServer();
+          console.log(`📥 Server sync: ${upserted} new/updated payments`);
+        } catch (fetchError) {
+          console.warn('⚠️ Could not fetch payments from server:', fetchError);
+        }
+      }
+
+      // Clean up any duplicate records left in the local DB from previous runs
+      await DirectPaymentService.deduplicateLocalPayments();
+
+      const userId = await AsyncStorage.getItem('user_id');
+      const currentUserId = userId ? parseInt(userId, 10) : null;
+
+      // Fetch all payments from the combined table, then filter by current user
+      const allPayments = await DirectPaymentService.getAllPayments();
+
+      const userPayments = currentUserId
+        ? allPayments
+            .filter(p => (p as any)._raw?.user_id === currentUserId || (p as any).userId === currentUserId)
+            .sort((a, b) => {
+              const dateA = (a as any)._raw?.payment_date ?? (a as any).paymentDate ?? 0;
+              const dateB = (b as any)._raw?.payment_date ?? (b as any).paymentDate ?? 0;
+              return dateB - dateA;
+            })
+        : allPayments;
+
+      console.log(`📋 Loaded ${userPayments.length} payments for user ${currentUserId} (total in DB: ${allPayments.length})`);
       setPayments(userPayments);
     } catch (error) {
       console.error('Error loading payments:', error);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isOnline]);
 
   const syncPayments = useCallback(async () => {
     if (!isOnline) {
@@ -77,7 +119,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         DirectPaymentService.syncUnsyncedPayments(),
       ]);
 
-      await loadPayments();
+      await loadPayments(true);
       Alert.alert('Success', 'Payments synced successfully');
     } catch (error) {
       console.error('Sync error:', error);
@@ -85,8 +127,35 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
     }
   }, [isOnline, loadPayments]);
 
+  // Build paymentMethodOdooId → journalName lookup map from local DB
   useEffect(() => {
-    loadPayments();
+    const loadJournalMap = async () => {
+      try {
+        const methods = await DirectPaymentService.getAvailablePaymentMethods();
+        const uniqueJournalIds = [...new Set(methods.map((m: any) => m.journalId).filter(Boolean))] as number[];
+        const journalResults = await Promise.all(
+          uniqueJournalIds.map((jId: number) => DirectPaymentService.getJournalById(jId))
+        );
+        const map: Record<number, string> = {};
+        for (const pm of methods) {
+          const jId: number = (pm as any).journalId;
+          if (jId) {
+            const journal = journalResults.find((j: any) => j?.odooId === jId);
+            if (journal) {
+              map[(pm as any).odooId] = (journal as any).name;
+            }
+          }
+        }
+        setPmToJournalMap(map);
+      } catch (err) {
+        console.warn('⚠️ Could not build journal map:', err);
+      }
+    };
+    loadJournalMap();
+  }, []);
+
+  useEffect(() => {
+    loadPayments(true);
 
     const unsubscribe = NetInfo.addEventListener(state => {
       const online = state.isConnected ?? false;
@@ -101,12 +170,78 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadPayments();
     if (isOnline) {
       await syncPayments();
+    } else {
+      await loadPayments(false);
     }
     setRefreshing(false);
   }, [isOnline, loadPayments, syncPayments]);
+
+  // --- Helpers ---
+  const isSameDay = (tsMs: number, date: Date): boolean => {
+    const d = new Date(tsMs);
+    return (
+      d.getFullYear() === date.getFullYear() &&
+      d.getMonth() === date.getMonth() &&
+      d.getDate() === date.getDate()
+    );
+  };
+
+  const formatFilterDate = (date: Date): string => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    if (date.getTime() === today.getTime()) return 'Today';
+    if (date.getTime() === yesterday.getTime()) return 'Yesterday';
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const shiftDay = (delta: number) => {
+    const d = new Date(filterDate);
+    d.setDate(d.getDate() + delta);
+    d.setHours(0, 0, 0, 0);
+    setFilterDate(d);
+  };
+
+  const isToday = (() => {
+    const t = new Date();
+    t.setHours(0, 0, 0, 0);
+    return filterDate.getTime() === t.getTime();
+  })();
+
+  // --- Filtered payments by selected date ---
+  const filteredPayments = useMemo(() => {
+    return payments.filter(p => {
+      const ts: number = (p as any)._raw?.payment_date ?? (p as any).paymentDate ?? 0;
+      // WatermelonDB stores timestamps in seconds, JS uses ms
+      const tsMs = ts > 1e10 ? ts : ts * 1000;
+      return isSameDay(tsMs, filterDate);
+    });
+  }, [payments, filterDate]);
+
+  // --- Journal wise summary of filteredPayments (excludes cancelled) ---
+  const paymentSummary = useMemo(() => {
+    const active = filteredPayments.filter(p => {
+      const status = (p as any)._raw?.status ?? (p as any).status ?? '';
+      return status !== 'cancelled';
+    });
+    const journalMap: Record<string, number> = {};
+    let grandTotal = 0;
+    for (const p of active) {
+      const pmId: number = (p as any)._raw?.payment_method_id ?? (p as any).paymentMethodId ?? 0;
+      // Prefer journal name from map; fall back to stored paymentMethodName
+      const journalName: string =
+        (pmId && pmToJournalMap[pmId])
+          ? pmToJournalMap[pmId]
+          : ((p as any)._raw?.payment_method_name ?? (p as any).paymentMethodName ?? 'Unknown');
+      const amount: number = (p as any)._raw?.amount ?? (p as any).amount ?? 0;
+      journalMap[journalName] = (journalMap[journalName] ?? 0) + amount;
+      grandTotal += amount;
+    }
+    return { methodMap: journalMap, grandTotal, count: active.length };
+  }, [filteredPayments, pmToJournalMap]);
 
   const handlePaymentPress = (payment: CustomerPayment) => {
     navigation.navigate('PaymentValidation', { paymentId: payment.id });
@@ -133,6 +268,33 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         return PendingIcon;
     }
   };
+
+  const renderSummaryCard = () => (
+    <View style={styles.summaryCard}>
+      <View style={styles.summaryHeader}>
+        <Text style={styles.summaryTitle}>Payment Summary</Text>
+        <Text style={styles.summaryCount}>{paymentSummary.count} payments</Text>
+      </View>
+      <View style={styles.summaryDivider} />
+      {Object.entries(paymentSummary.methodMap)
+        .sort(([, a], [, b]) => b - a)
+        .map(([method, total]) => (
+          <View key={method} style={styles.summaryRow}>
+            <Text style={styles.summaryMethodName}>{method}</Text>
+            <Text style={styles.summaryAmount}>
+              LKR {total.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Text>
+          </View>
+        ))}
+      <View style={styles.summaryDivider} />
+      <View style={styles.summaryRow}>
+        <Text style={styles.summaryTotalLabel}>Total Collected</Text>
+        <Text style={styles.summaryTotalAmount}>
+          LKR {paymentSummary.grandTotal.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </Text>
+      </View>
+    </View>
+  );
 
   const renderPaymentItem = ({ item }: { item: CustomerPayment }) => {
     const formattedPayment = CustomerPaymentService.formatPaymentForDisplay(item);
@@ -237,11 +399,46 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         </View>
       </View>
 
-      {payments.length > 0 ? (
+      {/* Date filter bar */}
+      <View style={styles.dateFilterBar}>
+        <TouchableOpacity style={styles.dateNavBtn} onPress={() => shiftDay(-1)}>
+          <ArrowLeftIcon width={20} height={20} color="#875A7B" />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.datePickerBtn} onPress={() => {
+          setCalendarMonth(new Date(filterDate));
+          setShowDateFilterModal(true);
+        }}>
+          <CalendarIcon width={16} height={16} color="#875A7B" />
+          <Text style={styles.datePickerText}>{formatFilterDate(filterDate)}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.dateNavBtn, isToday && styles.dateNavBtnDisabled]}
+          onPress={() => !isToday && shiftDay(1)}
+          disabled={isToday}
+        >
+          <ArrowRightIcon width={20} height={20} color={isToday ? '#ccc' : '#875A7B'} />
+        </TouchableOpacity>
+        {!isToday && (
+          <TouchableOpacity style={styles.todayBtn} onPress={() => {
+            const t = new Date();
+            t.setHours(0, 0, 0, 0);
+            setFilterDate(t);
+          }}>
+            <Text style={styles.todayBtnText}>Today</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <Text>Loading payments...</Text>
+        </View>
+      ) : filteredPayments.length > 0 ? (
         <FlatList
-          data={payments}
+          data={filteredPayments}
           keyExtractor={(item) => item.id}
           renderItem={renderPaymentItem}
+          ListHeaderComponent={renderSummaryCard}
           contentContainerStyle={styles.listContainer}
           refreshControl={
             <RefreshControl
@@ -251,13 +448,108 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
             />
           }
         />
-      ) : isLoading ? (
-        <View style={styles.loadingContainer}>
-          <Text>Loading payments...</Text>
-        </View>
       ) : (
-        renderEmptyState()
+        <View style={styles.emptyContainer}>
+          <PaymentIcon width={48} height={48} color="#ccc" />
+          <Text style={styles.emptyTitle}>No Payments</Text>
+          <Text style={styles.emptySubtitle}>
+            No payments found for {formatFilterDate(filterDate)}
+          </Text>
+        </View>
       )}
+
+      {/* Calendar date picker modal */}
+      <Modal
+        visible={showDateFilterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowDateFilterModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.calendarContainer}>
+            {/* Month navigation */}
+            <View style={styles.monthNavigation}>
+              <TouchableOpacity style={styles.monthButton} onPress={() => {
+                const m = new Date(calendarMonth);
+                m.setMonth(m.getMonth() - 1);
+                setCalendarMonth(m);
+              }}>
+                <Text style={styles.monthButtonText}>{'<'}</Text>
+              </TouchableOpacity>
+              <Text style={styles.monthTitle}>
+                {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+              </Text>
+              <TouchableOpacity style={styles.monthButton} onPress={() => {
+                const m = new Date(calendarMonth);
+                m.setMonth(m.getMonth() + 1);
+                setCalendarMonth(m);
+              }}>
+                <Text style={styles.monthButtonText}>{'>'}</Text>
+              </TouchableOpacity>
+            </View>
+            {/* Weekday headers */}
+            <View style={styles.weekdayHeader}>
+              {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+                <View key={d} style={styles.weekdayCell}>
+                  <Text style={styles.weekdayText}>{d}</Text>
+                </View>
+              ))}
+            </View>
+            {/* Calendar grid */}
+            <View style={styles.calendarGrid}>
+              {(() => {
+                const year = calendarMonth.getFullYear();
+                const month = calendarMonth.getMonth();
+                const firstDay = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const today = new Date(); today.setHours(0,0,0,0);
+                const cells: JSX.Element[] = [];
+                for (let i = 0; i < firstDay; i++) {
+                  cells.push(<View key={`e${i}`} style={styles.calendarCell} />);
+                }
+                for (let d = 1; d <= daysInMonth; d++) {
+                  const cellDate = new Date(year, month, d);
+                  const isSel = cellDate.getTime() === filterDate.getTime();
+                  const isTod = cellDate.getTime() === today.getTime();
+                  const isFuture = cellDate > today;
+                  cells.push(
+                    <TouchableOpacity
+                      key={d}
+                      style={[
+                        styles.calendarCell,
+                        isSel && styles.selectedCell,
+                        !isSel && isTod && styles.todayCell,
+                        isFuture && styles.pastCell,
+                      ]}
+                      onPress={() => {
+                        if (isFuture) return;
+                        cellDate.setHours(0,0,0,0);
+                        setFilterDate(cellDate);
+                        setShowDateFilterModal(false);
+                      }}
+                      disabled={isFuture}
+                    >
+                      <Text style={[
+                        styles.calendarDayText,
+                        isSel && styles.selectedDayText,
+                        isTod && !isSel && styles.todayDayText,
+                        isFuture && styles.pastDayText,
+                      ]}>{d}</Text>
+                    </TouchableOpacity>
+                  );
+                }
+                return cells;
+              })()}
+            </View>
+            <TouchableOpacity
+              style={styles.calendarCloseBtn}
+              onPress={() => setShowDateFilterModal(false)}
+            >
+              <Text style={styles.calendarCloseBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <TouchableOpacity
         style={styles.fab}
         onPress={() => navigation.navigate('PaymentValidation')}
@@ -454,6 +746,224 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  dateFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+  },
+  dateNavBtn: {
+    padding: 8,
+  },
+  dateNavBtnDisabled: {
+    opacity: 0.3,
+  },
+  datePickerBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: '#f3eaf6',
+    borderRadius: 20,
+    marginHorizontal: 6,
+  },
+  datePickerText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#875A7B',
+  },
+  todayBtn: {
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: '#875A7B',
+    borderRadius: 12,
+  },
+  todayBtnText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calendarContainer: {
+    backgroundColor: '#fff',
+    width: '90%',
+    borderRadius: 15,
+    overflow: 'hidden',
+  },
+  monthNavigation: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: '#f8f8f8',
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  monthButton: {
+    padding: 8,
+    width: 40,
+    alignItems: 'center',
+  },
+  monthButtonText: {
+    fontSize: 24,
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  monthTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#333',
+  },
+  weekdayHeader: {
+    flexDirection: 'row',
+    backgroundColor: '#f8f8f8',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  weekdayCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  weekdayText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 8,
+  },
+  calendarCell: {
+    width: '14.28%',
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 2,
+  },
+  selectedCell: {
+    backgroundColor: '#875A7B',
+    borderRadius: 8,
+  },
+  todayCell: {
+    backgroundColor: '#E8D4E1',
+    borderRadius: 8,
+  },
+  pastCell: {
+    opacity: 0.3,
+  },
+  calendarDayText: {
+    fontSize: 15,
+    color: '#333',
+    fontWeight: '500',
+  },
+  selectedDayText: {
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  todayDayText: {
+    color: '#875A7B',
+    fontWeight: 'bold',
+  },
+  pastDayText: {
+    color: '#bbb',
+  },
+  calendarCloseBtn: {
+    margin: 12,
+    padding: 12,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  calendarCloseBtnText: {
+    fontSize: 15,
+    color: '#666',
+    fontWeight: '600',
+  },
+  summaryCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    marginBottom: 12,
+    padding: 16,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    borderLeftWidth: 4,
+    borderLeftColor: '#875A7B',
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  summaryTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  summaryCount: {
+    fontSize: 13,
+    color: '#875A7B',
+    fontWeight: '600',
+    backgroundColor: '#f3eaf6',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: '#eee',
+    marginVertical: 8,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  summaryMethodName: {
+    fontSize: 14,
+    color: '#555',
+    fontWeight: '500',
+    flex: 1,
+  },
+  summaryAmount: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '600',
+  },
+  summaryTotalLabel: {
+    fontSize: 15,
+    color: '#333',
+    fontWeight: 'bold',
+    flex: 1,
+  },
+  summaryTotalAmount: {
+    fontSize: 16,
+    color: '#875A7B',
+    fontWeight: 'bold',
   },
   fab: {
     position: 'absolute',

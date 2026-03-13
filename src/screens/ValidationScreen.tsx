@@ -21,6 +21,7 @@ import { PosOrderService } from '../services/PosOrderService';
 import { ProductUpdateService } from '../services/ProductUpdateService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import CustomerService from '../services/CustomerService';
+import DirectPaymentService, { POSDueOrder } from '../services/DirectPaymentService';
 import PaymentMethod from '../database/models/PaymentMethod';
 import {
   DollarSignIcon,
@@ -94,7 +95,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
   const scrollViewRef = useRef<ScrollView>(null);
   const totalAmount = route.params?.totalAmount || 0;
-  const items = route.params?.items || [];
+  const items = (route.params?.items || []) as any[];
   const cashierName = route.params?.cashierName || 'Unknown';
   const register = route.params?.register;
   const sessionId = typeof route.params?.sessionId === 'string' 
@@ -103,8 +104,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const customer = route.params?.customer;
   const discountInfo = route.params?.discountInfo;
   const orderTotals = route.params?.orderTotals;
-  const manualDiscount = route.params?.manualDiscount;
-  const subtotalBeforeDiscounts = route.params?.subtotalBeforeDiscounts;
+  const manualDiscount = (route.params as any)?.manualDiscount;
+  const subtotalBeforeDiscounts = (route.params as any)?.subtotalBeforeDiscounts;
+  const selectedRefundDueOrders: POSDueOrder[] = (route.params as any)?.selectedRefundDueOrders || [];
   const getCustomerOutstanding = (customerData: any): number => {
     if (!customerData) {
       return 0;
@@ -542,6 +544,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     const decimalPoints = cleanValue.match(/\./g)?.length || 0;
     if (decimalPoints > 1) { return; }
 
+    // When total is negative (refund), auto-negate any positive value the user types
+    if (totalAmount < 0 && cleanValue !== '' && cleanValue !== '-' && !cleanValue.startsWith('-')) {
+      cleanValue = '-' + cleanValue;
+    }
+
     const cashMethod = paymentMethods.find(m => m.type.toLowerCase() === 'cash' || m.name.toLowerCase().includes('cash') || m.isCashCount);
     const cashMethodId = cashMethod?.odooId;
 
@@ -566,7 +573,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       });
       if (cashMethodId) {
         let cashValue = (totalAmount - nonCashTotal).toFixed(2);
-        if (parseFloat(cashValue) < 0) cashValue = '0.00';
+        // Only clamp to 0 for positive-total orders; for refunds (negative total) keep negatives
+        if (totalAmount >= 0 && parseFloat(cashValue) < 0) cashValue = '0.00';
         newAmounts[cashMethodId] = cashValue;
       }
       return newAmounts;
@@ -838,6 +846,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         await CustomerService.updateCustomerOutstanding(customer.id, creditAmount);
       }
 
+      // Handle refund credited to customer account (negative pay_later amount)
+      if (customer && creditAmount < 0) {
+        const refundCreditAmount = Math.abs(creditAmount);
+        console.log('💸 Cash refund credited to customer account - reducing outstanding by:', refundCreditAmount);
+        await DirectPaymentService.reduceCustomerOutstanding(customer.id, refundCreditAmount);
+        console.log('✅ Customer outstanding reduced by refund amount');
+      }
+
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
@@ -851,6 +867,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           price: item.price,
           lst_price: item.price,
           total: item.total,
+          // 💰 Prefer line-level discount over order-level discount (for refund inems)
           discount: discountInfo?.discountPercentage || 0,
           taxIds: '[]',
           lot_id: item.lot_id || null,
@@ -871,6 +888,8 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           discount_amount: manualDiscount.amount,
           subtotal_before_discount: subtotalBeforeDiscounts || totalAmount,
         } : {}),
+        // 🔄 Pass refunded order ID for proper refund linking
+        refundedOrderId: (route.params as any)?.refundedOrderId || null,
       };
 
         console.log('💾 Complete Order Data Being Created:', {
@@ -937,6 +956,29 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           console.log('🧹 Cleared saved order data from AsyncStorage');
         } catch (error) {
           console.error('❌ Error clearing saved data:', error);
+        }
+
+        // � If due orders were linked for refund reconciliation, save pending data
+        // SyncService will auto-reconcile the credit note with the selected invoice(s) after sync
+        if (selectedRefundDueOrders.length > 0) {
+          try {
+            // account_move_id from Odoo Many2one can be [id, name] or plain number
+            const validMoveIds = selectedRefundDueOrders
+              .filter(o => !!o.account_move_id)
+              .map(o => {
+                const raw = o.account_move_id as any;
+                return (Array.isArray(raw) ? raw[0] : raw) as number;
+              });
+            if (validMoveIds.length > 0) {
+              await AsyncStorage.setItem(
+                `pending_refund_reconcile_${order.id}`,
+                JSON.stringify({ dueOrderAccountMoveIds: validMoveIds }),
+              );
+              console.log(`💾 Saved pending refund reconciliation for order ${order.id}:`, validMoveIds);
+            }
+          } catch (reconcileError) {
+            console.error('❌ Error saving pending refund reconciliation data:', reconcileError);
+          }
         }
 
         console.log('📄 Navigating to ReceiptScreen with order data');

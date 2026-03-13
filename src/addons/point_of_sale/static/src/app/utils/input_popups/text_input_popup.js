@@ -1,8 +1,8 @@
-import { Component, onMounted, useRef, useState } from '@odoo/owl';
-import { Dialog } from '@web/core/dialog/dialog';
+import { Component, onMounted, useRef, useState } from "@odoo/owl";
+import { Dialog } from "@web/core/dialog/dialog";
 
 export class TextInputPopup extends Component {
-    static template = 'point_of_sale.TextInputPopup';
+    static template = "point_of_sale.TextInputPopup";
     static components = { Dialog };
     static props = {
         title: String,
@@ -14,15 +14,15 @@ export class TextInputPopup extends Component {
         close: Function,
     };
     static defaultProps = {
-        startingValue: '',
-        placeholder: '',
+        startingValue: "",
+        placeholder: "",
         rows: 1,
         buttons: [],
     };
 
     setup() {
         this.state = useState({ inputValue: this.props.startingValue });
-        this.inputRef = useRef('input');
+        this.inputRef = useRef("input");
         onMounted(this.onMounted);
     }
     onMounted() {
@@ -39,19 +39,20 @@ export class TextInputPopup extends Component {
     }
 
     buttonClick(button) {
-        const lines = this.state.inputValue.split('\n').filter((line) => line !== '');
+        const lines = this.state.inputValue.split("\n").filter((line) => line !== "");
         if (lines.includes(button.label)) {
-            this.state.inputValue = lines.filter((line) => line !== button.label).join('\n');
+            this.state.inputValue = lines.filter((line) => line !== button.label).join("\n");
             button.isSelected = false;
         } else {
-            this.state.inputValue = lines.join('\n');
-            this.state.inputValue += (lines.length > 0 ? '\n' : '') + button.label;
+            this.state.inputValue = lines.join("\n");
+            this.state.inputValue += (lines.length > 0 ? "\n" : "") + button.label;
             button.isSelected = true;
         }
     }
 
     onKeydown(ev) {
-        if (this.props.rows === 1 && ev.key.toUpperCase() === 'ENTER') {
+        if (this.props.rows === 1 && ev.key.toUpperCase() === "ENTER") {
+            ev.stopPropagation();
             this.confirm();
         }
     }

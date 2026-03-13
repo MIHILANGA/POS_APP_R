@@ -1,7 +1,7 @@
-import { useRef, useState, onPatched } from '@odoo/owl';
-import { useAutofocus } from '@web/core/utils/hooks';
-import { debounce } from '@web/core/utils/timing';
-import { TModelInput } from '@point_of_sale/app/generic_components/inputs/t_model_input';
+import { useRef, useState, onPatched } from "@odoo/owl";
+import { useAutofocus } from "@web/core/utils/hooks";
+import { debounce } from "@web/core/utils/timing";
+import { TModelInput } from "@point_of_sale/app/generic_components/inputs/t_model_input";
 /**
  *   This component is meant to provide a "batteries included" api for working
  *   with inputs. It is well suited to work as a search bar or as a monetary input.
@@ -9,7 +9,7 @@ import { TModelInput } from '@point_of_sale/app/generic_components/inputs/t_mode
  *   autofocus, validation, and more.
  */
 export class Input extends TModelInput {
-    static template = 'point_of_sale.input';
+    static template = "point_of_sale.input";
     static props = {
         ...super.props,
         isSmall: { type: Boolean, optional: true },
@@ -29,11 +29,11 @@ export class Input extends TModelInput {
         callback: { type: Function, optional: true },
     };
     static defaultProps = {
-        class: '',
+        class: "",
         isSmall: false,
         debounceMillis: 0,
         icon: {},
-        placeholder: '',
+        placeholder: "",
         autofocus: false,
         autofocusMobile: false,
         iconOnLeftSide: true,
@@ -45,8 +45,8 @@ export class Input extends TModelInput {
         this.setValue = debounce(this.setValue.bind(this), this.props.debounceMillis);
         const ref =
             (this.props.autofocus &&
-                useAutofocus({ refName: 'input', mobile: this.props.autofocusMobile })) ||
-            useRef('input');
+                useAutofocus({ refName: "input", mobile: this.props.autofocusMobile })) ||
+            useRef("input");
         this.props.getRef?.(ref);
         onPatched(() => {
             this.setValue.cancel(true);

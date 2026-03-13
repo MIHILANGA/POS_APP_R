@@ -1,5 +1,5 @@
-import { patch } from '@web/core/utils/patch';
-import { actionService } from '@web/webclient/actions/action_service';
+import { patch } from "@web/core/utils/patch";
+import { actionService } from "@web/webclient/actions/action_service";
 
 patch(actionService, {
     start(env) {
@@ -11,10 +11,10 @@ patch(actionService, {
             ...superReturn,
             doAction: async (actionRequest, options = {}) => {
                 if (
-                    document.body.classList.contains('modal-open') &&
-                    typeof actionRequest === 'object'
+                    document.body.classList.contains("modal-open") &&
+                    typeof actionRequest === "object"
                 ) {
-                    actionRequest.target = 'new';
+                    actionRequest.target = "new";
                 }
                 return superReturn.doAction(actionRequest, options);
             },

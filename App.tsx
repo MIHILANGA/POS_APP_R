@@ -36,10 +36,26 @@ export type RootStackParamList = {
     orderItems: any[];
     totalAmount: number;
     cashierName: string;
+    refundOrder?: any;
+    refundType?: 'cash' | 'item';
   };
   Validation: {
     totalAmount: number;
-    items: any[];
+    items: Array<{
+      id: number;
+      name: string;
+      quantity: number;
+      price: number;
+      total: number;
+      lot_id?: number | null;
+      lot_name?: string | null;
+      lot_qty_available?: number | null;
+      has_lot?: boolean;
+      tracking?: string;
+      pack_lot_ids?: any[];
+      refundReason?: string | null;
+      refunded_orderline_id?: number | null;
+    }>;
     cashierName: string;
     register: any;
     sessionId: number;
@@ -57,6 +73,13 @@ export type RootStackParamList = {
       discountPercentage: number;
       total: number;
     };
+    manualDiscount?: {
+      type: string;
+      percentage: number;
+      amount: number;
+    } | null;
+    subtotalBeforeDiscounts?: number;
+    refundedOrderId?: number | null;
   };
   Receipt: {
     orderDetails: {

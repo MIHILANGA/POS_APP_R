@@ -1,8 +1,8 @@
-import { registry } from '@web/core/registry';
-import { Base } from './related_models';
+import { registry } from "@web/core/registry";
+import { Base } from "./related_models";
 
 export class PosCategory extends Base {
-    static pythonModel = 'pos.category';
+    static pythonModel = "pos.category";
 
     getAllChildren() {
         const children = [this];
@@ -32,4 +32,4 @@ export class PosCategory extends Base {
     }
 }
 
-registry.category('pos_available_models').add(PosCategory.pythonModel, PosCategory);
+registry.category("pos_available_models").add(PosCategory.pythonModel, PosCategory);

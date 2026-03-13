@@ -1,5 +1,5 @@
-import { Component } from '@odoo/owl';
-import { useService } from '@web/core/utils/hooks';
+import { Component } from "@odoo/owl";
+import { useService } from "@web/core/utils/hooks";
 
 /**
  * @typedef {Object} Category
@@ -9,7 +9,7 @@ import { useService } from '@web/core/utils/hooks';
  * @property {string?} separator
  */
 export class CategorySelector extends Component {
-    static template = 'point_of_sale.CategorySelector';
+    static template = "point_of_sale.CategorySelector";
     static props = {
         categories: {
             type: Array,
@@ -30,10 +30,10 @@ export class CategorySelector extends Component {
         onClick: { type: Function },
     };
     static defaultProps = {
-        class: '',
-        style: '',
+        class: "",
+        style: "",
     };
     setup() {
-        this.ui = useService('ui');
+        this.ui = useService("ui");
     }
 }

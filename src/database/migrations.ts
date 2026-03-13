@@ -1,4 +1,4 @@
-import {schemaMigrations, addColumns} from '@nozbe/watermelondb/Schema/migrations';
+import {schemaMigrations, addColumns, createTable} from '@nozbe/watermelondb/Schema/migrations';
 
 export default schemaMigrations({
   migrations: [
@@ -194,6 +194,54 @@ export default schemaMigrations({
           table: 'customer_payments',
           columns: [
             {name: 'app_payment_id', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 34,
+      steps: [
+        addColumns({
+          table: 'customer_payments',
+          columns: [
+            {name: 'pos_due_order_ids', type: 'string', isOptional: true},
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 35,
+      steps: [
+        createTable({
+          name: 'pos_due_orders',
+          columns: [
+            {name: 'odoo_id', type: 'number', isIndexed: true},
+            {name: 'customer_id', type: 'number', isIndexed: true},
+            {name: 'pos_reference', type: 'string'},
+            {name: 'date_order', type: 'string'},
+            {name: 'amount_total', type: 'number'},
+            {name: 'invoice_amount_residual', type: 'number'},
+            {name: 'account_move_id', type: 'number'},
+            {name: 'invoice_payment_state', type: 'string'},
+            {name: 'created_at', type: 'number'},
+            {name: 'updated_at', type: 'number'},
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 36,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'refunded_order_id', type: 'number', isOptional: true, isIndexed: true},
+          ],
+        }),
+        addColumns({
+          table: 'order_lines',
+          columns: [
+            {name: 'refunded_orderline_id', type: 'number', isOptional: true, isIndexed: true},
           ],
         }),
       ],

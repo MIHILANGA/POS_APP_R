@@ -1,11 +1,11 @@
 /** @odoo-module **/
 
-import { registry } from '@web/core/registry';
-import { Component, onRendered, reactive, useRef, xml } from '@odoo/owl';
-import { toCanvas } from '@point_of_sale/app/utils/html-to-image';
+import { registry } from "@web/core/registry";
+import { Component, onRendered, reactive, useRef, xml } from "@odoo/owl";
+import { toCanvas } from "@point_of_sale/app/utils/html-to-image";
 
 export class RenderContainer extends Component {
-    static props = ['comp', 'onRendered'];
+    static props = ["comp", "onRendered"];
     // the `.render-container` is used by other functions that need a
     // place where to momentarily render some html code
     // we should only intact with that div through the `whenMounted` function
@@ -17,12 +17,12 @@ export class RenderContainer extends Component {
             <div class="render-container" />
         </div>`;
     setup() {
-        this.ref = useRef('ref');
+        this.ref = useRef("ref");
         onRendered(async () => {
             // this timeout is needed in order to wait for the
             // component to arrive in it's final state
             await new Promise((r) => setTimeout(r, 100));
-            this.props.onRendered(this.ref?.el?.firstChild);
+            this.props.onRendered(this.ref?.el?.firstElementChild);
         });
     }
 }
@@ -36,7 +36,7 @@ const renderService = {
     start() {
         const toBeRenderedComponentData = reactive({});
         let elem, resolver;
-        registry.category('main_components').add('RenderContainer', {
+        registry.category("main_components").add("RenderContainer", {
             Component: RenderContainer,
             props: {
                 comp: toBeRenderedComponentData,
@@ -61,17 +61,17 @@ const renderService = {
         };
         const toJpeg = async (component, props, options) => {
             const canvas = await toCanvas(component, props, options);
-            return canvas.toDataURL('image/jpeg').replace('data:image/jpeg;base64,', '');
+            return canvas.toDataURL("image/jpeg").replace("data:image/jpeg;base64,", "");
         };
         const whenMounted = async ({ el, container, callback }) => {
-            container ||= document.querySelector('.render-container');
-            container.innerHTML = '';
+            container ||= document.querySelector(".render-container");
+            container.innerHTML = "";
             return await applyWhenMounted({ el, container, callback });
         };
         return { toHtml, toCanvas, toJpeg, whenMounted };
     },
 };
-registry.category('services').add('renderer', renderService);
+registry.category("services").add("renderer", renderService);
 
 /**
  * This function is meant to be used for the cases where an
@@ -81,7 +81,7 @@ registry.category('services').add('renderer', renderService);
  */
 const applyWhenMounted = async ({ el, container, callback }) => {
     const elClone = el.cloneNode(true);
-    const sameClassElements = container.querySelectorAll(`.${[...el.classList].join('.')}`);
+    const sameClassElements = container.querySelectorAll(`.${[...el.classList].join(".")}`);
     // Remove all elements with the same class as the one we are about to add
     sameClassElements.forEach((element) => {
         element.remove();
@@ -91,19 +91,30 @@ const applyWhenMounted = async ({ el, container, callback }) => {
     return res;
 };
 
+const sanitizeNodeText = (element) => {
+    if (element.nodeType === Node.TEXT_NODE) {
+        element.textContent = element.textContent.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""); // eslint-disable-line no-control-regex
+        return;
+    }
+    for (const child of element.childNodes) {
+        sanitizeNodeText(child);
+    }
+};
+
 /**
  * This function assumes that the `renderer` service is available.
  */
 export const htmlToCanvas = async (el, options) => {
     if (options.addClass) {
-        el.classList.add(...options.addClass.split(' '));
+        el.classList.add(...options.addClass.split(" "));
     }
+    sanitizeNodeText(el);
     return await applyWhenMounted({
         el,
-        container: document.querySelector('.render-container'),
+        container: document.querySelector(".render-container"),
         callback: async (el) => {
             return toCanvas(el, {
-                backgroundColor: '#ffffff',
+                backgroundColor: "#ffffff",
                 height: Math.ceil(el.clientHeight),
                 width: Math.ceil(el.clientWidth),
                 pixelRatio: 1,

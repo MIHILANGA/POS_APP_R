@@ -283,6 +283,42 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         return;
       }
 
+      // Directly fetch cashier phone the same way ReprintReceiptScreen does
+      let fetchedCashierPhone: string | null = null;
+      try {
+        const userIdStr = await AsyncStorage.getItem('user_id');
+        const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+        const session_id = await AsyncStorage.getItem('session_id');
+        if (userIdStr && serverAddress && session_id) {
+          const userId = parseInt(userIdStr);
+          const userPayload = {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'res.users',
+              method: 'read',
+              args: [userId],
+              kwargs: { fields: ['phone', 'mobile'] },
+            },
+            id: new Date().getTime(),
+          };
+          const userResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.users/read`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Cookie': `session_id=${session_id}` },
+            body: JSON.stringify(userPayload),
+            credentials: 'include',
+          });
+          const userData = await userResponse.json();
+          if (!userData.error && userData.result && userData.result[0]) {
+            fetchedCashierPhone = userData.result[0].mobile || userData.result[0].phone || null;
+            console.log('📱 Fetched cashier phone for print:', fetchedCashierPhone);
+          }
+        }
+      } catch (e) {
+        console.warn('⚠️ Could not fetch cashier phone for print:', e);
+        fetchedCashierPhone = getSalesRepContact(); // fallback to state
+      }
+
       console.log('🖨️ Printing to Bluetooth printer...');
       const todayOutstanding = displayData?.payments
         ?.filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
@@ -295,7 +331,6 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         todayOutstanding,
         previousOutstanding,
         totalOutstanding: todayOutstanding + previousOutstanding,
-        willShowOutstanding: todayOutstanding > 0,
         customerTotalDue: orderDetails?.customer?.total_due,
         orderDayOutstanding: dbOrderDetails?.order?.dayOutstanding,
         payments: displayData?.payments?.map(p => ({ name: p.methodName, type: p.methodType, amount: p.amount })),
@@ -303,17 +338,17 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
       const receiptData = {
         companyName: companyData?.name || 'Company Name',
-        companyAddress: companyData?.address?.join(', '),
+        companyAddress: companyData?.address?.filter(line => line && line.trim()).join(', '),
         companyPhone: companyData?.phone || undefined,
         companyEmail: companyData?.email || undefined,
         companyWebsite: companyData?.website || undefined,
         orderNumber: displayData?.posReference || 'N/A',
         orderDate: displayData?.dateOrder ? formatSriLankanDateTime(displayData.dateOrder) : 'N/A',
         cashierName: displayData?.cashierName || 'Unknown',
-        cashierPhone: getSalesRepContact() || undefined,
+        cashierPhone: fetchedCashierPhone,
         customerName: displayData?.customerName || undefined,
-        previousOutstanding: todayOutstanding > 0 ? previousOutstanding : undefined,
-        todayOutstanding: todayOutstanding > 0 ? todayOutstanding : undefined,
+        previousOutstanding: previousOutstanding,
+        todayOutstanding: todayOutstanding,
         items: (displayData?.items || []).map(item => {
           const hasDiscount = (item as any).discount && (item as any).discount > 0;
           const priceBeforeDiscount = hasDiscount 
@@ -759,7 +794,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       const priceBeforeDiscount = hasDiscount ? item.price / (1 - (item as any).discount / 100) : item.price;
       
       return `
-      <div style="margin-bottom: 12px;">
+      <div style="margin-bottom: 4px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span style="font-weight: 500; flex: 1;">${item.name}${item.isFreeItem ? ' (free)' : ''}</span>
           <span style="font-weight: bold;">LKR ${item.total.toFixed(2)}</span>
@@ -787,11 +822,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     
     const previousOutstandingAmount = dbOrderDetails.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
     const totalOutstandingAmount = todayOutstandingAmount + previousOutstandingAmount;
-    const customerOutstanding = todayOutstandingAmount > 0 ? `
-      <div style="border-top: 1px solid #ddd; margin: 16px 0; padding-top: 12px;">
-        <div style="font-weight: bold; margin-bottom: 8px;">Outstanding Details</div>
+    
+    // Always show outstanding details
+    const customerOutstanding = `
+      <div style="border-top: 1px solid #ddd; margin: 6px 0; padding-top: 4px;">
+        <div style="font-weight: bold; margin-bottom: 4px;">Outstanding Details</div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-          <span>Today Outstanding</span>
+          <span>This Bill Outstanding</span>
           <span style="font-weight: 500;">LKR ${todayOutstandingAmount.toFixed(2)}</span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
@@ -805,7 +842,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           </div>
         </div>
       </div>
-    ` : '';
+    `;
 
     return `
       <html>
@@ -816,25 +853,25 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               font-family: Arial, sans-serif;
               max-width: 280px;
               margin: 0 auto;
-              padding: 16px 24px 16px 16px;
+              padding: 8px 16px 8px 28px;
               font-size: 12px;
-              line-height: 1.3;
+              line-height: 1.1;
             }
             .receipt-header {
               text-align: center;
-              margin-bottom: 12px;
+              margin-bottom: 8px;
             }
             .company-logo {
               width: 50px;
               height: 50px;
-              margin: 0 auto 4px auto;
+              margin: 0 auto 2px auto;
               border-radius: 4px;
               object-fit: contain;
             }
             .company-name {
               font-size: 16px;
               font-weight: bold;
-              margin-bottom: 4px;
+              margin-bottom: 2px;
             }
             .address-line {
               font-size: 10px;
@@ -849,28 +886,28 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .divider {
               border-top: 1px solid #ddd;
-              margin: 12px 0;
+              margin: 6px 0;
             }
             .info-row {
               display: flex;
               justify-content: space-between;
-              margin-bottom: 4px;
+              margin-bottom: 2px;
             }
             .order-details {
               text-align: center;
-              margin: 16px 0;
+              margin: 6px 0;
             }
             .order-ref {
               font-size: 16px;
               font-weight: bold;
-              margin-bottom: 4px;
+              margin-bottom: 2px;
             }
             .order-date {
               font-size: 14px;
               color: #666;
             }
             .total-section {
-              margin: 16px 0;
+              margin: 6px 0;
             }
             .total-row {
               display: flex;
@@ -889,18 +926,18 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .double-divider {
               border-top: 1px solid #ddd;
-              margin: 16px 0 2px 0;
+              margin: 8px 0 2px 0;
             }
             .payment-section {
-              margin: 16px 0;
+              margin: 8px 0;
             }
             .payment-title {
               font-weight: bold;
-              margin-bottom: 8px;
+              margin-bottom: 4px;
             }
             .footer {
               text-align: center;
-              margin-top: 20px;
+              margin-top: 8px;
             }
             .footer-text {
               font-size: 11px;
@@ -911,11 +948,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               text-align: center;
               font-size: 16px;
               font-weight: bold;
-              margin: 16px 0;
+              margin: 6px 0;
             }
             .center-divider {
               text-align: center;
-              margin-top: 30px;
+              margin-top: 8px;
             }
             .sub-divider {
               display: inline-block;
@@ -926,8 +963,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               display: flex;
               justify-content: space-between;
               align-items: center;
-              padding: 4px 8px;
-              margin-bottom: 8px;
+              padding: 2px 8px;
+              margin-bottom: 4px;
             }
             .discount-label {
               color: #856404;
@@ -941,9 +978,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .savings-highlight {
               text-align: center;
-              padding: 4px 8px;
+              padding: 2px 8px;
               border-radius: 4px;
-              margin-bottom: 8px;
+              margin-bottom: 4px;
             }
             .savings-text {
               color: #155724;
@@ -981,7 +1018,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             </div>
             ${getSalesRepContact() ? `
             <div class="info-row">
-              <span style="font-weight: 500;">Sales rep contact</span>
+              <span style="font-weight: 500;">Phone</span>
               <span>${getSalesRepContact()}</span>
             </div>
             ` : ''}
@@ -1003,7 +1040,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="divider"></div>
 
           <!-- Items -->
-          <div style="margin: 16px 0;">
+          <div style="margin: 6px 0;">
             ${items}
           </div>
 

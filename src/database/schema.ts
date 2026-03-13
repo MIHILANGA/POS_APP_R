@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 33,
+  version: 36,
   tables: [
     tableSchema({
       name: 'journals',
@@ -130,6 +130,7 @@ export default appSchema({
         {name: 'discount_amount', type: 'number', isOptional: true},
         {name: 'subtotal_before_discount', type: 'number', isOptional: true},
         {name: 'subtotal_before_discount', type: 'number', isOptional: true},
+        {name: 'refunded_order_id', type: 'number', isOptional: true, isIndexed: true},
       ],
     }),
     tableSchema({
@@ -157,6 +158,7 @@ export default appSchema({
         {name: 'rule_id', type: 'number', isOptional: true},
         {name: 'rule_description', type: 'string', isOptional: true},
         {name: 'refund_reason', type: 'string', isOptional: true},
+        {name: 'refunded_orderline_id', type: 'number', isOptional: true, isIndexed: true},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],
@@ -243,6 +245,7 @@ export default appSchema({
         {name: 'check_image', type: 'string', isOptional: true},
         {name: 'check_date', type: 'string', isOptional: true},
         {name: 'check_no', type: 'string', isOptional: true},
+        {name: 'pos_due_order_ids', type: 'string', isOptional: true},
         {name: 'status', type: 'string'},
         {name: 'user_id', type: 'number'},
         {name: 'user_name', type: 'string'},
@@ -339,6 +342,21 @@ export default appSchema({
         {name: 'min_quantity', type: 'number', isOptional: true},
         {name: 'compute_price', type: 'string'},
         {name: 'fixed_price', type: 'number', isOptional: true},
+        {name: 'created_at', type: 'number'},
+        {name: 'updated_at', type: 'number'},
+      ],
+    }),
+    tableSchema({
+      name: 'pos_due_orders',
+      columns: [
+        {name: 'odoo_id', type: 'number', isIndexed: true},
+        {name: 'customer_id', type: 'number', isIndexed: true},
+        {name: 'pos_reference', type: 'string'},
+        {name: 'date_order', type: 'string'},
+        {name: 'amount_total', type: 'number'},
+        {name: 'invoice_amount_residual', type: 'number'},
+        {name: 'account_move_id', type: 'number'},
+        {name: 'invoice_payment_state', type: 'string'},
         {name: 'created_at', type: 'number'},
         {name: 'updated_at', type: 'number'},
       ],

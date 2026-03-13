@@ -1,11 +1,11 @@
-import { _t } from '@web/core/l10n/translation';
-import { registry } from '@web/core/registry';
-import { PrinterService } from '@point_of_sale/app/printer/printer_service';
-import { AlertDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
-import { ask } from '@point_of_sale/app/store/make_awaitable_dialog';
+import { _t } from "@web/core/l10n/translation";
+import { registry } from "@web/core/registry";
+import { PrinterService } from "@point_of_sale/app/printer/printer_service";
+import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { ask } from "@point_of_sale/app/store/make_awaitable_dialog";
 
 export const posPrinterService = {
-    dependencies: ['hardware_proxy', 'dialog', 'renderer'],
+    dependencies: ["hardware_proxy", "dialog", "renderer"],
     start(env, { hardware_proxy, dialog, renderer }) {
         return new PosPrinterService(env, { hardware_proxy, dialog, renderer });
     },
@@ -27,8 +27,8 @@ export class PosPrinterService extends PrinterService {
             return super.printWeb(...arguments);
         } catch {
             this.dialog.add(AlertDialog, {
-                title: _t('Printing is not supported on some browsers'),
-                body: _t('It is possible to print your tickets by making use of an IoT Box.'),
+                title: _t("Printing is not supported on some browsers"),
+                body: _t("It is possible to print your tickets by making use of an IoT Box."),
             });
             return false;
         }
@@ -43,11 +43,11 @@ export class PosPrinterService extends PrinterService {
     }
     async printHtmlAlternative(error, ...printArguments) {
         if (error.body === undefined) {
-            console.error('An unknown error occured in printHtml:', error);
+            console.error("An unknown error occured in printHtml:", error);
         }
         const confirmed = await ask(this.dialog, {
-            title: error.title || _t('Printing error'),
-            body: (error.body ?? '') + _t('Do you want to print using the web printer? '),
+            title: error.title || _t("Printing error"),
+            body: (error.body ?? "") + _t("Do you want to print using the web printer? "),
         });
         if (confirmed) {
             // We want to call the _printWeb when the dialog is fully gone
@@ -58,4 +58,4 @@ export class PosPrinterService extends PrinterService {
     }
 }
 
-registry.category('services').add('printer', posPrinterService);
+registry.category("services").add("printer", posPrinterService);

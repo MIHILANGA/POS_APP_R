@@ -39,6 +39,10 @@ import {
 import CustomerNotVisitModal from '../components/CustomerNotVisitModal';
 import database from '../database';
 import Product from '../database/models/Product';
+import Order from '../database/models/Order';
+import OrderLine from '../database/models/OrderLine';
+import PaymentLine from '../database/models/PaymentLine';
+import CustomerPayment from '../database/models/CustomerPayment';
 import {Q} from '@nozbe/watermelondb'; // 🚀 Add Q import
 import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
 
@@ -1406,31 +1410,181 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('📦 Fetching product report data...');
       const reportData = await (reportService as any).fetchProductReportData();
       console.log('📊 Report data fetched:', { totalProducts: reportData?.length });
-      
-      const availableProducts = reportData.filter((p: any) => p.qty_available > 0);
-      console.log('📦 Available products filtered:', { count: availableProducts.length });
-      
+
+      // Include all products that were loaded (have any qty or sales activity)
+      const availableProducts = reportData.filter((p: any) =>
+        p.qty_available > 0 || p.sold_quantity > 0 || p.free_issue_quantity > 0
+      );
+      console.log('📦 Loaded products filtered:', { count: availableProducts.length });
+
       if (availableProducts.length === 0) {
-        console.log('⚠️ No products with available stock');
-        Alert.alert('No Data', 'No products with available stock to print.');
+        console.log('⚠️ No products with stock activity');
+        Alert.alert('No Data', 'No products with stock activity to print.');
         setDownloadingReport(false);
         return;
       }
-      
+
       const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
       console.log('👤 Sales rep:', salesRepName);
-      
+
+      // --- Bill count queries from local database ---
+      let billCount = 0;
+      let cancelledBillCount = 0;
+      let returnBillCount = 0;
+      let freeBillCount = 0;
+      let discBillCount = 0;
+      try {
+        const allOrders = await database.get<Order>('orders')
+          .query(Q.where('session_id', sessionId))
+          .fetch();
+
+        cancelledBillCount = allOrders.filter(o => o.state === 'cancel').length;
+        returnBillCount = allOrders.filter(o => o.refundedOrderId !== null && o.refundedOrderId !== undefined).length;
+        // Normal bills: not cancelled and not a refund order
+        const normalOrders = allOrders.filter(o => o.state !== 'cancel' && !o.refundedOrderId);
+        billCount = normalOrders.length;
+
+        // Get WatermelonDB internal IDs of normal orders
+        const normalOrderWmIds = new Set(normalOrders.map(o => o.id));
+
+        // Orders with free items
+        const freeLines = await database.get<OrderLine>('order_lines')
+          .query(Q.where('is_free_item', true))
+          .fetch();
+        const freeOrderWmIds = new Set(freeLines.map(l => l.orderId).filter(id => normalOrderWmIds.has(id)));
+        freeBillCount = freeOrderWmIds.size;
+
+        // Orders with discount
+        const discLines = await database.get<OrderLine>('order_lines')
+          .query(Q.where('discount', Q.gt(0)))
+          .fetch();
+        const discOrderWmIds = new Set(discLines.map(l => l.orderId).filter(id => normalOrderWmIds.has(id)));
+        discBillCount = discOrderWmIds.size;
+      } catch (orderErr) {
+        console.warn('⚠️ Could not fetch order counts:', orderErr);
+      }
+
+      // --- Print count: increment each time the report is printed ---
+      const printCountKey = `stock_report_print_count_${sessionId}`;
+      const prevCount = parseInt(await AsyncStorage.getItem(printCountKey) || '0', 10);
+      const printCount = prevCount + 1;
+      await AsyncStorage.setItem(printCountKey, String(printCount));
+
       const totalOnHand = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
-      const totalSales = availableProducts.reduce((sum: number, item: any) => sum + item.sold_quantity, 0);
       const totalReturned = availableProducts.reduce((sum: number, item: any) => sum + item.returned_quantity, 0);
       const totalFreeIssue = availableProducts.reduce((sum: number, item: any) => sum + item.free_issue_quantity, 0);
 
-      console.log('📊 Report totals:', {
-        totalOnHand,
-        totalSales,
-        totalReturned,
-        totalFreeIssue,
-      });
+      // --- Journal wise payment totals (POS bills + customer direct payments, kept separate) ---
+      const paymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
+      const directPaymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
+      try {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+
+        // Build paymentMethodOdooId → journalName map from local DB
+        const allPM = await DirectPaymentService.getAvailablePaymentMethods();
+        const pmToJournal: Record<number, string> = {};
+        for (const pm of allPM) {
+          const jId = (pm as any).journalId;
+          if (jId) {
+            const journal = await DirectPaymentService.getJournalById(jId);
+            if (journal) pmToJournal[(pm as any).odooId] = (journal as any).name;
+          }
+        }
+
+        // POS order payment lines (today's bills in this session)
+        const paidOrders = await database.get<Order>('orders')
+          .query(
+            Q.where('session_id', sessionId),
+            Q.where('date_order', Q.gte(today.getTime())),
+            Q.where('date_order', Q.lte(todayEnd.getTime())),
+            Q.where('state', Q.oneOf(['paid', 'done', 'invoiced']))
+          ).fetch();
+        const paidOrderIds = new Set(paidOrders.map(o => o.id));
+        const allPaymentLines = await database.get<PaymentLine>('payment_lines').query().fetch();
+        const sessionPaymentLines = allPaymentLines.filter(pl => paidOrderIds.has(pl.orderId));
+
+        const billMap: Record<string, { totalAmount: number; count: number }> = {};
+        for (const pl of sessionPaymentLines) {
+          const name = pl.paymentMethodName || 'Unknown';
+          if (!billMap[name]) billMap[name] = { totalAmount: 0, count: 0 };
+          billMap[name].totalAmount += pl.amount || 0;
+          billMap[name].count += 1;
+        }
+        Object.entries(billMap)
+          .sort(([, a], [, b]) => b.totalAmount - a.totalAmount)
+          .forEach(([name, val]) => paymentSummaries.push({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }));
+
+        // Customer direct payments from session start_at → now (current user, non-cancelled)
+        const userId = await AsyncStorage.getItem('user_id');
+        const currentUserId = userId ? parseInt(userId, 10) : null;
+        const nowMs = Date.now();
+
+        // Fetch session start_at from Odoo backend
+        let sessionStartMs: number = today.getTime(); // fallback: start of today
+        try {
+          const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+          const odooSessionId = await AsyncStorage.getItem('session_id');
+          const posSessionId = await AsyncStorage.getItem('pos_session_id');
+          if (serverAddress && odooSessionId && posSessionId) {
+            const resp = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Cookie: `session_id=${odooSessionId}` },
+              body: JSON.stringify({
+                jsonrpc: '2.0', method: 'call',
+                params: {
+                  model: 'pos.session', method: 'read',
+                  args: [[parseInt(posSessionId, 10)], ['start_at']],
+                  kwargs: {},
+                },
+                id: Date.now(),
+              }),
+            });
+            const json = await resp.json();
+            const startAt: string | undefined = json?.result?.[0]?.start_at;
+            if (startAt) {
+              // Odoo returns UTC datetime string e.g. "2026-03-03 05:08:11"
+              sessionStartMs = new Date(startAt.replace(' ', 'T') + 'Z').getTime();
+              console.log('📅 Session start_at (UTC):', startAt, '→', sessionStartMs);
+            }
+          }
+        } catch (sessionErr) {
+          console.warn('⚠️ Could not fetch session start_at, using start of today:', sessionErr);
+        }
+
+        const allCustomerPayments = await database.get<CustomerPayment>('customer_payments').query().fetch();
+        const sessionDirectPayments = allCustomerPayments.filter(cp => {
+          const ts: number = (cp as any)._raw?.payment_date ?? (cp as any).paymentDate ?? 0;
+          const tsMs = ts > 1e10 ? ts : ts * 1000;
+          const status: string = (cp as any)._raw?.status ?? (cp as any).status ?? '';
+          const cpUserId: number = (cp as any)._raw?.user_id ?? (cp as any).userId;
+          return (
+            tsMs >= sessionStartMs &&
+            tsMs <= nowMs &&
+            status !== 'cancelled' &&
+            (!currentUserId || cpUserId === currentUserId)
+          );
+        });
+
+        const directMap: Record<string, { totalAmount: number; count: number }> = {};
+        for (const cp of sessionDirectPayments) {
+          const pmId: number = (cp as any)._raw?.payment_method_id ?? (cp as any).paymentMethodId ?? 0;
+          const journalName: string = (pmId && pmToJournal[pmId])
+            ? pmToJournal[pmId]
+            : ((cp as any)._raw?.payment_method_name ?? (cp as any).paymentMethodName ?? 'Unknown');
+          const amount: number = (cp as any)._raw?.amount ?? (cp as any).amount ?? 0;
+          if (!directMap[journalName]) directMap[journalName] = { totalAmount: 0, count: 0 };
+          directMap[journalName].totalAmount += amount;
+          directMap[journalName].count += 1;
+        }
+        Object.entries(directMap)
+          .sort(([, a], [, b]) => b.totalAmount - a.totalAmount)
+          .forEach(([name, val]) => directPaymentSummaries.push({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }));
+      } catch (payErr) {
+        console.warn('⚠️ Could not fetch payment summaries:', payErr);
+      }
 
       const stockReportData = {
         products: availableProducts.map((product: any) => ({
@@ -1442,10 +1596,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           free_issue_quantity: product.free_issue_quantity,
         })),
         salesRepName: salesRepName,
-        totalOnHand: totalOnHand,
-        totalSales: totalSales,
-        totalReturned: totalReturned,
-        totalFreeIssue: totalFreeIssue,
+        totalOnHand,
+        totalReturned,
+        totalFreeIssue,
+        billCount,
+        printCount,
+        paymentSummaries,
+        directPaymentSummaries,
       };
 
       console.log('🖨️ Sending to printer...');

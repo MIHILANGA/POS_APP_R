@@ -1,5 +1,5 @@
-import { Component, xml } from '@odoo/owl';
-import { registry } from '@web/core/registry';
+import { Component, xml } from "@odoo/owl";
+import { registry } from "@web/core/registry";
 
 class Alert extends Component {
     static template = xml`
@@ -12,18 +12,18 @@ class Alert extends Component {
         type: {
             type: String,
             optional: true,
-            validate: (type) => ['info', 'warning', 'danger', 'success'].includes(type),
+            validate: (type) => ["info", "warning", "danger", "success"].includes(type),
         },
     };
     static defaultProps = {
-        type: 'info',
+        type: "info",
     };
 }
 
 export const alertService = {
-    dependencies: ['overlay'],
+    dependencies: ["overlay"],
     start(env, { overlay }) {
-        let dismiss;
+        let dismiss = undefined;
 
         const add = (message, options = {}, overlayOptions = {}) => {
             dismiss?.();
@@ -41,4 +41,4 @@ export const alertService = {
     },
 };
 
-registry.category('services').add('alert', alertService);
+registry.category("services").add("alert", alertService);

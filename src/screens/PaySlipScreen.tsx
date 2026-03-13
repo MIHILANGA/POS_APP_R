@@ -38,6 +38,12 @@ interface PaySlipData {
     userName: string;
     paymentDate: number;
     memo?: string;
+    paidOrders?: Array<{
+        id: number;
+        pos_reference: string;
+        amount_total: number;
+        invoice_amount_residual: number;
+    }>;
 }
 
 const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
@@ -85,6 +91,22 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 console.log('Could not fetch journal name:', error);
             }
 
+            // Fetch POS order details if they exist
+            let paidOrders: Array<{id: number; pos_reference: string; amount_total: number; invoice_amount_residual: number}> = [];
+            if (payment.posDueOrderIds) {
+                try {
+                    const orderIds = JSON.parse(payment.posDueOrderIds) as number[];
+                    if (orderIds && orderIds.length > 0) {
+                        console.log('📋 Fetching order details for payment:', orderIds);
+                        const orders = await DirectPaymentService.getOrdersByIds(orderIds);
+                        paidOrders = orders;
+                        console.log('✅ Loaded order details:', paidOrders.length);
+                    }
+                } catch (error) {
+                    console.error('Error fetching order details:', error);
+                }
+            }
+
             setPaymentData({
                 paymentId: payment.id,
                 reference: payment.reference,
@@ -95,6 +117,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 userName: payment.userName,
                 paymentDate: payment.paymentDate,
                 memo: payment.description || '',
+                paidOrders,
             });
         } catch (error) {
             console.error('Error loading payment data:', error);
@@ -357,6 +380,26 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
               </div>
             ` : ''}
             
+            ${paymentData.paidOrders && paymentData.paidOrders.length > 0 ? `
+              <div class="divider"></div>
+              <div class="amount-label">Paid Orders (${paymentData.paidOrders.length})</div>
+              ${paymentData.paidOrders.map(order => {
+                const isPartial = order.invoice_amount_residual > 0;
+                return `
+                <div class="info-row" style="margin-top: 8px; padding: 6px; background: #f9f9f9; border-radius: 4px;">
+                  <span class="info-label" style="display: flex; flex-direction: column;">
+                    <span style="font-weight: bold;">${order.pos_reference}</span>
+                    ${isPartial 
+                      ? `<span style="color: #ff9800; font-size: 11px; margin-top: 2px;">Partial - Balance: ${companyData?.currencySymbol || 'LKR'} ${order.invoice_amount_residual.toFixed(2)}</span>`
+                      : `<span style="color: #4caf50; font-size: 11px; margin-top: 2px;">Fully Paid</span>`
+                    }
+                  </span>
+                  <span class="info-value">${companyData?.currencySymbol || 'LKR'} ${order.amount_total.toFixed(2)}</span>
+                </div>
+              `;
+              }).join('')}
+            ` : ''}
+            
             <div class="divider"></div>
             
             <div class="amount-section">
@@ -416,6 +459,37 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 return;
             }
             console.log('🖨️ Printing pay slip to Bluetooth printer...');
+            
+            // Build items array - if orders exist, show them, otherwise show summary
+            const items = [];
+            if (paymentData.paidOrders && paymentData.paidOrders.length > 0) {
+                // Add each paid order as an item
+                paymentData.paidOrders.forEach(order => {
+                    const isPartial = order.invoice_amount_residual > 0;
+                    const statusLabel = isPartial ? ' (Partial)' : ' (Paid)';
+                    items.push({
+                        name: order.pos_reference + statusLabel,
+                        quantity: 1,
+                        price: order.amount_total,
+                        total: order.amount_total,
+                        isFreeItem: false,
+                        hideQuantityLine: true,
+                        lot_name: isPartial ? `Bal: ${order.invoice_amount_residual.toFixed(2)}` : undefined,
+                    });
+                });
+            } else {
+                // Show summary payment line if no specific orders
+                items.push({
+                    name: `Payment - ${paymentData.paymentMethodName}`,
+                    quantity: 1,
+                    price: paymentData.amount,
+                    total: paymentData.amount,
+                    isFreeItem: false,
+                    hideQuantityLine: true,
+                    lot_name: paymentData.journalName || undefined,
+                });
+            }
+            
             const receiptData = {
                 companyName: companyData?.name || 'Company Name',
                 companyAddress: companyData?.address?.join(', '),
@@ -427,15 +501,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 cashierName: paymentData.userName,
                 cashierPhone: undefined,
                 customerName: paymentData.customerName,
-                items: [{
-                    name: `Payment - ${paymentData.paymentMethodName}`,
-                    quantity: 1,
-                    price: paymentData.amount,
-                    total: paymentData.amount,
-                    isFreeItem: false,
-                    hideQuantityLine: true,
-                    lot_name: paymentData.journalName || undefined,
-                }],
+                items,
                 subtotal: paymentData.amount,
                 total: paymentData.amount,
                 payments: [{
@@ -519,7 +585,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={[styles.header, {
                 paddingTop: Math.max(insets.top, 15),
             }]}>
-                <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()}>
+                <TouchableOpacity style={styles.headerButton} onPress={() => navigation.pop(2)}>
                     <ArrowLeftIcon width={24} height={24} color="#fff" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Pay Slip</Text>
@@ -617,6 +683,34 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                                     <Text style={styles.infoLabel}>Memo</Text>
                                     <Text style={styles.infoValue}>{paymentData.memo}</Text>
                                 </View>
+                            </>
+                        )}
+
+                        {paymentData.paidOrders && paymentData.paidOrders.length > 0 && (
+                            <>
+                                <View style={styles.divider} />
+                                <Text style={styles.sectionLabel}>Paid Orders ({paymentData.paidOrders.length})</Text>
+                                {paymentData.paidOrders.map((order, index) => {
+                                    const isPartial = order.invoice_amount_residual > 0;
+                                    return (
+                                        <View key={index} style={styles.orderItem}>
+                                            <View style={{flex: 1}}>
+                                                <Text style={styles.orderItemLabel}>{order.pos_reference}</Text>
+                                                {isPartial && (
+                                                    <Text style={styles.partialLabel}>
+                                                        Partial - Balance: {companyData?.currencySymbol || 'LKR'} {order.invoice_amount_residual.toFixed(2)}
+                                                    </Text>
+                                                )}
+                                                {!isPartial && (
+                                                    <Text style={styles.fullPaidLabel}>Fully Paid</Text>
+                                                )}
+                                            </View>
+                                            <Text style={styles.orderItemValue}>
+                                                {companyData?.currencySymbol || 'LKR'} {order.amount_total.toFixed(2)}
+                                            </Text>
+                                        </View>
+                                    );
+                                })}
                             </>
                         )}
 
@@ -933,6 +1027,47 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         flex: 1,
         textAlign: 'right',
+    },
+    sectionLabel: {
+        fontSize: 15,
+        fontWeight: 'bold',
+        color: '#333',
+        marginBottom: 10,
+        marginTop: 5,
+    },
+    orderItem: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 10,
+        backgroundColor: '#f9f9f9',
+        borderRadius: 6,
+        marginBottom: 6,
+        borderWidth: 1,
+        borderColor: '#e0e0e0',
+    },
+    orderItemLabel: {
+        fontSize: 13,
+        color: '#333',
+        fontWeight: '600',
+        flex: 1,
+    },
+    partialLabel: {
+        fontSize: 11,
+        color: '#ff9800',
+        fontWeight: '600',
+        marginTop: 2,
+    },
+    fullPaidLabel: {
+        fontSize: 11,
+        color: '#4caf50',
+        fontWeight: '600',
+        marginTop: 2,
+    },
+    orderItemValue: {
+        fontSize: 13,
+        color: '#875A7B',
+        fontWeight: 'bold',
     },
     amountSection: {
         marginTop: 20,

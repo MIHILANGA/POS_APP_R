@@ -45,7 +45,7 @@
                             return true;
                         }
                     }
-                }
+                };
 
                 if(!checkFont()) {
                     interval = setInterval(checkFont, 50);
