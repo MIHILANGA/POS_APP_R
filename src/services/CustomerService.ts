@@ -33,6 +33,8 @@ export interface Customer {
   village_name?: string;
   city_custom?: string;
   google_location?: string;
+  image_128?: string;
+  image_1920?: string;
   shop_front_photo?: string;
   shop_front_photo_filename?: string;
   discount_precentage?: number;
@@ -97,6 +99,7 @@ class CustomerService {
           customers = JSON.parse(localCustomersJson);
           customers = customers.map(customer => ({
             ...customer,
+            image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
             shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
           }));
         } catch (parseError) {
@@ -111,6 +114,7 @@ class CustomerService {
           pendingCustomers = JSON.parse(pendingCustomersJson);
           pendingCustomers = pendingCustomers.map(customer => ({
             ...customer,
+            image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
             shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
           }));
         } catch (parseError) {
@@ -151,6 +155,7 @@ class CustomerService {
     try {
       const customersToSave = customers.map(customer => ({
         ...customer,
+        image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
         shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
       }));
       
@@ -194,6 +199,9 @@ class CustomerService {
         kwargs: {
           fields: getOdooAPIFields(),
           domain: domain,
+          context: {
+            bin_size: true,
+          },
         },
       },
       id: new Date().getTime(),
@@ -334,6 +342,9 @@ class CustomerService {
             args: [data.result],
             kwargs: {
               fields: getOdooAPIFields(),
+              context: {
+                bin_size: true,
+              },
             },
           },
           id: new Date().getTime(),
@@ -461,6 +472,9 @@ class CustomerService {
             args: [data.result],
             kwargs: {
               fields: getOdooAPIFields(),
+              context: {
+                bin_size: true,
+              },
             },
           },
           id: new Date().getTime(),

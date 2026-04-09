@@ -1037,7 +1037,7 @@ export class OdooSyncService {
         village_name: customer.village_name || false,
         city_custom: customer.city_custom || false,
         google_location: customer.google_location || false,
-        shop_front_photo: customer.shop_front_photo || false,
+        image_1920: customer.shop_front_photo || customer.image_1920 || false,
         shop_front_photo_filename: customer.shop_front_photo_filename || false,
         discount_precentage: customer.discount_precentage || 0,
         street: customer.street || false,

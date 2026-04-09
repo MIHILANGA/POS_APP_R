@@ -26,9 +26,10 @@ interface CreateCustomerModalProps {
   visible: boolean;
   onClose: () => void;
   onCustomerCreated: (customer: Omit<Customer, 'id'>) => void;
+  existingCustomers: Customer[];
 }
 
-const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCustomerModalProps) => {
+const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCustomers }: CreateCustomerModalProps) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [mobile, setMobile] = useState('');
@@ -84,6 +85,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
+
+  const normalizeName = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalizePhone = (value: string) => {
+    const digitsOnly = value.replace(/\D/g, '');
+    return digitsOnly || value.trim().toLowerCase();
+  };
 
   const requestCameraPermission = async () => {
     try {
@@ -204,6 +211,36 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated }: CreateCust
       Alert.alert(
         'Required Fields Missing',
         `Please fill in the following required fields:\n\n• ${missingFields.join('\n• ')}\n\nNote: Location and Shop Photo are mandatory for customer registration.`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    const enteredName = normalizeName(name);
+    const enteredPhones = [phone, mobile]
+      .map(value => normalizePhone(value || ''))
+      .filter(value => !!value);
+
+    const duplicateByName = existingCustomers.find(customer =>
+      normalizeName(customer.name || '') === enteredName
+    );
+
+    const duplicateByPhone = existingCustomers.find(customer => {
+      const customerPhones = [customer.phone, customer.mobile]
+        .map(value => normalizePhone(value || ''))
+        .filter(value => !!value);
+
+      return enteredPhones.some(inputPhone => customerPhones.includes(inputPhone));
+    });
+
+    if (duplicateByName || duplicateByPhone) {
+      const duplicateReason = duplicateByName
+        ? `A customer with name "${name.trim()}" already exists.`
+        : `A customer with phone number "${phone.trim()}" already exists.`;
+
+      Alert.alert(
+        'Customer Already Exists',
+        `${duplicateReason}\n\nPlease use the existing customer instead of creating a duplicate.`,
         [{ text: 'OK' }]
       );
       return;

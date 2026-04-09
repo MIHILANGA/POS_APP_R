@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, Platform, Linking } from 'react-native';
+﻿import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, Platform, BackHandler } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
 import { RootState } from '../store/store';
@@ -30,7 +30,6 @@ import { formatSriLankanDateTime } from '../utils/dateUtils';
 import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
-import AppUpdateService, { AppUpdateInfo } from '../services/AppUpdateService';
 
 interface POSSession {
   id: number;
@@ -93,9 +92,6 @@ const DashboardScreen = ({ navigation }: any) => {
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
-  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updatingNow, setUpdatingNow] = useState(false);
   
   const autoNavigationAttempted = useRef(false);
   const currentItems = useSelector(selectCurrentItems);
@@ -201,25 +197,7 @@ const DashboardScreen = ({ navigation }: any) => {
       }
     };
 
-    const checkAppUpdateOnOpen = async () => {
-      try {
-        setCheckingUpdate(true);
-        const info = await AppUpdateService.checkForUpdate();
-        if (info.hasUpdate) {
-          console.log(`⬆️ New app update available: ${info.currentVersion} -> ${info.latestVersion}`);
-          setUpdateInfo(info);
-        } else {
-          setUpdateInfo(null);
-        }
-      } catch (error) {
-        console.warn('⚠️ Failed to check app updates:', error);
-      } finally {
-        setCheckingUpdate(false);
-      }
-    };
-
     checkSavedState();
-    checkAppUpdateOnOpen();
   }, [dispatch, navigation, fetchAndStorePricelists]);
 
   const getSessionInfo = async () => {
@@ -830,6 +808,24 @@ const DashboardScreen = ({ navigation }: any) => {
       onRefresh();
     }, [onRefresh])
   );
+
+  useEffect(() => {
+    const unsubscribeBeforeRemove = navigation.addListener('beforeRemove', (event: any) => {
+      event.preventDefault();
+    });
+
+    return unsubscribeBeforeRemove;
+  }, [navigation]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+
+    const onBackPress = () => true;
+    const backHandlerSubscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandlerSubscription.remove();
+  }, []);
 
   // � DISABLED: Auto-navigation check
   // User must manually click "Continue Session" or "New Session" button
@@ -1461,42 +1457,6 @@ const DashboardScreen = ({ navigation }: any) => {
     }
   };
 
-  const handleUpdatePress = async () => {
-    try {
-      if (!updateInfo?.apkUrl) {
-        Alert.alert('Update Error', 'APK download URL not found in latest GitHub release.');
-        return;
-      }
-
-      setUpdatingNow(true);
-
-      Alert.alert(
-        'Download Update',
-        `New version ${updateInfo.latestVersion} is available.\n\nAfter download, open the APK and install update.`,
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => setUpdatingNow(false) },
-          {
-            text: 'Update Now',
-            onPress: async () => {
-              try {
-                await Linking.openURL(updateInfo.apkUrl!);
-              } catch (openError) {
-                console.error('❌ Failed to open update URL:', openError);
-                Alert.alert('Update Error', 'Unable to open update URL. Please try again.');
-              } finally {
-                setUpdatingNow(false);
-              }
-            },
-          },
-        ],
-      );
-    } catch (error) {
-      setUpdatingNow(false);
-      console.error('❌ Error while starting update:', error);
-      Alert.alert('Update Error', 'Failed to start app update.');
-    }
-  };
-
   return (
     <OfflineWrapper 
       screenName="Dashboard" 
@@ -1535,34 +1495,6 @@ const DashboardScreen = ({ navigation }: any) => {
           />
         }
       >
-        {updateInfo?.hasUpdate && (
-          <View style={styles.updateBanner}>
-            <View style={styles.updateBannerTextWrap}>
-              <Text style={styles.updateBannerTitle}>New App Update Available</Text>
-              <Text style={styles.updateBannerSubtitle}>
-                Current: v{updateInfo.currentVersion}  Latest: v{updateInfo.latestVersion}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.updateButton, updatingNow && styles.updateButtonDisabled]}
-              onPress={handleUpdatePress}
-              disabled={updatingNow}
-            >
-              {updatingNow ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.updateButtonText}>Update</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {checkingUpdate && !updateInfo && (
-          <View style={styles.updateCheckingBar}>
-            <Text style={styles.updateCheckingText}>Checking app updates...</Text>
-          </View>
-        )}
-
         <View style={styles.dateContainer}>
           <View style={styles.dateLeft}>
             <CalendarIcon width={24} height={24} color="#666" />
@@ -1695,58 +1627,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
     flex: 1,
-  },
-  updateBanner: {
-    backgroundColor: '#fff3cd',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0d98a',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  updateBannerTextWrap: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  updateBannerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#8a6d3b',
-  },
-  updateBannerSubtitle: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#8a6d3b',
-  },
-  updateButton: {
-    backgroundColor: '#875A7B',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    minWidth: 90,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  updateButtonDisabled: {
-    opacity: 0.7,
-  },
-  updateButtonText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  updateCheckingBar: {
-    backgroundColor: '#eef2f7',
-    borderBottomWidth: 1,
-    borderBottomColor: '#dde3ec',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  updateCheckingText: {
-    fontSize: 12,
-    color: '#5b6678',
   },
   dateContainer: {
     flexDirection: 'row',

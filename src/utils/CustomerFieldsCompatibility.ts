@@ -20,6 +20,8 @@ export interface POSAppConfigCustomerFields {
   village_name?: string;
   city_custom?: string;
   google_location?: string;
+  image_128?: string;
+  image_1920?: string;
   shop_front_photo?: string;
   shop_front_photo_filename?: string;
   discount_precentage?: number;
@@ -67,7 +69,7 @@ export const transformCustomerDataForOdoo = (customerData: any): POSAppConfigCus
     village_name: customerData.village_name?.trim() || false,
     city_custom: customerData.city_custom?.trim() || false,
     google_location: customerData.google_location?.trim() || false,
-    shop_front_photo: customerData.shop_front_photo || false,
+    image_1920: customerData.shop_front_photo || customerData.image_1920 || false,
     shop_front_photo_filename: customerData.shop_front_photo_filename?.trim() || false,
     discount_precentage: customerData.discount_precentage || 0,
   };
@@ -115,7 +117,7 @@ export const getOdooAPIFields = (): string[] => {
   return [
     'id', 'name', 'street', 'street2', 'city', 'phone', 'mobile', 'email',
     'credit', 'total_due', 'unpaid_invoices_count', 'customer_rank', 'is_company', 'route_id',
-    'allowed_assortment_id', 'property_product_pricelist',
+    'allowed_assortment_id', 'property_product_pricelist', 'image_128',
     ...getPOSAppConfigCustomFields(),
   ];
 };

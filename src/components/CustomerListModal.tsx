@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  Image,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -37,6 +38,8 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
   const [isOnline, setIsOnline] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
+  const [imageServerAddress, setImageServerAddress] = useState<string | null>(null);
+  const [imageSessionId, setImageSessionId] = useState<string | null>(null);
   const [customerNotVisitReasons, setCustomerNotVisitReasons] = useState<Map<number, { reason: string; details?: string }>>(new Map());
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
@@ -110,6 +113,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
         try {
           const routeId = await AsyncStorage.getItem('session_route_id');
           setSessionRouteId(routeId ? parseInt(routeId, 10) : null);
+
+          const [serverAddress, sessionId] = await Promise.all([
+            AsyncStorage.getItem('lastServerAddress'),
+            AsyncStorage.getItem('session_id'),
+          ]);
+
+          setImageServerAddress(serverAddress);
+          setImageSessionId(sessionId);
         } catch (error) {
           console.error('Error loading session route:', error);
         }
@@ -445,6 +456,26 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
 
   const customerCount = useMemo(() => filteredCustomers.length, [filteredCustomers.length]);
 
+  const getImageSource = useCallback((customer: Customer) => {
+    if (!imageServerAddress || !imageSessionId) {
+      return null;
+    }
+
+    const hasImage128 = !!customer.image_128;
+    const hasLegacyImage = !!customer.shop_front_photo;
+    if (!hasImage128 && !hasLegacyImage) {
+      return null;
+    }
+
+    const field = hasImage128 ? 'image_128' : 'shop_front_photo';
+    return {
+      uri: `${imageServerAddress}/web/image?model=res.partner&id=${customer.id}&field=${field}&unique=${customer.id}`,
+      headers: {
+        Cookie: `session_id=${imageSessionId}`,
+      },
+    };
+  }, [imageServerAddress, imageSessionId]);
+
   const renderCustomerItem = useCallback(({ item }: { item: Customer }) => {
     const isPending = pendingCustomers.some(p => p.id === item.id);
     const isOfflineCreated = item.is_offline_created;
@@ -464,6 +495,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
     const addressParts = customAddress.length > 0 ? customAddress : standardAddress;
     const hasAddress = addressParts.length > 0;
     const address = hasAddress ? addressParts.join(', ') : null;
+    const imageSource = getImageSource(item);
     
     const phoneNumbers = [item.phone, item.mobile].filter(Boolean);
     const phoneDisplay = phoneNumbers.length > 0 ? phoneNumbers.join(' / ') : null;
@@ -474,10 +506,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
           styles.customerItem,
           isPending && styles.pendingCustomerItem,
           showOfflineBadge && styles.offlineCustomerItem,
+          imageSource && styles.customerItemWithImage,
         ]}
         onPress={() => handleCustomerSelect(item)}
         activeOpacity={0.7}
       >
+        {imageSource && (
+          <Image source={imageSource} style={styles.customerThumb} />
+        )}
         <View style={styles.customerHeader}>
           <View style={styles.nameContainer}>
             <Text style={styles.customerName}>{item.name}</Text>
@@ -564,7 +600,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
         )}
       </TouchableOpacity>
     );
-  }, [pendingCustomers, handleCustomerSelect, customerNotVisitReasons]);
+  }, [pendingCustomers, handleCustomerSelect, customerNotVisitReasons, getImageSource]);
 
 
   const keyExtractor = useCallback((item: Customer) => `customer_${item.id}`, []);
@@ -729,6 +765,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
             visible={showCreateModal}
             onClose={() => setShowCreateModal(false)}
             onCustomerCreated={handleCustomerCreated}
+            existingCustomers={[...customers, ...pendingCustomers]}
           />
         </View>
       </View>
@@ -805,6 +842,10 @@ const styles = StyleSheet.create({
     padding: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+    position: 'relative',
+  },
+  customerItemWithImage: {
+    paddingRight: 144,
   },
   nameContainer: {
     flex: 1,
@@ -836,6 +877,17 @@ const styles = StyleSheet.create({
     color: '#95a5a6',
     marginBottom: 4,
     fontStyle: 'italic',
+  },
+  customerThumb: {
+    width: 120,
+    height: 100,
+    borderRadius: 6,
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    backgroundColor: '#f8f9fa',
   },
   routeContainer: {
     flexDirection: 'row',
