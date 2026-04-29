@@ -316,17 +316,6 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
   const handleCustomerSelect = useCallback(async (customer: Customer) => {
     try {
       console.log('🔍 STARTING CHECK - Customer:', customer.name, 'ID:', customer.id);
-      if (!skipUnpaidOrderCheck) {
-        const unpaidOrdersCount = customer.unpaid_invoices_count ?? 0;
-        if (unpaidOrdersCount >= 2) {
-          Alert.alert(
-            'Customer Blocked',
-            `Cannot bill this customer because they have ${unpaidOrdersCount} unpaid order${unpaidOrdersCount !== 1 ? 's' : ''}.\n\nPlease collect payment or clear the unpaid orders first.`,
-            [{ text: 'OK' }]
-          );
-          return;
-        }
-      }
 
       const sessionReasonsData = await AsyncStorage.getItem('session_not_visit_reasons');
       console.log('📦 Session reasons RAW data:', sessionReasonsData);
@@ -368,6 +357,18 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
         }
       } else {
         console.log('ℹ️ No session reasons found in storage');
+      }
+
+      if (!skipUnpaidOrderCheck) {
+        const unpaidOrdersCount = customer.unpaid_invoices_count ?? 0;
+        if (unpaidOrdersCount >= 2) {
+          Alert.alert(
+            'Customer Blocked',
+            `Cannot bill this customer because they have ${unpaidOrdersCount} unpaid order${unpaidOrdersCount !== 1 ? 's' : ''}.\n\nPlease collect payment or clear the unpaid orders first.`,
+            [{ text: 'OK' }]
+          );
+          return;
+        }
       }
 
       // GEO LOCATION CHECKING

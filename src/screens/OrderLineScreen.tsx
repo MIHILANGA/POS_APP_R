@@ -1864,7 +1864,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {hasFreeItems ? '✓' : ''}
             </Text>
           </TouchableOpacity>
-          
+
+          {/*
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -1883,6 +1884,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
           </TouchableOpacity>
+          */}
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -2000,6 +2002,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         Qty
                       </Text>
                     </TouchableOpacity>
+                    {/*
                     <TouchableOpacity
                       style={[
                         styles.modeButton,
@@ -2020,6 +2023,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         Disc
                       </Text>
                     </TouchableOpacity>
+                    */}
+                    {/*
                     <TouchableOpacity
                       style={[
                         styles.modeButton,
@@ -2039,6 +2044,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         Price
                       </Text>
                     </TouchableOpacity>
+                    */}
                   </>
                 );
               })()}
@@ -2476,32 +2482,40 @@ const styles = StyleSheet.create({
     marginLeft: 6,
     justifyContent: 'space-between',
     alignItems: 'stretch',
+    gap: 8,
+    marginTop:35
   },
   modeButton: {
-    backgroundColor: '#f8f9fa',
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+    backgroundColor: '#f4edf2',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    marginBottom: 3,
+    borderRadius: 14,
+    marginBottom: 0,
     borderWidth: 1,
-    borderColor: '#dee2e6',
-    minHeight: 44,
+    borderColor: '#dac7d3',
+    minHeight: 48,
     flexDirection: 'row',
-    gap: 4,
+    gap: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   activeModeButton: {
     backgroundColor: '#875A7B',
+    borderColor: '#875A7B',
   },
   disabledModeButton: {
     backgroundColor: '#e9ecef',
     borderColor: '#dee2e6',
   },
   modeButtonText: {
-    fontSize: 14,
-    color: '#212529',
-    fontWeight: '600',
+    fontSize: 15,
+    color: '#382838',
+    fontWeight: '700',
   },
   disabledModeButtonText: {
     color: '#6c757d',
@@ -2531,42 +2545,57 @@ const styles = StyleSheet.create({
     color: '#666666',
   },
   removeButton: {
-    backgroundColor: '#dc3545',
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+    backgroundColor: '#ffecef',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    marginBottom: 3,
+    borderRadius: 14,
+    marginBottom: 0,
+    borderWidth: 1,
+    borderColor: '#f3c4cb',
     flexDirection: 'row',
-    minHeight: 44,
-    gap: 6,
+    minHeight: 48,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   removeButtonDisabled: {
-    backgroundColor: '#cccccc',
+    backgroundColor: '#f1f1f1',
+    borderColor: '#d9d9d9',
   },
   removeButtonText: {
-    fontSize: 13,
-    color: '#ffffff',
-    fontWeight: 'bold',
-    marginRight: 8,
+    fontSize: 14,
+    color: '#c0392b',
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    marginRight: 4,
   },
   clearButton: {
-    backgroundColor: '#ffc107',
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+    backgroundColor: '#fff8dc',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    marginBottom: 3,
+    borderRadius: 14,
+    marginBottom: 0,
     borderWidth: 1,
-    borderColor: '#dee2e6',
-    minHeight: 44,
+    borderColor: '#e6d18a',
+    minHeight: 48,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
   },
   clearButtonText: {
     fontSize: 14,
-    color: '#212529',
-    fontWeight: 'bold',
+    color: '#8a6400',
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   dropdownContainer: {
     backgroundColor: '#fff',

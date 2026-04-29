@@ -1,4 +1,24 @@
-import { parseGoogleMapsUrl } from '../LocationValidator';
+const mockNetInfoFetch = jest.fn();
+const mockGetCurrentLocation = jest.fn();
+
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    fetch: (...args: any[]) => mockNetInfoFetch(...args),
+  },
+}));
+
+jest.mock('../../services/UniversalLocationService', () => ({
+  __esModule: true,
+  universalLocationService: {
+    getCurrentLocation: (...args: any[]) => mockGetCurrentLocation(...args),
+  },
+  default: {
+    getCurrentLocation: (...args: any[]) => mockGetCurrentLocation(...args),
+  },
+}));
+
+import { parseGoogleMapsUrl, validateCustomerLocation } from '../LocationValidator';
 
 describe('LocationValidator - parseGoogleMapsUrl', () => {
   const expectedCoords = {
@@ -159,5 +179,46 @@ describe('LocationValidator - parseGoogleMapsUrl', () => {
       expect(result?.latitude).toBeCloseTo(expectedCoords.latitude, 6);
       expect(result?.longitude).toBeCloseTo(expectedCoords.longitude, 6);
     });
+  });
+});
+
+describe('LocationValidator - validateCustomerLocation', () => {
+  beforeEach(() => {
+    mockNetInfoFetch.mockResolvedValue({ isConnected: true });
+    mockGetCurrentLocation.mockReset();
+  });
+
+  it('should validate when the current location is within range', async () => {
+    mockGetCurrentLocation.mockResolvedValue({
+      success: true,
+      coords: {
+        latitude: 7.4931,
+        longitude: 80.3547,
+        accuracy: 12,
+      },
+    });
+
+    const result = await validateCustomerLocation(
+      'https://www.google.com/maps?q=7.493073,80.3546607',
+      100,
+    );
+
+    expect(result.isValid).toBe(true);
+    expect(result.distance).toBeLessThan(100);
+  });
+
+  it('should return a location error when GPS capture fails', async () => {
+    mockGetCurrentLocation.mockResolvedValue({
+      success: false,
+      error: 'Unable to get location after all attempts.',
+    });
+
+    const result = await validateCustomerLocation(
+      'https://www.google.com/maps?q=7.493073,80.3546607',
+      100,
+    );
+
+    expect(result.isValid).toBe(false);
+    expect(result.error).toContain('Unable to get your current location');
   });
 });

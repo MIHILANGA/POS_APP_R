@@ -1,5 +1,5 @@
 import { Platform, Alert, PermissionsAndroid } from 'react-native';
-import Geolocation from '@react-native-community/geolocation';
+import Geolocation from 'react-native-geolocation-service';
 import { request, PERMISSIONS, RESULTS, check } from 'react-native-permissions';
 
 export interface LocationCoords {
@@ -13,10 +13,14 @@ export interface LocationResult {
   coords?: LocationCoords;
   error?: string;
   googleMapsUrl?: string;
+  warning?: string;
 }
 
 class UniversalLocationService {
   private isGettingLocation = false;
+  private readonly targetAccuracyMeters = 15;
+  private readonly acceptableAccuracyMeters = 50;
+  private readonly fallbackWaitMs = 90000;
 
   async requestLocationPermission(): Promise<boolean> {
     try {
@@ -99,42 +103,34 @@ class UniversalLocationService {
 
       const highAccuracyResult = await this.tryGetLocationWithConfig({
         enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 5000,
+        timeout: 30000,
+        maximumAge: 0,
+        forceRequestLocation: true,
+        showLocationDialog: true,
+        forceLocationManager: false,
+        accuracy: {
+          android: 'high',
+          ios: 'bestForNavigation',
+        },
       });
 
       if (highAccuracyResult.success) {
+        if (highAccuracyResult.warning) {
+          console.warn('⚠️ High accuracy fused fix is coarse:', highAccuracyResult.warning);
+        }
         this.isGettingLocation = false;
         return highAccuracyResult;
       }
 
-      console.log('📍 High accuracy failed, trying network-based location...');
-      const networkResult = await this.tryGetLocationWithConfig({
-        enableHighAccuracy: false,
-        timeout: 20000,
-        maximumAge: 30000,
-      });
-
-      if (networkResult.success) {
-        this.isGettingLocation = false;
-        return networkResult;
-      }
-
-      console.log('📍 Network location failed, trying passive location...');
-      const passiveResult = await this.tryGetLocationWithConfig({
-        enableHighAccuracy: false,
-        timeout: 30000,
-        maximumAge: 60000,
-      });
-
-      if (passiveResult.success) {
-        this.isGettingLocation = false;
-        return passiveResult;
-      }
-
-      console.log('📍 All location strategies failed');
+      console.log('📍 High accuracy failed or was too coarse, trying continuous fused capture...');
       const watchResult = await this.tryWatchPosition();
-      
+
+      if (watchResult.success) {
+        this.isGettingLocation = false;
+        return watchResult;
+      }
+
+      console.log('📍 Continuous fused capture failed');
       this.isGettingLocation = false;
       return watchResult;
 
@@ -154,6 +150,11 @@ class UniversalLocationService {
         (position) => {
           console.log('📍 Location success with config:', options, position.coords);
           const { latitude, longitude, accuracy } = position.coords;
+
+          const warning =
+            typeof accuracy === 'number' && accuracy > this.acceptableAccuracyMeters
+              ? `Location acquired with low accuracy (±${accuracy.toFixed(0)}m). Move closer to a window or go outdoors for a more precise fused fix.`
+              : undefined;
           
           resolve({
             success: true,
@@ -163,6 +164,7 @@ class UniversalLocationService {
               accuracy,
             },
             googleMapsUrl: `https://www.google.com/maps?q=${latitude},${longitude}`,
+            warning,
           });
         },
         (error) => {
@@ -179,32 +181,61 @@ class UniversalLocationService {
 
   private tryWatchPosition(): Promise<LocationResult> {
     return new Promise((resolve) => {
-      let watchId: number;
+      let watchId: number | null = null;
       let resolved = false;
+      let bestPosition: any | null = null;
       
       const timeout = setTimeout(() => {
         if (!resolved) {
           resolved = true;
-          if (watchId) {
+          if (watchId !== null) {
             Geolocation.clearWatch(watchId);
+          }
+          if (bestPosition?.coords) {
+            const { latitude, longitude, accuracy } = bestPosition.coords;
+            const warning =
+              typeof accuracy === 'number' && accuracy > this.acceptableAccuracyMeters
+                ? `Best available fused fix is still coarse (±${accuracy.toFixed(0)}m). Use it now, then retry near a window or outdoors for a better fix.`
+                : undefined;
+            resolve({
+              success: true,
+              coords: {
+                latitude,
+                longitude,
+                accuracy,
+              },
+              googleMapsUrl: `https://www.google.com/maps?q=${latitude},${longitude}`,
+              warning,
+            });
+            return;
           }
           resolve({
             success: false,
             error: 'Location watch timeout - GPS might be disabled or unavailable',
           });
         }
-      }, 45000);
+      }, this.fallbackWaitMs);
 
       watchId = Geolocation.watchPosition(
         (position) => {
-          if (!resolved) {
+          if (resolved) {
+            return;
+          }
+
+          const { latitude, longitude, accuracy } = position.coords;
+          if (!bestPosition || (typeof accuracy === 'number' && accuracy < (bestPosition.coords?.accuracy ?? Number.POSITIVE_INFINITY))) {
+            bestPosition = position;
+          }
+
+          console.log('📍 Watch position update:', position.coords);
+
+          if (typeof accuracy === 'number' && accuracy <= this.targetAccuracyMeters) {
             resolved = true;
             clearTimeout(timeout);
-            Geolocation.clearWatch(watchId);
-            
-            console.log('📍 Watch position success:', position.coords);
-            const { latitude, longitude, accuracy } = position.coords;
-            
+            if (watchId !== null) {
+              Geolocation.clearWatch(watchId);
+            }
+
             resolve({
               success: true,
               coords: {
@@ -214,13 +245,20 @@ class UniversalLocationService {
               },
               googleMapsUrl: `https://www.google.com/maps?q=${latitude},${longitude}`,
             });
+            return;
+          }
+
+          if (typeof accuracy === 'number' && accuracy <= this.acceptableAccuracyMeters) {
+            console.log(`📍 Acceptable fused fix captured: ±${accuracy.toFixed(0)}m`);
           }
         },
         (error) => {
           if (!resolved) {
             resolved = true;
             clearTimeout(timeout);
-            Geolocation.clearWatch(watchId);
+            if (watchId !== null) {
+              Geolocation.clearWatch(watchId);
+            }
             
             console.log('📍 Watch position failed:', error);
             resolve({
@@ -230,9 +268,17 @@ class UniversalLocationService {
           }
         },
         {
-          enableHighAccuracy: false,
-          interval: 2000,
+          enableHighAccuracy: true,
+          interval: 1500,
           fastestInterval: 1000,
+          distanceFilter: 0,
+          forceRequestLocation: true,
+          showLocationDialog: true,
+          forceLocationManager: false,
+          accuracy: {
+            android: 'high',
+            ios: 'bestForNavigation',
+          },
         }
       );
     });
@@ -265,11 +311,11 @@ class UniversalLocationService {
     const result = await this.getCurrentLocation();
     
     if (result.success && result.coords) {
+      const accuracyText = result.coords.accuracy ? `\nAccuracy: ±${result.coords.accuracy.toFixed(0)}m` : '';
+      const warningText = result.warning ? `\n\n⚠️ ${result.warning}` : '';
       Alert.alert(
-        'Location Captured Successfully! 📍',
-        `Latitude: ${result.coords.latitude.toFixed(6)}\nLongitude: ${result.coords.longitude.toFixed(6)}${
-          result.coords.accuracy ? `\nAccuracy: ±${result.coords.accuracy.toFixed(0)}m` : ''
-        }`,
+        result.warning ? 'Location Captured With Low Accuracy 📍' : 'Location Captured Successfully! 📍',
+        `Latitude: ${result.coords.latitude.toFixed(6)}\nLongitude: ${result.coords.longitude.toFixed(6)}${accuracyText}${warningText}`,
         [{ text: 'OK' }]
       );
     } else {

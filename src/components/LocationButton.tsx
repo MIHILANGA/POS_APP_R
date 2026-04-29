@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TouchableOpacity, Text, View, StyleSheet, ActivityIndicator } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { simpleLocationService } from '../services/SimpleLocationService';
+import { universalLocationService } from '../services/UniversalLocationService';
 
 interface LocationButtonProps {
   onLocationCaptured: (googleMapsUrl: string, latitude: number, longitude: number) => void;
@@ -34,7 +34,7 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
     console.log('📍 LocationButton: Starting enhanced location capture...');
 
     try {
-      const result = await simpleLocationService.getCurrentLocationWithUI();
+      const result = await universalLocationService.getCurrentLocationWithUI();
       
       if (result.success && result.coords && result.googleMapsUrl) {
         onLocationCaptured(

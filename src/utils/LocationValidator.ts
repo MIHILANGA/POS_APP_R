@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { simpleLocationService } from '../services/SimpleLocationService';
+import { universalLocationService } from '../services/UniversalLocationService';
 
 export interface LocationCoordinates {
   latitude: number;
@@ -100,7 +100,7 @@ export async function getCurrentLocationCoordinates(): Promise<LocationCoordinat
     console.log(`📡 Network status: ${netInfo.isConnected ? 'Online' : 'Offline'}`);
     console.log('📍 Location validation works offline - using device GPS only');
     
-    const result = await simpleLocationService.getCurrentLocation();
+    const result = await universalLocationService.getCurrentLocation();
     
     if (result.success && result.coords) {
       console.log('✅ Current location retrieved:', result.coords);
@@ -127,6 +127,7 @@ export async function validateCustomerLocation(
   isValid: boolean;
   distance?: number;
   error?: string;
+  warning?: string;
   currentLocation?: LocationCoordinates;
   customerCoords?: LocationCoordinates;
   isOffline?: boolean;
@@ -171,35 +172,43 @@ export async function validateCustomerLocation(
         isOffline,
       };
     }
+
     const accuracy = currentLocation.accuracy;
-    const requiredAccuracy = Math.min(60, maxDistanceMeters * 1.2);
-    
-    if (typeof accuracy === 'number' && accuracy > requiredAccuracy) {
-      console.warn(
-        `⚠️ GPS accuracy insufficient for validation: ±${accuracy.toFixed(0)}m (required ≤ ${requiredAccuracy.toFixed(0)}m)`,
-      );
-      return {
-        isValid: false,
-        error: `GPS accuracy is too low (±${accuracy.toFixed(0)}m).\n\n📱 To improve:\n• Move to an open outdoor area\n• Wait 10-15 seconds for better signal\n• Ensure clear view of the sky\n• Enable "High accuracy" GPS mode\n\nTap Retry after moving to a better location.`,
-        currentLocation,
-        customerCoords,
-        isOffline,
-      };
-    }
+    const warningAccuracyLimit = Math.min(90, maxDistanceMeters * 1.8);
+    const lowAccuracy = typeof accuracy === 'number' && accuracy > warningAccuracyLimit;
 
     const distance = calculateDistance(currentLocation, customerCoords);
     const accuracyInfo = accuracy ? ` (±${accuracy.toFixed(0)}m accuracy)` : '';
     console.log(`📏 Distance to customer: ${distance.toFixed(2)} meters${accuracyInfo} (${isOffline ? 'OFFLINE' : 'ONLINE'} mode)`);
 
+    let warning: string | undefined;
+    if (lowAccuracy) {
+      warning = `GPS accuracy is low (±${accuracy?.toFixed(0)}m). Validation used fused location estimate.`;
+    }
+
     if (distance <= maxDistanceMeters) {
       return {
         isValid: true,
         distance,
+        warning,
         currentLocation,
         customerCoords,
         isOffline,
       };
     } else {
+      const estimatedCoverage = typeof accuracy === 'number' ? accuracy * 0.9 : 0;
+      if (lowAccuracy && distance <= maxDistanceMeters + estimatedCoverage) {
+        return {
+          isValid: true,
+          distance,
+          warning:
+            `Distance is near limit (${distance.toFixed(0)}m), but GPS accuracy is ±${accuracy?.toFixed(0)}m. Allowed with low-accuracy warning.`,
+          currentLocation,
+          customerCoords,
+          isOffline,
+        };
+      }
+
       const accuracyWarning = accuracy && accuracy > 30 
         ? `\n\n⚠️ Note: GPS accuracy is ±${accuracy.toFixed(0)}m. Actual distance may vary.`
         : '';
@@ -239,13 +248,20 @@ export function showLocationValidationAlert(
     const accuracyInfo = accuracy 
       ? ` (±${accuracy.toFixed(0)}m accuracy)`
       : '';
-    const qualityBadge = accuracy && accuracy <= 20 ? '🎯' : accuracy && accuracy <= 40 ? '✅' : '📍';
+    const qualityBadge = validation.warning
+      ? '⚠️'
+      : accuracy && accuracy <= 20
+        ? '🎯'
+        : accuracy && accuracy <= 40
+          ? '✅'
+          : '📍';
+    const warningInfo = validation.warning ? `\n\n${validation.warning}` : '';
     
     Alert.alert(
       `${qualityBadge} Location Verified${offlineIndicator}`,
       `You are ${validation.distance?.toFixed(0) || 0} meters from ${customerName}'s location${accuracyInfo}.${
         validation.isOffline ? '\n\n📴 Validated offline using GPS only.' : ''
-      }`,
+      }${warningInfo}`,
       [{ text: 'OK' }]
     );
   } else {

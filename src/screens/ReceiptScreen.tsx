@@ -29,7 +29,7 @@ import {
   AlertCircleIcon,
   WifiOffIcon,
 } from '../components/common/SvgIcons';
-import { useFocusEffect } from '@react-navigation/native';
+import { StackActions, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PosOrderService } from '../services/PosOrderService';
 import Order from '../database/models/Order';
@@ -345,7 +345,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         orderNumber: displayData?.posReference || 'N/A',
         orderDate: displayData?.dateOrder ? formatSriLankanDateTime(displayData.dateOrder) : 'N/A',
         cashierName: displayData?.cashierName || 'Unknown',
-        cashierPhone: fetchedCashierPhone,
+        cashierPhone: fetchedCashierPhone || undefined,
         customerName: displayData?.customerName || undefined,
         previousOutstanding: previousOutstanding,
         todayOutstanding: todayOutstanding,
@@ -1868,19 +1868,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handleNewOrder = () => {
     dispatch(clearOrder());
-
-    navigation.reset({
-      index: 0,
-      routes: [
-        {
-          name: 'Product',
-          params: {
-            register,
-            sessionId,
-          },
-        },
-      ],
-    });
+    navigation.dispatch(
+      StackActions.replace('Product', {
+        register,
+        sessionId,
+      })
+    );
   };
 
   return (

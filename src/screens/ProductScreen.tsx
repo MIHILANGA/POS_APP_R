@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, Alert, FlatList, Image, SafeAreaView, ScrollView, ActivityIndicator, RefreshControl, Dimensions, StatusBar, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { setCurrentItems, setSessionInfo, clearOrder } from '../store/orderSlice';
@@ -1626,17 +1626,17 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handleCloseRegister = async () => {
-        const now = new Date();
-        const currentHour = now.getHours();
-        if (currentHour < 17) {
-          Alert.alert(
-            'Session Closing Restricted',
-            'You cannot close the session before 5:00 PM.',
-            [{ text: 'OK' }]
-          );
-          setClosing(false);
-          return;
-        }
+    const now = new Date();
+    const currentHour = now.getHours();
+    if (currentHour < 17) {
+      Alert.alert(
+        'Session Closing Restricted',
+        'You cannot close the session before 5:00 PM.',
+        [{ text: 'OK' }]
+      );
+      setClosing(false);
+      return;
+    }
     setClosing(true);
     try {
       const netInfo = await NetInfo.fetch();
@@ -1837,10 +1837,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         {
           text: 'OK',
           onPress: () => {
-            navigation.reset({
-              index: 0,
-              routes: [{ name: 'Dashboard' }],
-            });
+            redirectToDashboard();
           },
         },
       ]);
@@ -2118,6 +2115,33 @@ const ProductScreen = ({ route, navigation }: any) => {
       [{ text: 'OK' }]
     );
   };
+
+  const redirectToDashboard = useCallback(() => {
+    try {
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: 'Dashboard' }],
+        })
+      );
+
+      // Fallback for cases where reset is ignored by nested state transitions.
+      setTimeout(() => {
+        try {
+          if (typeof navigation.replace === 'function') {
+            navigation.replace('Dashboard');
+          } else {
+            navigation.navigate('Dashboard');
+          }
+        } catch (navError) {
+          console.warn('⚠️ Fallback navigation to Dashboard failed:', navError);
+        }
+      }, 150);
+    } catch (error) {
+      console.warn('⚠️ Primary reset to Dashboard failed, trying navigate:', error);
+      navigation.navigate('Dashboard');
+    }
+  }, [navigation]);
 
   useEffect(() => {
     if (showTargetsModal) {
