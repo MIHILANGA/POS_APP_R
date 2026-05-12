@@ -1853,7 +1853,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             disabled={!selectedCustomer}
           >
             <GiftIcon width={20} height={20} color={
-              !selectedCustomer ? '#ccc' :
+              !selectedCustomer ? '#D0C6CC' :
                 hasFreeItems ? '#fff' : '#875A7B'
             } />
             <Text style={[
@@ -1865,7 +1865,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             </Text>
           </TouchableOpacity>
 
-          {/*
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -1884,7 +1883,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
           </TouchableOpacity>
-          */}
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -1993,7 +1991,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       onPress={() => handleModeChange('qty')}
                     >
                       <TagIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#ccc' : (inputMode === 'qty' ? '#fff' : '#875A7B')
+                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'qty' ? '#fff' : '#875A7B')
                       } />
                       <Text style={[
                         styles.modeButtonText,
@@ -2010,10 +2008,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         isSelectedItemFree && styles.disabledModeButton,
                       ]}
                       onPress={() => handleModeChange('disc')}
-                      disabled={true || isSelectedItemFree}
+                      disabled={isSelectedItemFree}
                     >
                       <PercentIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#ccc' : (inputMode === 'disc' ? '#fff' : '#875A7B')
+                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'disc' ? '#fff' : '#875A7B')
                       } />
                       <Text style={[
                         styles.modeButtonText,
@@ -2024,7 +2022,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       </Text>
                     </TouchableOpacity>
                     */}
-                    {/*
                     <TouchableOpacity
                       style={[
                         styles.modeButton,
@@ -2032,9 +2029,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         isSelectedItemFree && styles.disabledModeButton,
                       ]}
                       onPress={() => handleModeChange('price')}
+                      disabled={isSelectedItemFree}
                     >
                       <DollarSignIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#ccc' : (inputMode === 'price' ? '#fff' : '#875A7B')
+                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'price' ? '#fff' : '#875A7B')
                       } />
                       <Text style={[
                         styles.modeButtonText,
@@ -2044,7 +2042,6 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         Price
                       </Text>
                     </TouchableOpacity>
-                    */}
                   </>
                 );
               })()}
@@ -2059,7 +2056,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                 onPress={handleRemoveItem}
                 disabled={!selectedItemKey}
               >
-                <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#ccc'} />
+                <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#D0C6CC'} />
                 <Text style={styles.removeButtonText}>Remove</Text>
               </TouchableOpacity>
             </View>
@@ -2255,7 +2252,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     flexDirection: 'row',
@@ -2277,18 +2274,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     alignItems: 'center',
   },
   selectedOrderItem: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#F3EEF2',
   },
   productImage: {
     width: 40,
     height: 40,
-    borderRadius: 6,
+    borderRadius: 18,
     marginRight: 10,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#F3EEF2',
   },
   itemDetails: {
     flex: 2,
@@ -2296,24 +2293,24 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   lotInfoText: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
     marginTop: 2,
   },
   itemQuantity: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     minWidth: 80,
   },
   itemTotal: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#C77BAD',
+    color: '#875A7B',
     textAlign: 'right',
     minWidth: 80,
   },
@@ -2322,7 +2319,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 5,
     borderTopWidth: 2,
-    borderTopColor: '#dee2e6',
+    borderTopColor: '#E3DCE1',
     backgroundColor: '#fff',
   },
   totalLabel: {
@@ -2356,7 +2353,7 @@ const styles = StyleSheet.create({
   finalTotalRow: {
     borderTopWidth: 3,
     borderTopColor: '#875A7B',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   finalTotalLabel: {
     fontSize: 20,
@@ -2376,20 +2373,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#dee2e6',
+    borderBottomColor: '#E3DCE1',
     gap: 8,
   },
   actionButtonContainer: {
-    backgroundColor: '#f8f9fa',
-    paddingVertical: 2,
-    paddingHorizontal: 5,
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
+    shadowColor: '#20121C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
   customerButton: {
     flex: 2,
@@ -2401,18 +2403,18 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   smallButton: {
-    minWidth: 45,
+    minWidth: 52,
     flex: 0,
     marginLeft: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   selectedActionButton: {
     backgroundColor: '#875A7B',
     borderColor: '#875A7B',
   },
   disabledActionButton: {
-    backgroundColor: '#f8f9fa',
-    borderColor: '#dee2e6',
+    backgroundColor: '#FAF9FB',
+    borderColor: '#E3DCE1',
     opacity: 0.5,
   },
   actionButtonIcon: {
@@ -2420,20 +2422,20 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     color: '#495057',
-    fontSize: 16,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '600',
   },
   actionButtonTextSmall: {
     color: '#495057',
-    fontSize: 12,
-    fontWeight: '600',
-    marginLeft: 2,
+    fontSize: 11,
+    fontWeight: '700',
+    marginLeft: 4,
   },
   selectedActionButtonText: {
     color: '#ffffff',
   },
   disabledActionButtonText: {
-    color: '#ccc',
+    color: '#D0C6CC',
   },
   keypadContainer: {
     padding: 8,
@@ -2453,14 +2455,14 @@ const styles = StyleSheet.create({
     padding: 7,
   },
   keypadButton: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
     minHeight: 44,
   },
   keypadButtonText: {
@@ -2479,43 +2481,48 @@ const styles = StyleSheet.create({
   },
   rightColumnButtons: {
     flex: 1,
-    marginLeft: 6,
+    marginLeft: 8,
     justifyContent: 'space-between',
     alignItems: 'stretch',
     gap: 8,
-    marginTop:35
+    marginTop: 6,
   },
   modeButton: {
-    backgroundColor: '#f4edf2',
-    paddingVertical: 10,
+    backgroundColor: '#F3EEF2',
+    paddingVertical: 11,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
     marginBottom: 0,
     borderWidth: 1,
-    borderColor: '#dac7d3',
+    borderColor: '#D9C9D5',
     minHeight: 48,
     flexDirection: 'row',
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    gap: 7,
+    shadowColor: '#20121C',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowRadius: 6,
+    elevation: 3,
   },
   activeModeButton: {
     backgroundColor: '#875A7B',
     borderColor: '#875A7B',
+    shadowOpacity: 0.16,
+    elevation: 5,
   },
   disabledModeButton: {
-    backgroundColor: '#e9ecef',
-    borderColor: '#dee2e6',
+    backgroundColor: '#EEE8EC',
+    borderColor: '#E3DCE1',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   modeButtonText: {
-    fontSize: 15,
-    color: '#382838',
+    fontSize: 14,
+    color: '#4C3448',
     fontWeight: '700',
+    letterSpacing: 0.3,
   },
   disabledModeButtonText: {
     color: '#6c757d',
@@ -2529,12 +2536,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 14,
     marginTop: 8,
     minHeight: 52,
   },
   payButtonDisabled: {
-    backgroundColor: '#cccccc',
+    backgroundColor: '#D0C6CC',
   },
   payButtonText: {
     fontSize: 20,
@@ -2542,7 +2549,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   payButtonTextDisabled: {
-    color: '#666666',
+    color: '#6B7280',
   },
   removeButton: {
     backgroundColor: '#ffecef',
@@ -2561,7 +2568,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 2,
-    elevation: 1,
+    elevation: 6,
   },
   removeButtonDisabled: {
     backgroundColor: '#f1f1f1',
@@ -2575,35 +2582,35 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   clearButton: {
-    backgroundColor: '#fff8dc',
+    backgroundColor: '#FFF8DC',
     paddingVertical: 10,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
     marginBottom: 0,
     borderWidth: 1,
-    borderColor: '#e6d18a',
+    borderColor: '#E6D18A',
     minHeight: 48,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowColor: '#20121C',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowRadius: 6,
+    elevation: 3,
   },
   clearButtonText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#8a6400',
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   dropdownContainer: {
     backgroundColor: '#fff',
     marginHorizontal: 8,
     marginTop: 4,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -2611,25 +2618,25 @@ const styles = StyleSheet.create({
     },
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
-    elevation: 5,
+    elevation: 10,
   },
   dropdownItem: {
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: '#F3EEF2',
   },
   dropdownItemDisabled: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     opacity: 0.6,
   },
   dropdownItemText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   dropdownItemTextDisabled: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   refundBadge: {
     fontSize: 10,
@@ -2637,15 +2644,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 16,
     alignSelf: 'flex-start',
     marginTop: 4,
     fontWeight: 'bold',
   },
   freeOrderItem: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderLeftWidth: 4,
-    borderLeftColor: '#28a745',
+    borderLeftColor: '#4F9D69',
   },
   itemNameContainer: {
     flexDirection: 'row',
@@ -2655,10 +2662,10 @@ const styles = StyleSheet.create({
   freeItemBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#28a745',
+    backgroundColor: '#4F9D69',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: 16,
     marginLeft: 8,
   },
   freeItemBadgeText: {
@@ -2674,7 +2681,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   freeItemText: {
-    color: '#28a745',
+    color: '#4F9D69',
     fontWeight: '500',
   },
   manualDiscountRow: {
@@ -2688,29 +2695,29 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1000,
   },
   discountModalContainer: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 24,
     width: '85%',
     maxWidth: 400,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowRadius: 12,
+    elevation: 10,
   },
   discountModalTitle: {
     fontSize: 22,
     fontWeight: 'bold',
     marginBottom: 20,
     textAlign: 'center',
-    color: '#333',
+    color: '#2F2F2F',
   },
   discountTypeSelector: {
     flexDirection: 'row',
@@ -2721,10 +2728,10 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#dee2e6',
-    backgroundColor: '#f8f9fa',
+    borderColor: '#E3DCE1',
+    backgroundColor: '#FAF9FB',
     alignItems: 'center',
   },
   discountTypeButtonActive: {
@@ -2751,16 +2758,16 @@ const styles = StyleSheet.create({
   discountInput: {
     borderWidth: 1,
     borderColor: '#ced4da',
-    borderRadius: 8,
+    borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 16,
     fontSize: 16,
     backgroundColor: '#fff',
   },
   discountModalInfo: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 20,
   },
   discountModalInfoText: {
@@ -2776,7 +2783,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2787,7 +2794,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffc107',
   },
   discountModalButtonApply: {
-    backgroundColor: '#28a745',
+    backgroundColor: '#4F9D69',
   },
   discountModalButtonText: {
     color: '#fff',
@@ -2801,14 +2808,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     backgroundColor: '#fffbf0',
     borderBottomWidth: 1,
-    borderBottomColor: '#dee2e6',
+    borderBottomColor: '#E3DCE1',
   },
   refundLinkButton: {
     flex: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
     backgroundColor: '#fff3cd',
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#ffc107',
     alignItems: 'center',
@@ -2828,14 +2835,17 @@ const styles = StyleSheet.create({
   refundLinkClear: {
     marginLeft: 8,
     padding: 8,
-    borderRadius: 6,
-    backgroundColor: '#f0f0f0',
+    borderRadius: 18,
+    backgroundColor: '#F3EEF2',
   },
   refundLinkClearText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: 'bold',
   },
 });
 
 export default OrderLineScreen;
+
+
+

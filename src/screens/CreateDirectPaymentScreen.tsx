@@ -274,25 +274,25 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                             style={styles.selector}
                             onPress={() => setShowCustomerModal(true)}
                         >
-                            <UserIcon width={20} height={20} color="#666" />
+                            <UserIcon width={20} height={20} color="#6B7280" />
                             <Text style={[styles.selectorText, !selectedCustomer && styles.placeholder]}>
                                 {selectedCustomer ? selectedCustomer.name : 'Select customer'}
                             </Text>
-                            <ChevronDownIcon width={16} height={16} color="#666" />
+                            <ChevronDownIcon width={16} height={16} color="#6B7280" />
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Amount *</Text>
                         <View style={styles.inputContainer}>
-                            <DollarSignIcon width={20} height={20} color="#666" />
+                            <DollarSignIcon width={20} height={20} color="#6B7280" />
                             <TextInput
                                 style={styles.textInput}
                                 placeholder="0.00"
                                 value={amount}
                                 onChangeText={setAmount}
                                 keyboardType="numeric"
-                                placeholderTextColor="#999"
+                                placeholderTextColor="#9CA3AF"
                             />
                         </View>
                     </View>
@@ -303,11 +303,11 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                             style={styles.selector}
                             onPress={() => setShowJournalModal(true)}
                         >
-                            <BankIcon width={20} height={20} color="#666" />
+                            <BankIcon width={20} height={20} color="#6B7280" />
                             <Text style={[styles.selectorText, !selectedJournal && styles.placeholder]}>
                                 {selectedJournal ? selectedJournal.name : 'Select journal'}
                             </Text>
-                            <ChevronDownIcon width={16} height={16} color="#666" />
+                            <ChevronDownIcon width={16} height={16} color="#6B7280" />
                         </TouchableOpacity>
                     </View>
 
@@ -318,7 +318,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                             onPress={() => selectedJournal && setShowPaymentMethodModal(true)}
                             disabled={!selectedJournal}
                         >
-                            <CreditCardIcon width={20} height={20} color={selectedJournal ? '#666' : '#ccc'} />
+                            <CreditCardIcon width={20} height={20} color={selectedJournal ? '#6B7280' : '#D0C6CC'} />
                             <Text style={[
                                 styles.selectorText,
                                 !selectedPaymentMethod && styles.placeholder,
@@ -327,14 +327,14 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                                 {selectedPaymentMethod ? selectedPaymentMethod.name :
                                     selectedJournal ? 'Select payment method' : 'Select journal first'}
                             </Text>
-                            <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#666' : '#ccc'} />
+                            <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#6B7280' : '#D0C6CC'} />
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Memo</Text>
                         <View style={styles.inputContainer}>
-                            <PlusIcon width={20} height={20} color="#666" />
+                            <PlusIcon width={20} height={20} color="#6B7280" />
                             <TextInput
                                 style={styles.textInput}
                                 placeholder="Payment description"
@@ -342,7 +342,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                                 onChangeText={setMemo}
                                 multiline
                                 numberOfLines={3}
-                                placeholderTextColor="#999"
+                                placeholderTextColor="#9CA3AF"
                             />
                         </View>
                     </View>
@@ -380,13 +380,13 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                         </View>
 
                         <View style={styles.searchContainer}>
-                            <SearchIcon width={20} height={20} color="#666" />
+                            <SearchIcon width={20} height={20} color="#6B7280" />
                             <TextInput
                                 style={styles.searchInput}
                                 placeholder="Search customers..."
                                 value={customerSearch}
                                 onChangeText={setCustomerSearch}
-                                placeholderTextColor="#999"
+                                placeholderTextColor="#9CA3AF"
                             />
                         </View>
 
@@ -457,7 +457,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#f5f5f5',
+        backgroundColor: '#F7F5F8',
     },
     scrollView: {
         flex: 1,
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
     label: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 8,
     },
     selector: {
@@ -497,40 +497,40 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#fff',
         borderWidth: 1,
-        borderColor: '#ddd',
-        borderRadius: 8,
+        borderColor: '#E3DCE1',
+        borderRadius: 14,
         padding: 15,
         gap: 12,
     },
     disabledSelector: {
-        backgroundColor: '#f5f5f5',
-        borderColor: '#e0e0e0',
+        backgroundColor: '#F7F5F8',
+        borderColor: '#E3DCE1',
     },
     selectorText: {
         flex: 1,
         fontSize: 16,
-        color: '#333',
+        color: '#2F2F2F',
     },
     placeholder: {
-        color: '#999',
+        color: '#9CA3AF',
     },
     disabledText: {
-        color: '#ccc',
+        color: '#D0C6CC',
     },
     inputContainer: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: '#fff',
         borderWidth: 1,
-        borderColor: '#ddd',
-        borderRadius: 8,
+        borderColor: '#E3DCE1',
+        borderRadius: 14,
         padding: 15,
         gap: 12,
     },
     textInput: {
         flex: 1,
         fontSize: 16,
-        color: '#333',
+        color: '#2F2F2F',
     },
     createButton: {
         backgroundColor: '#875A7B',
@@ -538,12 +538,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         padding: 15,
-        borderRadius: 8,
+        borderRadius: 14,
         marginTop: 20,
         gap: 10,
     },
     disabledButton: {
-        backgroundColor: '#ccc',
+        backgroundColor: '#D0C6CC',
     },
     createButtonText: {
         color: '#fff',
@@ -558,11 +558,11 @@ const styles = StyleSheet.create({
     loadingText: {
         marginTop: 10,
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
     },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(32, 18, 28, 0.55)',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
         width: '90%',
         maxHeight: '80%',
         backgroundColor: '#fff',
-        borderRadius: 10,
+        borderRadius: 16,
         overflow: 'hidden',
     },
     modalHeader: {
@@ -579,16 +579,16 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#eee',
+        borderBottomColor: '#E3DCE1',
     },
     modalTitle: {
         fontSize: 18,
         fontWeight: 'bold',
-        color: '#333',
+        color: '#2F2F2F',
     },
     modalClose: {
         fontSize: 20,
-        color: '#666',
+        color: '#6B7280',
         padding: 5,
     },
     searchContainer: {
@@ -596,15 +596,15 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         margin: 20,
         marginBottom: 10,
-        backgroundColor: '#f5f5f5',
-        borderRadius: 8,
+        backgroundColor: '#F7F5F8',
+        borderRadius: 14,
         padding: 12,
         gap: 10,
     },
     searchInput: {
         flex: 1,
         fontSize: 16,
-        color: '#333',
+        color: '#2F2F2F',
     },
     modalList: {
         maxHeight: 400,
@@ -612,18 +612,20 @@ const styles = StyleSheet.create({
     modalItem: {
         padding: 15,
         borderBottomWidth: 1,
-        borderBottomColor: '#eee',
+        borderBottomColor: '#E3DCE1',
     },
     modalItemText: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
     },
     modalItemSubtext: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         marginTop: 4,
     },
 });
 
 export default CreateDirectPaymentScreen;
+
+

@@ -167,7 +167,7 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
 const getStatusColor = (status: string): string => {
   switch (status.toLowerCase()) {
     case 'validated':
-      return '#4CAF50';
+      return '#4F9D69';
     case 'cancelled':
       return '#F44336';
     default:
@@ -178,7 +178,7 @@ const getStatusColor = (status: string): string => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     backgroundColor: '#875A7B',
@@ -216,13 +216,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     width: '100%',
     maxWidth: 400,
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
-    elevation: 3,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
     shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowRadius: 12,
   },
   receiptHeader: {
     alignItems: 'center',
@@ -231,18 +231,18 @@ const styles = StyleSheet.create({
   companyName: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'center',
   },
   receiptType: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 5,
     textAlign: 'center',
   },
   divider: {
     height: 1,
-    backgroundColor: '#ddd',
+    backgroundColor: '#E3DCE1',
     marginVertical: 15,
   },
   receiptBody: {
@@ -254,11 +254,11 @@ const styles = StyleSheet.create({
   reference: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   date: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 5,
   },
   statusSection: {
@@ -280,19 +280,19 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     flex: 1,
   },
   detailValue: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
     flex: 2,
     textAlign: 'right',
   },
   amountSection: {
     borderTopWidth: 2,
-    borderTopColor: '#ddd',
+    borderTopColor: '#E3DCE1',
     paddingTop: 15,
     marginTop: 10,
   },
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   totalLabel: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   totalAmount: {
     fontSize: 24,
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 12,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   actions: {
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     gap: 10,
   },
   shareButton: {
@@ -343,3 +343,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+
+
+

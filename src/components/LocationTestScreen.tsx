@@ -125,7 +125,7 @@ export const LocationTestScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
     padding: 20,
   },
   title: {
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 20,
-    color: '#333',
+    color: '#2F2F2F',
   },
   buttonContainer: {
     marginBottom: 20,
@@ -141,17 +141,17 @@ const styles = StyleSheet.create({
   testButton: {
     backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 10,
   },
   clearButton: {
     backgroundColor: '#e74c3c',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 10,
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   buttonText: {
     color: '#fff',
@@ -163,14 +163,14 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     marginVertical: 15,
-    color: '#333',
+    color: '#2F2F2F',
   },
   locationButtonTest: {
     marginBottom: 20,
   },
   resultsContainer: {
     backgroundColor: '#fff',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 15,
     minHeight: 200,
   },
@@ -178,8 +178,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: 5,
     fontFamily: 'monospace',
-    color: '#333',
+    color: '#2F2F2F',
   },
 });
 
 export default LocationTestScreen;
+

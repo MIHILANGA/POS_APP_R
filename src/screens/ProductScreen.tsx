@@ -2037,7 +2037,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           )}
           <View style={[
             styles.qtyBadge,
-            { backgroundColor: isAvailable ? '#28a745' : '#dc3545' },
+            { backgroundColor: isAvailable ? '#4F9D69' : '#C0394A' },
           ]}>
             <Text style={styles.qtyBadgeText}>
               {item.qty_available || 0}
@@ -2699,7 +2699,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <PrintIcon 
                 width={isSmallScreen ? 18 : 20} 
                 height={isSmallScreen ? 18 : 20} 
-                color={printerStatus.isConnected ? '#28a745' : '#875A7B'} 
+                color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'} 
               />
               {printerStatus.isConnected && (
                 <View style={styles.printerConnectedDot} />
@@ -2708,10 +2708,10 @@ const ProductScreen = ({ route, navigation }: any) => {
             <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
               <View style={[
                 styles.connectionDot, 
-                { backgroundColor: isOnline ? '#28a745' : '#dc3545' }
+                { backgroundColor: isOnline ? '#4F9D69' : '#C0394A' }
               ]} />
               {!isSmallScreen && (
-                <Text style={[styles.connectionText, { color: isOnline ? '#28a745' : '#dc3545' }]}>
+                <Text style={[styles.connectionText, { color: isOnline ? '#4F9D69' : '#C0394A' }]}>
                   {isOnline ? 'Online' : 'Offline'}
                 </Text>
               )}
@@ -2795,7 +2795,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         </View>
       ) : !products || products.length === 0 ? (
         <View style={styles.noProductsContainer}>
-          <PackageIcon width={48} height={48} color="#ccc" />
+          <PackageIcon width={48} height={48} color="#D0C6CC" />
           <Text style={styles.noProductsText}>No products found</Text>
           <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
             <RefreshIcon width={20} height={20} color="#875A7B" />
@@ -2857,8 +2857,8 @@ const ProductScreen = ({ route, navigation }: any) => {
                     {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
                   </Text>
                   {showLotDropdown ?
-                    <ChevronUpIcon width={24} height={24} color="#666" /> :
-                    <ChevronDownIcon width={24} height={24} color="#666" />
+                    <ChevronUpIcon width={24} height={24} color="#6B7280" /> :
+                    <ChevronDownIcon width={24} height={24} color="#6B7280" />
                   }
                 </TouchableOpacity>
 
@@ -2898,7 +2898,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                             )}
                           </View>
                           {selectedLot?.id === lot.id && (
-                            <CheckIcon width={20} height={20} color="#C77BAD" />
+                            <CheckIcon width={20} height={20} color="#875A7B" />
                           )}
                         </TouchableOpacity>
                       ))}
@@ -3141,7 +3141,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
                 padding: 12,
                 borderBottomWidth: 1,
-                borderBottomColor: '#eee',
+                borderBottomColor: '#E3DCE1',
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -3159,7 +3159,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             )}
 
             <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
                 navigation.navigate('PaymentsPreview', { sessionId });
@@ -3169,7 +3169,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
                 navigation.navigate('OrderList', { register, sessionId });
@@ -3179,7 +3179,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
                 navigation.navigate('PaymentValidation');
@@ -3189,7 +3189,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             {/* <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
                 navigation.navigate('TodaysOrders');
@@ -3199,7 +3199,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity> */}
 
             <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
                 navigation.navigate('PaymentList');
@@ -3209,7 +3209,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#eee' }}
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={async () => {
                 setShowActionModal(false);
                 await loadCustomersForModal();
@@ -3224,8 +3224,8 @@ const ProductScreen = ({ route, navigation }: any) => {
               style={{
                 padding: 20,
                 borderBottomWidth: 1,
-                borderBottomColor: '#eee',
-                backgroundColor: isOnline ? 'transparent' : '#f5f5f5',
+                borderBottomColor: '#E3DCE1',
+                backgroundColor: isOnline ? 'transparent' : '#F7F5F8',
               }}
               onPress={() => {
                 setShowActionModal(false);
@@ -3236,7 +3236,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{
                   fontSize: 18,
-                  color: isOnline ? '#875A7B' : '#ccc',
+                  color: isOnline ? '#875A7B' : '#D0C6CC',
                   textAlign: 'center',
                 }}>
                   Sync Data {!isOnline && '(Offline)'}
@@ -3266,16 +3266,16 @@ const ProductScreen = ({ route, navigation }: any) => {
             
             {loadingTargets ? (
               <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                <ActivityIndicator size="large" color="#C77BAD" />
-                <Text style={{ marginTop: 12, color: '#666' }}>Loading targets...</Text>
+                <ActivityIndicator size="large" color="#875A7B" />
+                <Text style={{ marginTop: 12, color: '#6B7280' }}>Loading targets...</Text>
               </View>
             ) : targetsError ? (
               <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                <Text style={{ color: '#dc3545', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                <Text style={{ color: '#C0394A', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
                   {targetsError}
                 </Text>
                 {targetsError && (
-                  <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                  <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 14, marginBottom: 16 }}>
                     <Text style={{ color: '#0066cc', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
                       📋 Comprehensive Targets Setup Required
                     </Text>
@@ -3291,7 +3291,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                       style={{ 
                         backgroundColor: '#0066cc', 
                         padding: 8, 
-                        borderRadius: 4, 
+                        borderRadius: 16, 
                         marginTop: 8,
                         alignSelf: 'center'
                       }}
@@ -3318,7 +3318,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </View>
                 )}
                 {comprehensiveAchievement && (
-                  <Text style={{ color: '#666', fontSize: 12 }}>
+                  <Text style={{ color: '#6B7280', fontSize: 12 }}>
                     {targetsError.includes('addon not found') ? 'Showing demo data' : 'Showing cached data'}
                   </Text>
                 )}
@@ -3358,13 +3358,13 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.sales_daily_target === 0 && comprehensiveAchievement.sales_monthly_target === 0 ? (
                       <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
                           No Sales Value Targets Set
                         </Text>
                         <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
                           No sales value targets have been assigned to your user account.
                         </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
                             � Your Current Sales Value:
                           </Text>
@@ -3380,12 +3380,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_daily, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#4a90e2', 
+                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3394,10 +3394,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.sales_achievement_percentage_daily.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Achieved: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_daily_target.toFixed(2)}
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_daily >= 100 
                                 ? 'Daily target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
@@ -3409,12 +3409,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_monthly, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#C77BAD', 
+                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3423,10 +3423,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.sales_achievement_percentage_monthly.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Achieved: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_monthly_target.toFixed(2)}
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 
                                 ? 'Monthly target achieved!' 
                                 : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
@@ -3442,13 +3442,13 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.bill_daily_target === 0 && comprehensiveAchievement.bill_monthly_target === 0 ? (
                       <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
                           No Bill Count Targets Set
                         </Text>
                         <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
                           No bill count targets have been assigned to your user account.
                         </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
                             Your Current Bills:
                           </Text>
@@ -3464,12 +3464,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Bill Count Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_daily, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#ff6b35', 
+                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3478,10 +3478,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.bill_achievement_percentage_daily.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Achieved: {comprehensiveAchievement.bill_daily_achievement} / {comprehensiveAchievement.bill_daily_target} bills
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_daily >= 100 
                                 ? 'Daily target achieved!' 
                                 : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
@@ -3493,12 +3493,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly Bill Count Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_monthly, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#ff6b35', 
+                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3507,10 +3507,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.bill_achievement_percentage_monthly.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Achieved: {comprehensiveAchievement.bill_monthly_achievement} / {comprehensiveAchievement.bill_monthly_target} bills
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 
                                 ? 'Monthly target achieved!' 
                                 : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
@@ -3526,13 +3526,13 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <ScrollView style={styles.targetContent}>
                     {comprehensiveAchievement.sku_daily_target === 0 && comprehensiveAchievement.sku_monthly_target === 0 ? (
                       <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#dc3545', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
                           No SKU Value Targets Set
                         </Text>
                         <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
                           No SKU value targets have been assigned to your user account.
                         </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
                           <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
                             Your Current SKU Performance:
                           </Text>
@@ -3551,12 +3551,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_daily, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#8b5cf6', 
+                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#8b5cf6', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3565,10 +3565,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.sku_achievement_percentage_daily.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Average SKU per Order: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
                                 ? 'Daily target achieved!' 
                                 : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)} more SKU per order needed`}
@@ -3580,12 +3580,12 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <View style={{ marginBottom: 24 }}>
                             <Text style={styles.monthlyTargetTitle}>Monthly SKU Target</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#eee', borderRadius: 5, marginRight: 8 }}>
+                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
                                 <View 
                                   style={{ 
                                     width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_monthly, 100)}%`, 
                                     height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#8b5cf6', 
+                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#8b5cf6', 
                                     borderRadius: 5 
                                   }} 
                                 />
@@ -3594,10 +3594,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 {comprehensiveAchievement.sku_achievement_percentage_monthly.toFixed(1)}%
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#666', marginBottom: 4 }}>
+                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
                               Average SKU per Order: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#28a745' : '#6c757d' }}>
+                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
                               {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
                                 ? 'Monthly target achieved!' 
                                 : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)} more SKU per order needed`}
@@ -3609,7 +3609,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </ScrollView>
                 )}
 
-                <View style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, marginBottom: 16 }}>
+                <View style={{ backgroundColor: '#FAF9FB', padding: 12, borderRadius: 14, marginBottom: 16 }}>
                   <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
                     Last updated: {new Date().toLocaleString()}
                   </Text>
@@ -3757,7 +3757,7 @@ const getColorFromNumber = (colorNumber: number): string => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   monthlyTargetTitle: {
     fontSize: 16,
@@ -3766,8 +3766,8 @@ const styles = StyleSheet.create({
   },
   targetTabs: {
     flexDirection: 'row',
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
     marginBottom: 16,
     overflow: 'hidden',
   },
@@ -3776,15 +3776,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   activeTargetTab: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
   },
   targetTabText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
   },
   activeTargetTabText: {
@@ -3796,7 +3796,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   header: {
     flexDirection: 'row',
@@ -3806,12 +3806,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    elevation: 3,
+    borderBottomColor: '#E3DCE1',
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowRadius: 12,
     zIndex: 10,
   },
   headerLeft: {
@@ -3826,16 +3826,16 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   closeSessionButton: {
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    elevation: 1,
-    shadowColor: '#dc3545',
+    elevation: 6,
+    shadowColor: '#C0394A',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
   closeSessionButtonText: {
@@ -3845,23 +3845,23 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   syncButton: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 6,
+    borderRadius: 18,
     flexDirection: 'row',
     alignItems: 'center',
     marginLeft: 8,
     borderWidth: 1,
-    borderColor: '#007AFF',
+    borderColor: '#875A7B',
   },
   syncButtonSmall: {
     paddingVertical: 6,
     paddingHorizontal: 8,
   },
   syncButtonDisabled: {
-    backgroundColor: '#e9ecef',
-    borderColor: '#dee2e6',
+    backgroundColor: '#E3DCE1',
+    borderColor: '#E3DCE1',
   },
   syncButtonContent: {
     flexDirection: 'row',
@@ -3869,7 +3869,7 @@ const styles = StyleSheet.create({
   },
   syncButtonText: {
     fontSize: 14,
-    color: '#007AFF',
+    color: '#875A7B',
     fontWeight: '600',
   },
   syncButtonTextSmall: {
@@ -3891,14 +3891,14 @@ const styles = StyleSheet.create({
   },
   menuIcon: {
     padding: 10,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderWidth: 1.5,
     borderColor: '#875A7B',
-    borderRadius: 10,
-    elevation: 1,
+    borderRadius: 16,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 2,
   },
   userInfoContainer: {
@@ -3920,12 +3920,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: '#e9ecef',
+    borderColor: '#E3DCE1',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 2,
-    elevation: 1,
+    elevation: 6,
   },
   connectionIndicatorSmall: {
     paddingHorizontal: 8,
@@ -3934,13 +3934,13 @@ const styles = StyleSheet.create({
   connectionDot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: 16,
     marginRight: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 1,
-    elevation: 2,
+    elevation: 8,
   },
   connectionText: {
     fontSize: 13,
@@ -3973,7 +3973,7 @@ const styles = StyleSheet.create({
   badgeSmall: {
     minWidth: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     top: -6,
     right: -6,
   },
@@ -3992,7 +3992,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: '#F3EEF2',
   },
   headerRightSection: {
     flexDirection: 'row',
@@ -4003,11 +4003,11 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#e9ecef',
+    borderColor: '#E3DCE1',
   },
   searchIconButtonSmall: {
     width: 30,
@@ -4018,11 +4018,11 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#e9ecef',
+    borderColor: '#E3DCE1',
     position: 'relative',
   },
   printerIconButtonSmall: {
@@ -4036,8 +4036,8 @@ const styles = StyleSheet.create({
     right: 2,
     width: 8,
     height: 8,
-    borderRadius: 4,
-    backgroundColor: '#28a745',
+    borderRadius: 16,
+    backgroundColor: '#4F9D69',
     borderWidth: 1,
     borderColor: 'white',
   },
@@ -4048,7 +4048,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    borderBottomColor: '#E3DCE1',
     gap: 8,
   },
   searchBarContainerSmall: {
@@ -4058,13 +4058,13 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: 40,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderRadius: 20,
     paddingHorizontal: 16,
     fontSize: 14,
     color: '#212529',
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: '#E3DCE1',
   },
   searchInputSmall: {
     height: 36,
@@ -4103,7 +4103,7 @@ const styles = StyleSheet.create({
     height: 54,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    borderBottomColor: '#E3DCE1',
   },
   categoryGrid: {
     paddingHorizontal: 8,
@@ -4118,13 +4118,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
   },
   categoryImage: {
     width: 24,
     height: 24,
     marginRight: 8,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   selectedCategory: {
     backgroundColor: '#875A7B',
@@ -4146,10 +4146,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#875A7B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 3,
   },
   orderSummaryText: {
@@ -4159,8 +4159,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -6,
     right: -6,
-    backgroundColor: '#dc3545',
-    borderRadius: 10,
+    backgroundColor: '#C0394A',
+    borderRadius: 16,
     minWidth: 20,
     height: 20,
     justifyContent: 'center',
@@ -4175,13 +4175,13 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContent: {
     backgroundColor: 'white',
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
     width: '85%',
     maxWidth: 400,
@@ -4190,22 +4190,22 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#C77BAD',
+    color: '#875A7B',
     marginBottom: 16,
     textAlign: 'center',
   },
   modalLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 4,
   },
   modalInput: {
     borderWidth: 1,
     borderColor: '#E5E5E5',
-    borderRadius: 5,
+    borderRadius: 16,
     padding: 10,
     marginBottom: 12,
-    backgroundColor: '#F9F9F9',
+    backgroundColor: '#FAF9FB',
     fontSize: 16,
   },
   modalButtonRow: {
@@ -4213,9 +4213,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   closeButton: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 5,
+    borderRadius: 16,
     alignItems: 'center',
   },
   closeButtonText: {
@@ -4227,19 +4227,19 @@ const styles = StyleSheet.create({
   cancelButton: {
     backgroundColor: '#E5E5E5',
     padding: 15,
-    borderRadius: 5,
+    borderRadius: 16,
     alignItems: 'center',
   },
   cancelButtonText: {
-    color: '#666',
+    color: '#6B7280',
     fontSize: 16,
     fontWeight: 'bold',
     textAlign: 'center',
   },
   reportButton: {
-    backgroundColor: '#4CAF50',
+    backgroundColor: '#4F9D69',
     padding: 12,
-    borderRadius: 5,
+    borderRadius: 16,
     alignItems: 'center',
     width: '100%',
   },
@@ -4253,10 +4253,10 @@ const styles = StyleSheet.create({
     flex: 1,
     margin: 6,
     backgroundColor: '#fff',
-    borderRadius: 10,
+    borderRadius: 16,
     alignItems: 'center',
     padding: 10,
-    elevation: 2,
+    elevation: 8,
     maxWidth: 200,
     minHeight: 180,
   },
@@ -4264,7 +4264,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: '60%',
     aspectRatio: 1,
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
     marginBottom: 8,
     alignSelf: 'center',
@@ -4272,14 +4272,14 @@ const styles = StyleSheet.create({
   productImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 8,
-    backgroundColor: '#eee',
+    borderRadius: 14,
+    backgroundColor: '#E3DCE1',
   },
   productImagePlaceholder: {
     width: '100%',
     height: '100%',
-    borderRadius: 8,
-    backgroundColor: '#eee',
+    borderRadius: 14,
+    backgroundColor: '#E3DCE1',
   },
   qtyBadge: {
     position: 'absolute',
@@ -4288,7 +4288,7 @@ const styles = StyleSheet.create({
     minWidth: 24,
     height: 24,
     paddingHorizontal: 6,
-    borderRadius: 12,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -4301,8 +4301,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -2,
     right: -2,
-    backgroundColor: '#007bff',
-    borderRadius: 6,
+    backgroundColor: '#875A7B',
+    borderRadius: 18,
     width: 12,
     height: 12,
     justifyContent: 'center',
@@ -4319,10 +4319,10 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     fontSize: 14,
     lineHeight: 18,
-    color: '#333',
+    color: '#2F2F2F',
   },
   productPrice: {
-    color: '#C77BAD',
+    color: '#875A7B',
     marginBottom: 8,
     fontSize: 14,
     fontWeight: '600',
@@ -4333,7 +4333,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   qtyButton: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -4345,12 +4345,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   selectedProduct: {
-    backgroundColor: '#f0f0f0',
-    borderColor: '#C77BAD',
+    backgroundColor: '#F3EEF2',
+    borderColor: '#875A7B',
     borderWidth: 2,
   },
   selectedBadge: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -4365,8 +4365,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   disabledProduct: {
-    backgroundColor: '#f8f9fa',
-    borderColor: '#ddd',
+    backgroundColor: '#FAF9FB',
+    borderColor: '#E3DCE1',
   },
   bottomNav: {
     position: 'absolute',
@@ -4379,26 +4379,26 @@ const styles = StyleSheet.create({
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
     borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
+    borderTopColor: '#E3DCE1',
   },
   reviewButton: {
     flex: 1,
-    backgroundColor: '#4a90e2',
+    backgroundColor: '#875A7B',
     justifyContent: 'center',
     alignItems: 'center',
   },
   paymentButton: {
     flex: 1,
-    backgroundColor: '#2c3e50',
+    backgroundColor: '#2F2F2F',
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
   },
   paymentButtonProcessing: {
-    backgroundColor: '#34495e',
+    backgroundColor: '#6B7280',
     opacity: 0.8,
   },
   buttonText: {
@@ -4409,7 +4409,7 @@ const styles = StyleSheet.create({
   },
   reviewModalContent: {
     backgroundColor: 'white',
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
     width: '85%',
     maxWidth: 400,
@@ -4421,13 +4421,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     minHeight: 60,
   },
   orderItemName: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#2c3e50',
+    color: '#2F2F2F',
     lineHeight: 20,
   },
   orderItemQty: {
@@ -4442,10 +4442,10 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   removeItemButton: {
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     paddingHorizontal: 10,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     minWidth: 40,
     minHeight: 40,
     alignItems: 'center',
@@ -4464,7 +4464,7 @@ const styles = StyleSheet.create({
   inlineQuantityText: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: '#2F2F2F',
     marginTop: 4,
   },
   removeButtonContainer: {
@@ -4478,7 +4478,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 10,
     borderTopWidth: 2,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
   },
   totalLabel: {
     fontSize: 18,
@@ -4487,11 +4487,11 @@ const styles = StyleSheet.create({
   totalAmount: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#C77BAD',
+    color: '#875A7B',
   },
   quantityModalContent: {
     backgroundColor: 'white',
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
     width: '80%',
     maxWidth: 300,
@@ -4499,13 +4499,13 @@ const styles = StyleSheet.create({
   },
   productNameInModal: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 15,
   },
   quantityInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     padding: 10,
     width: '100%',
     fontSize: 18,
@@ -4515,11 +4515,11 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 5,
+    borderRadius: 16,
     marginHorizontal: 5,
   },
   confirmButton: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
   },
   confirmButtonText: {
     color: '#fff',
@@ -4530,23 +4530,23 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   loadingText: {
     marginTop: 12,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   noProductsContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   noProductsText: {
     marginTop: 12,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   retryButton: {
     flexDirection: 'row',
@@ -4568,10 +4568,10 @@ const styles = StyleSheet.create({
   syncingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#28a745',
+    backgroundColor: '#4F9D69',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
     marginLeft: 8,
   },
   syncingText: {
@@ -4585,7 +4585,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#6c757d',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
     marginLeft: 8,
   },
   preloadingText: {
@@ -4595,7 +4595,7 @@ const styles = StyleSheet.create({
   },
   lastSyncText: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginLeft: 8,
   },
   lotSerialLabel: {
@@ -4604,8 +4604,8 @@ const styles = StyleSheet.create({
   dropdownButton: {
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     padding: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -4614,7 +4614,7 @@ const styles = StyleSheet.create({
   },
   dropdownButtonText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   dropdownContent: {
     position: 'absolute',
@@ -4623,8 +4623,8 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     zIndex: 1000,
   },
   dropdownItem: {
@@ -4633,10 +4633,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   selectedDropdownItem: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#F3EEF2',
   },
   lotItemContent: {
     flex: 1,
@@ -4644,15 +4644,15 @@ const styles = StyleSheet.create({
   },
   lotName: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   lotQuantity: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
   },
   lotExpiry: {
     fontSize: 12,
-    color: '#999',
+    color: '#9CA3AF',
   },
   selectedLotText: {
     fontWeight: 'bold',
@@ -4660,12 +4660,12 @@ const styles = StyleSheet.create({
   },
   lotInfoText: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
     marginTop: 2,
   },
   disabledText: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   disabledQtyText: {
     backgroundColor: '#ffebee',
@@ -4673,31 +4673,31 @@ const styles = StyleSheet.create({
     fontSize: 12,
     paddingEnd: 2,
     paddingStart: 4,
-    borderRadius: 5,
+    borderRadius: 16,
   },
   availableQtyInfo: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 8,
     fontStyle: 'italic',
   },
   quantityInputError: {
-    borderColor: '#dc3545',
+    borderColor: '#C0394A',
     borderWidth: 2,
   },
   errorText: {
-    color: '#dc3545',
+    color: '#C0394A',
     fontSize: 12,
     marginTop: 4,
     marginBottom: 8,
     fontWeight: '500',
   },
   disabledConfirmButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
     opacity: 0.6,
   },
   disabledConfirmButtonText: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   ordersList: {
     maxHeight: 350,
@@ -4709,35 +4709,35 @@ const styles = StyleSheet.create({
   orderListItem: {
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   qtySelectedText: {
     fontSize: 12,
     backgroundColor: '#e8f5e8',
-    color: '#28a745',
+    color: '#4F9D69',
     marginTop: 4,
   },
   trackingContainer: {
     marginTop: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   trackingText: {
     fontSize: 10,
     fontWeight: 'bold',
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
     opacity: 0.6,
   },
   balanceContainer: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 16,
     borderLeftWidth: 4,
-    borderLeftColor: '#28a745',
+    borderLeftColor: '#4F9D69',
   },
   balanceLabel: {
     fontSize: 14,
@@ -4747,12 +4747,12 @@ const styles = StyleSheet.create({
   balanceAmount: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#28a745',
+    color: '#4F9D69',
   },
   differenceContainer: {
     backgroundColor: '#fff3cd',
     padding: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     marginTop: 8,
     marginBottom: 8,
   },
@@ -4794,22 +4794,22 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1000,
   },
   printerModal: {
     backgroundColor: 'white',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 20,
     width: '90%',
     maxHeight: '80%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowRadius: 12,
+    elevation: 10,
   },
   printerModalHeader: {
     flexDirection: 'row',
@@ -4817,7 +4817,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: '#E3DCE1',
     paddingBottom: 12,
   },
   printerModalTitle: {
@@ -4827,28 +4827,28 @@ const styles = StyleSheet.create({
   },
   closeModalButton: {
     fontSize: 28,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: 'bold',
     paddingHorizontal: 8,
   },
   printerStatusSection: {
     marginBottom: 20,
     padding: 12,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
   },
   printerSectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 12,
   },
   connectedPrinterInfo: {
     padding: 12,
-    backgroundColor: '#d4edda',
-    borderRadius: 6,
+    backgroundColor: '#F3EEF2',
+    borderRadius: 18,
     borderLeftWidth: 4,
-    borderLeftColor: '#28a745',
+    borderLeftColor: '#4F9D69',
   },
   connectedPrinterText: {
     fontSize: 14,
@@ -4867,9 +4867,9 @@ const styles = StyleSheet.create({
     color: '#721c24',
     padding: 12,
     backgroundColor: '#f8d7da',
-    borderRadius: 6,
+    borderRadius: 18,
     borderLeftWidth: 4,
-    borderLeftColor: '#dc3545',
+    borderLeftColor: '#C0394A',
   },
   printerActions: {
     flexDirection: 'row',
@@ -4880,7 +4880,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#875A7B',
     padding: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     alignItems: 'center',
   },
   testPrintButtonText: {
@@ -4890,9 +4890,9 @@ const styles = StyleSheet.create({
   },
   disconnectButton: {
     flex: 1,
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     padding: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     alignItems: 'center',
   },
   disconnectButtonText: {
@@ -4913,7 +4913,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingVertical: 8,
     paddingHorizontal: 16,
-    borderRadius: 6,
+    borderRadius: 18,
   },
   scanButtonText: {
     color: 'white',
@@ -4923,13 +4923,13 @@ const styles = StyleSheet.create({
   printerList: {
     maxHeight: 200,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
-    borderRadius: 6,
+    borderColor: '#E3DCE1',
+    borderRadius: 18,
     padding: 8,
   },
   noPrintersText: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     padding: 20,
     fontStyle: 'italic',
@@ -4940,20 +4940,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     marginBottom: 8,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 6,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#E3DCE1',
   },
   printerItemName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   printerItemAddress: {
     fontSize: 13,
-    color: '#666',
+    color: '#6B7280',
   },
   connectText: {
     fontSize: 14,
@@ -4963,7 +4963,7 @@ const styles = StyleSheet.create({
   instructionsSection: {
     padding: 12,
     backgroundColor: '#e7f3ff',
-    borderRadius: 6,
+    borderRadius: 18,
     borderLeftWidth: 4,
     borderLeftColor: '#2196F3',
   },
@@ -4998,9 +4998,9 @@ const getTrackingColor = (tracking: string): string => {
     case 'none':
       return '#6c757d';
     case 'lot':
-      return '#17a2b8';
+      return '#875A7B';
     case 'serial':
-      return '#28a745';
+      return '#4F9D69';
     default:
       return '#6c757d';
   }
@@ -5009,14 +5009,19 @@ const getTrackingColor = (tracking: string): string => {
 const getTrackingBackgroundColor = (tracking: string): string => {
   switch (tracking) {
     case 'none':
-      return '#f8f9fa';
+      return '#FAF9FB';
     case 'lot':
       return '#e8f4f8';
     case 'serial':
       return '#e8f5e8'; 
     default:
-      return '#f8f9fa';
+      return '#FAF9FB';
   }
 };
 
 export default ProductScreen;
+
+
+
+
+

@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Provider, useSelector, useDispatch } from 'react-redux';
-import { StatusBar, Appearance } from 'react-native';
+import { StatusBar, View, StyleSheet } from 'react-native';
 import { store } from './src/store/store';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -24,6 +24,7 @@ import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
 import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
 import { OdooSyncService } from './src/services/SyncService';
 import { OfflineManager } from './src/services/OfflineManager';
+import { AppThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -136,7 +137,7 @@ const MainNavigator = () => {
         if (savedUsername) {
           dispatch(login(savedUsername));
         }
-        
+
         try {
           await OdooSyncService.cleanupExpiredSyncFlags();
         } catch (cleanupError) {
@@ -149,7 +150,6 @@ const MainNavigator = () => {
         } catch (offlineError) {
           console.warn('⚠️ Error initializing OfflineManager:', offlineError);
         }
-        
       } catch (e) {
       } finally {
         setIsLoading(false);
@@ -272,23 +272,43 @@ const MainNavigator = () => {
 };
 
 const App = () => {
-  useEffect(() => {
-    Appearance.setColorScheme('light');
-  }, []);
-
   return (
     <Provider store={store}>
-      <StatusBar
-        hidden={true}
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
-      <NavigationContainer>
-        <MainNavigator />
-      </NavigationContainer>
+      <AppThemeProvider>
+        <ThemedAppShell />
+      </AppThemeProvider>
     </Provider>
   );
 };
+
+const ThemedAppShell = () => {
+  const { navigationTheme, statusBarStyle, themeColors, isReady } = useAppTheme();
+
+  if (!isReady) {
+    return null;
+  }
+
+  return (
+    <>
+      <StatusBar
+        hidden={false}
+        barStyle={statusBarStyle}
+        backgroundColor={themeColors.background}
+        translucent={false}
+      />
+      <View style={[styles.appShell, { backgroundColor: themeColors.background }]}>
+        <NavigationContainer theme={navigationTheme}>
+          <MainNavigator />
+        </NavigationContainer>
+      </View>
+    </>
+  );
+};
+
+const styles = StyleSheet.create({
+  appShell: {
+    flex: 1,
+  },
+});
 
 export default App;

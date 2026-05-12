@@ -101,7 +101,7 @@ export const LocationInput: React.FC<LocationInputProps> = ({
           value={value}
           onChangeText={onLocationChange}
           placeholder={placeholder}
-          placeholderTextColor="#999"
+          placeholderTextColor="#9CA3AF"
           multiline
           numberOfLines={2}
         />
@@ -140,27 +140,27 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginRight: 8,
   },
   optional: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     backgroundColor: '#fff',
   },
   input: {
     flex: 1,
     padding: 12,
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     textAlignVertical: 'top',
   },
   locationButton: {
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderLeftWidth: 1,
-    borderLeftColor: '#ddd',
+    borderLeftColor: '#E3DCE1',
   },
   locationButtonDisabled: {
     opacity: 0.5,
@@ -182,3 +182,4 @@ const styles = StyleSheet.create({
 });
 
 export default LocationInput;
+

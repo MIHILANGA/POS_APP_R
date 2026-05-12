@@ -159,7 +159,7 @@ const RefundReasonModal: React.FC<RefundReasonModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     width: '85%',
     maxHeight: '70%',
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     overflow: 'hidden',
   },
   header: {
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
   productInfo: {
     backgroundColor: '#F3F4F6',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 16,
     borderLeftWidth: 4,
     borderLeftColor: '#875A7B',
@@ -205,19 +205,19 @@ const styles = StyleSheet.create({
   },
   productInfoName: {
     fontSize: 16,
-    color: '#111827',
+    color: '#2F2F2F',
     fontWeight: '600',
   },
   instruction: {
     fontSize: 16,
-    color: '#374151',
+    color: '#6B7280',
     marginBottom: 16,
     fontWeight: '500',
   },
   reasonOption: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     marginBottom: 12,
     backgroundColor: '#F9FAFB',
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   radioOuter: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: '#9CA3AF',
     justifyContent: 'center',
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   radioInner: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: 16,
     backgroundColor: '#875A7B',
   },
   reasonText: {
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   reasonLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   reasonLabelSelected: {
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
   },
   cancelButton: {
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#374151',
+    color: '#6B7280',
   },
   confirmButton: {
     backgroundColor: '#875A7B',
@@ -301,3 +301,5 @@ const styles = StyleSheet.create({
 });
 
 export default RefundReasonModal;
+
+

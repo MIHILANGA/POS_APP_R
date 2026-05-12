@@ -6,6 +6,7 @@ import {
   logCustomerDataDebug,
   getOdooAPIFields,
 } from '../utils/CustomerFieldsCompatibility';
+import { retryRequest } from '../utils/requestRetry';
 
 export interface Customer {
   id: number;
@@ -37,6 +38,8 @@ export interface Customer {
   image_1920?: string;
   shop_front_photo?: string;
   shop_front_photo_filename?: string;
+  shop_front_photo_ref?: string;
+  client_id?: string;
   discount_precentage?: number;
   is_offline_created?: boolean;
   sync_status?: 'synced' | 'pending' | 'syncing' | 'error';
@@ -56,6 +59,8 @@ interface PendingCustomer extends Omit<Customer, 'id'> {
 
 class CustomerService {
   private static instance: CustomerService;
+  private static readonly CUSTOMER_QUEUE_INDEX_KEY = 'pendingCustomerQueueIndex';
+  private static readonly CUSTOMER_QUEUE_PREFIX = 'pendingCustomer:';
   private lastSyncTimestamp: string | null = null;
   private isCreatingCustomer: boolean = false;
   private isSyncing: boolean = false;
@@ -174,11 +179,94 @@ class CustomerService {
         'localCustomers',
         'pendingCustomers',
         'lastCustomerSync',
+        CustomerService.CUSTOMER_QUEUE_INDEX_KEY,
       ]);
       console.log('✅ CustomerService - Local customer data cleared');
     } catch (error) {
       console.error('❌ CustomerService - Error clearing local data:', error);
     }
+  }
+
+  private static getCustomerQueueItemKey(customer: Pick<Customer, 'client_id'> & { tempId?: string; id?: number }): string {
+    const queueId = customer.client_id || customer.tempId || `${customer.id ?? 'unknown'}`;
+    return `${CustomerService.CUSTOMER_QUEUE_PREFIX}${queueId}`;
+  }
+
+  static async persistPendingCustomerQueueItem(customer: PendingCustomer): Promise<void> {
+    const queueKey = CustomerService.getCustomerQueueItemKey(customer);
+    const indexRaw = await AsyncStorage.getItem(CustomerService.CUSTOMER_QUEUE_INDEX_KEY);
+    const index: string[] = indexRaw ? JSON.parse(indexRaw) : [];
+
+    if (!index.includes(queueKey)) {
+      index.push(queueKey);
+    }
+
+    await AsyncStorage.multiSet([
+      [queueKey, JSON.stringify(customer)],
+      [CustomerService.CUSTOMER_QUEUE_INDEX_KEY, JSON.stringify(index)],
+    ]);
+  }
+
+  static async removePendingCustomerQueueItem(customer: Pick<Customer, 'client_id'> & { tempId?: string; id?: number }): Promise<void> {
+    const queueKey = CustomerService.getCustomerQueueItemKey(customer);
+    const indexRaw = await AsyncStorage.getItem(CustomerService.CUSTOMER_QUEUE_INDEX_KEY);
+    const index: string[] = indexRaw ? JSON.parse(indexRaw) : [];
+
+    await AsyncStorage.removeItem(queueKey);
+
+    const nextIndex = index.filter(key => key !== queueKey);
+    await AsyncStorage.setItem(CustomerService.CUSTOMER_QUEUE_INDEX_KEY, JSON.stringify(nextIndex));
+  }
+
+  static async loadPendingCustomerQueueItems(): Promise<PendingCustomer[]> {
+    try {
+      const indexRaw = await AsyncStorage.getItem(CustomerService.CUSTOMER_QUEUE_INDEX_KEY);
+      if (indexRaw) {
+        const queueKeys: string[] = JSON.parse(indexRaw);
+        if (queueKeys.length > 0) {
+          const queueEntries = await AsyncStorage.multiGet(queueKeys);
+          const customers = queueEntries
+            .map(([, value]) => (value ? JSON.parse(value) : null))
+            .filter(Boolean) as PendingCustomer[];
+
+          if (customers.length > 0) {
+            return customers;
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('⚠️ CustomerService - Failed to load durable customer queue, using legacy pendingCustomers:', error);
+    }
+
+    return CustomerService.getPendingCustomersLegacy();
+  }
+
+  private static async getPendingCustomersLegacy(): Promise<PendingCustomer[]> {
+    try {
+      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
+      return pendingCustomers ? JSON.parse(pendingCustomers) : [];
+    } catch (error) {
+      console.error('Error getting pending customers:', error);
+      return [];
+    }
+  }
+
+  private async hydrateCustomerPhotoData<T extends Record<string, any>>(customerData: T): Promise<T> {
+    try {
+      if (!customerData.shop_front_photo && customerData.shop_front_photo_ref) {
+        const photoBase64 = await AsyncStorage.getItem(customerData.shop_front_photo_ref);
+        if (photoBase64) {
+          return {
+            ...customerData,
+            shop_front_photo: photoBase64,
+          };
+        }
+      }
+    } catch (error) {
+      console.warn('⚠️ CustomerService - Failed to hydrate customer photo from ref:', error);
+    }
+
+    return customerData;
   }
 
   async fetchCustomers(routeId?: number): Promise<Customer[]> {
@@ -239,40 +327,51 @@ class CustomerService {
 
     this.isCreatingCustomer = true;
     console.log('🔒 CustomerService - Customer creation locked');
+    let pendingCustomerDraft: PendingCustomer | undefined;
+    let hydratedCustomerData: Omit<Customer, 'id'> = customerData;
 
     try {
-      const validation = validateOdooCompatibility(customerData);
+      hydratedCustomerData = await this.hydrateCustomerPhotoData(customerData as Record<string, any>) as Omit<Customer, 'id'>;
+
+      const validation = validateOdooCompatibility(hydratedCustomerData);
       if (!validation.isValid) {
         console.error('❌ CustomerService - Customer data validation failed:', validation.errors);
         throw new Error(`Customer data validation failed: ${validation.errors.join(', ')}`);
       }
 
-      logCustomerDataDebug(customerData, 'create');
+      logCustomerDataDebug(hydratedCustomerData, 'create');
+      const currentTime = new Date().toISOString();
+      const clientId = hydratedCustomerData.client_id || `c-${Date.now()}`;
+      const tempId = `temp_${Date.now()}`;
+      pendingCustomerDraft = {
+        ...hydratedCustomerData,
+        client_id: clientId,
+        tempId,
+        status: 'pending',
+        createdAt: currentTime,
+        odooId: undefined,
+        is_offline_created: true,
+        sync_status: 'pending',
+        created_offline_at: currentTime,
+      };
 
       const isConnected = (await NetInfo.fetch()).isConnected;
 
       if (!isConnected) {
         console.log('📴 CustomerService - No internet connection, creating customer offline');
 
-        const currentTime = new Date().toISOString();
-        const pendingCustomer: PendingCustomer = {
-          ...customerData,
-          tempId: `temp_${Date.now()}`,
-          status: 'pending',
-          createdAt: currentTime,
-          odooId: undefined,
-          is_offline_created: true,
-          sync_status: 'pending',
-          created_offline_at: currentTime,
-        };
+        if (!pendingCustomerDraft) {
+          throw new Error('Pending customer draft was not initialized');
+        }
 
         const pendingCustomers = await this.getPendingCustomers();
-        pendingCustomers.push(pendingCustomer);
+        pendingCustomers.push(pendingCustomerDraft);
         await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+        await CustomerService.persistPendingCustomerQueueItem(pendingCustomerDraft);
 
         const offlineCustomer = {
-          ...customerData,
-          id: parseInt(pendingCustomer.tempId.replace('temp_', ''), 10),
+          ...hydratedCustomerData,
+          id: Number((pendingCustomerDraft.tempId || '').replace('temp_', '')) || Date.now(),
           is_offline_created: true,
           sync_status: 'pending' as const,
           created_offline_at: currentTime,
@@ -282,7 +381,7 @@ class CustomerService {
           id: offlineCustomer.id,
           name: offlineCustomer.name,
           route_id: offlineCustomer.route_id,
-          tempId: pendingCustomer.tempId,
+          tempId: pendingCustomerDraft.tempId,
         });
 
         return offlineCustomer;
@@ -291,7 +390,7 @@ class CustomerService {
       console.log('🌐 CustomerService - Internet connected, creating customer on server');
 
       const { serverAddress, session_id } = await this.getSessionInfo();
-      const transformedData = transformCustomerDataForOdoo(customerData);
+      const transformedData = transformCustomerDataForOdoo(hydratedCustomerData);
 
       const payload = {
         jsonrpc: '2.0',
@@ -307,15 +406,22 @@ class CustomerService {
 
       console.log('📡 CustomerService - Sending customer creation request to server...');
 
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
+      const response = await retryRequest(
+        () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        }),
+        {
+          maxAttempts: 3,
+          baseDelayMs: 500,
+          timeoutMs: 20000,
         },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
+      );
 
       const data = await response.json();
 
@@ -352,15 +458,22 @@ class CustomerService {
 
         console.log('📡 CustomerService - Fetching customer details from server...');
 
-        const customerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
+        const customerResponse = await retryRequest(
+          () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${session_id}`,
+            },
+            body: JSON.stringify(customerPayload),
+            credentials: 'include',
+          }),
+          {
+            maxAttempts: 3,
+            baseDelayMs: 500,
+            timeoutMs: 20000,
           },
-          body: JSON.stringify(customerPayload),
-          credentials: 'include',
-        });
+        );
 
         const customerResult = await customerResponse.json();
 
@@ -416,6 +529,51 @@ class CustomerService {
       }
     } catch (error) {
       console.error('❌ CustomerService - Error creating customer:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const looksNetworkRelated = /network|fetch|timeout|offline|failed to fetch|request failed/i.test(errorMessage);
+
+      if (looksNetworkRelated) {
+        try {
+          console.warn('⚠️ CustomerService - Falling back to offline queue after network-like failure');
+          const pendingCustomers = await this.getPendingCustomers();
+          const fallbackDraft = pendingCustomerDraft ?? {
+            ...hydratedCustomerData,
+            client_id: hydratedCustomerData.client_id || `c-${Date.now()}`,
+            tempId: `temp_${Date.now()}`,
+            status: 'pending' as const,
+            createdAt: new Date().toISOString(),
+            odooId: undefined,
+            is_offline_created: true,
+            sync_status: 'pending' as const,
+            created_offline_at: new Date().toISOString(),
+          };
+          const alreadyQueued = pendingCustomers.some(customer => {
+            const queueId = customer.client_id || customer.tempId;
+            const draftId = fallbackDraft.client_id || fallbackDraft.tempId;
+            return queueId === draftId;
+          });
+
+          if (!alreadyQueued) {
+            const fallbackCustomer: PendingCustomer = {
+              ...fallbackDraft,
+            };
+            pendingCustomers.push(fallbackCustomer);
+            await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            await CustomerService.persistPendingCustomerQueueItem(fallbackCustomer);
+          }
+
+          return {
+            ...hydratedCustomerData,
+            id: Number((fallbackDraft.tempId || '').replace('temp_', '')) || Date.now(),
+            is_offline_created: true,
+            sync_status: 'pending' as const,
+            created_offline_at: fallbackDraft.created_offline_at,
+          };
+        } catch (fallbackError) {
+          console.error('❌ CustomerService - Offline fallback failed:', fallbackError);
+        }
+      }
+      
       throw error;
     } finally {
       this.isCreatingCustomer = false;
@@ -426,14 +584,15 @@ class CustomerService {
   private async syncCustomerToServer(pendingCustomer: PendingCustomer): Promise<Customer | null> {
     try {
       const { serverAddress, session_id } = await this.getSessionInfo();
-      const validation = validateOdooCompatibility(pendingCustomer);
+      const hydratedPendingCustomer = await this.hydrateCustomerPhotoData(pendingCustomer as Record<string, any>);
+      const validation = validateOdooCompatibility(hydratedPendingCustomer);
       if (!validation.isValid) {
         console.error('❌ CustomerService - Pending customer data validation failed:', validation.errors);
         throw new Error(`Pending customer data validation failed: ${validation.errors.join(', ')}`);
       }
 
-      logCustomerDataDebug(pendingCustomer, 'sync');
-      const customerData = transformCustomerDataForOdoo(pendingCustomer);
+      logCustomerDataDebug(hydratedPendingCustomer, 'sync');
+      const customerData = transformCustomerDataForOdoo(hydratedPendingCustomer);
 
       const payload = {
         jsonrpc: '2.0',
@@ -447,15 +606,22 @@ class CustomerService {
         id: new Date().getTime(),
       };
 
-      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
+      const response = await retryRequest(
+        () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        }),
+        {
+          maxAttempts: 3,
+          baseDelayMs: 500,
+          timeoutMs: 20000,
         },
-        body: JSON.stringify(payload),
-        credentials: 'include',
-      });
+      );
 
       const data = await response.json();
       if (data.error) {
@@ -480,15 +646,22 @@ class CustomerService {
           id: new Date().getTime(),
         };
 
-        const customerResponse = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': `session_id=${session_id}`,
+        const customerResponse = await retryRequest(
+          () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': `session_id=${session_id}`,
+            },
+            body: JSON.stringify(customerPayload),
+            credentials: 'include',
+          }),
+          {
+            maxAttempts: 3,
+            baseDelayMs: 500,
+            timeoutMs: 20000,
           },
-          body: JSON.stringify(customerPayload),
-          credentials: 'include',
-        });
+        );
 
         const customerResult = await customerResponse.json();
         if (customerResult.result && customerResult.result[0]) {
@@ -512,13 +685,7 @@ class CustomerService {
   }
 
   private async getPendingCustomers(): Promise<PendingCustomer[]> {
-    try {
-      const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
-      return pendingCustomers ? JSON.parse(pendingCustomers) : [];
-    } catch (error) {
-      console.error('Error getting pending customers:', error);
-      return [];
-    }
+    return CustomerService.loadPendingCustomerQueueItems();
   }
 
   async syncPendingCustomers(): Promise<void> {
@@ -711,7 +878,7 @@ class CustomerService {
       const thirtyMinutesAgo = Date.now() - 30 * 60 * 1000;
 
       const relevantOrders = await database
-        .get<Order>('orders')
+        .get('orders')
         .query(
           Q.where('partner_id', Q.notEq(null)),
           Q.or(
@@ -723,7 +890,7 @@ class CustomerService {
       
       const customerIds = new Set<number>(
         relevantOrders
-          .map(order => order.partnerId)
+          .map(order => (order as any).partnerId)
           .filter((id): id is number => id !== null && id !== undefined)
       );
       

@@ -439,11 +439,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               style={styles.selector}
               onPress={() => setShowCustomerModal(true)}
             >
-              <UserIcon width={20} height={20} color="#666" />
+              <UserIcon width={20} height={20} color="#6B7280" />
               <Text style={[styles.selectorText, !selectedCustomer && styles.placeholder]}>
                 {selectedCustomer ? selectedCustomer.name : 'Select customer'}
               </Text>
-              <ChevronDownIcon width={16} height={16} color="#666" />
+              <ChevronDownIcon width={16} height={16} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
@@ -486,7 +486,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                         }}
                         style={styles.removeOrderButton}
                       >
-                        <CloseIcon width={14} height={14} color="#666" />
+                        <CloseIcon width={14} height={14} color="#6B7280" />
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -504,14 +504,14 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Amount *</Text>
             <View style={styles.inputContainer}>
-              <DollarSignIcon width={20} height={20} color="#666" />
+              <DollarSignIcon width={20} height={20} color="#6B7280" />
               <TextInput
                 style={styles.textInput}
                 placeholder="0.00"
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="numeric"
-                placeholderTextColor="#999"
+                placeholderTextColor="#9CA3AF"
               />
             </View>
           </View>
@@ -523,7 +523,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               onPress={() => journals.length > 0 && setShowJournalModal(true)}
               disabled={journals.length === 0}
             >
-              <BankIcon width={20} height={20} color={journals.length > 0 ? '#666' : '#ccc'} />
+              <BankIcon width={20} height={20} color={journals.length > 0 ? '#6B7280' : '#D0C6CC'} />
               <Text style={[
                 styles.selectorText,
                 !selectedJournal && styles.placeholder,
@@ -532,7 +532,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 {selectedJournal ? selectedJournal.name :
                  journals.length === 0 ? 'No journals available for your account' : 'Select journal'}
               </Text>
-              <ChevronDownIcon width={16} height={16} color={journals.length > 0 ? '#666' : '#ccc'} />
+              <ChevronDownIcon width={16} height={16} color={journals.length > 0 ? '#6B7280' : '#D0C6CC'} />
             </TouchableOpacity>
             {journals.length === 0 && (
               <Text style={styles.helpText}>
@@ -548,7 +548,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
               onPress={() => selectedJournal && setShowPaymentMethodModal(true)}
               disabled={!selectedJournal}
             >
-              <CreditCardIcon width={20} height={20} color={selectedJournal ? '#666' : '#ccc'} />
+              <CreditCardIcon width={20} height={20} color={selectedJournal ? '#6B7280' : '#D0C6CC'} />
               <Text style={[
                 styles.selectorText,
                 !selectedPaymentMethod && styles.placeholder,
@@ -557,7 +557,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 {selectedPaymentMethod ? selectedPaymentMethod.name :
                   selectedJournal ? 'Select payment method' : 'Select journal first'}
               </Text>
-              <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#666' : '#ccc'} />
+              <ChevronDownIcon width={16} height={16} color={selectedJournal ? '#6B7280' : '#D0C6CC'} />
             </TouchableOpacity>
           </View>
 
@@ -569,11 +569,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 style={styles.selector}
                 onPress={() => setShowDatePickerModal(true)}
               >
-                <CalendarIcon width={20} height={20} color="#666" />
+                <CalendarIcon width={20} height={20} color="#6B7280" />
                 <Text style={[styles.selectorText, !selectedDate && styles.placeholder]}>
                   {selectedDate ? format(selectedDate, 'MMMM dd, yyyy') : 'Select check date'}
                 </Text>
-                <ChevronDownIcon width={16} height={16} color="#666" />
+                <ChevronDownIcon width={16} height={16} color="#6B7280" />
               </TouchableOpacity>
               {selectedDate && (() => {
                 const validation = validateCheckDate(selectedDate);
@@ -594,7 +594,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                   placeholder="Enter check number"
                   value={checkNo}
                   onChangeText={setCheckNo}
-                  placeholderTextColor="#999"
+                  placeholderTextColor="#9CA3AF"
                 />
               </View>
             </View>
@@ -603,7 +603,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Memo</Text>
             <View style={styles.inputContainer}>
-              <PlusIcon width={20} height={20} color="#666" />
+              <PlusIcon width={20} height={20} color="#6B7280" />
               <TextInput
                 style={styles.textInput}
                 placeholder="Payment description"
@@ -611,7 +611,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 onChangeText={setMemo}
                 multiline
                 numberOfLines={3}
-                placeholderTextColor="#999"
+                placeholderTextColor="#9CA3AF"
               />
             </View>
           </View>
@@ -637,7 +637,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 style={styles.imageSelector}
                 onPress={() => setShowImagePickerModal(true)}
               >
-                <CameraIcon width={24} height={24} color="#666" />
+                <CameraIcon width={24} height={24} color="#6B7280" />
                 <Text style={styles.imageSelectorText}>Take Photo</Text>
               </TouchableOpacity>
             )}
@@ -855,7 +855,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   scrollView: {
     flex: 1,
@@ -888,7 +888,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   unsyncedText: {
     color: '#fff',
@@ -898,12 +898,12 @@ const styles = StyleSheet.create({
   detailsCard: {
     backgroundColor: '#fff',
     margin: 15,
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
   cardHeader: {
@@ -913,12 +913,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     paddingBottom: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   reference: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   statusBadge: {
     flexDirection: 'row',
@@ -943,13 +943,13 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '500',
     flex: 1,
   },
   detailValue: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '600',
     flex: 2,
     textAlign: 'right',
@@ -961,18 +961,18 @@ const styles = StyleSheet.create({
   actionsCard: {
     backgroundColor: '#fff',
     margin: 15,
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
   actionsTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 15,
   },
   actionButtons: {
@@ -984,7 +984,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     gap: 10,
   },
   validateButton: {
@@ -1008,7 +1008,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 10,
   },
   errorContainer: {
@@ -1019,12 +1019,12 @@ const styles = StyleSheet.create({
   formContainer: {
     backgroundColor: '#fff',
     margin: 15,
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
   inputGroup: {
@@ -1033,7 +1033,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 8,
   },
   inputContainer: {
@@ -1043,16 +1043,16 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
     backgroundColor: '#fff',
   },
   selector: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     backgroundColor: '#fff',
     flexDirection: 'row',
@@ -1061,23 +1061,23 @@ const styles = StyleSheet.create({
   },
   selectorText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     flex: 1,
   },
   placeholder: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   disabledSelector: {
-    backgroundColor: '#f5f5f5',
-    borderColor: '#e0e0e0',
+    backgroundColor: '#F7F5F8',
+    borderColor: '#E3DCE1',
   },
   disabledText: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   createButton: {
     backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     marginTop: 20,
   },
@@ -1087,11 +1087,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1099,7 +1099,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     width: '90%',
     maxHeight: '80%',
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 20,
   },
   modalHeader: {
@@ -1109,16 +1109,16 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     paddingBottom: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   modalClose: {
     fontSize: 24,
-    color: '#999',
+    color: '#9CA3AF',
     padding: 5,
   },
   searchContainer: {
@@ -1126,8 +1126,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
   },
@@ -1137,26 +1137,26 @@ const styles = StyleSheet.create({
   modalItem: {
     padding: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   modalItemText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
   },
   modalItemSubtext: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 4,
   },
   countText: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: 'normal',
   },
   helpText: {
     fontSize: 12,
-    color: '#999',
+    color: '#9CA3AF',
     fontStyle: 'italic',
     marginTop: 4,
   },
@@ -1167,16 +1167,16 @@ const styles = StyleSheet.create({
   imagePreview: {
     width: 100,
     height: 67,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E3DCE1',
   },
   removeImageButton: {
     position: 'absolute',
     top: -8,
     right: -8,
     backgroundColor: '#F44336',
-    borderRadius: 12,
+    borderRadius: 18,
     width: 24,
     height: 24,
     alignItems: 'center',
@@ -1184,8 +1184,8 @@ const styles = StyleSheet.create({
   },
   imageSelector: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     borderStyle: 'dashed',
     padding: 20,
     alignItems: 'center',
@@ -1196,7 +1196,7 @@ const styles = StyleSheet.create({
   },
   imageSelectorText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   errorText: {
     fontSize: 12,
@@ -1206,7 +1206,7 @@ const styles = StyleSheet.create({
   },
   successText: {
     fontSize: 12,
-    color: '#4CAF50',
+    color: '#4F9D69',
     marginTop: 4,
     fontWeight: '500',
   },
@@ -1224,7 +1224,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#f8f8f8',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   monthButton: {
     padding: 8,
@@ -1239,14 +1239,14 @@ const styles = StyleSheet.create({
   monthTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
   },
   weekdayHeader: {
     flexDirection: 'row',
     backgroundColor: '#f8f8f8',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   weekdayCell: {
     flex: 1,
@@ -1255,7 +1255,7 @@ const styles = StyleSheet.create({
   weekdayText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666',
+    color: '#6B7280',
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -1271,22 +1271,22 @@ const styles = StyleSheet.create({
   },
   selectedCell: {
     backgroundColor: '#875A7B',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   todayCell: {
     backgroundColor: '#E8D4E1',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   pastCell: {
     opacity: 0.3,
   },
   invalidCell: {
     backgroundColor: '#fff9e6',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   calendarDayText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   selectedDayText: {
@@ -1298,13 +1298,13 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   pastDayText: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   invalidDayText: {
     color: '#FF9800',
   },
   otherMonthText: {
-    color: '#ccc',
+    color: '#D0C6CC',
   },
   todayDot: {
     position: 'absolute',
@@ -1318,17 +1318,17 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#f9f9f9',
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
   },
   calendarHint: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
   },
   dueOrdersButton: {
     borderWidth: 1,
     borderColor: '#875A7B',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     backgroundColor: '#fff',
     flexDirection: 'row',
@@ -1344,7 +1344,7 @@ const styles = StyleSheet.create({
   selectedOrdersContainer: {
     marginTop: 12,
     backgroundColor: '#f9f9f9',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     gap: 8,
   },
@@ -1352,16 +1352,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 6,
+    borderRadius: 18,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#E3DCE1',
     gap: 8,
   },
   selectedOrderText: {
     flex: 1,
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '600',
   },
   selectedOrderAmount: {
@@ -1371,8 +1371,8 @@ const styles = StyleSheet.create({
   },
   removeOrderButton: {
     padding: 4,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 12,
+    backgroundColor: '#F3EEF2',
+    borderRadius: 18,
   },
   totalSelectedRow: {
     flexDirection: 'row',
@@ -1381,11 +1381,11 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     marginTop: 4,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: '#E3DCE1',
   },
   totalSelectedLabel: {
     fontSize: 15,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '600',
   },
   totalSelectedAmount: {
@@ -1394,3 +1394,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
 });
+
+
+

@@ -1,6 +1,6 @@
-import { 
-  BluetoothManager, 
-  BluetoothEscposPrinter 
+import {
+  BluetoothManager,
+  BluetoothEscposPrinter
 } from 'react-native-bluetooth-escpos-printer';
 import { Platform, PermissionsAndroid, Alert, Linking, Permission, DeviceEventEmitter } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,7 +30,7 @@ class BluetoothPrinterService {
 
         if (androidVersion >= 31) {
           console.log('🔐 Requesting Android 12+ Bluetooth permissions...');
-          
+
           const scanGranted = await PermissionsAndroid.check(
             PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN
           );
@@ -59,9 +59,11 @@ class BluetoothPrinterService {
               'Bluetooth SCAN and CONNECT permissions are required to find and connect to printers. Please grant these permissions in Settings.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Open Settings', onPress: () => {
-                  Linking.openSettings();
-                }}
+                {
+                  text: 'Open Settings', onPress: () => {
+                    Linking.openSettings();
+                  }
+                }
               ]
             );
             return false;
@@ -70,7 +72,7 @@ class BluetoothPrinterService {
           return true;
         } else {
           console.log('🔐 Requesting Android 11- Bluetooth permissions...');
-          
+
           const granted = await PermissionsAndroid.requestMultiple([
             'android.permission.BLUETOOTH' as Permission,
             'android.permission.BLUETOOTH_ADMIN' as Permission,
@@ -131,7 +133,7 @@ class BluetoothPrinterService {
   async scanDevices(): Promise<BluetoothPrinter[]> {
     try {
       console.log('🔍 Scanning for Bluetooth devices...');
-      
+
       const hasPermission = await this.requestBluetoothPermissions();
       if (!hasPermission) {
         console.log('❌ Bluetooth permissions not granted');
@@ -142,7 +144,7 @@ class BluetoothPrinterService {
 
       const isEnabled = await this.isBluetoothEnabled();
       console.log('📱 Bluetooth enabled status:', isEnabled);
-      
+
       if (!isEnabled) {
         const enabled = await this.enableBluetooth();
         if (!enabled) {
@@ -153,14 +155,14 @@ class BluetoothPrinterService {
       }
 
       console.log('📡 Fetching paired devices...');
-      
+
       return new Promise((resolve, reject) => {
         const subscription = DeviceEventEmitter.addListener(
           BluetoothManager.EVENT_DEVICE_ALREADY_PAIRED,
           (rsp: any) => {
             try {
               console.log('📱 Paired devices event received:', rsp);
-              
+
               const devices = JSON.parse(rsp.devices || '[]');
               console.log('📱 Parsed devices:', devices);
               console.log('📱 Number of paired devices found:', devices.length);
@@ -168,7 +170,7 @@ class BluetoothPrinterService {
               if (!devices || devices.length === 0) {
                 console.log('⚠️ No paired devices found');
                 Alert.alert(
-                  'No Paired Devices', 
+                  'No Paired Devices',
                   'No Bluetooth devices found.\n\n' +
                   'Please make sure:\n' +
                   '• Your printer is turned ON\n' +
@@ -216,7 +218,7 @@ class BluetoothPrinterService {
       console.error('❌ Error scanning devices:', error);
       console.error('❌ Error details:', JSON.stringify(error, null, 2));
       Alert.alert(
-        'Scan Error', 
+        'Scan Error',
         `Failed to scan for Bluetooth devices.\n\nError: ${error}\n\nPlease check permissions and try again.`
       );
       return [];
@@ -226,13 +228,13 @@ class BluetoothPrinterService {
   async connectPrinter(printer: BluetoothPrinter): Promise<boolean> {
     try {
       console.log('🔗 Connecting to printer:', printer.name);
-      
+
       await BluetoothManager.connect(printer.address);
-      
+
       this.connectedPrinter = printer;
       this._isConnected = true;
       await this.savePrinter(printer);
-      
+
       console.log('✅ Successfully connected to printer:', printer.name);
       return true;
     } catch (error) {
@@ -299,7 +301,7 @@ class BluetoothPrinterService {
       if (savedPrinter) {
         console.log('🔄 Auto-connecting to saved printer:', savedPrinter.name);
         const status = await this.getPrinterStatus();
-        
+
         if (!status.isConnected) {
           return await this.connectPrinter(savedPrinter);
         }
@@ -381,7 +383,7 @@ class BluetoothPrinterService {
           fonttype: 1,
         });
       }
-      
+
       if (receiptData.companyPhone) {
         await BluetoothEscposPrinter.printText(`Tel: ${receiptData.companyPhone}\n`, {});
       }
@@ -399,7 +401,7 @@ class BluetoothPrinterService {
         ['  Sales officer', receiptData.cashierName],
         {}
       );
-      
+
       // Always show phone line (show N/A if not available)
       await BluetoothEscposPrinter.printColumn(
         [22, 26],
@@ -407,7 +409,7 @@ class BluetoothPrinterService {
         ['  Phone', receiptData.cashierPhone || 'N/A'],
         {}
       );
-      
+
       const customerDisplay = receiptData.customerName || 'Walk-in Customer';
       await BluetoothEscposPrinter.printColumn(
         [22, 26],
@@ -422,46 +424,55 @@ class BluetoothPrinterService {
         widthtimes: 0,
         heigthtimes: 0,
       });
-      
+
       await BluetoothEscposPrinter.printText(`${receiptData.orderDate}\n`, {});
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
-      
+
       // Separate items into categories
       const normalItems = receiptData.items.filter(item => !item.isFreeItem && item.quantity > 0);
       const freeItems = receiptData.items.filter(item => item.isFreeItem && item.quantity > 0);
       const refundItems = receiptData.items.filter(item => item.quantity < 0); // Includes both normal and free refund items
-      
-      // Print normal items
+
+      // Print normal items with numbering
+      let itemNumber = 1;
       for (const item of normalItems) {
         let displayName = item.name;
-        if (displayName.length > 28) {
-          displayName = displayName.substring(0, 25) + '...';
+        const numPrefix = `${itemNumber}.`;
+        const maxNameLen = 28 - numPrefix.length;
+        if (displayName.length > maxNameLen) {
+          displayName = displayName.substring(0, maxNameLen - 3) + '...';
         }
         await BluetoothEscposPrinter.printColumn(
           [32, 16],
           [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
-          ['  ' + displayName, `Rs. ${item.total.toFixed(2)}`],
+          ['  ' + numPrefix + displayName, `Rs. ${item.total.toFixed(2)}`],
           {}
         );
-        
+
         if (!(item as any).hideQuantityLine) {
           const priceBeforeDiscount = (item as any).priceBeforeDiscount || item.price;
           const hasItemDiscount = (item as any).discount && (item as any).discount > 0;
-          
+
+          await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
           if (hasItemDiscount) {
             const qtyPriceText = `${item.quantity.toFixed(2)} Units x Rs. ${priceBeforeDiscount.toFixed(2)} -${(item as any).discount}% => Rs. ${item.price.toFixed(2)}`;
-            await BluetoothEscposPrinter.printText(`  ${qtyPriceText}\n`, {});
+            await BluetoothEscposPrinter.printText(`${qtyPriceText}\n`, {});
           } else {
             const qtyPriceText = `${item.quantity.toFixed(2)} Units x Rs. ${item.price.toFixed(2)} / Units`;
-            await BluetoothEscposPrinter.printText(`  ${qtyPriceText}\n`, {});
+            await BluetoothEscposPrinter.printText(`${qtyPriceText}\n`, {});
           }
+          await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
         }
-        
-        if (item.lot_name) {
-          await BluetoothEscposPrinter.printText(`  Lot: ${item.lot_name}\n`, {});
-        }
+
+        // Lot number hidden as per requirement
+        // if (item.lot_name) {
+        //   await BluetoothEscposPrinter.printText(`  Lot: ${item.lot_name}\n`, {});
+        // }
+        // Small space after product+qty block before next item
+        await BluetoothEscposPrinter.printText(' \n', {});
+        itemNumber++;
       }
-      
+
       // Print free items section (only positive quantity free items)
       if (freeItems.length > 0) {
         await BluetoothEscposPrinter.printText('  FREE ITEMS\n', {
@@ -470,27 +481,35 @@ class BluetoothPrinterService {
           heigthtimes: 0,
         });
         await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
+        let freeItemNumber = 1;
         for (const item of freeItems) {
           let displayName = item.name;
-          if (displayName.length > 22) {
-            displayName = displayName.substring(0, 19) + '...';
+          const freeNumPrefix = `${freeItemNumber}.`;
+          const maxFreeNameLen = 22 - freeNumPrefix.length;
+          if (displayName.length > maxFreeNameLen) {
+            displayName = displayName.substring(0, maxFreeNameLen - 3) + '...';
           }
           await BluetoothEscposPrinter.printColumn(
             [32, 16],
             [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
-            ['  ' + displayName + ' (Free)', `Rs. ${item.total.toFixed(2)}`],
+            ['  ' + freeNumPrefix + displayName + ' (Free)', `Rs. ${item.total.toFixed(2)}`],
             {}
           );
-          
+
           if (!(item as any).hideQuantityLine) {
+            await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
             const qtyPriceText = `${item.quantity.toFixed(2)} Units`;
-            await BluetoothEscposPrinter.printText(`  ${qtyPriceText}\n`, {});
+            await BluetoothEscposPrinter.printText(`${qtyPriceText}\n`, {});
+            await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
           }
-          
+
           // Don't print lot number for free items
+          // Small space after product+qty block before next item
+          await BluetoothEscposPrinter.printText(' \n', {});
+          freeItemNumber++;
         }
       }
-      
+
       // Print refund items section
       if (refundItems.length > 0) {
         await BluetoothEscposPrinter.printText('  REFUND ITEMS\n', {
@@ -499,44 +518,52 @@ class BluetoothPrinterService {
           heigthtimes: 0,
         });
         await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
+        let refundItemNumber = 1;
         for (const item of refundItems) {
           let displayName = item.name;
           const freeLabel = item.isFreeItem ? ' (Free)' : '';
-          const maxLen = item.isFreeItem ? 20 : 26;
+          const refundNumPrefix = `${refundItemNumber}.`;
+          const maxLen = item.isFreeItem ? (20 - refundNumPrefix.length) : (26 - refundNumPrefix.length);
           if (displayName.length > maxLen) {
             displayName = displayName.substring(0, maxLen - 3) + '...';
           }
           await BluetoothEscposPrinter.printColumn(
             [32, 16],
             [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
-            ['  ' + displayName + freeLabel, `Rs. ${item.total.toFixed(2)}`],
+            ['  ' + refundNumPrefix + displayName + freeLabel, `Rs. ${item.total.toFixed(2)}`],
             {}
           );
-          
+
           if (!(item as any).hideQuantityLine) {
             const priceBeforeDiscount = (item as any).priceBeforeDiscount || item.price;
             const hasItemDiscount = (item as any).discount && (item as any).discount > 0;
-            
+
+            await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
             if (hasItemDiscount) {
               const qtyPriceText = `${item.quantity.toFixed(2)} Units x Rs. ${priceBeforeDiscount.toFixed(2)} -${(item as any).discount}% => Rs. ${item.price.toFixed(2)}`;
-              await BluetoothEscposPrinter.printText(`  ${qtyPriceText}\n`, {});
+              await BluetoothEscposPrinter.printText(`${qtyPriceText}\n`, {});
             } else {
               const qtyPriceText = `${item.quantity.toFixed(2)} Units x Rs. ${item.price.toFixed(2)} / Units`;
-              await BluetoothEscposPrinter.printText(`  ${qtyPriceText}\n`, {});
+              await BluetoothEscposPrinter.printText(`${qtyPriceText}\n`, {});
             }
+            await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
           }
-          
-          if (item.lot_name) {
-            await BluetoothEscposPrinter.printText(`  Lot: ${item.lot_name}\n`, {});
-          }
+
+          // Lot number hidden as per requirement
+          // if (item.lot_name) {
+          //   await BluetoothEscposPrinter.printText(`  Lot: ${item.lot_name}\n`, {});
+          // }
+          // Small space after product+qty block before next item
+          await BluetoothEscposPrinter.printText(' \n', {});
+          refundItemNumber++;
         }
       }
 
       await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
 
-      const hasDiscount = (receiptData.customerDiscount && receiptData.customerDiscount > 0) || 
-                          (receiptData.billDiscount && receiptData.billDiscount > 0);
-      
+      const hasDiscount = (receiptData.customerDiscount && receiptData.customerDiscount > 0) ||
+        (receiptData.billDiscount && receiptData.billDiscount > 0);
+
       if (hasDiscount) {
         await BluetoothEscposPrinter.printColumn(
           [32, 16],
@@ -576,7 +603,7 @@ class BluetoothPrinterService {
         await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
       }
 
-      await BluetoothEscposPrinter.printText('TOTAL', {
+      await BluetoothEscposPrinter.printText('TOTAL ', {
         fonttype: 1,
         widthtimes: 1,
         heigthtimes: 1,
@@ -591,7 +618,7 @@ class BluetoothPrinterService {
 
       if (receiptData.payments && receiptData.payments.length > 0) {
         await BluetoothEscposPrinter.printText('  Paid With\n', { fonttype: 1 });
-        
+
         for (const payment of receiptData.payments) {
           await BluetoothEscposPrinter.printColumn(
             [32, 16],
@@ -604,14 +631,14 @@ class BluetoothPrinterService {
 
       if (receiptData.todayOutstanding !== undefined && receiptData.todayOutstanding !== null) {
         await BluetoothEscposPrinter.printText('  Outstanding Details\n', { fonttype: 1 });
-        
+
         await BluetoothEscposPrinter.printColumn(
           [32, 16],
           [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
           ['  This Bill Outstanding', `Rs. ${receiptData.todayOutstanding.toFixed(2)}`],
           {}
         );
-        
+
         const previousAmount = receiptData.previousOutstanding || 0;
         await BluetoothEscposPrinter.printColumn(
           [32, 16],
@@ -619,7 +646,7 @@ class BluetoothPrinterService {
           ['  Previous Outstanding', `Rs. ${previousAmount.toFixed(2)}`],
           {}
         );
-        
+
         const totalOutstanding = receiptData.todayOutstanding + previousAmount;
         await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
         await BluetoothEscposPrinter.printColumn(
@@ -632,7 +659,7 @@ class BluetoothPrinterService {
 
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
       await BluetoothEscposPrinter.printText('Thank You!\n', { fonttype: 1 });
-      await BluetoothEscposPrinter.printText('Software Solutions by Cygnusone\n', {});
+      await BluetoothEscposPrinter.printText('Software Solutions by CygnusOne\n', {});
       await BluetoothEscposPrinter.printText('www.cygnusonesl.com | 0755105531\n', {});
       await BluetoothEscposPrinter.printText('\n\n\n', {});
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
@@ -657,7 +684,7 @@ class BluetoothPrinterService {
 
       await BluetoothEscposPrinter.printerInit();
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
-      
+
       await BluetoothEscposPrinter.printText('=== TEST PRINT ===\n\n', {
         fonttype: 1,
         widthtimes: 1,

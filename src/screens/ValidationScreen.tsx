@@ -611,13 +611,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const getPaymentIcon = (type: string) => {
     switch (type.toLowerCase()) {
       case 'cash':
-        return <DollarSignIcon width={20} height={20} color="#4A5568" />;
+        return <DollarSignIcon width={20} height={20} color="#6B7280" />;
       case 'bank':
-        return <CreditCardIcon width={20} height={20} color="#4A5568" />;
+        return <CreditCardIcon width={20} height={20} color="#6B7280" />;
       case 'pay_later':
-        return <WalletIcon width={20} height={20} color="#4A5568" />;
+        return <WalletIcon width={20} height={20} color="#6B7280" />;
       default:
-        return <CreditCardIcon width={20} height={20} color="#4A5568" />;
+        return <CreditCardIcon width={20} height={20} color="#6B7280" />;
     }
   };
 
@@ -1092,7 +1092,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <ArrowLeftIcon width={24} height={24} color="#2D3748" />
+          <ArrowLeftIcon width={24} height={24} color="#2F2F2F" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Payment Validation</Text>
         <View style={styles.headerSpacer} />
@@ -1297,17 +1297,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#E3DCE1',
     backgroundColor: '#fff',
   },
   backButton: {
     padding: 8,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#2D3748',
+    color: '#2F2F2F',
   },
   headerSpacer: {
     width: 40,
@@ -1327,43 +1327,43 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 16,
-    color: '#4A5568',
+    color: '#6B7280',
   },
   totalSection: {
-    backgroundColor: '#F0F4F8',
+    backgroundColor: '#F3EEF2',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 24,
   },
   label: {
     fontSize: 16,
-    color: '#4A5568',
+    color: '#6B7280',
     marginBottom: 4,
   },
   totalAmount: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#2D3748',
+    color: '#2F2F2F',
     marginBottom: 12,
   },
   remainingAmount: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#2D3748',
+    color: '#2F2F2F',
   },
   remainingAmountError: {
-    color: '#E53E3E',
+    color: '#C0394A',
   },
   methodsSection: {
     backgroundColor: '#fff',
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
     marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#2D3748',
+    color: '#2F2F2F',
     marginBottom: 16,
   },
   methodRow: {
@@ -1371,14 +1371,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: '#F7FAFC',
+    backgroundColor: '#FAF9FB',
     marginBottom: 1,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   selectedMethodRow: {
-    backgroundColor: '#EBF8FF',
+    backgroundColor: '#F3EEF2',
     borderLeftWidth: 4,
-    borderLeftColor: '#4A90E2',
+    borderLeftColor: '#875A7B',
   },
   methodLabelContainer: {
     flexDirection: 'row',
@@ -1387,31 +1387,31 @@ const styles = StyleSheet.create({
   },
   methodLabel: {
     fontSize: 16,
-    color: '#4A5568',
+    color: '#6B7280',
     marginLeft: 8,
     flex: 1,
   },
   cashBadge: {
-    backgroundColor: '#48BB78',
+    backgroundColor: '#4F9D69',
     color: '#fff',
     fontSize: 10,
     fontWeight: 'bold',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 14,
     marginLeft: 8,
   },
   amountInput: {
     fontSize: 16,
-    color: '#48BB78',
+    color: '#4F9D69',
     fontWeight: '500',
     textAlign: 'right',
     minWidth: 100,
     padding: 8,
     backgroundColor: '#fff',
-    borderRadius: 4,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E3DCE1',
   },
   noMethodsContainer: {
     padding: 20,
@@ -1419,14 +1419,14 @@ const styles = StyleSheet.create({
   },
   noMethodsText: {
     fontSize: 16,
-    color: '#A0AEC0',
+    color: '#9CA3AF',
     marginBottom: 12,
   },
   retryButton: {
-    backgroundColor: '#4A90E2',
+    backgroundColor: '#875A7B',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   retryButtonText: {
     color: '#fff',
@@ -1434,9 +1434,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   summarySection: {
-    backgroundColor: '#F9F9F9',
+    backgroundColor: '#FAF9FB',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginTop: 8,
   },
   summaryRow: {
@@ -1447,46 +1447,46 @@ const styles = StyleSheet.create({
   },
   summaryMethod: {
     fontSize: 14,
-    color: '#4A5568',
+    color: '#6B7280',
   },
   summaryAmount: {
     fontSize: 14,
-    color: '#2D3748',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#E3DCE1',
     marginVertical: 8,
   },
   summaryTotalLabel: {
     fontSize: 16,
-    color: '#2D3748',
+    color: '#2F2F2F',
     fontWeight: '600',
   },
   summaryTotalAmount: {
     fontSize: 16,
-    color: '#48BB78',
+    color: '#4F9D69',
     fontWeight: 'bold',
   },
   summaryAmountNegative: {
-    color: '#E53E3E',
+    color: '#C0394A',
   },
   validateButton: {
-    backgroundColor: '#4A90E2',
+    backgroundColor: '#875A7B',
     padding: 16,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     marginHorizontal: 16,
     marginVertical: 8,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   validateButtonDisabled: {
-    backgroundColor: '#A0AEC0',
+    backgroundColor: '#9CA3AF',
   },
   validateButtonProcessing: {
-    backgroundColor: '#805AD5',
+    backgroundColor: '#875A7B',
   },
   validateButtonText: {
     color: '#fff',
@@ -1495,12 +1495,12 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   customerSection: {
-    backgroundColor: '#E8F5E8',
+    backgroundColor: '#F3EEF2',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 16,
     borderLeftWidth: 4,
-    borderLeftColor: '#48BB78',
+    borderLeftColor: '#4F9D69',
   },
   customerHeader: {
     flexDirection: 'row',
@@ -1530,10 +1530,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F0F8F0',
     padding: 12,
-    borderRadius: 6,
+    borderRadius: 18,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E3DCE1',
   },
   outstandingLabel: {
     fontSize: 14,
@@ -1549,19 +1549,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF5B7',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   outstandingZero: {
-    color: '#48BB78',
-    backgroundColor: '#E8F5E8',
+    color: '#4F9D69',
+    backgroundColor: '#F3EEF2',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   outstandingWarning: {
     backgroundColor: '#FFF5B7',
     padding: 12,
-    borderRadius: 6,
+    borderRadius: 18,
     marginTop: 8,
     alignItems: 'center',
     borderLeftWidth: 3,
@@ -1574,9 +1574,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   outstandingSuccess: {
-    backgroundColor: '#E8F5E8',
+    backgroundColor: '#F3EEF2',
     padding: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     marginTop: 8,
     alignItems: 'center',
   },
@@ -1586,27 +1586,27 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   walkInSection: {
-    backgroundColor: '#F0F4F8',
+    backgroundColor: '#F3EEF2',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 16,
     alignItems: 'center',
   },
   walkInText: {
     fontSize: 16,
-    color: '#4A5568',
+    color: '#6B7280',
     fontWeight: '500',
   },
 
   subtotalAmount: {
     fontSize: 24,
     fontWeight: '600',
-    color: '#4A5568',
+    color: '#6B7280',
     marginBottom: 12,
   },
   discountSummary: {
     backgroundColor: '#fff3cd',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     marginBottom: 16,
     borderLeftWidth: 4,
@@ -1629,9 +1629,9 @@ const styles = StyleSheet.create({
     color: '#856404',
   },
   savingsHighlight: {
-    backgroundColor: '#d4edda',
+    backgroundColor: '#F3EEF2',
     padding: 8,
-    borderRadius: 6,
+    borderRadius: 18,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#c3e6cb',
@@ -1653,11 +1653,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   statusHealthy: {
     color: '#155724',
-    backgroundColor: '#d4edda',
+    backgroundColor: '#F3EEF2',
   },
   statusWarning: {
     color: '#856404',
@@ -1667,3 +1667,5 @@ const styles = StyleSheet.create({
 });
 
 export default ValidationScreen;
+
+

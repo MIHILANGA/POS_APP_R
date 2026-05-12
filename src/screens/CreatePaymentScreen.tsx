@@ -251,7 +251,7 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   scrollView: {
     flex: 1,
@@ -276,28 +276,28 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 8,
   },
   selector: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 15,
     minHeight: 50,
     justifyContent: 'center',
   },
   selectorEmpty: {
-    borderColor: '#ccc',
+    borderColor: '#D0C6CC',
     backgroundColor: '#f9f9f9',
   },
   selectorText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   selectorTextEmpty: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   paymentMethodsContainer: {
     maxHeight: 60,
@@ -305,8 +305,8 @@ const styles = StyleSheet.create({
   paymentMethodButton: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     marginRight: 10,
     minWidth: 100,
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   },
   paymentMethodText: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   paymentMethodTextSelected: {
@@ -327,11 +327,11 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 15,
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   textArea: {
     height: 80,
@@ -339,16 +339,16 @@ const styles = StyleSheet.create({
   },
   summary: {
     backgroundColor: 'white',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 15,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#E3DCE1',
   },
   summaryTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 10,
   },
   summaryRow: {
@@ -358,13 +358,13 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     flex: 1,
   },
   summaryValue: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#333',
+    color: '#2F2F2F',
     flex: 2,
     textAlign: 'right',
   },
@@ -373,23 +373,23 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: 'white',
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: '#E3DCE1',
   },
   button: {
     flex: 1,
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     marginHorizontal: 5,
   },
   cancelButton: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E3DCE1',
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '500',
   },
   createButton: {
@@ -404,3 +404,5 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
 });
+
+

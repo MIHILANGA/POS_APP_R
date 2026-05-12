@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 60,
-    elevation: 4,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
   backButton: {
     marginRight: 15,
     padding: 8,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   title: {
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 3,
+    elevation: 6,
     shadowColor: '#875A7B',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
@@ -627,11 +627,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 16,
     overflow: 'hidden',
-    elevation: 3,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
     borderWidth: 1,
     borderColor: '#F3E8F0',
   },
@@ -705,11 +705,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
     backgroundColor: '#fff',
-    borderRadius: 10,
+    borderRadius: 16,
     marginBottom: 8,
     borderLeftWidth: 3,
     borderLeftColor: '#875A7B',
-    elevation: 1,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -770,3 +770,4 @@ const styles = StyleSheet.create({
 });
 
 export default PaymentsPreviewScreen;
+

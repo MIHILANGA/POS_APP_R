@@ -109,31 +109,31 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 20,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 10,
-    color: '#333',
+    color: '#2F2F2F',
   },
   description: {
     fontSize: 16,
     textAlign: 'center',
     marginBottom: 30,
-    color: '#666',
+    color: '#6B7280',
     lineHeight: 24,
   },
   button: {
     backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     marginBottom: 20,
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   buttonText: {
     color: '#fff',
@@ -143,38 +143,39 @@ const styles = StyleSheet.create({
   resultContainer: {
     backgroundColor: '#fff',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 20,
   },
   resultLabel: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 5,
-    color: '#333',
+    color: '#2F2F2F',
   },
   resultText: {
     fontSize: 14,
     fontFamily: 'monospace',
-    color: '#666',
+    color: '#6B7280',
   },
   infoContainer: {
     backgroundColor: '#e8f4fd',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     borderLeftWidth: 4,
-    borderLeftColor: '#3498db',
+    borderLeftColor: '#875A7B',
   },
   infoTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 8,
-    color: '#2c3e50',
+    color: '#2F2F2F',
   },
   infoText: {
     fontSize: 14,
-    color: '#34495e',
+    color: '#6B7280',
     lineHeight: 20,
   },
 });
 
 export default SimpleLocationTest;
+

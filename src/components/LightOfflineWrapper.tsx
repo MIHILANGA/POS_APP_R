@@ -1,6 +1,7 @@
-import React, { useEffect, useState, ReactNode } from 'react';
+import React, { useEffect, useState, ReactNode, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform } from 'react-native';
 import { OfflineManager } from '../services/OfflineManager';
+import { appColors, appSpacing, appTypography } from '../theme/appTheme';
 
 interface LightOfflineWrapperProps {
   children: ReactNode;
@@ -19,23 +20,18 @@ export const LightOfflineWrapper: React.FC<LightOfflineWrapperProps> = ({
   const [isReady, setIsReady] = useState(false);
 
   const offlineManager = OfflineManager.getInstance();
-
-  useEffect(() => {
-    initializeSilently();
-  }, []);
-
-  const initializeSilently = async () => {
+  const initializeSilently = useCallback(async () => {
     try {
       await offlineManager.initialize();
       const networkStatus = offlineManager.getNetworkStatus();
-      
+
       setIsOnline(networkStatus);
       setIsReady(true);
 
       const unsubscribe = offlineManager.subscribe((online) => {
         setIsOnline(online);
         onNetworkChange?.(online);
-        
+
         if (__DEV__) {
           console.log(`🌐 ${screenName}: ${online ? 'ONLINE' : 'OFFLINE'}`);
         }
@@ -54,11 +50,17 @@ export const LightOfflineWrapper: React.FC<LightOfflineWrapperProps> = ({
       }
       setIsReady(true);
     }
-  };
+  }, [offlineManager, onNetworkChange, screenName]);
+
+  useEffect(() => {
+    initializeSilently();
+  }, [initializeSilently]);
 
   const handleQuickSync = async () => {
-    if (!isOnline) return;
-    
+    if (!isOnline) {
+      return;
+    }
+
     try {
       await offlineManager.forcSync();
       if (__DEV__) {
@@ -74,13 +76,13 @@ export const LightOfflineWrapper: React.FC<LightOfflineWrapperProps> = ({
   return (
     <View style={styles.wrapper}>
       {children}
-      
+
       {showOfflineIndicator && !isOnline && isReady && (
         <View style={[
           styles.offlineBar,
-          Platform.OS === 'android' && { 
-            top: StatusBar.currentHeight || 0 
-          }
+          Platform.OS === 'android' && {
+            top: StatusBar.currentHeight || 0,
+          },
         ]}>
           <Text style={styles.offlineText}>📱 Offline</Text>
           <TouchableOpacity onPress={handleQuickSync} style={styles.syncButton}>
@@ -100,9 +102,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ff6b35',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    backgroundColor: appColors.primaryStrong,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.xs,
     position: 'absolute',
     top: 0,
     left: 0,
@@ -110,15 +112,15 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   offlineText: {
-    color: '#fff',
-    fontSize: 12,
+    color: appColors.surface,
+    fontSize: appTypography.caption,
     fontWeight: '500',
   },
   syncButton: {
-    padding: 4,
+    padding: appSpacing.xs,
   },
   syncText: {
-    fontSize: 14,
+    fontSize: appTypography.body,
   },
 });
 

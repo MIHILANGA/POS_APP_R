@@ -140,26 +140,26 @@ const UserProfileCard: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     padding: 16,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   loadingText: {
     textAlign: 'center',
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 20,
   },
   companyHeader: {
     flexDirection: 'row',
     backgroundColor: 'white',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 16,
     alignItems: 'center',
   },
   companyLogo: {
     width: 60,
     height: 60,
-    borderRadius: 8,
+    borderRadius: 14,
     marginRight: 12,
   },
   companyInfo: {
@@ -168,17 +168,17 @@ const styles = StyleSheet.create({
   companyName: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   companyDetail: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 2,
   },
   employeeCard: {
     backgroundColor: 'white',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 16,
     marginBottom: 16,
   },
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
@@ -213,33 +213,33 @@ const styles = StyleSheet.create({
   employeeName: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   jobTitle: {
     fontSize: 16,
-    color: '#C77BAD',
+    color: '#875A7B',
     fontWeight: '600',
     marginBottom: 2,
   },
   department: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
   },
   contactInfo: {
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
     paddingTop: 16,
   },
   contactItem: {
     fontSize: 14,
-    color: '#555',
+    color: '#6B7280',
     marginBottom: 8,
   },
   refreshButton: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     marginBottom: 16,
   },
@@ -254,14 +254,17 @@ const styles = StyleSheet.create({
   },
   noDataText: {
     fontSize: 18,
-    color: '#999',
+    color: '#9CA3AF',
     fontWeight: '600',
     marginBottom: 8,
   },
   noDataSubtext: {
     fontSize: 14,
-    color: '#ccc',
+    color: '#D0C6CC',
   },
 });
 
 export default UserProfileCard;
+
+
+

@@ -41,6 +41,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
   const [googleLocation, setGoogleLocation] = useState('');
   const [shopPhoto, setShopPhoto] = useState<string | null>(null);
   const [shopPhotoFilename, setShopPhotoFilename] = useState('');
+  const shopPhotoRef = useRef<string | null>(null);
   const [customerType, setCustomerType] = useState<'individual' | 'company'>('individual');
   const [loading, setLoading] = useState(false);
   const [sessionRouteId, setSessionRouteId] = useState<number | null>(null);
@@ -50,6 +51,20 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
   
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
+  const gpsLoadingTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const gpsLocationRequestIdRef = useRef(0);
+
+  const clearGpsLoadingTimeouts = () => {
+    gpsLoadingTimeoutsRef.current.forEach(timeoutId => clearTimeout(timeoutId));
+    gpsLoadingTimeoutsRef.current = [];
+  };
+
+  const stopGpsLoading = () => {
+    gpsLocationRequestIdRef.current = 0;
+    clearGpsLoadingTimeouts();
+    setShowGPSLoading(false);
+    setGpsLoadingMessage('');
+  };
 
   useEffect(() => {
     if (showGPSLoading) {
@@ -80,6 +95,18 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
       rotateAnim.setValue(0);
     }
   }, [showGPSLoading, pulseAnim, rotateAnim]);
+
+  useEffect(() => {
+    if (!visible) {
+      stopGpsLoading();
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    return () => {
+      stopGpsLoading();
+    };
+  }, []);
 
   const spin = rotateAnim.interpolate({
     inputRange: [0, 1],
@@ -156,6 +183,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
           }
           
           setShopPhoto(asset.base64);
+          shopPhotoRef.current = asset.base64 || null;
           setShopPhotoFilename(asset.fileName || `shop_photo_${Date.now()}.jpg`);
           
           Alert.alert(
@@ -255,7 +283,23 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
     console.log('🏗️ CreateCustomerModal - Starting customer creation process...');
     
     try {
-      const newCustomer: Omit<Customer, 'id'> = {
+      const clientId = `c-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+      const createdAt = new Date().toISOString();
+
+      // If we captured photo in the UI, persist it separately to avoid AsyncStorage size issues
+      let photoRef: string | undefined = undefined;
+      if (shopPhotoRef.current) {
+        try {
+          photoRef = `customer_photo:${clientId}`;
+          await AsyncStorage.setItem(photoRef, shopPhotoRef.current);
+          console.log(`📦 CreateCustomerModal - Persisted shop photo to key ${photoRef}`);
+        } catch (err) {
+          console.warn('⚠️ CreateCustomerModal - Failed to persist shop photo separately:', err);
+          photoRef = undefined;
+        }
+      }
+
+      const newCustomer: Omit<Customer, 'id'> & { client_id?: string; shop_front_photo_ref?: string; created_offline_at?: string } = {
         name: name.trim(),
         phone: phone.trim(),
         mobile: mobile.trim() || undefined,
@@ -267,9 +311,13 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
         street_custom: street.trim(),
         village_name: villageName.trim(),
         city_custom: city.trim(),
-        google_location: googleLocation.trim() || undefined,
-        shop_front_photo: shopPhoto || undefined,
+        google_location: (shopPhotoRef.current ? googleLocation.trim() : googleLocation.trim()) || undefined,
+        // store a reference to the photo (actual base64 kept under customer_photo:<clientId>)
+        shop_front_photo: photoRef ? undefined : shopPhoto || undefined,
+        shop_front_photo_ref: photoRef,
         shop_front_photo_filename: shopPhotoFilename || undefined,
+        client_id: clientId,
+        created_offline_at: createdAt,
       };
 
       console.log('🏗️ CreateCustomerModal - Creating customer with data:', {
@@ -322,10 +370,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
     setGoogleLocation('');
     setShopPhoto(null);
     setShopPhotoFilename('');
+    shopPhotoRef.current = null;
     setCustomerType('individual');
   };
 
   const handleClose = () => {
+    stopGpsLoading();
     resetForm();
     setSessionRouteId(null);
     onClose();
@@ -537,13 +587,16 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
                   value={googleLocation}
                   onChangeText={setGoogleLocation}
                   placeholder="Tap GPS button to get accurate location"
-                  placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#999'}
+                  placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#9CA3AF'}
                   autoCapitalize="none"
                   editable={false}
                 />
                 <LocationButton
                   onLocationCaptured={(googleMapsUrl, latitude, longitude) => {
-                    setShowGPSLoading(false);
+                    if (gpsLocationRequestIdRef.current === 0) {
+                      return;
+                    }
+
                     setGoogleLocation(googleMapsUrl);
                     console.log('📍 Location captured for customer registration:', {
                       latitude,
@@ -552,17 +605,26 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
                     });
                   }}
                   onLocationStart={() => {
+                    clearGpsLoadingTimeouts();
+                    gpsLocationRequestIdRef.current = Date.now();
                     setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
                     setShowGPSLoading(true);
-                    setTimeout(() => {
-                      setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
-                    }, 1000);
-                    setTimeout(() => {
-                      setGpsLoadingMessage('📍 Getting High Accuracy Position...');
-                    }, 3000);
+                    const requestId = gpsLocationRequestIdRef.current;
+                    gpsLoadingTimeoutsRef.current = [
+                      setTimeout(() => {
+                        if (gpsLocationRequestIdRef.current === requestId) {
+                          setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
+                        }
+                      }, 1000),
+                      setTimeout(() => {
+                        if (gpsLocationRequestIdRef.current === requestId) {
+                          setGpsLoadingMessage('📍 Getting High Accuracy Position...');
+                        }
+                      }, 3000),
+                    ];
                   }}
-                  onLocationError={() => {
-                    setShowGPSLoading(false);
+                  onLocationEnd={() => {
+                    stopGpsLoading();
                   }}
                   style={styles.locationButton}
                 />
@@ -679,17 +741,17 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContent: {
     backgroundColor: '#fff',
-    borderRadius: 8,
+    borderRadius: 14,
     width: '90%',
     maxWidth: 500,
     maxHeight: '90%',
-    elevation: 5,
+    elevation: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -701,22 +763,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   closeButton: {
     padding: 8,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   title: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
   },
   saveButton: {
     backgroundColor: '#875A7B',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     minWidth: 80,
     alignItems: 'center',
     flexDirection: 'row',
@@ -743,7 +805,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginLeft: 4,
   },
   requiredIndicator: {
@@ -767,7 +829,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff3cd',
     borderColor: '#ffeaa7',
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     marginBottom: 16,
   },
@@ -780,17 +842,17 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 4,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     padding: 12,
     fontSize: 16,
     backgroundColor: '#fff',
   },
   infoGroup: {
     marginBottom: 16,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     padding: 12,
-    borderRadius: 4,
+    borderRadius: 16,
     borderLeftWidth: 3,
     borderLeftColor: '#875A7B',
   },
@@ -802,7 +864,7 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 4,
     fontStyle: 'italic',
   },
@@ -813,7 +875,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   sectionTitle: {
     fontSize: 16,
@@ -827,10 +889,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#875A7B',
-    borderRadius: 4,
+    borderRadius: 16,
     padding: 12,
     borderStyle: 'dashed',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   photoButtonText: {
     fontSize: 14,
@@ -847,10 +909,10 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   locationButton: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderWidth: 1,
     borderColor: '#875A7B',
-    borderRadius: 4,
+    borderRadius: 16,
     padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -864,7 +926,7 @@ const styles = StyleSheet.create({
   previewImage: {
     width: 150,
     height: 150,
-    borderRadius: 8,
+    borderRadius: 14,
     resizeMode: 'cover',
   },
   removePhotoButton: {
@@ -872,7 +934,7 @@ const styles = StyleSheet.create({
     top: 5,
     right: 5,
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 4,
   },
   locationButtonDisabled: {
@@ -880,7 +942,7 @@ const styles = StyleSheet.create({
   },
   locationHint: {
     fontSize: 12,
-    color: '#28a745',
+    color: '#4F9D69',
     fontStyle: 'italic',
     marginTop: 4,
   },
@@ -889,17 +951,17 @@ const styles = StyleSheet.create({
     color: '#856404',
     backgroundColor: '#fff3cd',
     padding: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     marginBottom: 8,
     lineHeight: 16,
   },
   locationSuccessContainer: {
     marginTop: 8,
     padding: 12,
-    backgroundColor: '#d4edda',
-    borderRadius: 4,
+    backgroundColor: '#F3EEF2',
+    borderRadius: 16,
     borderLeftWidth: 4,
-    borderLeftColor: '#28a745',
+    borderLeftColor: '#4F9D69',
   },
   locationCoords: {
     fontSize: 11,
@@ -911,7 +973,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     padding: 8,
     backgroundColor: '#875A7B',
-    borderRadius: 4,
+    borderRadius: 16,
     alignItems: 'center',
   },
   recaptureButtonText: {
@@ -933,8 +995,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: '#875A7B',
-    borderRadius: 8,
-    backgroundColor: '#f8f9fa',
+    borderRadius: 14,
+    backgroundColor: '#FAF9FB',
   },
   typeButtonActive: {
     backgroundColor: '#875A7B',
@@ -965,7 +1027,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,
@@ -1000,13 +1062,13 @@ const styles = StyleSheet.create({
   gpsLoadingText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'center',
     marginBottom: 10,
   },
   gpsLoadingSubtext: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -1016,3 +1078,5 @@ const styles = StyleSheet.create({
 });
 
 export default CreateCustomerModal;
+
+

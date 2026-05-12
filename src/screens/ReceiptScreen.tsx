@@ -202,7 +202,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       const status = await bluetoothPrinterService.getPrinterStatus();
       setPrinterStatus(status);
-      
+
       if (!status.isConnected) {
         await bluetoothPrinterService.autoConnect();
         const newStatus = await bluetoothPrinterService.getPrinterStatus();
@@ -218,7 +218,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       const printers = await bluetoothPrinterService.scanDevices();
       setAvailablePrinters(printers);
-      
+
       if (printers.length === 0) {
         Alert.alert(
           'No Devices Found',
@@ -323,7 +323,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       const todayOutstanding = displayData?.payments
         ?.filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
         .reduce((sum, payment) => sum + payment.amount, 0) || 0;
-      
+
       // Get previous outstanding from customer's total_due
       const previousOutstanding = dbOrderDetails?.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
 
@@ -351,10 +351,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         todayOutstanding: todayOutstanding,
         items: (displayData?.items || []).map(item => {
           const hasDiscount = (item as any).discount && (item as any).discount > 0;
-          const priceBeforeDiscount = hasDiscount 
+          const priceBeforeDiscount = hasDiscount
             ? item.price / (1 - (item as any).discount / 100)
             : item.price;
-          
+
           return {
             name: item.name,
             quantity: item.quantity,
@@ -380,7 +380,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       };
 
       const success = await bluetoothPrinterService.printReceipt(receiptData);
-      
+
       if (success) {
         Alert.alert('Print Successful', 'Receipt printed successfully');
       }
@@ -397,12 +397,12 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       console.log('📱 Using fetched cashier phone:', cashierPhone);
       return cashierPhone;
     }
-    
+
     if (!employee) {
       console.log('📞 No employee data available for phone');
       return null;
     }
-    
+
     console.log('📞 Employee data:', {
       name: employee.name,
       mobile_phone: employee.mobile_phone,
@@ -573,13 +573,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           companyFromService.logo = companyLogo;
         }
         setCompanyData(companyFromService);
-        
+
         console.log('🏢 Company data loaded for receipt:', {
           name: companyFromService?.name,
           hasLogo: !!companyFromService?.logo,
           logoLength: companyFromService?.logo?.length,
         });
-        
+
       } catch (error) {
         console.error('❌ Error loading company data:', error);
         const fallbackCompanyData = {
@@ -592,9 +592,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           logo: companyLogo || null,
           currencySymbol: company?.currency_symbol || 'LKR',
         };
-        
+
         setCompanyData(fallbackCompanyData);
-        
+
         console.log('🏢 Using fallback company data:', {
           name: fallbackCompanyData.name,
           hasLogo: !!fallbackCompanyData.logo,
@@ -611,10 +611,10 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       const hasDiscount = dbOrderDetails.order.discountAmount > 0;
       const isCustomerDiscount = dbOrderDetails.order.discountType === 'customer_based';
       const isManualDiscount = dbOrderDetails.order.discountType === 'percentage' || dbOrderDetails.order.discountType === 'amount';
-      
+
       return {
         posReference: dbOrderDetails.order.posReference,
-        dateOrder: dbOrderDetails.order.dateOrder instanceof Date 
+        dateOrder: dbOrderDetails.order.dateOrder instanceof Date
           ? dbOrderDetails.order.dateOrder.toISOString()
           : dbOrderDetails.order.dateOrder,
         cashierName: dbOrderDetails.order.cashierName,
@@ -655,7 +655,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       const calculatedSubtotal = (orderDetails?.items || []).reduce((sum, item) => sum + item.total, 0);
       const customerDiscount = orderDetails?.discountInfo?.discountAmount || 0;
       const billDiscount = orderDetails?.manualDiscount?.amount || 0;
-      
+
       return {
         posReference: orderDetails?.posReference || orderDetails?.orderId || 'N/A',
         dateOrder: orderDetails?.dateOrder || new Date().toISOString(),
@@ -693,7 +693,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         total_dueType: typeof orderDetails.customer.total_due,
       });
     }
-    
+
     console.log('👤 ReceiptScreen - Employee profile:', {
       hasEmployee: !!employee,
       employeeName: employee?.name,
@@ -701,7 +701,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       workPhone: employee?.work_phone,
       profileLoading,
     });
-    
+
     console.log('📅 ReceiptScreen - Date display:', {
       dateOrder: displayData?.dateOrder,
       dateOrderType: typeof displayData?.dateOrder,
@@ -712,7 +712,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     if (displayData?.payments) {
       console.log('💳 ReceiptScreen - Payment methods received:', displayData.payments);
-      
+
       const creditPayments = displayData.payments.filter(payment =>
         payment.methodType === 'pay_later' || payment.methodType === 'credit'
       );
@@ -722,7 +722,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       console.log('💰 ReceiptScreen - Today outstanding amount:', creditAmount);
       console.log('💰 ReceiptScreen - Payment method types in order:',
         displayData.payments.map(p => `${p.methodName}: ${p.methodType}`));
-      
+
       if (orderDetails?.customer) {
         const previousOutstanding = orderDetails.customer.total_due || 0;
         const totalOutstanding = previousOutstanding + creditAmount;
@@ -780,7 +780,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       console.error('❌ Date value was:', displayData?.dateOrder);
       formattedDate = 'Date error';
     }
-    
+
     console.log('🖨️ Generating receipt HTML with company data:', {
       hasCompanyData: !!companyData,
       companyName: companyData?.name,
@@ -788,22 +788,22 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       logoLength: companyData?.logo?.length,
       logoPrefix: companyData?.logo?.substring(0, 50),
     });
-    
+
     const items = displayData.items.map(item => {
       const hasDiscount = (item as any).discount && (item as any).discount > 0;
       const priceBeforeDiscount = hasDiscount ? item.price / (1 - (item as any).discount / 100) : item.price;
-      
+
       return `
       <div style="margin-bottom: 4px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span style="font-weight: 500; flex: 1;">${item.name}${item.isFreeItem ? ' (free)' : ''}</span>
           <span style="font-weight: bold;">LKR ${item.total.toFixed(2)}</span>
         </div>
-        <div style="font-size: 12px; color: #666; font-style: italic;">
-          ${hasDiscount 
-            ? `${item.quantity.toFixed(2)} Units × LKR ${priceBeforeDiscount.toFixed(2)} -${(item as any).discount.toFixed(1)}% => LKR ${item.price.toFixed(2)}`
-            : `${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units`
-          }
+        <div style="font-size: 12px; color: #6B7280; font-style: italic;">
+          ${hasDiscount
+          ? `${item.quantity.toFixed(2)} Units × LKR ${priceBeforeDiscount.toFixed(2)} -${(item as any).discount.toFixed(1)}% => LKR ${item.price.toFixed(2)}`
+          : `${item.quantity.toFixed(2)} Units × LKR ${item.price.toFixed(2)} / Units`
+        }
         </div>
       </div>
       `;
@@ -819,13 +819,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const todayOutstandingAmount = displayData.payments
       .filter(payment => payment.methodType === 'pay_later' || payment.methodType === 'credit')
       .reduce((sum, payment) => sum + payment.amount, 0);
-    
+
     const previousOutstandingAmount = dbOrderDetails.order?.dayOutstanding || orderDetails?.customer?.total_due || 0;
     const totalOutstandingAmount = todayOutstandingAmount + previousOutstandingAmount;
-    
+
     // Always show outstanding details
     const customerOutstanding = `
-      <div style="border-top: 1px solid #ddd; margin: 6px 0; padding-top: 4px;">
+      <div style="border-top: 1px solid #E3DCE1; margin: 6px 0; padding-top: 4px;">
         <div style="font-weight: bold; margin-bottom: 4px;">Outstanding Details</div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
           <span>This Bill Outstanding</span>
@@ -835,7 +835,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <span>Previous Outstanding</span>
           <span style="font-weight: 500;">LKR ${previousOutstandingAmount.toFixed(2)}</span>
         </div>
-        <div style="border-top: 1px solid #ddd; margin: 8px 20px; padding-top: 4px;">
+        <div style="border-top: 1px solid #E3DCE1; margin: 8px 20px; padding-top: 4px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-weight: bold;">Total Outstanding</span>
             <span style="font-weight: bold;">LKR ${totalOutstandingAmount.toFixed(2)}</span>
@@ -875,17 +875,17 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .address-line {
               font-size: 10px;
-              color: #666;
+              color: #6B7280;
               margin-bottom: 0;
               line-height: 1.2;
             }
             .company-details {
               font-size: 10px;
-              color: #666;
+              color: #6B7280;
               margin-bottom: 1px;
             }
             .divider {
-              border-top: 1px solid #ddd;
+              border-top: 1px solid #E3DCE1;
               margin: 6px 0;
             }
             .info-row {
@@ -904,7 +904,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .order-date {
               font-size: 14px;
-              color: #666;
+              color: #6B7280;
             }
             .total-section {
               margin: 6px 0;
@@ -925,7 +925,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               font-weight: bold;
             }
             .double-divider {
-              border-top: 1px solid #ddd;
+              border-top: 1px solid #E3DCE1;
               margin: 8px 0 2px 0;
             }
             .payment-section {
@@ -941,7 +941,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
             .footer-text {
               font-size: 11px;
-              color: #666;
+              color: #6B7280;
               margin-bottom: 2px;
             }
             .thank-you {
@@ -957,7 +957,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             .sub-divider {
               display: inline-block;
               width: 30%;
-              border-top: 1px solid #ddd;
+              border-top: 1px solid #E3DCE1;
             }
             .discount-row {
               display: flex;
@@ -992,7 +992,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               justify-content: space-between;
               margin-bottom: 4px;
               font-size: 14px;
-              color: #666;
+              color: #6B7280;
             }
           </style>
         </head>
@@ -1001,9 +1001,9 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="receipt-header">
             ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
             <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
-            ${companyData?.address && companyData.address.length > 0 
-              ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="address-line">${line.trim()}</div>`).join('')
-              : ''}
+            ${companyData?.address && companyData.address.length > 0
+        ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="address-line">${line.trim()}</div>`).join('')
+        : ''}
             ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
             ${companyData?.email ? `<div class="company-details" style="margin-bottom: 6px;">${companyData.email}</div>` : '<div class="company-details" style="margin-bottom: 6px;">info@malindudairy.com</div>'}
             ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : '<div class="company-details">http://www.malindudairy.com</div>'}
@@ -1087,7 +1087,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           </div>
 
           <div class="double-divider"></div>
-          <div style="border-top: 1px solid #ddd; margin-top: 2px;"></div>
+          <div style="border-top: 1px solid #E3DCE1; margin-top: 2px;"></div>
 
           <!-- Payments -->
           <div class="payment-section">
@@ -1213,7 +1213,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 margin: 0; 
                 padding: 20px; 
                 font-family: Arial, sans-serif;
-                background-color: #f8f9fa;
+                background-color: #FAF9FB;
               }
               .container {
                 max-width: 600px;
@@ -1233,11 +1233,11 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 padding: 20px;
               }
               .footer {
-                background-color: #f8f9fa;
+                background-color: #FAF9FB;
                 padding: 15px;
                 text-align: center;
                 font-size: 12px;
-                color: #666;
+                color: #6B7280;
               }
             </style>
           </head>
@@ -1275,14 +1275,14 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 
                 <p><strong>Total Amount:</strong> LKR ${displayData.amountTotal.toFixed(2)}</p>
                 
-                <div style="border: 1px solid #ddd; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
+                <div style="border: 1px solid #E3DCE1; border-radius: 4px; padding: 20px; margin: 20px 0; background-color: #fafafa;">
                   ${receiptHTML}
                 </div>
               </div>
               <div class="footer">
                 <p>${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</p>
                 <p>${companyData?.phone ? `Tel: ${companyData.phone}` : 'Tel: +94 601 102 5000'} | ${companyData?.email || 'info@malindudairy.com'}</p>
-                <p>Software Solutions by Cygnusone | www.cygnusonesl.com</p>
+                <p>Software Solutions by CygnusOne | www.cygnusonesl.com</p>
               </div>
             </div>
           </body>
@@ -1324,7 +1324,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         if (networkService.getManualOfflineMode()) {
           console.log('🔧 Manual offline mode active - skipping ReceiptScreen auto-sync');
           setAutoSyncStatus(prev => ({
@@ -1411,15 +1411,15 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         console.warn(`⚠️ Auto-sync had failures: ${syncResult.failed} orders failed`);
         console.log('Sync errors:', syncResult.errors);
 
-        const hasSessionErrors = syncResult.errors.some(error => 
-          error.includes('No open session') || 
+        const hasSessionErrors = syncResult.errors.some(error =>
+          error.includes('No open session') ||
           error.includes('session available')
         );
-        
+
         const hasMaxRetryErrors = syncResult.errors.some(error =>
           error.includes('Max retry attempts')
         );
-        
+
         const errorMessages = syncResult.errors.slice(0, 3).map((error, index) => {
           const orderMatch = error.match(/Order ([A-Z0-9-]+):/);
           if (orderMatch) {
@@ -1433,7 +1433,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         } else if (hasMaxRetryErrors) {
           errorAdvice = '\n\n💡 Suggestion: Check your internet connection and try syncing from Order List screen.';
         }
-        
+
         Alert.alert(
           'Sync Issues',
           `Failed to sync ${syncResult.failed} order${syncResult.failed > 1 ? 's' : ''}.\n\n` +
@@ -1458,7 +1458,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           console.error('❌ Error listing payment methods:', debugError);
         }
       }
-      
+
       setAutoSyncStatus(prev => ({
         ...prev,
         isChecking: false,
@@ -1476,7 +1476,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       'Manual customer sync has been disabled to prevent duplicates. Customers are synced automatically when orders are processed.'
     );
     return;
-    
+
     /* ORIGINAL CODE DISABLED TO PREVENT DUPLICATE CUSTOMERS
     try {
       console.log('🔄 Starting offline customer sync process...');
@@ -1783,7 +1783,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
           shouldUpdate = true;
           matchReason = 'Direct string match';
         }
-        
+
         else if (tempIdNumeric && String(typedOrder.partnerId) === String(tempIdNumeric)) {
           shouldUpdate = true;
           matchReason = 'String numeric match';
@@ -1883,7 +1883,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     }]}>
       <StatusBar hidden={true} />
       <View style={styles.successContainer}>
-        <CheckCircleIcon width={32} height={32} color="#28a745" />
+        <CheckCircleIcon width={32} height={32} color="#4F9D69" />
         <Text style={styles.successText}>Payment Successful</Text>
         <Text style={styles.amountText}>LKR {displayData.amountTotal.toFixed(2)}</Text>
       </View>
@@ -2053,7 +2053,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   </View>
                 </>
               )}
-              
+
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>TOTAL</Text>
                 <Text style={styles.totalAmount}>LKR {displayData.amountTotal.toFixed(2)}</Text>
@@ -2120,7 +2120,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
               <Text style={styles.thankYouText}>Thank You!</Text>
             </View>
             <View style={styles.footer}>
-              <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
+              <Text style={styles.footerText}>Software Solutions by CygnusOne</Text>
               <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
             </View>
 
@@ -2200,8 +2200,8 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             )}
           </TouchableOpacity>
         </View>
-        <TouchableOpacity 
-          style={styles.printerSettingsButton} 
+        <TouchableOpacity
+          style={styles.printerSettingsButton}
           onPress={() => setShowPrinterModal(true)}
         >
           <Text style={styles.buttonText}>⚙️ Printer Settings</Text>
@@ -2233,13 +2233,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                   <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
                   <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
                   <View style={styles.printerActions}>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.testPrintButton}
                       onPress={handleTestPrint}
                     >
                       <Text style={styles.testPrintButtonText}>Test Print</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.disconnectButton}
                       onPress={handleDisconnectPrinter}
                     >
@@ -2254,7 +2254,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.availablePrintersSection}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Available Devices</Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.scanButton}
                   onPress={handleScanPrinters}
                   disabled={scanningPrinters}
@@ -2302,35 +2302,35 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   successContainer: {
-    backgroundColor: '#d4edda',
+    backgroundColor: '#F3EEF2',
     padding: 16,
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: 14,
     margin: 16,
     marginBottom: 8,
   },
   successText: {
-    color: '#28a745',
+    color: '#4F9D69',
     fontSize: 18,
     fontWeight: '600',
     marginTop: 8,
   },
   amountText: {
-    color: '#28a745',
+    color: '#4F9D69',
     fontSize: 24,
     fontWeight: 'bold',
     marginTop: 4,
@@ -2339,15 +2339,15 @@ const styles = StyleSheet.create({
     flex: 1,
     margin: 16,
     backgroundColor: '#fff',
-    borderRadius: 8,
-    elevation: 2,
+    borderRadius: 14,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
   },
   receiptWrapper: {
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   receipt: {
@@ -2368,14 +2368,14 @@ const styles = StyleSheet.create({
   companyLogo: {
     width: 50,
     height: 50,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   logoPlaceholder: {
     fontSize: 16,
-    color: '#999',
-    backgroundColor: '#f0f0f0',
+    color: '#9CA3AF',
+    backgroundColor: '#F3EEF2',
     padding: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     width: 50,
     height: 50,
     textAlign: 'center',
@@ -2384,7 +2384,7 @@ const styles = StyleSheet.create({
   companyName: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
     textAlign: 'center',
   },
@@ -2393,25 +2393,25 @@ const styles = StyleSheet.create({
   },
   addressLine: {
     fontSize: 10,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginBottom: 1,
   },
   companyDetails: {
     fontSize: 10,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginBottom: 1,
   },
 
   divider: {
     height: 1,
-    backgroundColor: '#ddd',
+    backgroundColor: '#E3DCE1',
     marginVertical: 6,
   },
   dividerWithMargin: {
     height: 1,
-    backgroundColor: '#ddd',
+    backgroundColor: '#E3DCE1',
     marginVertical: 6,
     marginTop: 2,
   },
@@ -2426,12 +2426,12 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   infoValue: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'right',
     flex: 1,
     marginLeft: 20,
@@ -2444,12 +2444,12 @@ const styles = StyleSheet.create({
   orderRef: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
   },
   orderDate: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
   },
 
   itemsSection: {
@@ -2466,14 +2466,14 @@ const styles = StyleSheet.create({
   },
   productName: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
     flex: 1,
     lineHeight: 16,
   },
   itemPrice: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: 'bold',
     marginLeft: 12,
   },
@@ -2483,12 +2483,12 @@ const styles = StyleSheet.create({
   },
   itemDetails: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
   },
   lotInfo: {
     fontSize: 11,
-    color: '#007bff',
+    color: '#875A7B',
     fontWeight: '500',
   },
 
@@ -2504,13 +2504,13 @@ const styles = StyleSheet.create({
   totalLabel: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginRight: 20,
   },
   totalAmount: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
 
   paymentSection: {
@@ -2519,7 +2519,7 @@ const styles = StyleSheet.create({
   paymentTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   paymentRow: {
@@ -2529,11 +2529,11 @@ const styles = StyleSheet.create({
   },
   paymentMethod: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
   },
   paymentAmount: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
 
@@ -2543,7 +2543,7 @@ const styles = StyleSheet.create({
   outstandingTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   outstandingRow: {
@@ -2553,27 +2553,27 @@ const styles = StyleSheet.create({
   },
   outstandingLabel: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
   },
   outstandingAmount: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   outstandingDivider: {
     height: 1,
-    backgroundColor: '#ddd',
+    backgroundColor: '#E3DCE1',
     marginVertical: 4,
     marginHorizontal: 20,
   },
   outstandingTotalLabel: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: 'bold',
   },
   outstandingTotalAmount: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: 'bold',
   },
 
@@ -2583,7 +2583,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 11,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginBottom: 1,
   },
@@ -2594,7 +2594,7 @@ const styles = StyleSheet.create({
   },
   syncText: {
     fontSize: 10,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 1,
   },
 
@@ -2605,7 +2605,7 @@ const styles = StyleSheet.create({
     padding: 8,
     backgroundColor: '#e3f2fd',
     marginHorizontal: 16,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   syncStatusText: {
     marginLeft: 8,
@@ -2617,7 +2617,7 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: Platform.OS === 'android' ? 20 : 16,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
     backgroundColor: '#fff',
   },
   printButton: {
@@ -2626,16 +2626,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 12,
   },
   testSyncButton: {
-    backgroundColor: '#17a2b8',
+    backgroundColor: '#875A7B',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 12,
   },
   emailContainer: {
@@ -2644,10 +2644,10 @@ const styles = StyleSheet.create({
   },
   emailInput: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderWidth: 1,
-    borderColor: '#dee2e6',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     marginRight: 8,
   },
@@ -2656,15 +2656,15 @@ const styles = StyleSheet.create({
     width: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   newOrderButton: {
-    backgroundColor: '#28a745',
+    backgroundColor: '#4F9D69',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginTop: 4,
   },
   buttonText: {
@@ -2680,7 +2680,7 @@ const styles = StyleSheet.create({
   subDivider: {
     height: 1,
     width: '30%',
-    backgroundColor: '#ddd',
+    backgroundColor: '#E3DCE1',
     marginTop: 30,
   },
   disabledButton: {
@@ -2696,7 +2696,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 4,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
   },
   printOptionText: {
@@ -2704,7 +2704,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
- 
+
   thankYouSection: {
     alignItems: 'center',
     marginVertical: 12,
@@ -2712,18 +2712,18 @@ const styles = StyleSheet.create({
   thankYouText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'center',
   },
 
   subtotalLabel: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'right',
   },
   subtotalAmount: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'right',
   },
   discountRow: {
@@ -2751,10 +2751,10 @@ const styles = StyleSheet.create({
   },
   savingsRow: {
     alignItems: 'center',
-    backgroundColor: '#d4edda',
+    backgroundColor: '#F3EEF2',
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 4,
+    borderRadius: 16,
     marginVertical: 2,
   },
   savingsText: {
@@ -2769,13 +2769,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 12,
   },
   printerSettingsButton: {
     backgroundColor: '#6c757d',
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 12,
     alignItems: 'center',
   },
@@ -2790,21 +2790,21 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   printerModal: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 20,
     width: '90%',
     maxHeight: '80%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowRadius: 12,
+    elevation: 10,
   },
   printerModalHeader: {
     flexDirection: 'row',
@@ -2812,17 +2812,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#dee2e6',
+    borderBottomColor: '#E3DCE1',
     paddingBottom: 12,
   },
   printerModalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   closeModalButton: {
     fontSize: 24,
-    color: '#666',
+    color: '#6B7280',
     padding: 4,
   },
   printerStatusSection: {
@@ -2831,15 +2831,15 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 12,
   },
   connectedPrinterInfo: {
-    backgroundColor: '#d4edda',
+    backgroundColor: '#F3EEF2',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     borderLeftWidth: 4,
-    borderLeftColor: '#28a745',
+    borderLeftColor: '#4F9D69',
   },
   connectedPrinterText: {
     fontSize: 14,
@@ -2859,9 +2859,9 @@ const styles = StyleSheet.create({
   },
   testPrintButton: {
     flex: 1,
-    backgroundColor: '#17a2b8',
+    backgroundColor: '#875A7B',
     padding: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     alignItems: 'center',
   },
   testPrintButtonText: {
@@ -2871,9 +2871,9 @@ const styles = StyleSheet.create({
   },
   disconnectButton: {
     flex: 1,
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     padding: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     alignItems: 'center',
   },
   disconnectButtonText: {
@@ -2883,7 +2883,7 @@ const styles = StyleSheet.create({
   },
   notConnectedText: {
     fontSize: 14,
-    color: '#dc3545',
+    color: '#C0394A',
     fontStyle: 'italic',
   },
   availablePrintersSection: {
@@ -2899,7 +2899,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 6,
+    borderRadius: 18,
   },
   scanButtonText: {
     color: '#fff',
@@ -2911,31 +2911,31 @@ const styles = StyleSheet.create({
   },
   noPrintersText: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
     textAlign: 'center',
     paddingVertical: 20,
   },
   printerItem: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginBottom: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
   },
   printerItemName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   printerItemAddress: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
   },
   connectText: {
     fontSize: 14,
@@ -2945,7 +2945,7 @@ const styles = StyleSheet.create({
   instructionsSection: {
     backgroundColor: '#e7f3ff',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     borderLeftWidth: 4,
     borderLeftColor: '#2196f3',
   },
@@ -2963,3 +2963,6 @@ const styles = StyleSheet.create({
 });
 
 export default ReceiptScreen;
+
+
+

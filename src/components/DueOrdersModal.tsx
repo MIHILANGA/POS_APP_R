@@ -167,7 +167,7 @@ const DueOrdersModal: React.FC<DueOrdersModalProps> = ({
               <Text style={styles.customerName}>{customerName}</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <CloseIcon width={24} height={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
@@ -236,7 +236,7 @@ const DueOrdersModal: React.FC<DueOrdersModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -253,18 +253,18 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     backgroundColor: '#f8f8f8',
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   customerName: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '500',
   },
   closeButton: {
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
   },
   ordersList: {
     maxHeight: 400,
@@ -289,13 +289,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   orderItem: {
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     backgroundColor: '#fff',
   },
   selectedOrderItem: {
@@ -314,9 +314,9 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 4,
+    borderRadius: 16,
     borderWidth: 2,
-    borderColor: '#ddd',
+    borderColor: '#E3DCE1',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#fff',
@@ -331,12 +331,12 @@ const styles = StyleSheet.create({
   orderReference: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
   },
   orderDate: {
     fontSize: 13,
-    color: '#666',
+    color: '#6B7280',
   },
   orderAmounts: {
     marginLeft: 36,
@@ -349,11 +349,11 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
   },
   amountValue: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   dueAmount: {
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF3E0',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   partialText: {
     fontSize: 11,
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8f8f8',
     padding: 16,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
   },
   summaryRow: {
     flexDirection: 'row',
@@ -388,11 +388,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
+    borderBottomColor: '#E3DCE1',
   },
   summaryLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '500',
   },
   summaryAmount: {
@@ -407,21 +407,21 @@ const styles = StyleSheet.create({
   cancelButton: {
     flex: 1,
     padding: 14,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E3DCE1',
     alignItems: 'center',
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '600',
   },
   confirmButton: {
     flex: 1,
     padding: 14,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: '#875A7B',
     flexDirection: 'row',
     alignItems: 'center',
@@ -434,9 +434,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
     opacity: 0.6,
   },
 });
 
 export default DueOrdersModal;
+
+

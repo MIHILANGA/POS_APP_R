@@ -271,6 +271,13 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
 
   const handleCustomerCreated = useCallback(async (newCustomer: Omit<Customer, 'id'>) => {
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
+    console.log('📦 Incoming customer payload preview:', {
+      name: newCustomer.name,
+      client_id: (newCustomer as any).client_id,
+      hasPhotoRef: !!(newCustomer as any).shop_front_photo_ref,
+      hasInlinePhoto: !!newCustomer.shop_front_photo,
+      hasLocation: !!newCustomer.google_location,
+    });
     
     try {
       try {
@@ -648,7 +655,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
 
           <View style={styles.searchContainer}>
             <View style={styles.searchIcon}>
-              <SearchIcon width={24} height={24} color="#666" />
+              <SearchIcon width={24} height={24} color="#6B7280" />
             </View>
             <TextInput
               style={styles.searchInput}
@@ -665,7 +672,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
                 style={styles.clearButton}
                 onPress={handleClearSearch}
               >
-                <Icon name="clear" size={20} color="#666" />
+                <Icon name="clear" size={20} color="#6B7280" />
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -684,7 +691,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
                 <Icon 
                   name="refresh" 
                   size={24} 
-                  color={isSyncing || !isOnline ? '#ccc' : '#875A7B'} 
+                  color={isSyncing || !isOnline ? '#D0C6CC' : '#875A7B'} 
                 />
               </Animated.View>
             </TouchableOpacity>
@@ -777,7 +784,7 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'flex-end',
   },
   modalContent: {
@@ -792,7 +799,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   closeButton: {
     padding: 8,
@@ -802,7 +809,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     marginLeft: 8,
-    color: '#2c3e50',
+    color: '#2F2F2F',
   },
   refreshButton: {
     padding: 8,
@@ -812,7 +819,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 5,
+    borderRadius: 16,
   },
   createButtonText: {
     color: 'white',
@@ -822,7 +829,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   searchIcon: {
     marginRight: 8,
@@ -842,7 +849,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     position: 'relative',
   },
   customerItemWithImage: {
@@ -853,7 +860,7 @@ const styles = StyleSheet.create({
   },
   customerName: {
     fontSize: 16,
-    color: '#2c3e50',
+    color: '#2F2F2F',
     fontWeight: '600',
   },
   customerType: {
@@ -869,7 +876,7 @@ const styles = StyleSheet.create({
   },
   customerPhone: {
     fontSize: 14,
-    color: '#3498db',
+    color: '#875A7B',
     marginBottom: 4,
     fontWeight: '500',
   },
@@ -882,13 +889,13 @@ const styles = StyleSheet.create({
   customerThumb: {
     width: 120,
     height: 100,
-    borderRadius: 6,
+    borderRadius: 18,
     position: 'absolute',
     top: 12,
     right: 12,
     borderWidth: 1,
-    borderColor: '#ddd',
-    backgroundColor: '#f8f9fa',
+    borderColor: '#E3DCE1',
+    backgroundColor: '#FAF9FB',
   },
   routeContainer: {
     flexDirection: 'row',
@@ -902,7 +909,7 @@ const styles = StyleSheet.create({
   },
   routeName: {
     fontSize: 14,
-    color: '#3498db',
+    color: '#875A7B',
     fontWeight: '500',
   },
   assortmentContainer: {
@@ -967,7 +974,7 @@ const styles = StyleSheet.create({
   offlineCustomerItem: {
     backgroundColor: '#ffeef0',
     borderLeftWidth: 3,
-    borderLeftColor: '#ff6b7a',
+    borderLeftColor: '#C0394A',
   },
   customerHeader: {
     flexDirection: 'row',
@@ -979,10 +986,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pendingBadge: {
-    backgroundColor: '#ffd700',
+    backgroundColor: '#D69E2E',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   pendingText: {
     color: '#856404',
@@ -990,16 +997,16 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   offlineBadge: {
-    backgroundColor: '#ff6b7a',
+    backgroundColor: '#C0394A',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   syncingBadge: {
-    backgroundColor: '#17a2b8',
+    backgroundColor: '#875A7B',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   syncingText: {
     color: '#fff',
@@ -1007,10 +1014,10 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   errorBadge: {
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   errorText: {
     color: '#fff',
@@ -1020,10 +1027,10 @@ const styles = StyleSheet.create({
   offlineIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dc3545',
+    backgroundColor: '#C0394A',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
     marginLeft: 8,
   },
   offlineText: {
@@ -1033,7 +1040,7 @@ const styles = StyleSheet.create({
   },
   lastSyncText: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginLeft: 8,
   },
   headerTitleContainer: {
@@ -1046,7 +1053,7 @@ const styles = StyleSheet.create({
   },
   customerCount: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 2,
   },
   gridButton: {
@@ -1074,7 +1081,7 @@ const styles = StyleSheet.create({
     borderLeftColor: '#ffc107',
     padding: 8,
     marginTop: 8,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   notVisitHeader: {
     flexDirection: 'row',
@@ -1108,7 +1115,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,
@@ -1143,13 +1150,13 @@ const styles = StyleSheet.create({
   gpsLoadingText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'center',
     marginBottom: 10,
   },
   gpsLoadingSubtext: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -1159,3 +1166,6 @@ const styles = StyleSheet.create({
 });
 
 export default CustomerListModal;
+
+
+

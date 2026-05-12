@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, Alert, Modal, FlatList, ActivityIndicator, Keyboard, useColorScheme, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, Modal, FlatList, ActivityIndicator, Keyboard, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { login } from '../store/authSlice';
-import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   UserIcon,
@@ -13,7 +12,6 @@ import {
   DatabaseIcon,
   ArrowRightIcon,
   LoaderIcon,
-  CheckIcon,
   CloseIcon,
 } from '../components/common/SvgIcons';
 import { CompanyService } from '../services/CompanyService';
@@ -22,10 +20,11 @@ import { JournalService } from '../services/JournalService';
 import FreeIssueService from '../services/FreeIssueService';
 import CustomerDiscountService from '../services/CustomerDiscountService';
 import CustomerService from '../services/CustomerService';
+import { appColors, appRadii, appSpacing, appTypography } from '../theme/appTheme';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 const LoginScreen = () => {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { isDarkMode, toggleTheme, themeColors } = useAppTheme();
   
   const [serverAddress, setServerAddress] = useState('');
   const [database, setDatabase] = useState('');
@@ -41,7 +40,6 @@ const LoginScreen = () => {
   const [showServerDropdown, setShowServerDropdown] = useState(false);
   const [showUsernameDropdown, setShowUsernameDropdown] = useState(false);
   const dispatch = useDispatch();
-  const navigation = useNavigation();
 
   useEffect(() => {
     const loadHistory = async () => {
@@ -239,18 +237,6 @@ const LoginScreen = () => {
     }
   };
 
-  const handleLogoutCleanup = async () => {
-    await AsyncStorage.removeItem('username');
-    await AsyncStorage.removeItem('user_id');
-    await AsyncStorage.removeItem('company_id');
-    await AsyncStorage.removeItem('session_id');
-    await AsyncStorage.removeItem('password');
-    await AsyncStorage.removeItem('employee_profile');
-    await AsyncStorage.removeItem('company_details');
-    await CompanyService.clearCompanyData();
-    await EmployeeService.clearEmployeeProfile();
-  };
-
   return (
     <KeyboardAvoidingView 
       style={styles.container}
@@ -263,19 +249,22 @@ const LoginScreen = () => {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoContainer}>
+          {/* <TouchableOpacity style={styles.themeToggleButton} onPress={toggleTheme}>
+            <Text style={styles.themeToggleText}>{isDarkMode ? 'Light Mode' : 'Dark Mode'}</Text>
+          </TouchableOpacity> */}
           <Text style={styles.title}>🛒 Odoo POS</Text>
           <Text style={styles.subtitle}>Point of Sale System</Text>
         </View>
 
       <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Server address</Text>
+        <Text style={[styles.label, { color: themeColors.textMuted }]}>Server address</Text>
         <View>
           <View style={styles.inputWithIcon}>
-            <ServerIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+            <ServerIcon width={20} height={20} color={themeColors.textMuted} />
             <TextInput
-              style={[styles.inputField, { color: isDark ? '#000000' : '#000000' }]}
+              style={[styles.inputField, { color: '#000000' }]}
               placeholder="Server address"
-              placeholderTextColor={isDark ? '#666666' : '#999999'}
+              placeholderTextColor={themeColors.textSoft}
               value={serverAddress}
               onChangeText={setServerAddress}
               onFocus={() => setShowServerDropdown(true)}
@@ -286,7 +275,7 @@ const LoginScreen = () => {
             <View style={styles.dropdown}>
               {serverHistory.map((item, idx) => (
                 <TouchableOpacity key={idx} onPress={() => { setServerAddress(item); setShowServerDropdown(false); }}>
-                  <Text style={[styles.dropdownItem, { color: isDark ? '#000000' : '#000000' }]}>{item}</Text>
+                  <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -295,37 +284,37 @@ const LoginScreen = () => {
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Database</Text>
+        <Text style={[styles.label, { color: themeColors.textMuted }]}>Database</Text>
         <TouchableOpacity
           style={styles.inputWithIcon}
           onPress={fetchDatabases}
           disabled={isLoading}
         >
-          <DatabaseIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+          <DatabaseIcon width={20} height={20} color={themeColors.textMuted} />
           <Text style={[
             styles.databaseText, 
             !database && styles.placeholderText,
-            { color: database ? '#000000' : (isDark ? '#666666' : '#999999') }
+            { color: database ? '#000000' : themeColors.textSoft }
           ]}>
             {database || 'Tap to select database'}
           </Text>
           {isLoading ? (
-            <LoaderIcon width={20} height={20} color="#C77BAD" />
+            <LoaderIcon width={20} height={20} color="#875A7B" />
           ) : (
-            <ArrowRightIcon width={16} height={16} color={isDark ? '#cccccc' : '#999'} />
+            <ArrowRightIcon width={16} height={16} color={themeColors.textSoft} />
           )}
         </TouchableOpacity>
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Username</Text>
+        <Text style={[styles.label, { color: themeColors.textMuted }]}>Username</Text>
         <View>
           <View style={styles.inputWithIcon}>
-            <UserIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+            <UserIcon width={20} height={20} color={themeColors.textMuted} />
             <TextInput
               style={[styles.inputField, { color: '#000000' }]}
               placeholder="Username"
-              placeholderTextColor={isDark ? '#666666' : '#999999'}
+              placeholderTextColor={themeColors.textSoft}
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
@@ -346,13 +335,13 @@ const LoginScreen = () => {
       </View>
 
       <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: isDark ? '#cccccc' : '#666666' }]}>Password</Text>
+        <Text style={[styles.label, { color: themeColors.textMuted }]}>Password</Text>
         <View style={styles.inputWithIcon}>
-          <LockIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+          <LockIcon width={20} height={20} color={themeColors.textMuted} />
           <TextInput
             style={[styles.inputField, { color: '#000000' }]}
             placeholder="Password"
-            placeholderTextColor={isDark ? '#666666' : '#999999'}
+            placeholderTextColor={themeColors.textSoft}
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -363,9 +352,9 @@ const LoginScreen = () => {
             style={styles.eyeButton}
           >
             {showPassword ? (
-              <EyeOffIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+              <EyeOffIcon width={20} height={20} color={themeColors.textMuted} />
             ) : (
-              <EyeIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+              <EyeIcon width={20} height={20} color={themeColors.textMuted} />
             )}
           </TouchableOpacity>
         </View>
@@ -401,7 +390,7 @@ const LoginScreen = () => {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Database</Text>
               <TouchableOpacity onPress={() => setShowDatabaseModal(false)} style={styles.closeButton}>
-                <CloseIcon width={20} height={20} color={isDark ? '#cccccc' : '#666'} />
+                <CloseIcon width={20} height={20} color={themeColors.textMuted} />
               </TouchableOpacity>
             </View>
 
@@ -429,7 +418,7 @@ const LoginScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FA',
+    backgroundColor: appColors.background,
   },
   scrollContent: {
     flexGrow: 1,
@@ -437,41 +426,57 @@ const styles = StyleSheet.create({
   },
   logoContainer: {
     alignItems: 'center',
-    marginTop: 60,
-    marginBottom: 40,
+    marginTop: appSpacing.xxl,
+    marginBottom: appSpacing.xl,
+  },
+  themeToggleButton: {
+    position: 'absolute',
+    top: -22,
+    right: 0,
+    borderWidth: 1,
+    borderColor: appColors.borderStrong,
+    borderRadius: appRadii.round,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.xs,
+    backgroundColor: appColors.surface,
+  },
+  themeToggleText: {
+    color: appColors.primary,
+    fontSize: appTypography.caption,
+    fontWeight: '700',
   },
   logo: {
     width: 100,
     height: 100,
-    marginBottom: 20,
-    borderRadius: 50,
-    shadowColor: '#875A7B',
+    marginBottom: appSpacing.md,
+    borderRadius: 28,
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
     elevation: 8,
   },
   title: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: '#875A7B',
+    fontSize: appTypography.title,
+    fontWeight: '800',
+    color: appColors.text,
     letterSpacing: 0.5,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#A0AEC0',
-    marginTop: 8,
+    fontSize: appTypography.body,
+    color: appColors.textMuted,
+    marginTop: appSpacing.xs,
     fontWeight: '500',
   },
   inputContainer: {
-    marginBottom: 24,
-    paddingHorizontal: 20,
+    marginBottom: appSpacing.lg,
+    paddingHorizontal: appSpacing.lg,
   },
   label: {
-    fontSize: 13,
+    fontSize: appTypography.label,
     fontWeight: '600',
-    color: '#4A5568',
-    marginBottom: 8,
+    color: appColors.textMuted,
+    marginBottom: appSpacing.xs,
     marginLeft: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -480,55 +485,55 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
+    borderColor: appColors.border,
+    borderRadius: appRadii.lg,
+    backgroundColor: appColors.surface,
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-    paddingHorizontal: 16,
+    shadowRadius: 12,
+    elevation: 8,
+    paddingHorizontal: appSpacing.md,
   },
   inputField: {
     flex: 1,
     height: 54,
-    fontSize: 16,
-    paddingHorizontal: 12,
-    color: '#2D3748',
+    fontSize: appTypography.body,
+    paddingHorizontal: appSpacing.sm,
+    color: appColors.text,
   },
   databaseText: {
     flex: 1,
-    fontSize: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-    color: '#2D3748',
+    fontSize: appTypography.body,
+    paddingHorizontal: appSpacing.sm,
+    paddingVertical: appSpacing.md,
+    color: appColors.text,
   },
   placeholderText: {
-    color: '#A0AEC0',
+    color: appColors.textSoft,
   },
   loginButton: {
-    backgroundColor: '#875A7B',
-    padding: 16,
-    borderRadius: 12,
+    backgroundColor: appColors.primary,
+    padding: appSpacing.md,
+    borderRadius: appRadii.round,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    marginTop: 24,
-    marginHorizontal: 20,
-    shadowColor: '#875A7B',
+    marginTop: appSpacing.lg,
+    marginHorizontal: appSpacing.lg,
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
     elevation: 6,
   },
   loginButtonDisabled: {
-    backgroundColor: '#CBD5E0',
-    shadowOpacity: 0.1,
+    backgroundColor: appColors.borderStrong,
+    shadowOpacity: 0.12,
   },
   loginButtonText: {
-    color: '#FFFFFF',
-    fontSize: 18,
+    color: appColors.surface,
+    fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
@@ -537,86 +542,89 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: appColors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContent: {
     width: '85%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.xl,
     overflow: 'hidden',
     maxHeight: '70%',
-    shadowColor: '#000',
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
     elevation: 10,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#F7FAFC',
+    padding: appSpacing.lg,
+    backgroundColor: appColors.surfaceMuted,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: appColors.border,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#875A7B',
+    fontSize: appTypography.heading,
+    fontWeight: '800',
+    color: appColors.text,
     letterSpacing: 0.3,
   },
   closeButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: '#F7FAFC',
+    padding: appSpacing.xs,
+    borderRadius: appRadii.md,
+    backgroundColor: appColors.surfaceMuted,
   },
   databaseList: {
     maxHeight: 350,
   },
   databaseItem: {
-    padding: 18,
-    backgroundColor: '#FFFFFF',
+    padding: appSpacing.lg,
+    backgroundColor: appColors.surface,
   },
   databaseItemText: {
-    fontSize: 16,
-    color: '#2D3748',
+    fontSize: appTypography.body,
+    color: appColors.text,
     fontWeight: '500',
   },
   separator: {
     height: 1,
-    backgroundColor: '#E2E8F0',
-    marginLeft: 18,
+    backgroundColor: appColors.border,
+    marginLeft: appSpacing.lg,
   },
   dropdown: {
     position: 'absolute',
     top: 56,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: appColors.surface,
     borderWidth: 2,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
+    borderColor: appColors.border,
+    borderRadius: appRadii.lg,
     zIndex: 10,
     maxHeight: 200,
-    shadowColor: '#000',
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 10,
   },
   dropdownItem: {
-    padding: 14,
-    fontSize: 16,
-    color: '#2D3748',
+    padding: appSpacing.md,
+    fontSize: appTypography.body,
+    color: appColors.text,
     borderBottomWidth: 1,
-    borderBottomColor: '#F7FAFC',
+    borderBottomColor: appColors.surfaceMuted,
   },
   eyeButton: {
-    padding: 12,
+    padding: appSpacing.sm,
   },
 });
 
 export default LoginScreen;
+
+
+

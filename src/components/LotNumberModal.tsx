@@ -123,13 +123,13 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   container: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     margin: 20,
     maxWidth: 400,
     width: '90%',
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   backButton: {
     padding: 4,
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     flex: 1,
     textAlign: 'center',
   },
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -172,31 +172,31 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 8,
   },
   required: {
-    color: '#dc3545',
+    color: '#C0394A',
   },
   input: {
     borderWidth: 1,
-    borderColor: '#dee2e6',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
   },
   helperText: {
     fontSize: 12,
-    color: '#007bff',
+    color: '#875A7B',
     marginTop: 4,
   },
   infoBox: {
     backgroundColor: '#e7f3ff',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     borderLeftWidth: 4,
-    borderLeftColor: '#007bff',
+    borderLeftColor: '#875A7B',
   },
   infoText: {
     fontSize: 14,
@@ -206,17 +206,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 16,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
     gap: 12,
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
     padding: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
   },
   cancelButtonText: {
     fontSize: 16,
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
   confirmButton: {
     flex: 1,
     backgroundColor: '#875A7B',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     alignItems: 'center',
   },
@@ -238,3 +238,6 @@ const styles = StyleSheet.create({
 });
 
 export default LotNumberModal;
+
+
+

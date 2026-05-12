@@ -1,8 +1,9 @@
-import React, { useEffect, useState, ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, ReactNode } from 'react';
 import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { OfflineManager } from '../services/OfflineManager';
 import OfflineDataProvider from '../services/OfflineDataProvider';
 import { WifiOffIcon, AlertCircleIcon, RefreshIcon } from './common/SvgIcons';
+import { appColors, appRadii, appShadows, appSpacing, appTypography } from '../theme/appTheme';
 
 interface OfflineWrapperProps {
   children: ReactNode;
@@ -15,24 +16,20 @@ interface OfflineWrapperProps {
 export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
   children,
   screenName,
-  requiresData = ['customers', 'products', 'paymentMethods'],
+  requiresData: _requiresData = ['customers', 'products', 'paymentMethods'],
   showOfflineIndicator = true,
   fallbackComponent,
 }) => {
   const [isOnline, setIsOnline] = useState(true);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [dataStatus, setDataStatus] = useState<any>(null);
+  const [_dataStatus, setDataStatus] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error] = useState<string | null>(null);
 
   const offlineManager = OfflineManager.getInstance();
   const dataProvider = OfflineDataProvider.getInstance();
 
-  useEffect(() => {
-    initializeOfflineSupportSilently();
-  }, []);
-
-  const initializeOfflineSupportSilently = async () => {
+  const initializeOfflineSupportSilently = useCallback(async () => {
     try {
       await offlineManager.initialize();
       setIsOnline(offlineManager.getNetworkStatus());
@@ -54,14 +51,18 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
       return () => {
         unsubscribe();
       };
-    } catch (error) {
-      console.error(`❌ ${screenName}: Failed to initialize offline support (non-critical):`, error);
+    } catch (offlineError) {
+      console.error(`❌ ${screenName}: Failed to initialize offline support (non-critical):`, offlineError);
       setIsInitialized(true);
     }
-  };
+  }, [dataProvider, offlineManager, screenName]);
+
+  useEffect(() => {
+    initializeOfflineSupportSilently();
+  }, [initializeOfflineSupportSilently]);
 
   const handleRetry = () => {
-    initializeOfflineSupport();
+    initializeOfflineSupportSilently();
   };
 
   const handleForceSync = async () => {
@@ -75,12 +76,12 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
       const success = await offlineManager.forcSync();
       if (success) {
         Alert.alert('Success', 'Data synchronized successfully');
-        await initializeOfflineSupport();
+        await initializeOfflineSupportSilently();
       } else {
         Alert.alert('Error', 'Failed to sync data');
       }
-    } catch (error) {
-      console.error('Sync error:', error);
+    } catch (syncError) {
+      console.error('Sync error:', syncError);
       Alert.alert('Error', 'Failed to sync data');
     } finally {
       setIsLoading(false);
@@ -90,7 +91,7 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="large" color="#875A7B" />
+        <ActivityIndicator size="large" color={appColors.primary} />
         <Text style={styles.loadingText}>Preparing {screenName} for offline use...</Text>
       </View>
     );
@@ -99,7 +100,7 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
   if (error && !isInitialized) {
     return (
       <View style={styles.container}>
-        <AlertCircleIcon width={48} height={48} color="#dc3545" />
+        <AlertCircleIcon width={48} height={48} color="#C0394A" />
         <Text style={styles.errorTitle}>Offline Setup Failed</Text>
         <Text style={styles.errorText}>{error}</Text>
         <TouchableOpacity style={styles.retryButton} onPress={handleRetry}>
@@ -125,14 +126,14 @@ export const OfflineWrapper: React.FC<OfflineWrapperProps> = ({
           </TouchableOpacity>
         </View>
       )}
-      
+
       {error && isInitialized && (
         <View style={styles.warningBanner}>
           <AlertCircleIcon width={16} height={16} color="#856404" />
           <Text style={styles.warningText}>{error}</Text>
         </View>
       )}
-      
+
       {children}
     </View>
   );
@@ -143,83 +144,85 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#f8f9fa',
+    padding: appSpacing.lg,
+    backgroundColor: appColors.background,
   },
   wrapper: {
     flex: 1,
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#6c757d',
+    marginTop: appSpacing.md,
+    fontSize: appTypography.body,
+    color: appColors.textMuted,
     textAlign: 'center',
   },
   errorTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#dc3545',
-    marginTop: 16,
-    marginBottom: 8,
+    fontSize: appTypography.heading,
+    fontWeight: '800',
+    color: appColors.danger,
+    marginTop: appSpacing.md,
+    marginBottom: appSpacing.xs,
     textAlign: 'center',
   },
   errorText: {
-    fontSize: 14,
-    color: '#6c757d',
+    fontSize: appTypography.body,
+    color: appColors.textMuted,
     textAlign: 'center',
-    marginBottom: 24,
-    paddingHorizontal: 20,
+    marginBottom: appSpacing.lg,
+    paddingHorizontal: appSpacing.lg,
   },
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#875A7B',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    gap: 8,
+    backgroundColor: appColors.primary,
+    paddingHorizontal: appSpacing.lg,
+    paddingVertical: appSpacing.sm,
+    borderRadius: appRadii.round,
+    gap: appSpacing.xs,
+    ...appShadows.card,
   },
   retryButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    color: appColors.surface,
+    fontSize: appTypography.body,
+    fontWeight: '700',
   },
   fallbackContainer: {
-    marginTop: 24,
+    marginTop: appSpacing.lg,
     width: '100%',
   },
   offlineIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dc3545',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
+    backgroundColor: appColors.danger,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.sm,
+    gap: appSpacing.xs,
   },
   offlineText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '500',
+    color: appColors.surface,
+    fontSize: appTypography.body,
+    fontWeight: '600',
     flex: 1,
   },
   syncButton: {
-    padding: 4,
+    padding: appSpacing.xs,
   },
   warningBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff3cd',
-    borderColor: '#ffeaa7',
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.sm,
+    gap: appSpacing.xs,
   },
   warningText: {
-    color: '#856404',
-    fontSize: 12,
+    color: '#92400E',
+    fontSize: appTypography.caption,
     flex: 1,
   },
 });
 
 export default OfflineWrapper;
+

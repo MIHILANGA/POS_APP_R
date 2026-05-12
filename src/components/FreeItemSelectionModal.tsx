@@ -310,7 +310,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
 
         {loading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#007AFF" />
+            <ActivityIndicator size="large" color="#875A7B" />
           </View>
         ) : (
           <FlatList
@@ -357,7 +357,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     flexDirection: 'row',
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     paddingHorizontal: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: '#E3DCE1',
   },
   backButton: {
     width: 60,
@@ -387,18 +387,18 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 2,
   },
   searchContainer: {
     backgroundColor: '#fff',
     padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: '#E3DCE1',
   },
   searchInput: {
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
+    backgroundColor: '#F7F5F8',
+    borderRadius: 14,
     padding: 10,
     fontSize: 16,
   },
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
   productItem: {
     flexDirection: 'row',
     backgroundColor: '#fff',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     marginBottom: 10,
     alignItems: 'center',
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   productItemSelected: {
-    borderColor: '#C77BAD',
+    borderColor: '#875A7B',
     backgroundColor: '#F8E8F3',
   },
   refundedProductItem: {
@@ -437,15 +437,15 @@ const styles = StyleSheet.create({
   productImage: {
     width: 50,
     height: 50,
-    borderRadius: 8,
+    borderRadius: 14,
     marginRight: 12,
   },
   placeholderImage: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#F3EEF2',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#E3DCE1',
   },
   placeholderText: {
     fontSize: 24,
@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   productPrice: {
@@ -471,14 +471,14 @@ const styles = StyleSheet.create({
   },
   productStock: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 2,
   },
   quantityControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
+    backgroundColor: '#F7F5F8',
+    borderRadius: 14,
     padding: 4,
   },
   quantityButton: {
@@ -487,7 +487,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#875A7B',
-    borderRadius: 6,
+    borderRadius: 18,
   },
   quantityButtonText: {
     fontSize: 20,
@@ -495,15 +495,15 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   quantityButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   quantityButtonTextDisabled: {
-    color: '#999',
+    color: '#9CA3AF',
   },
   quantityText: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginHorizontal: 12,
     minWidth: 30,
     textAlign: 'center',
@@ -516,17 +516,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     borderWidth: 1,
     borderColor: '#875A7B',
-    borderRadius: 4,
+    borderRadius: 16,
     paddingVertical: 4,
     paddingHorizontal: 8,
     backgroundColor: '#FFF',
-    color: '#333',
+    color: '#2F2F2F',
   },
   addButton: {
     backgroundColor: '#875A7B',
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   addButtonText: {
     color: '#fff',
@@ -539,14 +539,14 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   footer: {
     backgroundColor: '#fff',
     padding: 15,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: '#E3DCE1',
   },
   summaryContainer: {
     marginBottom: 10,
@@ -554,23 +554,23 @@ const styles = StyleSheet.create({
   summaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     textAlign: 'center',
   },
   summarySubtext: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginTop: 4,
   },
   confirmButton: {
     backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
   },
   confirmButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   confirmButtonText: {
     color: '#fff',
@@ -582,9 +582,9 @@ const styles = StyleSheet.create({
     padding: 12,
     marginHorizontal: 10,
     marginTop: 8,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#C77BAD',
+    borderColor: '#875A7B',
   },
   refundedItemLabel: {
     fontSize: 12,
@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
   refundedItemText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   refundedItemNote: {
@@ -617,9 +617,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 18,
     borderWidth: 2,
-    borderColor: '#C77BAD',
+    borderColor: '#875A7B',
     minWidth: 40,
     textAlign: 'center',
   },
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 16,
     marginLeft: 8,
   },
   refundedBadgeText: {
@@ -638,3 +638,5 @@ const styles = StyleSheet.create({
 });
 
 export default FreeItemSelectionModal;
+
+

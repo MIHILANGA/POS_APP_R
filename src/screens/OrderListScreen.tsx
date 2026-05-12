@@ -454,14 +454,14 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.orderDetails}>
                     {item.partner_id && Array.isArray(item.partner_id) && (
                         <View style={styles.detailRow}>
-                            <UserIcon width={16} height={16} color="#666" />
+                            <UserIcon width={16} height={16} color="#6B7280" />
                             <Text style={styles.detailText}>Customer: {item.partner_id[1]}</Text>
                         </View>
                     )}
 
                     {(item.create_uid || item.user_id) && Array.isArray(item.create_uid || item.user_id) && (
                         <View style={styles.detailRow}>
-                            <UserIcon width={16} height={16} color="#666" />
+                            <UserIcon width={16} height={16} color="#6B7280" />
                             <Text style={styles.detailText}>Cashier: {(item.create_uid || item.user_id)[1]}</Text>
                         </View>
                     )}
@@ -530,14 +530,14 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     <RefreshIcon
                         width={24}
                         height={24}
-                        color={refreshing ? '#ccc' : '#875A7B'}
+                        color={refreshing ? '#D0C6CC' : '#875A7B'}
                     />
                 </TouchableOpacity>
             </View>
 
             <View style={styles.searchContainer}>
                 <View style={styles.searchBar}>
-                    <SearchIcon width={20} height={20} color="#666" />
+                    <SearchIcon width={20} height={20} color="#6B7280" />
                     <TextInput
                         style={styles.searchInput}
                         placeholder="Search by order ref, customer, date..."
@@ -594,7 +594,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
             ) : filteredOrders.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                    <ReceiptIcon width={48} height={48} color="#ccc" />
+                    <ReceiptIcon width={48} height={48} color="#D0C6CC" />
                     <Text style={styles.emptyText}>
                         {debouncedSearchQuery ? 'No orders found matching your search' : 'No orders found'}
                     </Text>
@@ -636,13 +636,13 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 const getStatusColor = (status: string): string => {
     switch (status.toLowerCase()) {
         case 'paid':
-            return '#28a745';
+            return '#4F9D69';
         case 'draft':
             return '#6c757d';
         case 'invoiced':
-            return '#007bff';
+            return '#875A7B';
         case 'cancel':
-            return '#dc3545';
+            return '#C0394A';
         default:
             return '#875A7B';
     }
@@ -651,7 +651,7 @@ const getStatusColor = (status: string): string => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#f8f9fa',
+        backgroundColor: '#FAF9FB',
     },
     header: {
         flexDirection: 'row',
@@ -661,8 +661,8 @@ const styles = StyleSheet.create({
         paddingBottom: 12,
         backgroundColor: '#fff',
         borderBottomWidth: 1,
-        borderBottomColor: '#e9ecef',
-        elevation: 2,
+        borderBottomColor: '#E3DCE1',
+        elevation: 8,
         minHeight: 60,
     },
     backButton: {
@@ -686,12 +686,12 @@ const styles = StyleSheet.create({
     searchBar: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#f8f9fa',
-        borderRadius: 8,
+        backgroundColor: '#FAF9FB',
+        borderRadius: 14,
         paddingHorizontal: 12,
         paddingVertical: 10,
         borderWidth: 1,
-        borderColor: '#e9ecef',
+        borderColor: '#E3DCE1',
     },
     searchInput: {
         flex: 1,
@@ -705,16 +705,16 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         backgroundColor: '#fff',
         borderBottomWidth: 1,
-        borderBottomColor: '#e9ecef',
+        borderBottomColor: '#E3DCE1',
     },
     filterButton: {
         paddingHorizontal: 16,
         paddingVertical: 8,
         marginRight: 8,
         borderRadius: 20,
-        backgroundColor: '#f8f9fa',
+        backgroundColor: '#FAF9FB',
         borderWidth: 1,
-        borderColor: '#e9ecef',
+        borderColor: '#E3DCE1',
     },
     activeFilterButton: {
         backgroundColor: '#875A7B',
@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
     loadingText: {
         marginTop: 12,
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
     },
     emptyContainer: {
         flex: 1,
@@ -767,7 +767,7 @@ const styles = StyleSheet.create({
     emptyText: {
         marginTop: 16,
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
     },
     retryButton: {
@@ -794,12 +794,12 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
         marginHorizontal: 16,
         marginVertical: 6,
-        borderRadius: 12,
+        borderRadius: 18,
         padding: 16,
-        elevation: 2,
+        elevation: 8,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
+        shadowOpacity: 0.12,
         shadowRadius: 2,
     },
     orderHeader: {
@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
     statusBadge: {
         paddingHorizontal: 8,
         paddingVertical: 2,
-        borderRadius: 12,
+        borderRadius: 18,
     },
     statusText: {
         fontSize: 10,
@@ -857,11 +857,11 @@ const styles = StyleSheet.create({
     detailText: {
         marginLeft: 6,
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
     },
     itemsText: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         fontStyle: 'italic',
     },
     orderFooter: {
@@ -870,7 +870,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         paddingTop: 12,
         borderTopWidth: 1,
-        borderTopColor: '#f8f9fa',
+        borderTopColor: '#FAF9FB',
     },
     reprintText: {
         marginLeft: 6,
@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#ff9500',
         paddingHorizontal: 6,
         paddingVertical: 2,
-        borderRadius: 10,
+        borderRadius: 16,
         marginLeft: 8,
     },
     unsyncedText: {
@@ -903,10 +903,10 @@ const styles = StyleSheet.create({
     syncButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#007bff',
+        backgroundColor: '#875A7B',
         paddingHorizontal: 12,
         paddingVertical: 8,
-        borderRadius: 6,
+        borderRadius: 18,
         minWidth: 120,
         justifyContent: 'center',
     },
@@ -919,3 +919,6 @@ const styles = StyleSheet.create({
 });
 
 export default OrderListScreen;
+
+
+

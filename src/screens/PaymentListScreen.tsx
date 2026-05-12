@@ -250,7 +250,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
   const getStatusColor = (status: string): string => {
     switch (status) {
       case 'validated':
-        return '#4CAF50';
+        return '#4F9D69';
       case 'cancelled':
         return '#F44336';
       default:
@@ -325,7 +325,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 
         <View style={styles.cardBody}>
           <View style={styles.customerInfo}>
-            <PersonIcon width={16} height={16} color="#666" />
+            <PersonIcon width={16} height={16} color="#6B7280" />
             <Text style={styles.customerName}>{formattedPayment.customerName}</Text>
           </View>
 
@@ -358,7 +358,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <PaymentIcon width={64} height={64} color="#ccc" />
+      <PaymentIcon width={64} height={64} color="#D0C6CC" />
       <Text style={styles.emptyTitle}>No Payments Yet</Text>
       <Text style={styles.emptySubtitle}>Create your first customer payment</Text>
       <TouchableOpacity
@@ -394,7 +394,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
             onPress={syncPayments}
             disabled={!isOnline}
           >
-            <SyncIcon width={20} height={20} color={isOnline ? '#fff' : '#ccc'} />
+            <SyncIcon width={20} height={20} color={isOnline ? '#fff' : '#D0C6CC'} />
           </TouchableOpacity>
         </View>
       </View>
@@ -416,7 +416,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
           onPress={() => !isToday && shiftDay(1)}
           disabled={isToday}
         >
-          <ArrowRightIcon width={20} height={20} color={isToday ? '#ccc' : '#875A7B'} />
+          <ArrowRightIcon width={20} height={20} color={isToday ? '#D0C6CC' : '#875A7B'} />
         </TouchableOpacity>
         {!isToday && (
           <TouchableOpacity style={styles.todayBtn} onPress={() => {
@@ -450,7 +450,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         />
       ) : (
         <View style={styles.emptyContainer}>
-          <PaymentIcon width={48} height={48} color="#ccc" />
+          <PaymentIcon width={48} height={48} color="#D0C6CC" />
           <Text style={styles.emptyTitle}>No Payments</Text>
           <Text style={styles.emptySubtitle}>
             No payments found for {formatFilterDate(filterDate)}
@@ -563,7 +563,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     backgroundColor: '#875A7B',
@@ -603,13 +603,13 @@ const styles = StyleSheet.create({
   },
   paymentCard: {
     backgroundColor: '#fff',
-    borderRadius: 10,
+    borderRadius: 16,
     marginBottom: 10,
     padding: 15,
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
   cardHeader: {
@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
   reference: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   appPaymentId: {
     fontSize: 11,
@@ -635,7 +635,7 @@ const styles = StyleSheet.create({
   },
   unsyncedBadge: {
     backgroundColor: '#FF9800',
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 2,
     marginLeft: 8,
   },
@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   statusText: {
     color: '#fff',
@@ -665,7 +665,7 @@ const styles = StyleSheet.create({
   },
   customerName: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginLeft: 5,
   },
   amountInfo: {
@@ -674,11 +674,11 @@ const styles = StyleSheet.create({
   amount: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   paymentMethod: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
   },
   cardFooter: {
     flexDirection: 'row',
@@ -690,11 +690,11 @@ const styles = StyleSheet.create({
   },
   date: {
     fontSize: 12,
-    color: '#999',
+    color: '#9CA3AF',
   },
   description: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
     marginTop: 2,
   },
@@ -703,8 +703,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
-    backgroundColor: '#f0f0f0',
+    borderRadius: 16,
+    backgroundColor: '#F3EEF2',
     gap: 4,
   },
   printButtonText: {
@@ -721,13 +721,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginTop: 20,
     marginBottom: 10,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginBottom: 30,
   },
@@ -754,8 +754,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    elevation: 2,
+    borderBottomColor: '#E3DCE1',
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     backgroundColor: '#875A7B',
-    borderRadius: 12,
+    borderRadius: 18,
   },
   todayBtnText: {
     color: '#fff',
@@ -798,7 +798,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -815,7 +815,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#f8f8f8',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   monthButton: {
     padding: 8,
@@ -830,14 +830,14 @@ const styles = StyleSheet.create({
   monthTitle: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
   },
   weekdayHeader: {
     flexDirection: 'row',
     backgroundColor: '#f8f8f8',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   weekdayCell: {
     flex: 1,
@@ -846,7 +846,7 @@ const styles = StyleSheet.create({
   weekdayText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666',
+    color: '#6B7280',
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -862,18 +862,18 @@ const styles = StyleSheet.create({
   },
   selectedCell: {
     backgroundColor: '#875A7B',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   todayCell: {
     backgroundColor: '#E8D4E1',
-    borderRadius: 8,
+    borderRadius: 14,
   },
   pastCell: {
     opacity: 0.3,
   },
   calendarDayText: {
     fontSize: 15,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '500',
   },
   selectedDayText: {
@@ -885,30 +885,30 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   pastDayText: {
-    color: '#bbb',
+    color: '#9CA3AF',
   },
   calendarCloseBtn: {
     margin: 12,
     padding: 12,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
+    backgroundColor: '#F7F5F8',
+    borderRadius: 14,
     alignItems: 'center',
   },
   calendarCloseBtnText: {
     fontSize: 15,
-    color: '#666',
+    color: '#6B7280',
     fontWeight: '600',
   },
   summaryCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 12,
     padding: 16,
-    elevation: 3,
+    elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
-    shadowRadius: 4,
+    shadowRadius: 12,
     borderLeftWidth: 4,
     borderLeftColor: '#875A7B',
   },
@@ -921,7 +921,7 @@ const styles = StyleSheet.create({
   summaryTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   summaryCount: {
     fontSize: 13,
@@ -930,11 +930,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#f3eaf6',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: 16,
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: '#eee',
+    backgroundColor: '#E3DCE1',
     marginVertical: 8,
   },
   summaryRow: {
@@ -945,18 +945,18 @@ const styles = StyleSheet.create({
   },
   summaryMethodName: {
     fontSize: 14,
-    color: '#555',
+    color: '#6B7280',
     fontWeight: '500',
     flex: 1,
   },
   summaryAmount: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: '600',
   },
   summaryTotalLabel: {
     fontSize: 15,
-    color: '#333',
+    color: '#2F2F2F',
     fontWeight: 'bold',
     flex: 1,
   },
@@ -982,3 +982,6 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
 });
+
+
+

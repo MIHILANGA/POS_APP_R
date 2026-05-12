@@ -235,7 +235,7 @@ const OrderSelectionModal: React.FC<OrderSelectionModalProps> = ({
 
         <View style={styles.searchContainer}>
           <View style={styles.searchBar}>
-            <SearchIcon width={20} height={20} color="#666" />
+            <SearchIcon width={20} height={20} color="#6B7280" />
             <TextInput
               style={styles.searchInput}
               placeholder="Search orders..."
@@ -279,7 +279,7 @@ const OrderSelectionModal: React.FC<OrderSelectionModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     flexDirection: 'row',
@@ -309,22 +309,22 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
   },
   searchInput: {
     flex: 1,
     marginLeft: 8,
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   content: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   loadingContainer: {
     flex: 1,
@@ -334,18 +334,18 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   orderItem: {
     backgroundColor: '#fff',
     marginHorizontal: 16,
     marginVertical: 8,
     padding: 16,
-    borderRadius: 8,
-    elevation: 2,
+    borderRadius: 14,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 2,
   },
   orderHeader: {
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffc107',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: 16,
   },
   notSyncedText: {
     fontSize: 12,
@@ -375,20 +375,20 @@ const styles = StyleSheet.create({
   },
   orderCustomer: {
     fontSize: 14,
-    color: '#333',
+    color: '#2F2F2F',
   },
   orderDate: {
     fontSize: 13,
-    color: '#666',
+    color: '#6B7280',
   },
   orderAmount: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#28a745',
+    color: '#4F9D69',
   },
   orderLines: {
     fontSize: 13,
-    color: '#666',
+    color: '#6B7280',
   },
   emptyContainer: {
     flex: 1,
@@ -398,15 +398,17 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   emptySubText: {
     fontSize: 14,
-    color: '#bbb',
+    color: '#9CA3AF',
     textAlign: 'center',
     marginTop: 8,
   },
 });
 
 export default OrderSelectionModal;
+
+

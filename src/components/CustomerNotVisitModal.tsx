@@ -133,7 +133,7 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
 
             {loading ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#C77BAD" />
+                <ActivityIndicator size="large" color="#875A7B" />
                 <Text style={styles.loadingText}>Loading reasons...</Text>
               </View>
             ) : (
@@ -248,7 +248,7 @@ const CustomerNotVisitModal: React.FC<CustomerNotVisitModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   modalSubtitle: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    color: '#666',
+    color: '#6B7280',
     fontSize: 14,
   },
   fieldContainer: {
@@ -287,13 +287,13 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 8,
   },
   pickerContainer: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     backgroundColor: '#f9f9f9',
   },
   picker: {
@@ -301,28 +301,28 @@ const styles = StyleSheet.create({
   },
   selectedInfo: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 4,
     fontStyle: 'italic',
   },
   textArea: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     backgroundColor: '#f9f9f9',
     fontSize: 14,
     minHeight: 80,
   },
   submitButton: {
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     padding: 15,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
     marginTop: 10,
   },
   submitButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   submitButtonContent: {
     flexDirection: 'row',
@@ -340,19 +340,19 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   closeButtonText: {
-    color: '#666',
+    color: '#6B7280',
     fontSize: 16,
   },
   customerSelectionButton: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     backgroundColor: '#f9f9f9',
     padding: 12,
     minHeight: 50,
   },
   customerSelectionButtonSelected: {
-    borderColor: '#C77BAD',
+    borderColor: '#875A7B',
     backgroundColor: '#fff',
   },
   customerSelectionContent: {
@@ -362,11 +362,11 @@ const styles = StyleSheet.create({
   },
   customerSelectionPlaceholder: {
     fontSize: 16,
-    color: '#999',
+    color: '#9CA3AF',
   },
   customerSelectionArrow: {
     fontSize: 20,
-    color: '#C77BAD',
+    color: '#875A7B',
     fontWeight: 'bold',
   },
   selectedCustomerInfo: {
@@ -375,14 +375,16 @@ const styles = StyleSheet.create({
   selectedCustomerName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
   },
   selectedCustomerDetails: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 1,
   },
 });
 
 export default CustomerNotVisitModal;
+
+

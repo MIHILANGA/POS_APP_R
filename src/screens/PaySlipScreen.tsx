@@ -248,7 +248,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
               max-width: 300px;
               margin: 0 auto;
               background: white;
-              border: 1px solid #ddd;
+              border: 1px solid #E3DCE1;
               padding: 20px;
             }
             .company-logo {
@@ -275,7 +275,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
               margin-bottom: 3px;
             }
             .divider {
-              border-top: 1px dashed #333;
+              border-top: 1px dashed #2F2F2F;
               margin: 15px 0;
             }
             .title {
@@ -301,7 +301,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             .amount-section {
               margin: 20px 0;
               padding: 10px;
-              border: 1px solid #333;
+              border: 1px solid #2F2F2F;
               text-align: center;
             }
             .amount-label {
@@ -317,7 +317,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
               text-align: center;
               font-size: 12px;
               margin-top: 20px;
-              border-top: 1px dashed #333;
+              border-top: 1px dashed #2F2F2F;
               padding-top: 10px;
             }
             .reference {
@@ -391,7 +391,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                     <span style="font-weight: bold;">${order.pos_reference}</span>
                     ${isPartial 
                       ? `<span style="color: #ff9800; font-size: 11px; margin-top: 2px;">Partial - Balance: ${companyData?.currencySymbol || 'LKR'} ${order.invoice_amount_residual.toFixed(2)}</span>`
-                      : `<span style="color: #4caf50; font-size: 11px; margin-top: 2px;">Fully Paid</span>`
+                      : `<span style="color: #4F9D69; font-size: 11px; margin-top: 2px;">Fully Paid</span>`
                     }
                   </span>
                   <span class="info-value">${companyData?.currencySymbol || 'LKR'} ${order.amount_total.toFixed(2)}</span>
@@ -850,7 +850,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#f5f5f5',
+        backgroundColor: '#F7F5F8',
     },
     header: {
         flexDirection: 'row',
@@ -859,7 +859,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#875A7B',
         paddingHorizontal: 15,
         paddingBottom: 12,
-        elevation: 4,
+        elevation: 8,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
@@ -883,8 +883,8 @@ const styles = StyleSheet.create({
         right: 4,
         width: 8,
         height: 8,
-        borderRadius: 4,
-        backgroundColor: '#28a745',
+        borderRadius: 16,
+        backgroundColor: '#4F9D69',
         borderWidth: 1,
         borderColor: 'white',
     },
@@ -903,7 +903,7 @@ const styles = StyleSheet.create({
     },
     loadingText: {
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
         marginTop: 10,
     },
     errorContainer: {
@@ -914,7 +914,7 @@ const styles = StyleSheet.create({
     },
     errorText: {
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
         marginBottom: 20,
         textAlign: 'center',
     },
@@ -922,7 +922,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#875A7B',
         paddingHorizontal: 20,
         paddingVertical: 10,
-        borderRadius: 5,
+        borderRadius: 16,
     },
     backButtonText: {
         color: '#fff',
@@ -937,8 +937,8 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
         width: 320,
         padding: 20,
-        borderRadius: 10,
-        elevation: 4,
+        borderRadius: 16,
+        elevation: 8,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
@@ -958,14 +958,14 @@ const styles = StyleSheet.create({
     },
     logoPlaceholder: {
         fontSize: 40,
-        color: '#ccc',
+        color: '#D0C6CC',
     },
     companyName: {
         fontSize: 18,
         fontWeight: 'bold',
         textAlign: 'center',
         marginBottom: 5,
-        color: '#333',
+        color: '#2F2F2F',
     },
     addressContainer: {
         alignItems: 'center',
@@ -973,18 +973,18 @@ const styles = StyleSheet.create({
     },
     addressLine: {
         fontSize: 12,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
     },
     companyDetails: {
         fontSize: 12,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         marginBottom: 2,
     },
     divider: {
         borderTopWidth: 1,
-        borderTopColor: '#ddd',
+        borderTopColor: '#E3DCE1',
         marginVertical: 15,
         borderStyle: 'dashed',
     },
@@ -993,7 +993,7 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         textAlign: 'center',
         marginBottom: 15,
-        color: '#333',
+        color: '#2F2F2F',
     },
     orderDetailsSection: {
         alignItems: 'center',
@@ -1002,12 +1002,12 @@ const styles = StyleSheet.create({
     orderRef: {
         fontSize: 16,
         fontWeight: 'bold',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 5,
     },
     orderDate: {
         fontSize: 12,
-        color: '#666',
+        color: '#6B7280',
     },
     infoRow: {
         flexDirection: 'row',
@@ -1017,13 +1017,13 @@ const styles = StyleSheet.create({
     },
     infoLabel: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         fontWeight: '500',
         flex: 1,
     },
     infoValue: {
         fontSize: 14,
-        color: '#333',
+        color: '#2F2F2F',
         fontWeight: '600',
         flex: 1,
         textAlign: 'right',
@@ -1031,7 +1031,7 @@ const styles = StyleSheet.create({
     sectionLabel: {
         fontSize: 15,
         fontWeight: 'bold',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 10,
         marginTop: 5,
     },
@@ -1041,14 +1041,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 10,
         backgroundColor: '#f9f9f9',
-        borderRadius: 6,
+        borderRadius: 18,
         marginBottom: 6,
         borderWidth: 1,
-        borderColor: '#e0e0e0',
+        borderColor: '#E3DCE1',
     },
     orderItemLabel: {
         fontSize: 13,
-        color: '#333',
+        color: '#2F2F2F',
         fontWeight: '600',
         flex: 1,
     },
@@ -1060,7 +1060,7 @@ const styles = StyleSheet.create({
     },
     fullPaidLabel: {
         fontSize: 11,
-        color: '#4caf50',
+        color: '#4F9D69',
         fontWeight: '600',
         marginTop: 2,
     },
@@ -1073,15 +1073,15 @@ const styles = StyleSheet.create({
         marginTop: 20,
         padding: 15,
         backgroundColor: '#f9f9f9',
-        borderRadius: 8,
+        borderRadius: 14,
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#ddd',
+        borderColor: '#E3DCE1',
     },
     amountLabel: {
         fontSize: 16,
         fontWeight: 'bold',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 5,
     },
     amountValue: {
@@ -1093,27 +1093,27 @@ const styles = StyleSheet.create({
         marginTop: 20,
         paddingTop: 15,
         borderTopWidth: 1,
-        borderTopColor: '#ddd',
+        borderTopColor: '#E3DCE1',
         borderStyle: 'dashed',
         alignItems: 'center',
     },
     footerText: {
         fontSize: 14,
         fontWeight: 'bold',
-        color: '#333',
+        color: '#2F2F2F',
         textAlign: 'center',
         marginBottom: 5,
     },
     footerSubText: {
         fontSize: 12,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
     },
     actionButtons: {
         padding: 20,
         backgroundColor: '#fff',
         borderTopWidth: 1,
-        borderTopColor: '#ddd',
+        borderTopColor: '#E3DCE1',
         flexDirection: 'row',
         gap: 10,
     },
@@ -1124,7 +1124,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 15,
-        borderRadius: 8,
+        borderRadius: 14,
         gap: 10,
         marginRight: 8,
     },
@@ -1135,11 +1135,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 15,
-        borderRadius: 8,
+        borderRadius: 14,
         gap: 10,
     },
     disabledButton: {
-        backgroundColor: '#ccc',
+        backgroundColor: '#D0C6CC',
     },
     printButtonText: {
         color: '#fff',
@@ -1152,22 +1152,22 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(32, 18, 28, 0.55)',
         justifyContent: 'center',
         alignItems: 'center',
         zIndex: 1000,
     },
     printerModal: {
         backgroundColor: 'white',
-        borderRadius: 12,
+        borderRadius: 18,
         padding: 20,
         width: '90%',
         maxHeight: '80%',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
-        shadowRadius: 4,
-        elevation: 5,
+        shadowRadius: 12,
+        elevation: 10,
     },
     printerModalHeader: {
         flexDirection: 'row',
@@ -1175,7 +1175,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#e0e0e0',
+        borderBottomColor: '#E3DCE1',
         paddingBottom: 12,
     },
     printerModalTitle: {
@@ -1185,7 +1185,7 @@ const styles = StyleSheet.create({
     },
     closeModalButton: {
         fontSize: 28,
-        color: '#666',
+        color: '#6B7280',
         fontWeight: 'bold',
         paddingHorizontal: 8,
     },
@@ -1195,15 +1195,15 @@ const styles = StyleSheet.create({
     sectionTitle: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 12,
     },
     connectedPrinterInfo: {
         padding: 12,
-        backgroundColor: '#d4edda',
-        borderRadius: 6,
+        backgroundColor: '#F3EEF2',
+        borderRadius: 18,
         borderLeftWidth: 4,
-        borderLeftColor: '#28a745',
+        borderLeftColor: '#4F9D69',
     },
     connectedPrinterText: {
         fontSize: 14,
@@ -1222,9 +1222,9 @@ const styles = StyleSheet.create({
         color: '#721c24',
         padding: 12,
         backgroundColor: '#f8d7da',
-        borderRadius: 6,
+        borderRadius: 18,
         borderLeftWidth: 4,
-        borderLeftColor: '#dc3545',
+        borderLeftColor: '#C0394A',
     },
     printerActions: {
         flexDirection: 'row',
@@ -1234,7 +1234,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: '#875A7B',
         padding: 10,
-        borderRadius: 6,
+        borderRadius: 18,
         alignItems: 'center',
     },
     testPrintButtonText: {
@@ -1244,9 +1244,9 @@ const styles = StyleSheet.create({
     },
     disconnectButton: {
         flex: 1,
-        backgroundColor: '#dc3545',
+        backgroundColor: '#C0394A',
         padding: 10,
-        borderRadius: 6,
+        borderRadius: 18,
         alignItems: 'center',
     },
     disconnectButtonText: {
@@ -1267,7 +1267,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#875A7B',
         paddingVertical: 8,
         paddingHorizontal: 16,
-        borderRadius: 6,
+        borderRadius: 18,
     },
     scanButtonText: {
         color: 'white',
@@ -1277,13 +1277,13 @@ const styles = StyleSheet.create({
     printerList: {
         maxHeight: 200,
         borderWidth: 1,
-        borderColor: '#e0e0e0',
-        borderRadius: 6,
+        borderColor: '#E3DCE1',
+        borderRadius: 18,
         padding: 8,
     },
     noPrintersText: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         padding: 20,
         fontStyle: 'italic',
@@ -1294,20 +1294,20 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 12,
         marginBottom: 8,
-        backgroundColor: '#f8f9fa',
-        borderRadius: 6,
+        backgroundColor: '#FAF9FB',
+        borderRadius: 18,
         borderWidth: 1,
-        borderColor: '#e0e0e0',
+        borderColor: '#E3DCE1',
     },
     printerItemName: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 4,
     },
     printerItemAddress: {
         fontSize: 13,
-        color: '#666',
+        color: '#6B7280',
     },
     connectText: {
         fontSize: 14,
@@ -1317,7 +1317,7 @@ const styles = StyleSheet.create({
     instructionsSection: {
         padding: 12,
         backgroundColor: '#e7f3ff',
-        borderRadius: 6,
+        borderRadius: 18,
         borderLeftWidth: 4,
         borderLeftColor: '#2196F3',
     },
@@ -1335,3 +1335,5 @@ const styles = StyleSheet.create({
 });
 
 export default PaySlipScreen;
+
+

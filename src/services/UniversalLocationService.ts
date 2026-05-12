@@ -107,7 +107,7 @@ class UniversalLocationService {
         maximumAge: 0,
         forceRequestLocation: true,
         showLocationDialog: true,
-        forceLocationManager: false,
+        forceLocationManager: true,
         accuracy: {
           android: 'high',
           ios: 'bestForNavigation',
@@ -274,7 +274,7 @@ class UniversalLocationService {
           distanceFilter: 0,
           forceRequestLocation: true,
           showLocationDialog: true,
-          forceLocationManager: false,
+          forceLocationManager: true,
           accuracy: {
             android: 'high',
             ios: 'bestForNavigation',

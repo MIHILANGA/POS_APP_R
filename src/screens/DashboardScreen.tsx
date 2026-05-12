@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Modal, TextInput, RefreshControl, Platform, BackHandler } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/authSlice';
@@ -30,6 +30,8 @@ import { formatSriLankanDateTime } from '../utils/dateUtils';
 import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
+import { appColors, appRadii, appShadows, appSpacing, appTypography } from '../theme/appTheme';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 interface POSSession {
   id: number;
@@ -74,6 +76,7 @@ const ODOO_CONFIG_FIELDS = [
 ];
 
 const DashboardScreen = ({ navigation }: any) => {
+  const { isDarkMode, toggleTheme } = useAppTheme();
   const dispatch = useDispatch();
   const username = useSelector((state: RootState) => state.auth.username);
   const [registers, setRegisters] = useState<any[]>([]);
@@ -146,24 +149,24 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const fetchAndStorePricelists = React.useCallback(async () => {
-    console.log('🔄 Starting pricelist sync...');
+    console.log('?? Starting pricelist sync...');
     try {
       const { serverAddress, session_id } = await getSessionInfo();
       if (!serverAddress || !session_id) {
-        console.log('⚠️ Missing server or session info, skipping pricelist sync');
+        console.log('?? Missing server or session info, skipping pricelist sync');
         return;
       }
 
       const pricelistService = PricelistService.getInstance();
       const { pricelists, pricelistItems } = await pricelistService.fetchAndStorePricelists();
       
-      console.log(`✅ Pricelist sync completed: ${pricelists.length} pricelists, ${pricelistItems.length} items`);
+      console.log(`? Pricelist sync completed: ${pricelists.length} pricelists, ${pricelistItems.length} items`);
       
       const pricelistStats = await pricelistService.getPricelistStats();
-      console.log('📊 Pricelist Stats:', pricelistStats);
+      console.log('?? Pricelist Stats:', pricelistStats);
       
     } catch (e) {
-      console.error('❌ Error fetching/storing pricelists:', e);
+      console.error('? Error fetching/storing pricelists:', e);
     }
   }, []);
 
@@ -182,7 +185,7 @@ const DashboardScreen = ({ navigation }: any) => {
           const sessionInfo = JSON.parse(savedSessionInfo);
           dispatch(setSessionInfo(sessionInfo));
 
-          // 🔒 DISABLED: Auto-navigation to ProductScreen
+          // ?? DISABLED: Auto-navigation to ProductScreen
           // User must click "Continue Session" or "New Session" button to navigate
           // if (savedItems && sessionInfo.sessionId && sessionInfo.register) {
           //   navigation.replace('Product', {
@@ -215,7 +218,7 @@ const DashboardScreen = ({ navigation }: any) => {
       AsyncStorage.getItem('session_id'),
     ]);
 
-    console.log('🔍 Session Data Validation:', {
+    console.log('?? Session Data Validation:', {
       pos_session_id: posSessionId,
       config_id: configId,
       session_route_id: sessionRouteId,
@@ -341,7 +344,7 @@ const DashboardScreen = ({ navigation }: any) => {
           setActioning(null);
           return;
         }
-        console.log('✅ Network quality check passed:', effectiveType);
+        console.log('? Network quality check passed:', effectiveType);
       } else if (connectionType === 'none' || connectionType === 'unknown') {
         Alert.alert(
           'No Internet Connection',
@@ -363,9 +366,9 @@ const DashboardScreen = ({ navigation }: any) => {
 
       if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
-        console.log('✅ Stored session_route_id:', register.session_route_id[0]);
+        console.log('? Stored session_route_id:', register.session_route_id[0]);
       } else {
-        console.log('⚠️ No session_route_id found for register:', register.name);
+        console.log('?? No session_route_id found for register:', register.name);
       }
 
       if (!sessionId) {
@@ -468,22 +471,22 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
-      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      console.log('?? Storing session ID in AsyncStorage:', sessionId);
       
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
-          console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+          console.log('?? Clearing blocked customers from previous session:', previousSessionId);
           const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
           await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
         }
       } catch (error) {
-        console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+        console.warn('?? Failed to clear previous session blocked customers:', error);
       }
       
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
 
-      console.log('🔄 NEW SESSION - Loading fresh data from server...');
+      console.log('?? NEW SESSION - Loading fresh data from server...');
       console.log('New Session Info:', {
         sessionId: sessionId,
         registerName: register.name,
@@ -493,9 +496,9 @@ const DashboardScreen = ({ navigation }: any) => {
       
       try {
         await loadEssentialDataFromServer(sessionId.toString(), register, true);
-        console.log('✅ NEW SESSION: Fresh data loaded successfully');
+        console.log('? NEW SESSION: Fresh data loaded successfully');
       } catch (dataError) {
-        console.error('❌ Failed to load data from server:', dataError);
+        console.error('? Failed to load data from server:', dataError);
         Alert.alert(
           'Data Loading Failed', 
           'Failed to load data from server. You can continue but some features may not work properly.',
@@ -510,7 +513,7 @@ const DashboardScreen = ({ navigation }: any) => {
       navigation.navigate('Product', { register, sessionId });
 
     } catch (e) {
-      console.error('❌ Error in handleRegisterAction:', e);
+      console.error('? Error in handleRegisterAction:', e);
       Alert.alert('Error', 'Failed to open register.');
       setActioning(null);
     }
@@ -538,7 +541,7 @@ const DashboardScreen = ({ navigation }: any) => {
           setShowCashModal(true);
           return;
         }
-        console.log('✅ Network quality check passed:', effectiveType);
+        console.log('? Network quality check passed:', effectiveType);
       } else if (connectionType === 'none' || connectionType === 'unknown') {
         Alert.alert(
           'No Internet Connection',
@@ -616,27 +619,27 @@ const DashboardScreen = ({ navigation }: any) => {
         setPendingSession(null);
         return;
       }
-      console.log('💾 Storing session ID in AsyncStorage:', sessionId);
+      console.log('?? Storing session ID in AsyncStorage:', sessionId);
       
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
-          console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+          console.log('?? Clearing blocked customers from previous session:', previousSessionId);
           const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
           await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
         }
       } catch (error) {
-        console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+        console.warn('?? Failed to clear previous session blocked customers:', error);
       }
       
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
       
-      console.log('🔄 Loading fresh data from server for new session with cash control...');
+      console.log('?? Loading fresh data from server for new session with cash control...');
       try {
         await loadEssentialDataFromServer(sessionId.toString(), pendingSession.register, true);
-        console.log('✅ All fresh data loaded successfully for new session with cash control');
+        console.log('? All fresh data loaded successfully for new session with cash control');
       } catch (dataError) {
-        console.error('❌ Failed to load essential data from server:', dataError);
+        console.error('? Failed to load essential data from server:', dataError);
         Alert.alert(
           'Data Loading Error', 
           'Failed to load essential data from server. This may affect POS functionality.',
@@ -653,7 +656,7 @@ const DashboardScreen = ({ navigation }: any) => {
       setPendingSession(null);
 
     } catch (e) {
-      console.error('❌ Error in handleCashModalConfirm:', e);
+      console.error('? Error in handleCashModalConfirm:', e);
       Alert.alert('Error', 'Failed to open register.');
       setActioning(null);
       setPendingSession(null);
@@ -662,7 +665,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const loadStats = React.useCallback(async () => {
     try {
-      console.log('🔄 Loading dashboard statistics...');
+      console.log('?? Loading dashboard statistics...');
       const netInfo = await NetInfo.fetch();
       if (netInfo.isConnected) {
         try {
@@ -680,28 +683,28 @@ const DashboardScreen = ({ navigation }: any) => {
             },
           });
           
-          console.log('✅ Dashboard stats loaded from Odoo successfully');
+          console.log('? Dashboard stats loaded from Odoo successfully');
           return;
         } catch (odooError) {
-          console.log('⚠️ Failed to fetch from Odoo, falling back to local data:', odooError);
+          console.log('?? Failed to fetch from Odoo, falling back to local data:', odooError);
         }
       }
 
-      console.log('📱 Loading stats from local database...');
+      console.log('?? Loading stats from local database...');
       const orderService = OrderService.getInstance();
       const { serverAddress, session_id } = await getSessionInfo();
       const config_id = await AsyncStorage.getItem('config_id');
 
 
       if (serverAddress && session_id && config_id) {
-        console.log('📊 Have session info - syncing with local database...');
+        console.log('?? Have session info - syncing with local database...');
         try {
           await orderService.syncWithServer();
         } catch (syncError) {
-          console.log('⚠️ Local sync failed (expected on first login):', syncError);
+          console.log('?? Local sync failed (expected on first login):', syncError);
         }
       } else {
-        console.log('⚠️ Missing session info - using existing local data only');
+        console.log('?? Missing session info - using existing local data only');
       }
 
       try {
@@ -709,7 +712,7 @@ const DashboardScreen = ({ navigation }: any) => {
         const monthlyStats = await orderService.getMonthlyStats();
         const lastSync = await orderService.getLastSyncTimestamp();
 
-        console.log('📊 Local stats loaded:', {
+        console.log('?? Local stats loaded:', {
           today: todayStats,
           monthly: monthlyStats,
           lastSync,
@@ -727,14 +730,14 @@ const DashboardScreen = ({ navigation }: any) => {
           },
         });
       } catch (statsError) {
-        console.log('⚠️ Error getting local stats:', statsError);
+        console.log('?? Error getting local stats:', statsError);
         setStats({
           today: { orderCount: 0, totalSales: 0 },
           monthly: { orderCount: 0, totalSales: 0 },
         });
       }
     } catch (error) {
-      console.error('❌ Error loading stats:', error);
+      console.error('? Error loading stats:', error);
       setStats({
         today: { orderCount: 0, totalSales: 0 },
         monthly: { orderCount: 0, totalSales: 0 },
@@ -769,7 +772,7 @@ const DashboardScreen = ({ navigation }: any) => {
       setIsOnline(online);
       
       if (online) {
-        console.log('🚫 DashboardScreen - Network came online, but automatic stats reload is DISABLED');
+        console.log('?? DashboardScreen - Network came online, but automatic stats reload is DISABLED');
       }
     });
 
@@ -827,20 +830,20 @@ const DashboardScreen = ({ navigation }: any) => {
     return () => backHandlerSubscription.remove();
   }, []);
 
-  // � DISABLED: Auto-navigation check
+  // ? DISABLED: Auto-navigation check
   // User must manually click "Continue Session" or "New Session" button
   /*
   useEffect(() => {
     const checkAutoNavigation = async () => {
       // Prevent repeated checks
       if (autoNavigationAttempted.current) {
-        console.log('🚫 AUTO-NAVIGATION: Already attempted, skipping...');
+        console.log('?? AUTO-NAVIGATION: Already attempted, skipping...');
         return;
       }
       
       try {
         autoNavigationAttempted.current = true;
-        console.log('🔍 AUTO-NAVIGATION: Checking for opened session...');
+        console.log('?? AUTO-NAVIGATION: Checking for opened session...');
         
         // Show loading during auto-navigation check
         setLoading(true);
@@ -848,11 +851,11 @@ const DashboardScreen = ({ navigation }: any) => {
         
         // Check network status first
         const netInfo = await NetInfo.fetch();
-        console.log('🌐 AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
+        console.log('?? AUTO-NAVIGATION: Network status:', { isOnline: netInfo.isConnected });
         
         if (netInfo.isConnected && registers.length > 0) {
           // ONLINE: Use fetched registers data
-          console.log('📡 AUTO-NAVIGATION: Online - checking fetched registers');
+          console.log('?? AUTO-NAVIGATION: Online - checking fetched registers');
           
           const openedRegister = registers.find(register => 
             register.current_session_id && 
@@ -860,7 +863,7 @@ const DashboardScreen = ({ navigation }: any) => {
           );
           
           if (openedRegister) {
-            console.log('✅ AUTO-NAVIGATION: Found opened session from server:', {
+            console.log('? AUTO-NAVIGATION: Found opened session from server:', {
               registerName: openedRegister.name,
               sessionId: openedRegister.current_session_id[0],
               sessionState: openedRegister.current_session_state
@@ -876,16 +879,16 @@ const DashboardScreen = ({ navigation }: any) => {
             const hasLocalData = await DataAvailabilityService.hasMinimumData();
             
             if (hasLocalData) {
-              console.log('🚀 AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
+              console.log('?? AUTO-NAVIGATION: Online + Local data available - ensuring payment methods loaded');
               setLoadingMessage('Verifying payment methods...');
               
-              // 🔧 CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
+              // ?? CRITICAL FIX: Ensure payment methods are loaded before auto-navigation
               try {
                 const sessionIdNum = openedRegister.current_session_id[0];
                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                console.log(`✅ Auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                console.log(`? Auto-navigation: Verified ${paymentMethods.length} payment methods`);
               } catch (paymentError) {
-                console.error('❌ Auto-navigation: Failed to load payment methods:', paymentError);
+                console.error('? Auto-navigation: Failed to load payment methods:', paymentError);
               }
               
               setLoadingMessage('Navigating to POS...');
@@ -899,32 +902,32 @@ const DashboardScreen = ({ navigation }: any) => {
                 });
               }, 500);
             } else {
-              console.log('⚠️ AUTO-NAVIGATION: Online but no local data - user can manually continue');
+              console.log('?? AUTO-NAVIGATION: Online but no local data - user can manually continue');
               setLoading(false);
               setLoadingMessage('');
             }
           } else {
-            console.log('ℹ️ AUTO-NAVIGATION: Online but no opened session found');
+            console.log('?? AUTO-NAVIGATION: Online but no opened session found');
             setLoading(false);
             setLoadingMessage('');
           }
         } else {
           // OFFLINE: Check saved session info from AsyncStorage/Redux
-          console.log('📱 AUTO-NAVIGATION: Offline - checking saved session info');
+          console.log('?? AUTO-NAVIGATION: Offline - checking saved session info');
           
           // Try to get saved session from Redux first
           const savedSessionInfo = savedSession;
           let sessionToUse = null;
           
           if (savedSessionInfo?.sessionId && savedSessionInfo?.register) {
-            console.log('✅ AUTO-NAVIGATION: Found saved session in Redux:', {
+            console.log('? AUTO-NAVIGATION: Found saved session in Redux:', {
               sessionId: savedSessionInfo.sessionId,
               registerName: savedSessionInfo.register?.name
             });
             sessionToUse = savedSessionInfo;
           } else {
             // Try to get session info from AsyncStorage as fallback
-            console.log('🔍 AUTO-NAVIGATION: Checking AsyncStorage for session info...');
+            console.log('?? AUTO-NAVIGATION: Checking AsyncStorage for session info...');
             
             const [storedSessionId, storedConfigId, storedSessionRouteId] = await Promise.all([
               AsyncStorage.getItem('pos_session_id'),
@@ -933,7 +936,7 @@ const DashboardScreen = ({ navigation }: any) => {
             ]);
             
             if (storedSessionId && storedConfigId) {
-              console.log('✅ AUTO-NAVIGATION: Found session info in AsyncStorage:', {
+              console.log('? AUTO-NAVIGATION: Found session info in AsyncStorage:', {
                 sessionId: storedSessionId,
                 configId: storedConfigId,
                 routeId: storedSessionRouteId
@@ -962,23 +965,23 @@ const DashboardScreen = ({ navigation }: any) => {
           if (sessionToUse) {
             const hasLocalData = await DataAvailabilityService.hasMinimumData();
             
-            console.log('📊 AUTO-NAVIGATION: Offline status check:', {
+            console.log('?? AUTO-NAVIGATION: Offline status check:', {
               hasSession: !!sessionToUse,
               hasLocalData: hasLocalData,
               sessionId: sessionToUse.sessionId
             });
             
             if (hasLocalData) {
-              console.log('🚀 AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
+              console.log('?? AUTO-NAVIGATION: Offline + Local data available - ensuring payment methods');
               setLoadingMessage('Verifying offline payment methods...');
               
-              // 🔧 CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
+              // ?? CRITICAL OFFLINE FIX: Ensure payment methods are available for offline operations
               try {
                 const sessionIdNum = sessionToUse.sessionId ? parseInt(sessionToUse.sessionId) : 0;
                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                console.log(`✅ Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
+                console.log(`? Offline auto-navigation: Verified ${paymentMethods.length} payment methods`);
               } catch (paymentError) {
-                console.error('❌ Offline auto-navigation: Failed to load payment methods:', paymentError);
+                console.error('? Offline auto-navigation: Failed to load payment methods:', paymentError);
               }
               
               setLoadingMessage('Navigating to POS...');
@@ -992,18 +995,18 @@ const DashboardScreen = ({ navigation }: any) => {
                 });
               }, 500);
             } else {
-              console.log('⚠️ AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
+              console.log('?? AUTO-NAVIGATION: Offline but no local data - user can try manual continue');
               setLoading(false);
               setLoadingMessage('');
             }
           } else {
-            console.log('ℹ️ AUTO-NAVIGATION: Offline and no saved session found');
+            console.log('?? AUTO-NAVIGATION: Offline and no saved session found');
             setLoading(false);
             setLoadingMessage('');
           }
         }
       } catch (error) {
-        console.error('❌ AUTO-NAVIGATION: Error checking auto-navigation:', error);
+        console.error('? AUTO-NAVIGATION: Error checking auto-navigation:', error);
         setLoading(false);
         setLoadingMessage('');
       }
@@ -1070,35 +1073,35 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const loadEssentialDataFromServer = async (sessionId: string, register: any, isNewSession: boolean = true) => {
-    console.log(`🔄 Loading ${isNewSession ? 'fresh' : 'missing'} data from server...`);
+    console.log(`?? Loading ${isNewSession ? 'fresh' : 'missing'} data from server...`);
     
     try {
       setLoadingMessage('Syncing products and categories...');
-      console.log('📦 Syncing products and categories...');
+      console.log('?? Syncing products and categories...');
       await syncProductsAndCategories();
 
       setLoadingMessage('Loading payment methods...');
-      console.log('💳 Loading payment methods...');
+      console.log('?? Loading payment methods...');
       const sessionIdNum = parseInt(sessionId, 10);
       const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-      console.log(`✅ Loaded ${paymentMethods.length} payment methods`);
+      console.log(`? Loaded ${paymentMethods.length} payment methods`);
 
       setLoadingMessage('Loading POS config orders...');
-      console.log('📋 Loading POS config orders...');
+      console.log('?? Loading POS config orders...');
       const orderService = OrderService.getInstance();
       const configOrders = await orderService.loadConfigOrders(register.id);
-      console.log(`✅ Loaded ${configOrders.length} orders for config ${register.id}`);
+      console.log(`? Loaded ${configOrders.length} orders for config ${register.id}`);
       setLoadingMessage('Loading additional data...');
-      console.log('🎁 Loading free issue data...');
+      console.log('?? Loading free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
       
-      console.log('💰 Loading pricelists...');
+      console.log('?? Loading pricelists...');
       await fetchAndStorePricelists();
 
       setLoadingMessage('Finalizing setup...');
-      console.log('✅ All data loaded successfully');
+      console.log('? All data loaded successfully');
     } catch (error) {
-      console.error('❌ Error loading data:', error);
+      console.error('? Error loading data:', error);
       setLoadingMessage('');
       throw error;
     } finally {
@@ -1124,7 +1127,7 @@ const DashboardScreen = ({ navigation }: any) => {
           text: 'Wrong Route - Refresh Page',
           style: 'destructive',
           onPress: async () => {
-            console.log('🔄 Refreshing dashboard to reload routes...');
+            console.log('?? Refreshing dashboard to reload routes...');
             await onRefresh();
             Alert.alert('Page Refreshed', 'Dashboard has been refreshed. Please select the correct route.');
           },
@@ -1150,7 +1153,7 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       setLoading(true);
       setLoadingMessage('Checking local data...');
-      console.log('🔄 CONTINUE SESSION - Checking local data availability...');
+      console.log('?? CONTINUE SESSION - Checking local data availability...');
       console.log('Session Info:', {
         sessionId: savedSession.sessionId,
         registerName: savedSession.register?.name,
@@ -1160,15 +1163,15 @@ const DashboardScreen = ({ navigation }: any) => {
       const hasLocalData = await DataAvailabilityService.hasMinimumData();
       
       if (hasLocalData) {
-        console.log('✅ CONTINUE: Local data available - ensuring payment methods are loaded');
+        console.log('? CONTINUE: Local data available - ensuring payment methods are loaded');
         setLoadingMessage('Verifying payment methods...');
         
         try {
           const sessionIdNum = parseInt(savedSession.sessionId, 10);
           const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-          console.log(`✅ Verified ${paymentMethods.length} payment methods for continue selling`);
+          console.log(`? Verified ${paymentMethods.length} payment methods for continue selling`);
         } catch (paymentError) {
-          console.error('❌ Failed to load payment methods for continue selling:', paymentError);
+          console.error('? Failed to load payment methods for continue selling:', paymentError);
         }
         
         setLoadingMessage('Opening POS...');
@@ -1178,7 +1181,7 @@ const DashboardScreen = ({ navigation }: any) => {
           register: savedSession.register,
         });
       } else {
-        console.log('⚠️ CONTINUE: Missing local data - loading from server first');
+        console.log('?? CONTINUE: Missing local data - loading from server first');
         setLoadingMessage('Loading missing data...');
         
         await loadEssentialDataFromServer(savedSession.sessionId, savedSession.register, false);
@@ -1190,7 +1193,7 @@ const DashboardScreen = ({ navigation }: any) => {
         });
       }
     } catch (error) {
-      console.error('❌ Error in handleContinueSelling:', error);
+      console.error('? Error in handleContinueSelling:', error);
       Alert.alert(
         'Error',
         'Failed to continue session. Please try again or start a new session.',
@@ -1206,10 +1209,10 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const getSessionStatusColor = (state?: string, duration?: number) => {
-    if (state === 'opened' && duration && duration > 3) { return '#dc3545'; }
+    if (state === 'opened' && duration && duration > 3) { return '#C0394A'; }
     if (state === 'opened' && duration && duration > 1) { return '#ffc107'; }
-    if (state === 'opened') { return '#28a745'; }
-    if (state === 'opening_control') { return '#17a2b8'; }
+    if (state === 'opened') { return '#4F9D69'; }
+    if (state === 'opening_control') { return '#875A7B'; }
     if (state === 'closing_control') { return '#6c757d'; }
     return '#6c757d';
   };
@@ -1250,7 +1253,7 @@ const DashboardScreen = ({ navigation }: any) => {
     const getSessionStatusColor = () => {
       if (hasActiveSession) {
         if (register.current_session_state === 'opened') {
-          return '#28a745';
+          return '#4F9D69';
         } else if (register.current_session_state === 'opening_control') {
           return '#ffc107';
         }
@@ -1301,7 +1304,7 @@ const DashboardScreen = ({ navigation }: any) => {
                   text: 'Wrong Route - Refresh Page',
                   style: 'destructive',
                   onPress: async () => {
-                    console.log('🔄 Refreshing dashboard to reload routes...');
+                    console.log('?? Refreshing dashboard to reload routes...');
                     await onRefresh();
                     Alert.alert('Page Refreshed', 'Dashboard has been refreshed. Please select the correct route.');
                   },
@@ -1319,19 +1322,19 @@ const DashboardScreen = ({ navigation }: any) => {
                 const previousSessionId = await AsyncStorage.getItem('pos_session_id');
                 const newSessionId = register.current_session_id[0].toString();
                 if (previousSessionId && previousSessionId !== newSessionId) {
-                  console.log('🧹 Clearing blocked customers from previous session:', previousSessionId);
+                  console.log('?? Clearing blocked customers from previous session:', previousSessionId);
                   const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
                   await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
                 }
               } catch (error) {
-                console.warn('⚠️ Failed to clear previous session blocked customers:', error);
+                console.warn('?? Failed to clear previous session blocked customers:', error);
               }
               
               await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
               await AsyncStorage.setItem('config_id', register.id.toString());
               if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
                 await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
-                console.log('✅ Stored session_route_id for continuing session:', register.session_route_id[0]);
+                console.log('? Stored session_route_id for continuing session:', register.session_route_id[0]);
               }
 
               await validateSessionData();
@@ -1339,10 +1342,10 @@ const DashboardScreen = ({ navigation }: any) => {
               try {
                 await syncProductsAndCategories();
             
-                console.log('💳 Loading payment methods for continuing session...');
+                console.log('?? Loading payment methods for continuing session...');
                 const sessionIdNum = register.current_session_id[0];
                 const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                console.log(`✅ Loaded ${paymentMethods.length} payment methods for continuing session`);
+                console.log(`? Loaded ${paymentMethods.length} payment methods for continuing session`);
                 
                 navigation.navigate('Product', {
                   register,
@@ -1352,12 +1355,12 @@ const DashboardScreen = ({ navigation }: any) => {
                 console.error('Sync failed for continuing session:', syncError);
               
                 try {
-                  console.log('💳 Attempting to load payment methods despite sync error...');
+                  console.log('?? Attempting to load payment methods despite sync error...');
                   const sessionIdNum = register.current_session_id[0];
                   const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                  console.log(`✅ Loaded ${paymentMethods.length} payment methods as fallback`);
+                  console.log(`? Loaded ${paymentMethods.length} payment methods as fallback`);
                 } catch (paymentError) {
-                  console.error('❌ Failed to load payment methods:', paymentError);
+                  console.error('? Failed to load payment methods:', paymentError);
                 }
                 navigation.navigate('Product', {
                   register,
@@ -1398,17 +1401,17 @@ const DashboardScreen = ({ navigation }: any) => {
     try {
       setLoading(true);
 
-      console.log('🔄 Starting product and category sync...');
-      console.log('📦 Syncing products and categories...');
+      console.log('?? Starting product and category sync...');
+      console.log('?? Syncing products and categories...');
       const { products, categories, lots } = await ProductService.syncWithServer();
-      console.log(`✅ Synced ${products.length} products, ${categories.length} categories, ${lots.length} lots`);
-      console.log('🎁 Syncing free issue data...');
+      console.log(`? Synced ${products.length} products, ${categories.length} categories, ${lots.length} lots`);
+      console.log('?? Syncing free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
-      console.log('✅ Free issue data synced');
+      console.log('? Free issue data synced');
 
-      console.log('🎉 Product sync completed successfully');
+      console.log('?? Product sync completed successfully');
     } catch (e) {
-      console.error('❌ Product sync failed:', e);
+      console.error('? Product sync failed:', e);
       Alert.alert('Sync Error', 'Failed to sync products and categories. Please check your internet connection and try again.');
       throw e;
     } finally {
@@ -1424,7 +1427,7 @@ const DashboardScreen = ({ navigation }: any) => {
       const sessionId = sessionInfo ? parseInt(sessionInfo, 10) : 1;
       const configId = configInfo ? parseInt(configInfo, 10) : 1;
 
-      console.log('🔢 Testing order reference generation...');
+      console.log('?? Testing order reference generation...');
 
       const newReference = await OrderReferenceService.generateOrderReference(sessionId, configId);
       const referenceStats = await OrderReferenceService.getReferenceStats();
@@ -1452,7 +1455,7 @@ const DashboardScreen = ({ navigation }: any) => {
         ]
       );
     } catch (error) {
-      console.error('❌ Error testing order reference:', error);
+      console.error('? Error testing order reference:', error);
       Alert.alert('Error', 'Failed to test order reference generation');
     }
   };
@@ -1478,6 +1481,7 @@ const DashboardScreen = ({ navigation }: any) => {
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
+
           <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
             <LogOutIcon width={30} height={30} color="#fff" />
           </TouchableOpacity>
@@ -1497,7 +1501,7 @@ const DashboardScreen = ({ navigation }: any) => {
       >
         <View style={styles.dateContainer}>
           <View style={styles.dateLeft}>
-            <CalendarIcon width={24} height={24} color="#666" />
+            <CalendarIcon width={24} height={24} color="#6B7280" />
             <Text style={styles.dateText}>
               {formatDate(new Date())}
             </Text>
@@ -1538,7 +1542,7 @@ const DashboardScreen = ({ navigation }: any) => {
           ))
         ) : (
           <View style={styles.noRegistersContainer}>
-            <ShoppingCartIcon width={48} height={48} color="#ccc" />
+            <ShoppingCartIcon width={48} height={48} color="#D0C6CC" />
             <Text style={styles.noRegistersText}>No registers found</Text>
           </View>
         )}
@@ -1599,32 +1603,35 @@ const DashboardScreen = ({ navigation }: any) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: appColors.background,
   },
   scrollContent: {
     flex: 1,
   },
   header: {
-    backgroundColor: '#875A7B',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
+    backgroundColor: appColors.primaryStrong,
+    paddingVertical: appSpacing.md,
+    paddingHorizontal: appSpacing.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    borderBottomLeftRadius: appRadii.xl,
+    borderBottomRightRadius: appRadii.xl,
   },
   headerLeft: {
     width: 60,
     alignItems: 'flex-start',
   },
   headerRight: {
-    width: 60,
+    minWidth: 120,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
   },
   headerTitle: {
-    fontSize: 18,
-    color: '#fff',
-    fontWeight: '500',
+    fontSize: appTypography.section,
+    color: appColors.surface,
+    fontWeight: '700',
     textAlign: 'center',
     flex: 1,
   },
@@ -1632,84 +1639,83 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: '#fff',
+    padding: appSpacing.lg,
+    backgroundColor: appColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    borderBottomColor: appColors.border,
   },
   dateLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   dateText: {
-    marginLeft: 8,
-    fontSize: 16,
-    color: '#444',
+    marginLeft: appSpacing.xs,
+    fontSize: appTypography.body,
+    color: appColors.text,
   },
   syncText: {
-    fontSize: 12,
-    color: '#666',
+    fontSize: appTypography.caption,
+    color: appColors.textMuted,
   },
   offlineIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dc3545',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginRight: 8,
+    backgroundColor: appColors.danger,
+    paddingHorizontal: appSpacing.sm,
+    paddingVertical: 6,
+    borderRadius: appRadii.round,
+    marginRight: appSpacing.xs,
   },
   offlineText: {
-    color: '#fff',
-    fontSize: 12,
+    color: appColors.surface,
+    fontSize: appTypography.caption,
     marginLeft: 4,
   },
   statsContainer: {
     flexDirection: 'row',
-    padding: 16,
+    padding: appSpacing.lg,
     justifyContent: 'space-between',
   },
   statsCard: {
     flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 16,
-    marginHorizontal: 8,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.lg,
+    padding: appSpacing.lg,
+    marginHorizontal: appSpacing.xs,
+    borderWidth: 1,
+    borderColor: appColors.border,
+    ...appShadows.card,
   },
   statsTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#875A7B',
-    marginBottom: 8,
+    fontSize: appTypography.body,
+    fontWeight: '700',
+    color: appColors.text,
+    marginBottom: appSpacing.xs,
   },
   statsValue: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#2c3e50',
-    marginBottom: 8,
+    fontSize: 26,
+    fontWeight: '800',
+    color: appColors.text,
+    marginBottom: appSpacing.xs,
   },
   statsSubtitle: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: appTypography.caption,
+    color: appColors.textMuted,
     marginBottom: 4,
   },
   statsAmount: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#4a90e2',
+    fontWeight: '700',
+    color: appColors.secondary,
   },
   registerCard: {
-    backgroundColor: '#fff',
-    margin: 16,
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: appColors.surface,
+    margin: appSpacing.lg,
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: appColors.border,
+    ...appShadows.card,
   },
   registerInfo: {
     marginBottom: 12,
@@ -1721,147 +1727,161 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   cashierText: {
-    fontSize: 16,
-    color: '#444',
+    fontSize: appTypography.body,
+    color: appColors.text,
     marginBottom: 4,
   },
   balanceText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: appTypography.caption,
+    color: appColors.textMuted,
   },
   sessionInfo: {
-    fontSize: 12,
-    color: '#888',
+    fontSize: appTypography.caption,
+    color: appColors.textSoft,
     marginTop: 4,
   },
   routeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
-    paddingTop: 8,
+    marginTop: appSpacing.xs,
+    paddingTop: appSpacing.xs,
     borderTopWidth: 1,
-    borderTopColor: '#e9ecef',
+    borderTopColor: appColors.border,
   },
   routeLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#875A7B',
-    marginRight: 8,
+    fontSize: appTypography.body,
+    fontWeight: '700',
+    color: appColors.text,
+    marginRight: appSpacing.xs,
   },
   routeText: {
-    fontSize: 14,
-    color: '#444',
-    fontWeight: '500',
+    fontSize: appTypography.body,
+    color: appColors.text,
+    fontWeight: '600',
   },
   noRouteText: {
-    color: '#dc3545',
+    color: appColors.danger,
     fontStyle: 'italic',
   },
   sessionButton: {
-    padding: 16,
-    borderRadius: 8,
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: appSpacing.sm,
   },
   newSessionButton: {
-    backgroundColor: '#28a745',
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: appColors.success,
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
     alignItems: 'center',
   },
   sessionButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    color: appColors.surface,
+    fontSize: appTypography.body,
+    fontWeight: '700',
   },
   sessionButtonSubtext: {
-    color: '#fff',
-    fontSize: 12,
+    color: appColors.surface,
+    fontSize: appTypography.caption,
     marginTop: 4,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: appColors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: 'white',
-    borderRadius: 10,
-    padding: 20,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.xl,
+    padding: appSpacing.lg,
     width: '85%',
     maxWidth: 400,
     alignItems: 'stretch',
+    ...appShadows.elevated,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '500',
-    color: '#875A7B',
-    marginBottom: 20,
+    fontSize: appTypography.heading,
+    fontWeight: '800',
+    color: appColors.text,
+    marginBottom: appSpacing.lg,
     textAlign: 'center',
   },
   modalLabel: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
+    fontSize: appTypography.label,
+    color: appColors.textMuted,
+    marginBottom: appSpacing.xs,
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
-    padding: 12,
-    marginBottom: 16,
-    fontSize: 16,
-    backgroundColor: '#fff',
+    borderColor: appColors.border,
+    borderRadius: appRadii.md,
+    padding: appSpacing.md,
+    marginBottom: appSpacing.md,
+    fontSize: appTypography.body,
+    backgroundColor: appColors.surfaceMuted,
   },
   modalButtonRow: {
-    marginTop: 20,
+    marginTop: appSpacing.lg,
   },
   openButton: {
-    backgroundColor: '#28a745',
-    margin: 16,
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: appColors.success,
+    margin: appSpacing.lg,
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
     alignItems: 'center',
   },
   continueButton: {
     position: 'absolute',
-    bottom: 16,
-    left: 16,
-    right: 16,
-    backgroundColor: '#4a90e2',
+    bottom: appSpacing.lg,
+    left: appSpacing.lg,
+    right: appSpacing.lg,
+    backgroundColor: appColors.secondary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
-    borderRadius: 8,
-    shadowColor: '#000',
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
+    shadowColor: appColors.shadow,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 6,
   },
   buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 8,
+    color: appColors.surface,
+    fontSize: appTypography.body,
+    fontWeight: '700',
+    marginLeft: appSpacing.xs,
   },
   continueSessionButton: {
-    backgroundColor: '#875A7B',
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: appColors.primary,
+    padding: appSpacing.lg,
+    borderRadius: appRadii.lg,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: appSpacing.sm,
   },
   menuButton: {
-    padding: 8,
+    padding: appSpacing.xs,
   },
   logoutButton: {
     padding: 2,
     borderWidth: 1,
     borderColor: '#fff',
-    borderRadius: 10,
+    borderRadius: 16,
+  },
+  themeToggleButton: {
+    borderWidth: 1,
+    borderColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginRight: 8,
+  },
+  themeToggleText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   loadingContainer: {
     flex: 1,
@@ -1879,14 +1899,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   noRegistersText: {
-    color: '#666',
+    color: '#6B7280',
     fontSize: 16,
     marginTop: 16,
   },
   statusBadge: {
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 12,
+    borderRadius: 18,
   },
   statusText: {
     color: '#fff',
@@ -1899,3 +1919,5 @@ const styles = StyleSheet.create({
 });
 
 export default DashboardScreen;
+
+

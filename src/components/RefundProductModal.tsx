@@ -405,7 +405,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
 
         <View style={styles.searchContainer}>
           <View style={styles.searchBar}>
-            <SearchIcon width={20} height={20} color="#666" />
+            <SearchIcon width={20} height={20} color="#6B7280" />
             <TextInput
               style={styles.searchInput}
               placeholder="Search products..."
@@ -535,7 +535,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F7F5F8',
   },
   header: {
     flexDirection: 'row',
@@ -565,18 +565,18 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
   },
   searchInput: {
     flex: 1,
     marginLeft: 8,
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
   },
   content: {
     flex: 1,
@@ -590,27 +590,27 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   productItem: {
     flexDirection: 'row',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
     backgroundColor: '#fff',
     position: 'relative',
   },
   productItemSelected: {
     backgroundColor: '#e8f5e9',
     borderLeftWidth: 4,
-    borderLeftColor: '#4caf50',
+    borderLeftColor: '#4F9D69',
   },
   selectedBadge: {
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: '#4caf50',
-    borderRadius: 12,
+    backgroundColor: '#4F9D69',
+    borderRadius: 18,
     width: 24,
     height: 24,
     justifyContent: 'center',
@@ -624,13 +624,13 @@ const styles = StyleSheet.create({
   },
   selectedQuantityText: {
     fontSize: 13,
-    color: '#4caf50',
+    color: '#4F9D69',
     fontWeight: '600',
     marginBottom: 4,
   },
   originalQtyText: {
     fontSize: 12,
-    color: '#007bff',
+    color: '#875A7B',
   },
   productImageContainer: {
     marginRight: 12,
@@ -638,19 +638,19 @@ const styles = StyleSheet.create({
   productImage: {
     width: 60,
     height: 60,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   placeholderImage: {
     width: 60,
     height: 60,
-    borderRadius: 8,
-    backgroundColor: '#f0f0f0',
+    borderRadius: 14,
+    backgroundColor: '#F3EEF2',
     justifyContent: 'center',
     alignItems: 'center',
   },
   placeholderText: {
     fontSize: 10,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   productDetails: {
@@ -659,7 +659,7 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 4,
   },
   productPrice: {
@@ -670,12 +670,12 @@ const styles = StyleSheet.create({
   },
   trackingInfo: {
     fontSize: 12,
-    color: '#007bff',
+    color: '#875A7B',
     marginBottom: 2,
   },
   qtyAvailable: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
   },
   emptyContainer: {
     flex: 1,
@@ -685,19 +685,19 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#9CA3AF',
     textAlign: 'center',
   },
   emptySubText: {
     fontSize: 14,
-    color: '#bbb',
+    color: '#9CA3AF',
     textAlign: 'center',
     marginTop: 8,
   },
   selectedFooter: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderTopWidth: 1,
-    borderTopColor: '#dee2e6',
+    borderTopColor: '#E3DCE1',
     padding: 16,
   },
   selectedHeader: {
@@ -709,17 +709,17 @@ const styles = StyleSheet.create({
   selectedHeaderText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
   },
   clearAllText: {
     fontSize: 14,
-    color: '#dc3545',
+    color: '#C0394A',
     fontWeight: '600',
   },
   confirmButton: {
     backgroundColor: '#875A7B',
     paddingVertical: 14,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: 'center',
   },
   confirmButtonText: {
@@ -729,13 +729,13 @@ const styles = StyleSheet.create({
   },
   quantityModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   quantityModalContainer: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 24,
     width: '80%',
     maxWidth: 400,
@@ -743,19 +743,19 @@ const styles = StyleSheet.create({
   quantityModalTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 16,
     textAlign: 'center',
   },
   inputLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 8,
   },
   quantityInput: {
     borderWidth: 1,
-    borderColor: '#dee2e6',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
     marginBottom: 20,
@@ -768,19 +768,19 @@ const styles = StyleSheet.create({
   quantityModalCancelButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
-    backgroundColor: '#e9ecef',
+    borderRadius: 14,
+    backgroundColor: '#E3DCE1',
     alignItems: 'center',
   },
   quantityModalCancelText: {
-    color: '#333',
+    color: '#2F2F2F',
     fontSize: 16,
     fontWeight: '600',
   },
   quantityModalConfirmButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: '#875A7B',
     alignItems: 'center',
   },
@@ -791,16 +791,19 @@ const styles = StyleSheet.create({
   },
   footer: {
     padding: 16,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     borderTopWidth: 1,
-    borderTopColor: '#dee2e6',
+    borderTopColor: '#E3DCE1',
   },
   footerText: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     textAlign: 'center',
     fontStyle: 'italic',
   },
 });
 
 export default RefundProductModal;
+
+
+

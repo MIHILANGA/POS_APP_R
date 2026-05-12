@@ -65,7 +65,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const [connectingPrinter, setConnectingPrinter] = useState(false);
     const [availablePrinters, setAvailablePrinters] = useState<BluetoothPrinter[]>([]);
     const [showRefundTypeModal, setShowRefundTypeModal] = useState(false);
-    
+
     const insets = useSafeAreaInsets();
 
     useEffect(() => {
@@ -116,10 +116,10 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 let userPhone = null;
                 if (orderData.user_id || orderData.create_uid) {
                     try {
-                        const userId = Array.isArray(orderData.create_uid) 
-                            ? orderData.create_uid[0] 
+                        const userId = Array.isArray(orderData.create_uid)
+                            ? orderData.create_uid[0]
                             : (Array.isArray(orderData.user_id) ? orderData.user_id[0] : orderData.user_id);
-                        
+
                         const userPayload = {
                             jsonrpc: '2.0',
                             method: 'call',
@@ -352,19 +352,21 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     if (serverData.lines && serverData.lines.length > 0) {
                         // Store raw lines for refund processing
                         setRawOrderLines(serverData.lines);
-                        
+
                         lines = await Promise.all(serverData.lines.map(async (line: any) => {
                             let actualLotNumbers: string[] = [];
                             if (line.pack_lot_ids && line.pack_lot_ids.length > 0) {
                                 actualLotNumbers = await getLotNumbersOfflineFriendly(line.pack_lot_ids, line.id);
                             }
 
+                            const priceUnit = line.price_unit || 0;
+                            const totalAmount = line.price_subtotal_incl || line.price_subtotal || 0;
                             return {
                                 id: line.id,
                                 name: line.full_product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
                                 quantity: line.qty || 1,
-                                price: line.price_unit || 0,
-                                total: line.price_subtotal_incl || line.price_subtotal || 0,
+                                price: priceUnit,
+                                total: totalAmount,
                                 lot_name: actualLotNumbers.length > 0 ? actualLotNumbers.join(', ') : null,
                                 has_lot: actualLotNumbers.length > 0,
                                 discount: line.discount || 0,
@@ -373,6 +375,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 create_date: line.create_date,
                                 pack_lot_ids: line.pack_lot_ids || [],
                                 actual_lot_numbers: actualLotNumbers,
+                                isFreeItem: (priceUnit === 0 && totalAmount === 0) || false,
                             };
                         }));
 
@@ -514,7 +517,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                                 if (Array.isArray(line)) {
                                     const lineData = line[2] || {};
-                                    
+
                                     let actualLotNumbers = [];
                                     if (lineData.pack_lot_ids && Array.isArray(lineData.pack_lot_ids)) {
                                         actualLotNumbers = lineData.pack_lot_ids.map((lot: any) => {
@@ -526,11 +529,11 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                             return null;
                                         }).filter((lot: any) => lot);
                                     }
-                                    
+
                                     const priceUnit = lineData.price_unit || lineData.price || 0;
                                     const qty = lineData.qty || lineData.quantity || 1;
                                     const total = (lineData.qty || lineData.quantity || 1) * priceUnit;
-                                    
+
                                     return {
                                         id: lineData.id || index,
                                         name: lineData.full_product_name || lineData.product_id?.[1] || lineData.name || 'Unknown Product',
@@ -557,11 +560,11 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                             return null;
                                         }).filter((lot: any) => lot);
                                     }
-                                    
+
                                     const priceUnit = line.price_unit || line.price || 0;
                                     const qty = line.quantity || line.qty || 1;
                                     const total = qty * priceUnit;
-                                    
+
                                     return {
                                         id: line.id || index,
                                         name: line.full_product_name || line.name || line.product_name || (Array.isArray(line.product_id) ? line.product_id[1] : 'Unknown Product'),
@@ -715,7 +718,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             const devices = await bluetoothPrinterService.scanDevices();
             setAvailablePrinters(devices);
             console.log(`✅ Found ${devices.length} Bluetooth devices`);
-            
+
             if (devices.length === 0) {
                 Alert.alert('No Devices Found', 'Make sure Bluetooth is enabled and your printer is paired in device settings.');
             }
@@ -731,9 +734,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         try {
             setConnectingPrinter(true);
             console.log(`📱 Connecting to printer: ${printer.name} (${printer.address})`);
-            
+
             const success = await bluetoothPrinterService.connectPrinter(printer);
-            
+
             if (success) {
                 const status = await bluetoothPrinterService.getPrinterStatus();
                 setPrinterStatus(status);
@@ -792,17 +795,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
 
             console.log('🖨️ Printing receipt via Bluetooth...');
-            
+
             const subtotal = orderLines.reduce((sum, item) => sum + item.total, 0);
             const cashierPhone = fetchedOrderData?.cashier_phone || undefined;
-            
+
             const customerName = order.partner_id && Array.isArray(order.partner_id)
                 ? order.partner_id[1]
                 : undefined;
-            
+
             const receiptData = {
                 companyName: companyData?.name || 'Malindu Dairy (Pvt) Ltd',
-                companyAddress: companyData?.address 
+                companyAddress: companyData?.address
                     ? (Array.isArray(companyData.address) ? companyData.address.filter(line => line && line.trim()).join(', ') : companyData.address)
                     : undefined,
                 companyPhone: companyData?.phone || undefined,
@@ -817,10 +820,10 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 customerName: customerName,
                 items: orderLines.map(item => {
                     const hasDiscount = item.discount && item.discount > 0;
-                    const priceBeforeDiscount = hasDiscount 
+                    const priceBeforeDiscount = hasDiscount
                         ? item.price / (1 - item.discount / 100)
                         : item.price;
-                    
+
                     return {
                         name: item.name,
                         quantity: item.quantity,
@@ -865,7 +868,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 Alert.alert('No Order Lines', 'This order has no items to refund.');
                 return;
             }
-            
+
             // Show refund type selection modal
             setShowRefundTypeModal(true);
         } catch (error) {
@@ -877,12 +880,12 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     const handleRefundTypeSelection = (refundType: 'cash' | 'item') => {
         try {
             setShowRefundTypeModal(false);
-            
+
             // Transform order lines to the format expected by RefundProductModal
             const transformedOrderLines = rawOrderLines.map((line: any) => {
                 const productId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
                 const productName = Array.isArray(line.product_id) ? line.product_id[1] : line.full_product_name;
-                
+
                 return {
                     odoo_id: line.id,
                     product_id: productId,
@@ -893,7 +896,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     discount: line.discount || 0,
                 };
             });
-            
+
             // Prepare order with transformed order lines
             const orderForRefund = {
                 ...order,
@@ -904,14 +907,14 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 partnerId: Array.isArray(order.partner_id) ? order.partner_id[0] : order.partner_id,
                 orderLines: transformedOrderLines,
             };
-            
+
             console.log('🔄 Navigating to refund with order:', {
                 orderId: order.id,
                 posRef: order.pos_reference,
                 refundType: refundType,
                 orderLinesCount: transformedOrderLines.length,
             });
-            
+
             // Navigate to OrderLineScreen with the order for refund
             navigation.navigate('OrderLine', {
                 orderItems: [],
@@ -953,7 +956,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <span style="font-weight: 500; flex: 1;">${item.name}</span>
                     <span style="font-weight: bold;">${formatCurrency(item.total)}</span>
                 </div>
-                <div style="font-size: 12px; color: #666; font-style: italic;">
+                <div style="font-size: 12px; color: #6B7280; font-style: italic;">
                     ${item.quantity.toFixed(2)} ${item.product_uom || 'Units'} × ${formatCurrency(item.price)} / ${item.product_uom || 'Units'}
                     ${item.discount > 0 ? `<br>Discount: ${item.discount}%` : ''}
                 </div>
@@ -998,17 +1001,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .address-line {
                             font-size: 10px;
-                            color: #666;
+                            color: #6B7280;
                             margin-bottom: 0;
                             line-height: 1.2;
                         }
                         .company-details {
                             font-size: 10px;
-                            color: #666;
+                            color: #6B7280;
                             margin-bottom: 1px;
                         }
                         .divider {
-                            border-top: 1px solid #ddd;
+                            border-top: 1px solid #E3DCE1;
                             margin: 6px 0;
                         }
                         .info-row {
@@ -1027,7 +1030,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .order-date {
                             font-size: 14px;
-                            color: #666;
+                            color: #6B7280;
                         }
                         .total-section {
                             text-align: right;
@@ -1048,7 +1051,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             font-weight: bold;
                         }
                         .double-divider {
-                            border-top: 1px solid #ddd;
+                            border-top: 1px solid #E3DCE1;
                             margin: 6px 0 2px 0;
                         }
                         .payment-section {
@@ -1064,7 +1067,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         }
                         .footer-text {
                             font-size: 11px;
-                            color: #666;
+                            color: #6B7280;
                             margin-bottom: 2px;
                         }
                         .center-divider {
@@ -1074,7 +1077,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         .sub-divider {
                             display: inline-block;
                             width: 30%;
-                            border-top: 1px solid #ddd;
+                            border-top: 1px solid #E3DCE1;
                         }
                     </style>
                 </head>
@@ -1083,9 +1086,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <div class="receipt-header">
                         ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
                         <div class="company-name">${companyData?.name || 'Malindu Dairy (Pvt) Ltd'}</div>
-                        ${companyData?.address && companyData.address.length > 0 
-                            ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="address-line">${line.trim()}</div>`).join('')
-                            : ''}
+                        ${companyData?.address && companyData.address.length > 0
+                ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="address-line">${line.trim()}</div>`).join('')
+                : ''}
                         ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
                         ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@malindudairy.com</div>'}
                         ${companyData?.website ? `<div class="company-details">${companyData.website}</div>` : ''}
@@ -1097,8 +1100,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <div class="info-row">
                         <span style="font-weight: 500;">Sales officer</span>
                         <span>${fetchedOrderData && Array.isArray(fetchedOrderData.create_uid)
-                            ? fetchedOrderData.create_uid[1]
-                            : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown')}</span>
+                ? fetchedOrderData.create_uid[1]
+                : (Array.isArray(order.user_id) ? order.user_id[1] : 'Unknown')}</span>
                     </div>
                     ${fetchedOrderData?.cashier_phone ? `
                     <div class="info-row">
@@ -1108,8 +1111,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     <div class="info-row">
                         <span style="font-weight: 500;">Customer</span>
                         <span>${order.partner_id && Array.isArray(order.partner_id)
-                            ? order.partner_id[1]
-                            : 'Walk-in Customer'}</span>
+                ? order.partner_id[1]
+                : 'Walk-in Customer'}</span>
                     </div>
 
                     <div class="divider"></div>
@@ -1138,7 +1141,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     </div>
 
                     <div class="double-divider"></div>
-                    <div style="border-top: 1px solid #ddd; margin-top: 2px;"></div>
+                    <div style="border-top: 1px solid #E3DCE1; margin-top: 2px;"></div>
 
                     <!-- Payments -->
                     <div class="payment-section">
@@ -1150,7 +1153,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                     <!-- Footer -->
                     <div class="footer">
-                        <div class="footer-text">Software Solutions by Cygnusone</div>
+                        <div class="footer-text">Software Solutions by CygnusOne</div>
                         <div class="footer-text">www.cygnusonesl.com | 0755105531</div>
                         <div class="footer-text">Reprinted on: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</div>
                         <div class="footer-text">Status: ${order.state.toUpperCase()}</div>
@@ -1256,7 +1259,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             }
 
             console.log(`📦 Offline mode: Checking for embedded lot names in pack_lot_ids for line ${orderLineId}`);
-            
+
             for (const lotId of packLotIds) {
                 if (typeof lotId === 'object' && lotId.lot_name && typeof lotId.lot_name === 'string' && lotId.lot_name.trim().length > 0) {
                     if (!lotId.lot_name.match(/^LOT-\d+$/i) && !lotId.lot_name.match(/^Unknown/i)) {
@@ -1270,7 +1273,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             } else {
                 console.log(`📦 Offline: No lot numbers available for line ${orderLineId} - hiding lot display`);
             }
-            
+
         } catch (error) {
             console.error('❌ Error getting lot numbers:', error);
         }
@@ -1282,7 +1285,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
         if (!productName || typeof productName !== 'string') {
             return 'Unknown Product';
         }
-  
+
         let cleaned = productName
             .replace(/^\[[\w\d\-_]{3,}\]\s*/i, '')
             .replace(/^\([\w\d\-_]{3,}\)\s*/i, '')
@@ -1298,9 +1301,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
     if (loading) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar 
-                    barStyle="dark-content" 
-                    backgroundColor="#fff" 
+                <StatusBar
+                    barStyle="dark-content"
+                    backgroundColor="#fff"
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
@@ -1313,9 +1316,9 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar 
-                barStyle="dark-content" 
-                backgroundColor="#fff" 
+            <StatusBar
+                barStyle="dark-content"
+                backgroundColor="#fff"
                 translucent={false}
             />
             <View style={[styles.header, {
@@ -1333,10 +1336,10 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         style={styles.actionButton}
                         onPress={() => setShowPrinterModal(true)}
                     >
-                        <PrintIcon 
-                            width={20} 
-                            height={20} 
-                            color={printerStatus.isConnected ? '#28a745' : '#875A7B'} 
+                        <PrintIcon
+                            width={20}
+                            height={20}
+                            color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'}
                         />
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -1344,7 +1347,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         onPress={handlePrint}
                         disabled={printing}
                     >
-                        <PrintIcon width={20} height={20} color={printing ? '#ccc' : '#875A7B'} />
+                        <PrintIcon width={20} height={20} color={printing ? '#D0C6CC' : '#875A7B'} />
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.actionButton}
@@ -1485,8 +1488,8 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     {isOnline && item.lot_name && (
                                         <View style={styles.itemSubRow}>
                                             <Text style={styles.lotInfo}>
-                                                Lot: {item.actual_lot_numbers && item.actual_lot_numbers.length > 0 
-                                                    ? item.actual_lot_numbers.join(', ') 
+                                                Lot: {item.actual_lot_numbers && item.actual_lot_numbers.length > 0
+                                                    ? item.actual_lot_numbers.join(', ')
                                                     : item.lot_name}
                                             </Text>
                                         </View>
@@ -1521,7 +1524,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         <View style={styles.divider} />
 
                         <View style={styles.footer}>
-                            <Text style={styles.footerText}>Software Solutions by Cygnusone</Text>
+                            <Text style={styles.footerText}>Software Solutions by CygnusOne</Text>
                             <Text style={styles.footerText}>www.cygnusonesl.com | 0755105531</Text>
                             <Text style={styles.footerText}>
                                 Reprinted on: {new Date().toLocaleDateString()} {new Date().toLocaleTimeString()}
@@ -1538,7 +1541,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                 <View style={styles.emailSection}>
                     <Text style={styles.emailTitle}>Send Receipt via Email</Text>
                     <View style={styles.emailInputContainer}>
-                        <MailIcon width={20} height={20} color="#666" />
+                        <MailIcon width={20} height={20} color="#6B7280" />
                         <TextInput
                             style={styles.emailInput}
                             placeholder="Enter email address"
@@ -1579,13 +1582,13 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
                                     <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
                                     <View style={styles.printerActions}>
-                                        <TouchableOpacity 
+                                        <TouchableOpacity
                                             style={styles.testPrintButton}
                                             onPress={handleTestPrint}
                                         >
                                             <Text style={styles.testPrintButtonText}>Test Print</Text>
                                         </TouchableOpacity>
-                                        <TouchableOpacity 
+                                        <TouchableOpacity
                                             style={styles.disconnectButton}
                                             onPress={handleDisconnectPrinter}
                                         >
@@ -1601,7 +1604,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         <View style={styles.availablePrintersSection}>
                             <View style={styles.printerSectionHeader}>
                                 <Text style={styles.printerSectionTitle}>Available Devices</Text>
-                                <TouchableOpacity 
+                                <TouchableOpacity
                                     style={styles.scanButton}
                                     onPress={handleScanPrinters}
                                     disabled={scanningPrinters}
@@ -1656,7 +1659,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         {printing ? 'Printing...' : 'HTML Print'}
                     </Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity
                     style={[styles.bluetoothPrintButton, printing && styles.disabledButton]}
                     onPress={handleBluetoothPrint}
@@ -1667,7 +1670,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         {printerStatus.isConnected ? 'Bluetooth' : 'Bluetooth'}
                     </Text>
                 </TouchableOpacity>
-                
+
 
             </View>
 
@@ -1686,10 +1689,10 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                 onPress={() => setShowRefundTypeModal(false)}
                                 style={styles.refundModalCloseButton}
                             >
-                                <CloseIcon width={24} height={24} color="#666" />
+                                <CloseIcon width={24} height={24} color="#6B7280" />
                             </TouchableOpacity>
                         </View>
-                        
+
                         <View style={styles.refundModalContent}>
                             <TouchableOpacity
                                 style={styles.refundTypeButton}
@@ -1700,7 +1703,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                     Return money to customer
                                 </Text>
                             </TouchableOpacity>
-                            
+
                             <TouchableOpacity
                                 style={styles.refundTypeButton}
                                 onPress={() => handleRefundTypeSelection('item')}
@@ -1721,7 +1724,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#f8f9fa',
+        backgroundColor: '#FAF9FB',
     },
     loadingContainer: {
         flex: 1,
@@ -1731,7 +1734,7 @@ const styles = StyleSheet.create({
     loadingText: {
         marginTop: 12,
         fontSize: 16,
-        color: '#666',
+        color: '#6B7280',
     },
     header: {
         flexDirection: 'row',
@@ -1741,8 +1744,8 @@ const styles = StyleSheet.create({
         paddingBottom: 12,
         backgroundColor: '#fff',
         borderBottomWidth: 1,
-        borderBottomColor: '#e9ecef',
-        elevation: 2,
+        borderBottomColor: '#E3DCE1',
+        elevation: 8,
         minHeight: 60,
     },
     backButton: {
@@ -1774,11 +1777,11 @@ const styles = StyleSheet.create({
     receipt: {
         backgroundColor: '#fff',
         padding: 12,
-        borderRadius: 8,
-        elevation: 2,
+        borderRadius: 14,
+        elevation: 8,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
+        shadowOpacity: 0.12,
         shadowRadius: 2,
     },
     receiptHeader: {
@@ -1792,7 +1795,7 @@ const styles = StyleSheet.create({
     companyLogo: {
         width: 40,
         height: 40,
-        borderRadius: 4,
+        borderRadius: 16,
     },
     logoPlaceholder: {
         fontSize: 20,
@@ -1811,24 +1814,24 @@ const styles = StyleSheet.create({
     },
     addressLine: {
         fontSize: 11,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         lineHeight: 14,
     },
     companyDetails: {
         fontSize: 10,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         lineHeight: 12,
     },
     divider: {
         height: 1,
-        backgroundColor: '#ddd',
+        backgroundColor: '#E3DCE1',
         marginVertical: 6,
     },
     dividerSpaced: {
         height: 1,
-        backgroundColor: '#ddd',
+        backgroundColor: '#E3DCE1',
         marginTop: 1,
     },
     infoRow: {
@@ -1838,7 +1841,7 @@ const styles = StyleSheet.create({
     },
     infoLabel: {
         fontSize: 12,
-        color: '#666',
+        color: '#6B7280',
         fontWeight: '500',
     },
     infoValue: {
@@ -1858,7 +1861,7 @@ const styles = StyleSheet.create({
     },
     orderDate: {
         fontSize: 11,
-        color: '#666',
+        color: '#6B7280',
     },
     itemsSection: {
         marginVertical: 4,
@@ -1889,12 +1892,12 @@ const styles = StyleSheet.create({
     },
     itemDetails: {
         fontSize: 10,
-        color: '#666',
+        color: '#6B7280',
         lineHeight: 12,
     },
     lotInfo: {
         fontSize: 10,
-        color: '#666',
+        color: '#6B7280',
         fontStyle: 'italic',
         lineHeight: 12,
     },
@@ -1942,7 +1945,7 @@ const styles = StyleSheet.create({
     },
     paymentMethod: {
         fontSize: 11,
-        color: '#666',
+        color: '#6B7280',
     },
     paymentAmount: {
         fontSize: 11,
@@ -1954,11 +1957,11 @@ const styles = StyleSheet.create({
         marginTop: 8,
         paddingTop: 6,
         borderTopWidth: 1,
-        borderTopColor: '#ddd',
+        borderTopColor: '#E3DCE1',
     },
     footerText: {
         fontSize: 9,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         lineHeight: 11,
         marginBottom: 1,
@@ -1970,14 +1973,14 @@ const styles = StyleSheet.create({
     subDivider: {
         width: 40,
         height: 1,
-        backgroundColor: '#ddd',
+        backgroundColor: '#E3DCE1',
     },
     emailSection: {
         margin: 16,
         padding: 16,
         backgroundColor: '#fff',
-        borderRadius: 8,
-        elevation: 2,
+        borderRadius: 14,
+        elevation: 8,
     },
     emailTitle: {
         fontSize: 16,
@@ -1989,10 +1992,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#e9ecef',
-        borderRadius: 8,
+        borderColor: '#E3DCE1',
+        borderRadius: 14,
         paddingHorizontal: 12,
-        backgroundColor: '#f8f9fa',
+        backgroundColor: '#FAF9FB',
     },
     emailInput: {
         flex: 1,
@@ -2005,7 +2008,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#875A7B',
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 6,
+        borderRadius: 18,
         marginLeft: 8,
     },
     sendButtonText: {
@@ -2017,7 +2020,7 @@ const styles = StyleSheet.create({
         padding: 16,
         backgroundColor: '#fff',
         borderTopWidth: 1,
-        borderTopColor: '#e9ecef',
+        borderTopColor: '#E3DCE1',
         flexDirection: 'row',
         gap: 10,
     },
@@ -2028,7 +2031,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 16,
-        borderRadius: 8,
+        borderRadius: 14,
     },
     bluetoothPrintButton: {
         flex: 1,
@@ -2037,16 +2040,16 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 16,
-        borderRadius: 8,
+        borderRadius: 14,
     },
     refundButton: {
         flex: 1,
-        backgroundColor: '#dc3545',
+        backgroundColor: '#C0394A',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 16,
-        borderRadius: 8,
+        borderRadius: 14,
     },
     actionButtonText: {
         color: '#fff',
@@ -2058,8 +2061,8 @@ const styles = StyleSheet.create({
         margin: 8,
         padding: 16,
         backgroundColor: '#fff',
-        borderRadius: 8,
-        elevation: 2,
+        borderRadius: 14,
+        elevation: 8,
     },
     summaryTitle: {
         fontSize: 18,
@@ -2074,7 +2077,7 @@ const styles = StyleSheet.create({
     },
     summaryLabel: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         fontWeight: '500',
         flex: 1,
     },
@@ -2085,29 +2088,29 @@ const styles = StyleSheet.create({
         flex: 2,
         textAlign: 'right',
     },
-    
+
     printerModalOverlay: {
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(32, 18, 28, 0.55)',
         justifyContent: 'center',
         alignItems: 'center',
         zIndex: 1000,
     },
     printerModal: {
         backgroundColor: 'white',
-        borderRadius: 12,
+        borderRadius: 18,
         padding: 20,
         width: '90%',
         maxHeight: '80%',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
-        shadowRadius: 4,
-        elevation: 5,
+        shadowRadius: 12,
+        elevation: 10,
     },
     printerModalHeader: {
         flexDirection: 'row',
@@ -2115,7 +2118,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#e0e0e0',
+        borderBottomColor: '#E3DCE1',
         paddingBottom: 12,
     },
     printerModalTitle: {
@@ -2125,28 +2128,28 @@ const styles = StyleSheet.create({
     },
     closeModalButton: {
         fontSize: 28,
-        color: '#666',
+        color: '#6B7280',
         fontWeight: 'bold',
         paddingHorizontal: 8,
     },
     printerStatusSection: {
         marginBottom: 20,
         padding: 12,
-        backgroundColor: '#f8f9fa',
-        borderRadius: 8,
+        backgroundColor: '#FAF9FB',
+        borderRadius: 14,
     },
     printerSectionTitle: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 12,
     },
     connectedPrinterInfo: {
         padding: 12,
-        backgroundColor: '#d4edda',
-        borderRadius: 6,
+        backgroundColor: '#F3EEF2',
+        borderRadius: 18,
         borderLeftWidth: 4,
-        borderLeftColor: '#28a745',
+        borderLeftColor: '#4F9D69',
     },
     connectedPrinterText: {
         fontSize: 14,
@@ -2165,9 +2168,9 @@ const styles = StyleSheet.create({
         color: '#721c24',
         padding: 12,
         backgroundColor: '#f8d7da',
-        borderRadius: 6,
+        borderRadius: 18,
         borderLeftWidth: 4,
-        borderLeftColor: '#dc3545',
+        borderLeftColor: '#C0394A',
     },
     printerActions: {
         flexDirection: 'row',
@@ -2178,7 +2181,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: '#875A7B',
         padding: 10,
-        borderRadius: 6,
+        borderRadius: 18,
         alignItems: 'center',
     },
     testPrintButtonText: {
@@ -2188,9 +2191,9 @@ const styles = StyleSheet.create({
     },
     disconnectButton: {
         flex: 1,
-        backgroundColor: '#dc3545',
+        backgroundColor: '#C0394A',
         padding: 10,
-        borderRadius: 6,
+        borderRadius: 18,
         alignItems: 'center',
     },
     disconnectButtonText: {
@@ -2211,7 +2214,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#875A7B',
         paddingVertical: 8,
         paddingHorizontal: 16,
-        borderRadius: 6,
+        borderRadius: 18,
     },
     scanButtonText: {
         color: 'white',
@@ -2221,13 +2224,13 @@ const styles = StyleSheet.create({
     printerList: {
         maxHeight: 200,
         borderWidth: 1,
-        borderColor: '#e0e0e0',
-        borderRadius: 6,
+        borderColor: '#E3DCE1',
+        borderRadius: 18,
         padding: 8,
     },
     noPrintersText: {
         fontSize: 14,
-        color: '#666',
+        color: '#6B7280',
         textAlign: 'center',
         padding: 20,
         fontStyle: 'italic',
@@ -2238,20 +2241,20 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 12,
         marginBottom: 8,
-        backgroundColor: '#f8f9fa',
-        borderRadius: 6,
+        backgroundColor: '#FAF9FB',
+        borderRadius: 18,
         borderWidth: 1,
-        borderColor: '#e0e0e0',
+        borderColor: '#E3DCE1',
     },
     printerItemName: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#333',
+        color: '#2F2F2F',
         marginBottom: 4,
     },
     printerItemAddress: {
         fontSize: 13,
-        color: '#666',
+        color: '#6B7280',
     },
     connectText: {
         fontSize: 14,
@@ -2261,7 +2264,7 @@ const styles = StyleSheet.create({
     instructionsSection: {
         padding: 12,
         backgroundColor: '#e7f3ff',
-        borderRadius: 6,
+        borderRadius: 18,
         borderLeftWidth: 4,
         borderLeftColor: '#2196F3',
     },
@@ -2278,13 +2281,13 @@ const styles = StyleSheet.create({
     },
     refundModalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(32, 18, 28, 0.55)',
         justifyContent: 'center',
         alignItems: 'center',
     },
     refundModalContainer: {
         backgroundColor: '#fff',
-        borderRadius: 12,
+        borderRadius: 18,
         width: '85%',
         maxWidth: 400,
         overflow: 'hidden',
@@ -2310,10 +2313,10 @@ const styles = StyleSheet.create({
     },
     refundTypeButton: {
         padding: 20,
-        backgroundColor: '#f8f9fa',
-        borderRadius: 8,
+        backgroundColor: '#FAF9FB',
+        borderRadius: 14,
         borderWidth: 2,
-        borderColor: '#dee2e6',
+        borderColor: '#E3DCE1',
     },
     refundTypeButtonText: {
         fontSize: 18,
@@ -2328,3 +2331,5 @@ const styles = StyleSheet.create({
 });
 
 export default ReprintReceiptScreen;
+
+

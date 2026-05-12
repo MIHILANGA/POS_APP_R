@@ -987,7 +987,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               <>
                 <View style={styles.pickerContainer}>
                   <View style={styles.labelContainer}>
-                    <GridIcon width={20} height={20} color="#666" />
+                    <GridIcon width={20} height={20} color="#6B7280" />
                     <Text style={styles.label}>Select Free Issue List:</Text>
                   </View>
                   <View style={styles.pickerWrapper}>
@@ -1047,7 +1047,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                                 />
                               ) : (
                                 <View style={styles.placeholderImage}>
-                                  <PackageIcon width={40} height={40} color="#ccc" />
+                                  <PackageIcon width={40} height={40} color="#D0C6CC" />
                                 </View>
                               )}
                               <Text style={styles.itemName} numberOfLines={2}>
@@ -1109,7 +1109,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                               setLotSelections(newLotSelections);
                             }}
                           >
-                            <CloseIcon width={16} height={16} color="#dc3545" />
+                            <CloseIcon width={16} height={16} color="#C0394A" />
                           </TouchableOpacity>
                         </View>
                       ))}
@@ -1220,7 +1220,7 @@ const QuantitySelectionModal = React.memo(({
           <View style={styles.lotModalHeader}>
             <Text style={styles.lotModalTitle}>Select Quantity</Text>
             <TouchableOpacity onPress={onClose} style={styles.lotCloseButton}>
-              <CloseIcon width={24} height={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
@@ -1294,7 +1294,7 @@ const LotSelectionModal = React.memo(({
           <View style={styles.lotModalHeader}>
             <Text style={styles.lotModalTitle}>Select Lot/Serial</Text>
             <TouchableOpacity onPress={onClose} style={styles.lotCloseButton}>
-              <CloseIcon width={24} height={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
@@ -1315,7 +1315,7 @@ const LotSelectionModal = React.memo(({
                 <Icon
                   name={showLotDropdown ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
                   size={24}
-                  color="#666"
+                  color="#6B7280"
                 />
               </TouchableOpacity>
 
@@ -1358,7 +1358,7 @@ const LotSelectionModal = React.memo(({
                           )}
                         </View>
                         {selectedLot?.id === lot.id && (
-                          <CheckIcon width={20} height={20} color="#C77BAD" />
+                          <CheckIcon width={20} height={20} color="#875A7B" />
                         )}
                       </TouchableOpacity>
                     ))}
@@ -1399,7 +1399,7 @@ LotSelectionModal.displayName = 'LotSelectionModal';
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
   },
   modalContent: {
     flex: 1,
@@ -1413,7 +1413,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   backButton: {
     padding: 8,
@@ -1427,12 +1427,12 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     marginLeft: 8,
-    color: '#2c3e50',
+    color: '#2F2F2F',
   },
   pickerContainer: {
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   labelContainer: {
     flexDirection: 'row',
@@ -1443,12 +1443,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     marginLeft: 8,
-    color: '#2c3e50',
+    color: '#2F2F2F',
   },
   pickerWrapper: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     backgroundColor: '#714B67',
   },
   picker: {
@@ -1483,11 +1483,11 @@ const styles = StyleSheet.create({
     marginHorizontal: '1.5%',
     marginBottom: 12,
     backgroundColor: '#fff',
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#dee2e6',
+    borderColor: '#E3DCE1',
     position: 'relative',
   },
   selectedItemCard: {
@@ -1497,14 +1497,14 @@ const styles = StyleSheet.create({
   itemImage: {
     width: 80,
     height: 80,
-    borderRadius: 4,
+    borderRadius: 16,
     marginBottom: 8,
   },
   placeholderImage: {
     width: 80,
     height: 80,
-    borderRadius: 4,
-    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
+    backgroundColor: '#FAF9FB',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
@@ -1526,7 +1526,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'rgba(135, 90, 123, 0.3)',
-    borderRadius: 8,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1534,19 +1534,19 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: 'rgba(135, 90, 123, 0.8)',
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#E3DCE1',
   },
   applyButton: {
     padding: 12,
-    borderRadius: 4,
+    borderRadius: 16,
     backgroundColor: '#875A7B',
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    elevation: 2,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 2,
   },
   applyButtonText: {
@@ -1556,7 +1556,7 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
     elevation: 0,
     shadowOpacity: 0,
   },
@@ -1566,13 +1566,13 @@ const styles = StyleSheet.create({
   },
   lotModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   lotModalContent: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 20,
     width: '90%',
     maxHeight: '70%',
@@ -1586,14 +1586,14 @@ const styles = StyleSheet.create({
   lotModalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   lotCloseButton: {
     padding: 4,
   },
   productNameInLotModal: {
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -1604,13 +1604,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     marginBottom: 8,
-    color: '#333',
+    color: '#2F2F2F',
   },
   dropdownButton: {
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     padding: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1619,14 +1619,14 @@ const styles = StyleSheet.create({
   },
   dropdownButtonText: {
     fontSize: 16,
-    color: '#333',
+    color: '#2F2F2F',
     flex: 1,
   },
   dropdownContent: {
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 5,
+    borderColor: '#E3DCE1',
+    borderRadius: 16,
     maxHeight: 200,
   },
   dropdownItem: {
@@ -1635,11 +1635,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   selectedDropdownItem: {
     backgroundColor: '#f8f4ff',
-    borderColor: '#C77BAD',
+    borderColor: '#875A7B',
   },
   lotItemContent: {
     flex: 1,
@@ -1647,24 +1647,24 @@ const styles = StyleSheet.create({
   lotName: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
   },
   lotQuantity: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
     marginBottom: 1,
   },
   lotExpiry: {
     fontSize: 11,
-    color: '#999',
+    color: '#9CA3AF',
   },
   selectedLotText: {
-    color: '#C77BAD',
+    color: '#875A7B',
   },
   noLotsText: {
     textAlign: 'center',
-    color: '#666',
+    color: '#6B7280',
     fontStyle: 'italic',
     marginVertical: 20,
   },
@@ -1677,7 +1677,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#6c757d',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginRight: 8,
   },
   lotCancelButtonText: {
@@ -1688,9 +1688,9 @@ const styles = StyleSheet.create({
   },
   lotConfirmButton: {
     flex: 1,
-    backgroundColor: '#C77BAD',
+    backgroundColor: '#875A7B',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 14,
     marginLeft: 8,
   },
   lotConfirmButtonText: {
@@ -1701,7 +1701,7 @@ const styles = StyleSheet.create({
   },
   lotRequiredText: {
     fontSize: 11,
-    color: '#C77BAD',
+    color: '#875A7B',
     fontStyle: 'italic',
     marginTop: 2,
   },
@@ -1713,8 +1713,8 @@ const styles = StyleSheet.create({
   },
   quantityInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
+    borderColor: '#E3DCE1',
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
     backgroundColor: '#fff',
@@ -1725,15 +1725,15 @@ const styles = StyleSheet.create({
     marginTop: 32,
   },
   noItemsText: {
-    color: '#666',
+    color: '#6B7280',
     fontSize: 16,
     textAlign: 'center',
     paddingHorizontal: 20,
   },
   selectedItemsSection: {
     marginTop: 20,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 14,
     padding: 12,
     marginHorizontal: 8,
   },
@@ -1754,10 +1754,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#fff',
     padding: 10,
-    borderRadius: 6,
+    borderRadius: 18,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: '#E3DCE1',
   },
   selectedItemInfo: {
     flex: 1,
@@ -1765,17 +1765,17 @@ const styles = StyleSheet.create({
   selectedItemName: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#333',
+    color: '#2F2F2F',
     marginBottom: 2,
   },
   selectedItemDetails: {
     fontSize: 12,
-    color: '#666',
+    color: '#6B7280',
   },
   removeSelectedButton: {
     padding: 4,
-    borderRadius: 4,
-    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
+    backgroundColor: '#FAF9FB',
   },
 
 });
@@ -1783,3 +1783,6 @@ const styles = StyleSheet.create({
 export default React.memo(FreeIssueModal);
 
 React.memo(FreeIssueModal).displayName = 'FreeIssueModal';
+
+
+

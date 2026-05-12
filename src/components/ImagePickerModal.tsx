@@ -138,7 +138,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
           <View style={styles.header}>
             <Text style={styles.title}>Take Payment Photo</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <CloseIcon width={24} height={24} color="#666" />
+              <CloseIcon width={24} height={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
@@ -168,13 +168,13 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   container: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     margin: 20,
     maxWidth: 350,
     width: '90%',
@@ -185,12 +185,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#E3DCE1',
   },
   title: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2F2F2F',
   },
   closeButton: {
     padding: 4,
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   processingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#6B7280',
   },
   optionsContainer: {
     padding: 30,
@@ -212,11 +212,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 30,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 2,
     borderColor: '#875A7B',
     borderStyle: 'dashed',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#FAF9FB',
     minWidth: 200,
   },
   cameraButtonText: {
@@ -227,9 +227,11 @@ const styles = StyleSheet.create({
   },
   cameraButtonSubtext: {
     fontSize: 14,
-    color: '#666',
+    color: '#6B7280',
     marginTop: 4,
   },
 });
 
 export default ImagePickerModal;
+
+

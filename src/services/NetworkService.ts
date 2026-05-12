@@ -1,4 +1,3 @@
-import NetInfo from '@react-native-community/netinfo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {StorageService} from './StorageService';
 import {POSOrder, SessionInfo} from '../@types/pos';
@@ -8,6 +7,7 @@ import {
   createSyncPayload,
   makeApiRequest,
 } from '../utils/apiUtils';
+import ConnectivityService from './ConnectivityService';
 
 export class NetworkService {
   private static instance: NetworkService;
@@ -28,8 +28,8 @@ export class NetworkService {
   }
 
   async isConnected(): Promise<boolean> {
-    const netInfo = await NetInfo.fetch();
-    return netInfo.isConnected || false;
+    await ConnectivityService.ensureInitialized();
+    return ConnectivityService.isOnline();
   }
 
   private async getSessionInfo(): Promise<SessionInfo> {
@@ -118,12 +118,10 @@ export class NetworkService {
   }
 
   private async initNetworkListener(): Promise<void> {
-    NetInfo.addEventListener(state => {
-      const isConnected = state.isConnected ?? false;
-      
-      if (isConnected) {
+    ConnectivityService.subscribe(snapshot => {
+      if (snapshot.isAvailable) {
         console.log('📶 Network connected');
-        
+
         if (this.isManualOfflineMode) {
           console.log('🔧 Manual offline mode active - skipping auto-sync');
         } else {
@@ -144,7 +142,7 @@ export class NetworkService {
       this.isManualOfflineMode = enabled;
       await AsyncStorage.setItem('manual_offline_mode', enabled.toString());
       console.log(`🔧 Manual offline mode ${enabled ? 'ENABLED' : 'DISABLED'}`);
-      
+
       if (enabled) {
         console.log('📵 Auto-sync DISABLED until you switch back to Auto mode');
       } else {

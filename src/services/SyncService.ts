@@ -7,13 +7,74 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Q} from '@nozbe/watermelondb';
 import {OrderWithDetails} from '../database/repo/OrderRepository';
 import NetInfo from '@react-native-community/netinfo';
+import { retryRequest } from '../utils/requestRetry';
 
 export class OdooSyncService {
   private static isSyncing = false;
   private static readonly SYNC_LOCK_KEY = 'odoo_sync_in_progress';
   private static readonly SYNC_LOCK_TIMEOUT = 30 * 60 * 1000;
+  private static readonly CUSTOMER_QUEUE_INDEX_KEY = 'pendingCustomerQueueIndex';
+  private static readonly CUSTOMER_QUEUE_PREFIX = 'pendingCustomer:';
   private static inFlightSyncRequests = new Map<string, { timestamp: number; abortController: AbortController }>();
   private static readonly IN_FLIGHT_REQUEST_TIMEOUT = 120000;
+
+  private static async getServerInfo(): Promise<{ serverAddress: string; session_id: string }> {
+    const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+    const session_id = await AsyncStorage.getItem('session_id');
+
+    if (!serverAddress || !session_id) {
+      throw new Error('Missing server address or session ID');
+    }
+
+    return { serverAddress, session_id };
+  }
+
+  private static getCustomerQueueItemKey(customer: { client_id?: string; tempId?: string; id?: number }): string {
+    const queueId = customer.client_id || customer.tempId || `${customer.id ?? 'unknown'}`;
+    return `${this.CUSTOMER_QUEUE_PREFIX}${queueId}`;
+  }
+
+  private static async loadPendingCustomerQueueItems(): Promise<any[]> {
+    try {
+      const indexRaw = await AsyncStorage.getItem(this.CUSTOMER_QUEUE_INDEX_KEY);
+      if (indexRaw) {
+        const queueKeys: string[] = JSON.parse(indexRaw);
+        if (queueKeys.length > 0) {
+          const queueEntries = await AsyncStorage.multiGet(queueKeys);
+          const customers = queueEntries
+            .map(([, value]) => (value ? JSON.parse(value) : null))
+            .filter(Boolean);
+
+          if (customers.length > 0) {
+            return customers;
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('⚠️ OdooSyncService - Failed to load durable customer queue, falling back to legacy pendingCustomers:', error);
+    }
+
+    try {
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      return pendingCustomersJson ? JSON.parse(pendingCustomersJson) : [];
+    } catch (error) {
+      console.error('❌ OdooSyncService - Error loading legacy pending customers:', error);
+      return [];
+    }
+  }
+
+  private static async removePendingCustomerQueueItem(customer: { client_id?: string; tempId?: string; id?: number }): Promise<void> {
+    const queueKey = this.getCustomerQueueItemKey(customer);
+    try {
+      const indexRaw = await AsyncStorage.getItem(this.CUSTOMER_QUEUE_INDEX_KEY);
+      const index: string[] = indexRaw ? JSON.parse(indexRaw) : [];
+      await AsyncStorage.removeItem(queueKey);
+      const nextIndex = index.filter(key => key !== queueKey);
+      await AsyncStorage.setItem(this.CUSTOMER_QUEUE_INDEX_KEY, JSON.stringify(nextIndex));
+    } catch (error) {
+      console.warn('⚠️ OdooSyncService - Failed to remove customer queue item:', error);
+    }
+  }
   private static async checkNetworkStability(): Promise<boolean> {
     const CHECK_COUNT = 3;
     const CHECK_INTERVAL = 500;
@@ -397,7 +458,7 @@ export class OdooSyncService {
               results.success++;
             } else if (!orderResult.skipped) {
               results.failed++;
-              results.errors.push(orderResult.error);
+              results.errors.push(orderResult.error || 'Unknown error');
             }
           } else {
             results.failed++;
@@ -465,15 +526,14 @@ export class OdooSyncService {
       await AsyncStorage.setItem('customer_sync_in_progress', 'true');
       console.log('🔒 CustomerService-style lock acquired - preventing concurrent customer creation');
       
-      console.log('� Loading pending customers from AsyncStorage...');
-      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      console.log('🔄 Loading pending customers from durable queue...');
+      const pendingCustomers = await OdooSyncService.loadPendingCustomerQueueItems();
       
-      if (!pendingCustomersJson) {
+      if (pendingCustomers.length === 0) {
         console.log('✅ No pending customers found');
         return result;
       }
 
-      const pendingCustomers = JSON.parse(pendingCustomersJson);
       console.log(`📊 Found ${pendingCustomers.length} total pending customers`);
       const processedInThisSession = new Set<string>();
       for (let i = 0; i < pendingCustomers.length; i++) {
@@ -530,6 +590,7 @@ export class OdooSyncService {
             };
             
             await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            await OdooSyncService.removePendingCustomerQueueItem(customer);
             
             result.synced++;
             console.log(`✅ Customer ${customer.name} LINKED successfully - no duplicate created`);
@@ -550,6 +611,11 @@ export class OdooSyncService {
             street: customer.street?.trim() || false,
             street2: customer.street2?.trim() || false, 
             city: customer.city?.trim() || false,
+            address_code: customer.address_code || false,
+            street_custom: customer.street_custom || false,
+            village_name: customer.village_name || false,
+            city_custom: customer.city_custom || false,
+            google_location: customer.google_location || false,
             phone: customer.phone?.trim() || false,
             email: customer.email?.trim() || false,
             customer_rank: customer.customer_rank || 1,
@@ -557,6 +623,25 @@ export class OdooSyncService {
             allowed_assortment_id: customer.allowed_assortment_id || false,
             property_product_pricelist: customer.property_product_pricelist || false,
           };
+
+          // If photo was stored separately (to avoid large AsyncStorage entries), restore it now
+          try {
+            if ((customer as any).shop_front_photo_ref) {
+              const photoRefKey = (customer as any).shop_front_photo_ref as string;
+              const storedPhoto = await AsyncStorage.getItem(photoRefKey);
+              if (storedPhoto) {
+                (customerData as any).shop_front_photo = storedPhoto;
+                console.log(`📥 SyncService - Restored shop photo from ${photoRefKey} for customer ${customer.name}`);
+              } else {
+                console.log(`ℹ️ SyncService - No stored photo found at ${photoRefKey} for customer ${customer.name}`);
+              }
+            } else if ((customer as any).shop_front_photo) {
+              // photo inline already present
+              (customerData as any).shop_front_photo = (customer as any).shop_front_photo;
+            }
+          } catch (photoErr) {
+            console.warn('⚠️ SyncService - Error restoring shop photo for customer', customer.name, photoErr);
+          }
 
           Object.keys(customerData).forEach(key => {
             if ((customerData as any)[key] === undefined || (customerData as any)[key] === null || (customerData as any)[key] === '') {
@@ -582,15 +667,22 @@ export class OdooSyncService {
             id: new Date().getTime(),
           };
 
-          const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Cookie': `session_id=${sessionId}`,
+          const response = await retryRequest(
+            () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': `session_id=${sessionId}`,
+              },
+              body: JSON.stringify(payload),
+              credentials: 'include',
+            }),
+            {
+              maxAttempts: 3,
+              baseDelayMs: 500,
+              timeoutMs: 20000,
             },
-            body: JSON.stringify(payload),
-            credentials: 'include',
-          });
+          );
 
           const data = await response.json();
 
@@ -621,6 +713,7 @@ export class OdooSyncService {
                 };
                 
                 await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+                await OdooSyncService.removePendingCustomerQueueItem(customer);
                 result.synced++;
                 continue;
               }
@@ -641,6 +734,7 @@ export class OdooSyncService {
             };
 
             await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+            await OdooSyncService.removePendingCustomerQueueItem(customer);
             
             result.synced++;
           } else {
@@ -990,15 +1084,14 @@ export class OdooSyncService {
     try {
       console.log(`🔄 Syncing offline customer with temp ID: ${tempCustomerId}`);
 
-      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
-      console.log('📱 Raw pending customers JSON:', pendingCustomersJson);
+      const pendingCustomers = await OdooSyncService.loadPendingCustomerQueueItems();
+      console.log('📱 Loaded pending customers from durable queue:', pendingCustomers.length);
       
-      if (!pendingCustomersJson) {
+      if (pendingCustomers.length === 0) {
         console.log('❌ No pending customers found in storage');
         return null;
       }
-      
-      const pendingCustomers = JSON.parse(pendingCustomersJson);
+
       console.log('📱 Parsed pending customers:', pendingCustomers);
       console.log('📱 Looking for customer with temp ID:', tempCustomerId);
 
@@ -1044,6 +1137,16 @@ export class OdooSyncService {
         street2: customer.street2 || false,
         city: customer.city || false,
       };
+
+      // Hydrate photo from stored reference when inline photo is not present.
+      if (!customerData.image_1920 && (customer as any).shop_front_photo_ref) {
+        const photoRefKey = (customer as any).shop_front_photo_ref as string;
+        const storedPhoto = await AsyncStorage.getItem(photoRefKey);
+        if (storedPhoto) {
+          customerData.image_1920 = storedPhoto;
+          console.log(`📥 SyncService - Restored image_1920 from ${photoRefKey} for ${customer.name}`);
+        }
+      }
       
       console.log('🔄 Creating customer in Odoo with route_id:', customerData.route_id);
       

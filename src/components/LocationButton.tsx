@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { TouchableOpacity, Text, View, StyleSheet, ActivityIndicator } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import { TouchableOpacity, Text, View, StyleSheet } from 'react-native';
 import { universalLocationService } from '../services/UniversalLocationService';
 
 interface LocationButtonProps {
   onLocationCaptured: (googleMapsUrl: string, latitude: number, longitude: number) => void;
   onLocationStart?: () => void;
-  onLocationError?: () => void;
+  onLocationEnd?: () => void;
   disabled?: boolean;
   style?: any;
 }
@@ -14,7 +13,7 @@ interface LocationButtonProps {
 export const LocationButton: React.FC<LocationButtonProps> = ({
   onLocationCaptured,
   onLocationStart,
-  onLocationError,
+  onLocationEnd,
   disabled = false,
   style,
 }) => {
@@ -34,7 +33,7 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
     console.log('📍 LocationButton: Starting enhanced location capture...');
 
     try {
-      const result = await universalLocationService.getCurrentLocationWithUI();
+      const result = await universalLocationService.getCurrentLocation();
       
       if (result.success && result.coords && result.googleMapsUrl) {
         onLocationCaptured(
@@ -43,18 +42,13 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
           result.coords.longitude
         );
         console.log('📍 LocationButton: Location captured and passed to parent');
-      } else {
-        console.error('📍 LocationButton: Location capture failed:', result.error);
-        if (onLocationError) {
-          onLocationError();
-        }
       }
     } catch (error) {
-      console.error('📍 LocationButton: Unexpected error:', error);
-      if (onLocationError) {
-        onLocationError();
-      }
+      console.warn('📍 LocationButton: Location capture stopped or failed silently:', error);
     } finally {
+      if (onLocationEnd) {
+        onLocationEnd();
+      }
       setIsGettingLocation(false);
     }
   };
@@ -79,11 +73,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#875A7B',
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     marginVertical: 8,
   },
   disabledButton: {
-    backgroundColor: '#ccc',
+    backgroundColor: '#D0C6CC',
   },
   buttonContent: {
     flexDirection: 'row',
@@ -99,3 +93,4 @@ const styles = StyleSheet.create({
 });
 
 export default LocationButton;
+

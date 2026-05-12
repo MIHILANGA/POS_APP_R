@@ -78,11 +78,11 @@ android {
 
     namespace "com.newapp"
     defaultConfig {
-        applicationId "com.newapp.malindu"
+        applicationId "com.newapp.richi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 7
-        versionName "5.3"
+        versionName "5.5"
     }
     signingConfigs {
         debug {
