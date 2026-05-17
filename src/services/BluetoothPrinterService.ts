@@ -48,6 +48,11 @@ class BluetoothPrinterService {
             PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
           ]);
 
+          if (!granted) {
+            console.error('❌ PermissionsAndroid.requestMultiple returned null');
+            return false;
+          }
+
           const scanResult = granted['android.permission.BLUETOOTH_SCAN'] === PermissionsAndroid.RESULTS.GRANTED;
           const connectResult = granted['android.permission.BLUETOOTH_CONNECT'] === PermissionsAndroid.RESULTS.GRANTED;
 
@@ -393,7 +398,7 @@ class BluetoothPrinterService {
       if (receiptData.companyWebsite) {
         await BluetoothEscposPrinter.printText(`${receiptData.companyWebsite}\n`, {});
       }
-
+      await BluetoothEscposPrinter.printText('----------------------------------------------\n', {});
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
       await BluetoothEscposPrinter.printColumn(
         [22, 26],
@@ -427,7 +432,7 @@ class BluetoothPrinterService {
 
       await BluetoothEscposPrinter.printText(`${receiptData.orderDate}\n`, {});
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
-
+      await BluetoothEscposPrinter.printText('----------------------------------------------\n', {});
       // Separate items into categories
       const normalItems = receiptData.items.filter(item => !item.isFreeItem && item.quantity > 0);
       const freeItems = receiptData.items.filter(item => item.isFreeItem && item.quantity > 0);

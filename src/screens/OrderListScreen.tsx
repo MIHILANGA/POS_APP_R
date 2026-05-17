@@ -165,7 +165,15 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     _isUnsynced: true,
                     _needsSync: order.needsSync,
                     _watermelonId: order.id,
-                } as POSOrder & { _isUnsynced?: boolean; _needsSync?: boolean; _watermelonId?: string };
+                    _localOdooId: order.odooId || 0,
+                    _canSync: order.needsSync && (!order.odooId || order.odooId === 0),
+                } as POSOrder & {
+                    _isUnsynced?: boolean;
+                    _needsSync?: boolean;
+                    _watermelonId?: string;
+                    _localOdooId?: number;
+                    _canSync?: boolean;
+                };
                 });
             });
 
@@ -372,6 +380,17 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 );
                 return;
             }
+
+            const localOrder = await database.get<Order>('orders').find(orderIdToSync);
+            if (localOrder.isSynced && localOrder.odooId && localOrder.odooId > 0) {
+                Alert.alert(
+                    'Already Synced',
+                    `Order ${localOrder.posReference} is already synced to the server.`,
+                    [{ text: 'OK' }]
+                );
+                await loadOrders();
+                return;
+            }
             
             const result = await OdooSyncService.syncSingleOrder(orderIdToSync);
             
@@ -410,7 +429,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
     const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {
         const isUnsynced = (item as any)._isUnsynced;
-        const needsSync = (item as any)._needsSync;
+        const canSync = (item as any)._canSync ?? isUnsynced;
         
         return (
             <TouchableOpacity
@@ -474,7 +493,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
 
                 <View style={styles.orderFooter}>
-                    {isUnsynced ? (
+                    {canSync ? (
                         <TouchableOpacity
                             style={styles.syncButton}
                             onPress={(e) => {

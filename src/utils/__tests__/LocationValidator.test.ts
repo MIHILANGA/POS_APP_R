@@ -12,13 +12,21 @@ jest.mock('../../services/UniversalLocationService', () => ({
   __esModule: true,
   universalLocationService: {
     getCurrentLocation: (...args: any[]) => mockGetCurrentLocation(...args),
+    getCurrentLocationForValidation: (...args: any[]) => mockGetCurrentLocation(...args),
+    getCurrentLocationForRegistration: (...args: any[]) => mockGetCurrentLocation(...args),
   },
   default: {
     getCurrentLocation: (...args: any[]) => mockGetCurrentLocation(...args),
+    getCurrentLocationForValidation: (...args: any[]) => mockGetCurrentLocation(...args),
+    getCurrentLocationForRegistration: (...args: any[]) => mockGetCurrentLocation(...args),
   },
 }));
 
-import { parseGoogleMapsUrl, validateCustomerLocation } from '../LocationValidator';
+import {
+  parseGoogleMapsUrl,
+  parseStoredAccuracy,
+  validateCustomerLocation,
+} from '../LocationValidator';
 
 describe('LocationValidator - parseGoogleMapsUrl', () => {
   const expectedCoords = {
@@ -182,6 +190,18 @@ describe('LocationValidator - parseGoogleMapsUrl', () => {
   });
 });
 
+describe('LocationValidator - parseStoredAccuracy', () => {
+  it('should parse acc= from google maps URL', () => {
+    expect(
+      parseStoredAccuracy('https://www.google.com/maps?q=7.49,80.35&acc=25'),
+    ).toBe(25);
+  });
+
+  it('should return undefined when acc is missing', () => {
+    expect(parseStoredAccuracy('https://www.google.com/maps?q=7.49,80.35')).toBeUndefined();
+  });
+});
+
 describe('LocationValidator - validateCustomerLocation', () => {
   beforeEach(() => {
     mockNetInfoFetch.mockResolvedValue({ isConnected: true });
@@ -205,6 +225,25 @@ describe('LocationValidator - validateCustomerLocation', () => {
 
     expect(result.isValid).toBe(true);
     expect(result.distance).toBeLessThan(100);
+  });
+
+  it('should use stored accuracy to widen validation radius', async () => {
+    mockGetCurrentLocation.mockResolvedValue({
+      success: true,
+      coords: {
+        latitude: 7.4931,
+        longitude: 80.3547,
+        accuracy: 40,
+      },
+    });
+
+    const result = await validateCustomerLocation(
+      'https://www.google.com/maps?q=7.493073,80.3546607&acc=80',
+      50,
+    );
+
+    expect(result.isValid).toBe(true);
+    expect(result.distance).toBeLessThan(90);
   });
 
   it('should return a location error when GPS capture fails', async () => {

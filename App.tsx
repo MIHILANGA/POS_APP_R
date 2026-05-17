@@ -25,6 +25,7 @@ import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
 import { OdooSyncService } from './src/services/SyncService';
 import { OfflineManager } from './src/services/OfflineManager';
 import { AppThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
+import NetworkGuard from './src/components/NetworkGuard';
 
 export type RootStackParamList = {
   Login: undefined;

@@ -15,6 +15,7 @@ import { Picker } from '@react-native-picker/picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import database from '../database';
+import { Q } from '@nozbe/watermelondb';
 import FreeIssueService from '../services/FreeIssueService';
 import {
   ArrowLeftIcon,
@@ -45,6 +46,7 @@ interface FreeIssueItem {
   }>;
   ruleId?: number;
   ruleDescription?: string;
+  qty_available?: number;
 }
 
 interface FreeIssueRuleGroup {
@@ -407,6 +409,20 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           for (const productId of line.qualify_product_ids) {
             const product = productMap.get(Number(productId));
             if (product) {
+              // 🔍 Fetch actual physical stock from products table
+              let physicalQty = 0;
+              try {
+                const productsRepo = database.collections.get('products');
+                const localProducts = await productsRepo
+                  .query(Q.where('odoo_id', Number(productId)))
+                  .fetch();
+                if (localProducts.length > 0) {
+                  physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
+                }
+              } catch (stockError) {
+                console.warn(`⚠️ Error fetching stock for product ${productId}:`, stockError);
+              }
+
               freeProducts.push({
                 id: product.id,
                 name: product.name,
@@ -415,6 +431,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                 categ_id: product.categ_id,
                 tracking: product.tracking,
                 has_lot: product.tracking === 'lot' || product.tracking === 'serial',
+                qty_available: physicalQty,
               });
             }
           }
@@ -593,6 +610,20 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             for (const productId of line.qualify_product_ids) {
               const product = productMap.get(Number(productId));
               if (product) {
+                // 🔍 Fetch actual physical stock from products table
+                let physicalQty = 0;
+                try {
+                  const productsRepo = database.collections.get('products');
+                  const localProducts = await productsRepo
+                    .query(Q.where('odoo_id', Number(productId)))
+                    .fetch();
+                  if (localProducts.length > 0) {
+                    physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
+                  }
+                } catch (stockError) {
+                  console.warn(`⚠️ Error fetching stock for product ${productId}:`, stockError);
+                }
+
                 freeProducts.push({
                   id: product.id,
                   name: product.name,
@@ -600,6 +631,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                   quantity: line.totalFreeQty,
                   categ_id: product.categ_id,
                   tracking: product.tracking,
+                  qty_available: physicalQty,
                 });
               }
             }
@@ -923,6 +955,24 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     const { item, groupId } = selectedProductForQuantity;
+
+    // 🔍 Physical stock validation
+    const lotInfo = lotSelections[item.id];
+    if (lotInfo) {
+      if (quantity > lotInfo.lot_qty_available) {
+        Alert.alert(
+          'Insufficient Stock',
+          `Cannot select ${quantity} units. Only ${lotInfo.lot_qty_available} units are available in lot "${lotInfo.lot_name}".`
+        );
+        return;
+      }
+    } else if (item.qty_available !== undefined && quantity > item.qty_available) {
+      Alert.alert(
+        'Insufficient Stock',
+        `Cannot select ${quantity} units. Only ${item.qty_available} units are available in stock.`
+      );
+      return;
+    }
     
     const newSelectedItems = { ...selectedItems };
     if (!newSelectedItems[groupId]) {
@@ -942,7 +992,6 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     }
 
     setSelectedItems(newSelectedItems);
-    const lotInfo = lotSelections[item.id];
     console.log('✅ Confirmed quantity selection:', {
       product: item.name,
       quantity: quantity,
@@ -1179,19 +1228,24 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         onConfirm={handleLotConfirm}
       />
 
-      <QuantitySelectionModal
-        visible={showQuantityModal}
-        onClose={() => {
-          setShowQuantityModal(false);
-          setSelectedProductForQuantity(null);
-          setQuantityInput('1');
-        }}
-        product={selectedProductForQuantity?.item || null}
-        maxQuantity={selectedProductForQuantity?.maxQuantity || 1}
-        currentQuantity={quantityInput}
-        onQuantityChange={setQuantityInput}
-        onConfirm={handleQuantityConfirm}
-      />
+        <QuantitySelectionModal
+          visible={showQuantityModal}
+          onClose={() => {
+            setShowQuantityModal(false);
+            setSelectedProductForQuantity(null);
+            setQuantityInput('1');
+          }}
+          product={selectedProductForQuantity?.item ?? null}
+          maxQuantity={selectedProductForQuantity?.maxQuantity ?? 0}
+          availableStock={
+            selectedProductForQuantity?.item 
+              ? (lotSelections[selectedProductForQuantity.item.id]?.lot_qty_available ?? selectedProductForQuantity.item.qty_available)
+              : undefined
+          }
+          currentQuantity={quantityInput}
+          onQuantityChange={setQuantityInput}
+          onConfirm={handleQuantityConfirm}
+        />
     </>
   );
 };
@@ -1201,6 +1255,7 @@ const QuantitySelectionModal = React.memo(({
   onClose,
   product,
   maxQuantity,
+  availableStock,
   currentQuantity,
   onQuantityChange,
   onConfirm,
@@ -1209,6 +1264,7 @@ const QuantitySelectionModal = React.memo(({
   onClose: () => void;
   product: FreeIssueItem | null;
   maxQuantity: number;
+  availableStock?: number | null;
   currentQuantity: string;
   onQuantityChange: (quantity: string) => void;
   onConfirm: () => void;
@@ -1229,9 +1285,16 @@ const QuantitySelectionModal = React.memo(({
           </Text>
 
           <View style={styles.lotSelectionContainer}>
-            <Text style={styles.lotSerialLabel}>
-              Quantity (Max: {maxQuantity}):
-            </Text>
+            <View style={styles.quantityInfoRow}>
+              <Text style={styles.lotSerialLabel}>
+                Qty (Promo Max: {maxQuantity}):
+              </Text>
+              {availableStock !== undefined && availableStock !== null && (
+                <Text style={styles.stockLabel}>
+                  Available: {availableStock}
+                </Text>
+              )}
+            </View>
             <TextInput
               style={styles.quantityInput}
               value={currentQuantity}
@@ -1731,11 +1794,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   selectedItemsSection: {
-    marginTop: 20,
-    backgroundColor: '#FAF9FB',
-    borderRadius: 14,
-    padding: 12,
-    marginHorizontal: 8,
+    padding: 10,
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderTopColor: '#E3DCE1',
+    maxHeight: 250,
+  },
+  quantityInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
+  stockLabel: {
+    fontSize: 12,
+    color: '#10B981',
+    fontWeight: 'bold',
   },
   selectedItemsHeader: {
     flexDirection: 'row',

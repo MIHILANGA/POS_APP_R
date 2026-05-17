@@ -237,6 +237,7 @@ class PricelistService {
                 'pricelist_id',
                 'display_applied_on',
                 'product_tmpl_id',
+                'product_id',
                 'min_quantity',
                 'compute_price',
                 'fixed_price',
@@ -451,16 +452,37 @@ class PricelistService {
     basePrice: number,
   ): Promise<number> {
     try {
+      console.log(`📊 calculateProductPrice called for product: ${productId}, pricelistId: ${pricelistId}, qty: ${quantity}, basePrice: ${basePrice}`);
       const productItems = await getPricelistItemsForProduct(productId);
+      console.log(`📊 Found ${productItems.length} total rules in DB for product ${productId}:`, productItems.map(item => ({
+        id: item.odooId,
+        pricelistId: item.pricelistId,
+        computePrice: item.computePrice,
+        fixedPrice: item.fixedPrice,
+        minQuantity: item.minQuantity
+      })));
+
       const relevantItems = productItems.filter(
         item => item.pricelistId === pricelistId,
       );
+      console.log(`📊 Found ${relevantItems.length} relevant rules matching pricelistId ${pricelistId}:`, relevantItems.map(item => ({
+        id: item.odooId,
+        computePrice: item.computePrice,
+        fixedPrice: item.fixedPrice,
+        minQuantity: item.minQuantity
+      })));
 
       if (relevantItems.length === 0) {
+        console.log(`📊 No matching rules found for pricelistId ${pricelistId}. Returning basePrice: ${basePrice}`);
         return basePrice; 
       }
+
+      // Sort relevant items by minQuantity descending, so higher minimum quantity rules (bulk discount) apply first!
+      relevantItems.sort((a, b) => (b.minQuantity || 0) - (a.minQuantity || 0));
+
       for (const item of relevantItems) {
         if (item.minQuantity && quantity < item.minQuantity) {
+          console.log(`📊 Skipping rule ${item.odooId} because quantity ${quantity} is less than minQuantity ${item.minQuantity}`);
           continue;
         }
         let calculatedPrice = basePrice;
@@ -475,9 +497,11 @@ class PricelistService {
             break;
         }
 
+        console.log(`📊 Rule matched! Rule ID: ${item.odooId}, price calculated: ${calculatedPrice}`);
         return Math.max(0, calculatedPrice);
       }
 
+      console.log(`📊 No matching quantity threshold met. Returning basePrice: ${basePrice}`);
       return basePrice;
     } catch (error) {
       console.error('Error calculating product price:', error);

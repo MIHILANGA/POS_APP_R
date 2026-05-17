@@ -481,6 +481,7 @@ export class PosOrderService {
           orderRecord.isSynced = true;
           orderRecord.needsSync = false;
           orderRecord.odooId = odooId;
+          orderRecord.syncConfirmed = true;
           orderRecord.updatedAt = new Date();
         });
       });

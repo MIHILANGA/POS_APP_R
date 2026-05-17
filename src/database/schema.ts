@@ -1,7 +1,7 @@
 import {appSchema, tableSchema} from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 36,
+  version: 37,
   tables: [
     tableSchema({
       name: 'journals',
@@ -129,8 +129,8 @@ export default appSchema({
         {name: 'discount_percentage', type: 'number', isOptional: true},
         {name: 'discount_amount', type: 'number', isOptional: true},
         {name: 'subtotal_before_discount', type: 'number', isOptional: true},
-        {name: 'subtotal_before_discount', type: 'number', isOptional: true},
         {name: 'refunded_order_id', type: 'number', isOptional: true, isIndexed: true},
+        {name: 'sync_confirmed', type: 'boolean', isOptional: true},
       ],
     }),
     tableSchema({

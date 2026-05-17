@@ -37,6 +37,7 @@ import {
   PrintIcon,
 } from '../components/common/SvgIcons';
 import CustomerNotVisitModal from '../components/CustomerNotVisitModal';
+import CustomerListModal from '../components/CustomerListModal';
 import database from '../database';
 import Product from '../database/models/Product';
 import Order from '../database/models/Order';
@@ -98,6 +99,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [showCustomerListModalForUpdate, setShowCustomerListModalForUpdate] = useState(false);
   const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0);
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -676,33 +678,8 @@ const ProductScreen = ({ route, navigation }: any) => {
     setRefreshing(true);
     try {
       console.log('� Starting comprehensive sync (same as refresh)...');
-      setAutoSyncToast('Step 1/7: Syncing offline customers...');
+      setAutoSyncToast('Step 1/7: Syncing customers and orders...');
 
-      let customersSynced = 0;
-      try {
-        console.log('� PHASE 1: Syncing unsynced customers...');
-        const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
-        if (pendingCustomers) {
-          const customersToSync = JSON.parse(pendingCustomers);
-          console.log(`Found ${customersToSync.length} offline customers to sync`);
-          
-          for (const customer of customersToSync) {
-            try {
-              const syncedCustomer = await CustomerService.createCustomer(customer);
-              if (syncedCustomer) {
-                customersSynced++;
-                console.log(`✅ Synced customer: ${customer.name}`);
-              }
-            } catch (error) {
-              console.error(`❌ Error syncing customer ${customer.name}:`, error);
-            }
-          }
-        }
-        console.log(`✅ Customer sync completed: ${customersSynced} customers synced`);
-      } catch (error) {
-        console.error('❌ Error in customer sync phase:', error);
-      }
-      setAutoSyncToast('Step 2/7: Syncing offline orders...');
       let ordersSynced = 0;
       
       try {
@@ -714,7 +691,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         setAutoSyncToast('Step 2/7: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
         
-        if (syncStatus.orders.unsyncedOrders > 0) {
+        if (syncStatus.orders.unsyncedOrders > 0 || syncStatus.customers.pendingCustomers > 0) {
           console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
 
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -993,35 +970,8 @@ const ProductScreen = ({ route, navigation }: any) => {
       if (isConnected) {
         console.log('🌐 Online - Starting smart sync (only changed data)...');
         
-        // PHASE 1: Sync offline customers (critical)
-        setAutoSyncToast('Step 1/5: Syncing offline customers...');
-        let customersSynced = 0;
-        try {
-          console.log('👥 PHASE 1: Syncing unsynced customers...');
-          const pendingCustomers = await AsyncStorage.getItem('pendingCustomers');
-          if (pendingCustomers) {
-            const customersToSync = JSON.parse(pendingCustomers);
-            console.log(`Found ${customersToSync.length} offline customers to sync`);
-            
-            for (const customer of customersToSync) {
-              try {
-                const syncedCustomer = await CustomerService.createCustomer(customer);
-                if (syncedCustomer) {
-                  customersSynced++;
-                  console.log(`✅ Synced customer: ${customer.name}`);
-                }
-              } catch (error) {
-                console.error(`❌ Error syncing customer ${customer.name}:`, error);
-              }
-            }
-          }
-          console.log(`✅ Customer sync completed: ${customersSynced} customers synced`);
-        } catch (error) {
-          console.error('❌ Error in customer sync phase:', error);
-        }
-
-        // PHASE 2: Sync offline orders (critical)
-        setAutoSyncToast('Step 2/5: Syncing offline orders...');
+        // Customers + orders via unified sync (customers always first)
+        setAutoSyncToast('Step 1/5: Syncing customers and orders...');
         let ordersSynced = 0;
         try {
           console.log('📋 PHASE 2: Syncing unsynced orders...');
@@ -1029,7 +979,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           
           const syncStatus = await OdooSyncService.getSyncStatus();
           
-          if (syncStatus.orders.unsyncedOrders > 0) {
+          if (syncStatus.orders.unsyncedOrders > 0 || syncStatus.customers.pendingCustomers > 0) {
             console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
             ordersSynced = orderSyncResult.success || 0;
@@ -1652,7 +1602,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('🔍 Checking for unsynced data before closing session...');
       const syncStatus = await OdooSyncService.getSyncStatus();
 
-      if (syncStatus.orders.unsyncedOrders > 0) {
+      if (syncStatus.orders.unsyncedOrders > 0 || syncStatus.customers.pendingCustomers > 0) {
         Alert.alert(
           'Unsynced Data Found',
           `Found ${syncStatus.orders.unsyncedOrders} unsynced orders. Syncing data before closing session...`,
@@ -3219,6 +3169,16 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
             </TouchableOpacity>
 
+            <TouchableOpacity
+              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+              onPress={() => {
+                setShowActionModal(false);
+                setShowCustomerListModalForUpdate(true);
+              }}
+            >
+              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Update Customer Details</Text>
+            </TouchableOpacity>
+
 
             <TouchableOpacity
               style={{
@@ -3640,6 +3600,15 @@ const ProductScreen = ({ route, navigation }: any) => {
           updatePendingCount();
         }}
         customers={customers}
+      />
+
+      <CustomerListModal
+        visible={showCustomerListModalForUpdate}
+        isUpdateMode={true}
+        onClose={() => setShowCustomerListModalForUpdate(false)}
+        onSelectCustomer={() => {
+          setShowCustomerListModalForUpdate(false);
+        }}
       />
 
       {autoSyncToast && (

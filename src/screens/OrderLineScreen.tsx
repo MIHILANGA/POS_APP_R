@@ -163,10 +163,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const isManualEditInProgressRef = useRef(false);
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
     try {
-      if (!selectedCustomer?.property_product_pricelist) {
+      const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
+      if (!pricelistId) {
         return basePrice;
       }
-      const cacheKey = `${productId}_${selectedCustomer.property_product_pricelist}_${quantity}_${basePrice}`;
+      const cacheKey = `${productId}_${pricelistId}_${quantity}_${basePrice}`;
       if (pricingCache.has(cacheKey)) {
         return pricingCache.get(cacheKey)!;
       }
@@ -174,7 +175,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       const pricelistService = PricelistService.getInstance();
       const customerPrice = await pricelistService.calculateProductPrice(
         productId,
-        selectedCustomer.property_product_pricelist,
+        pricelistId,
         quantity,
         basePrice
       );
@@ -193,12 +194,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const applyCustomerPricing = useCallback(async () => {
     const startTime = performance.now();
+    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
     
-    if (!selectedCustomer?.property_product_pricelist || orderItems.length === 0) {
+    if (!pricelistId || orderItems.length === 0) {
+      console.log(`👀 Pricelist Debug - Skipping applyCustomerPricing. pricelistId: ${pricelistId}, orderItems count: ${orderItems.length}`);
       return;
     }
 
     if (isManualEditInProgressRef.current) {
+      console.log(`👀 Pricelist Debug - Skipping applyCustomerPricing. Manual edit is in progress.`);
       return;
     }
 
@@ -210,14 +214,21 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                !manuallyEditedItemsRef.current.has(itemKey);
       });
 
+      console.log(`👀 Pricelist Debug - itemsNeedingPricing:`, itemsNeedingPricing.map(item => ({ id: item.id, name: item.name, hasCustomerPricing: (item as any).hasCustomerPricing })));
+
       if (itemsNeedingPricing.length === 0) {
+        console.log(`👀 Pricelist Debug - No items need customer pricing.`);
         return;
       }
       const productIds = itemsNeedingPricing.map(item => item.id);
+      console.log(`👀 Pricelist Debug - Querying products for IDs:`, productIds);
       const productsCollection = database.collections.get('products');
       const products = await productsCollection
         .query(Q.where('odoo_id', Q.oneOf(productIds)))
         .fetch();
+      
+      console.log(`👀 Pricelist Debug - Query returned ${products.length} products from local database:`, products.map((p: any) => ({ odoo_id: p._raw.odoo_id, id: p._raw.id, name: p._raw.name })));
+
       const productMap = new Map<number, any>();
       for (const product of products) {
         productMap.set((product as any)._raw.odoo_id, product);
@@ -236,16 +247,21 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           }
           const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
           if (manuallyEditedItemsRef.current.has(itemKey)) {
+            console.log(`👀 Pricelist Debug - Skipping manual edit item: ${item.name}`);
             return { ...item, hasCustomerPricing: true };
           }
           const product = productMap.get(item.id);
           if (!product) {
+            console.log(`👀 Pricelist Debug - Product ${item.id} (${item.name}) NOT found in productMap! Skipping pricelist price calculation.`);
             return { ...item, hasCustomerPricing: true };
           }
 
           const basePrice = (product as any)._raw.lst_price || item.lst_price;
+          console.log(`👀 Pricelist Debug - Calculating price for product: ${item.name}, basePrice: ${basePrice}, qty: ${item.quantity}`);
           const customerPrice = await calculateCustomerPrice(item.id, basePrice, item.quantity);
+          console.log(`👀 Pricelist Debug - Calculated customerPrice: ${customerPrice} (item original price: ${item.lst_price})`);
           if (customerPrice !== item.lst_price) {
+            console.log(`👀 Pricelist Debug - Price changed for ${item.name}! Original: ${item.lst_price}, New: ${customerPrice}`);
             return {
               ...item,
               lst_price: customerPrice,
@@ -260,6 +276,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         })
       );
 
+      console.log(`👀 Pricelist Debug - Dispatching updated items to Redux...`);
       React.startTransition(() => {
         dispatch(setCurrentItems(updatedItems));
       });
@@ -354,27 +371,70 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     return () => clearTimeout(timeoutId);
   }, [selectedCustomer?.id, hasFreeItems]); 
+  // Trigger pricing application when order items or selected customer changes
   useEffect(() => {
     const currentCustomerId = selectedCustomer?.id || null;
+    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
+    const pricelistName = selectedCustomer?.pricelistName || (selectedCustomer as any)?.pricelist_name;
 
+    console.log('👀 Pricelist Debug - Selected Customer:', {
+      id: selectedCustomer?.id,
+      name: selectedCustomer?.name,
+      propertyProductPricelist: selectedCustomer?.propertyProductPricelist,
+      property_product_pricelist: (selectedCustomer as any)?.property_product_pricelist,
+      pricelistId,
+      pricelistName
+    });
+    console.log('👀 Pricelist Debug - Order Items:', orderItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      lst_price: item.lst_price,
+      hasCustomerPricing: (item as any).hasCustomerPricing
+    })));
+
+    // If customer changed, reset pricing flags so all items are recalculated
     if (currentCustomerId !== lastCustomerIdRef.current) {
-      customerPricingAppliedRef.current = false;
+      console.log(`👀 Pricelist Debug - Customer changed from ${lastCustomerIdRef.current} to ${currentCustomerId}. Resetting pricing cache...`);
       lastCustomerIdRef.current = currentCustomerId;
       setPricingCache(new Map());
       manuallyEditedItemsRef.current.clear();
+      
+      if (orderItems.length > 0) {
+        const clearedItems = orderItems.map(item => ({
+          ...item,
+          hasCustomerPricing: false,
+        }));
+        dispatch(setCurrentItems(clearedItems));
+      }
+    }
 
-      if (selectedCustomer?.property_product_pricelist && orderItems.length > 0) {
+    if (pricelistId && orderItems.length > 0) {
+      // Find if there are any non-free, non-manually-edited items that haven't had customer pricing applied yet
+      const hasUnpricedItems = orderItems.some((item, index) => {
+        const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
+        return !item.isFreeItem && 
+               !(item as any).hasCustomerPricing && 
+               !manuallyEditedItemsRef.current.has(itemKey);
+      });
+
+      console.log('👀 Pricelist Debug - hasUnpricedItems:', hasUnpricedItems);
+
+      if (hasUnpricedItems) {
         const timeoutId = setTimeout(() => {
+          console.log('👀 Pricelist Debug - Triggering applyCustomerPricing()');
           React.startTransition(() => {
             applyCustomerPricing();
           });
-          customerPricingAppliedRef.current = true;
-        }, 300);
-        
+        }, 150);
         return () => clearTimeout(timeoutId);
       }
+    } else {
+      console.log('👀 Pricelist Debug - Skipping pricing application:', {
+        hasPricelist: !!pricelistId,
+        hasOrderItems: orderItems.length > 0
+      });
     }
-  }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist]);
+  }, [selectedCustomer?.id, selectedCustomer?.propertyProductPricelist, (selectedCustomer as any)?.property_product_pricelist, orderItems, dispatch, applyCustomerPricing]);
 
   const getItemKey = useCallback((item: OrderItem, index: number) => {
     if (item.lot_id) {
@@ -531,7 +591,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   }, [inputValue, inputMode, applyValueChange, getItemKey]);
 
   const applyCustomerPricingWhenNeeded = useCallback(async () => {
-    if (!selectedCustomer?.property_product_pricelist) return;
+    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
+    if (!pricelistId) return;
     if (isManualEditInProgressRef.current) {
       setTimeout(() => {
         if (!isManualEditInProgressRef.current) {
@@ -545,7 +606,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         applyCustomerPricing();
       }, 100);
     });
-  }, [selectedCustomer?.property_product_pricelist, applyCustomerPricing]);
+  }, [selectedCustomer?.propertyProductPricelist, (selectedCustomer as any)?.property_product_pricelist, applyCustomerPricing]);
 
   const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
     setInputMode(mode);
@@ -686,7 +747,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const orderTotal = useMemo(() => {
     const total = orderItems.reduce((sum, item) => sum + (item.total || 0), 0);
     return Number(total.toFixed(2));
-  }, [orderItems.length]);
+  }, [orderItems]);
 
   useEffect(() => {
     if (selectedCustomer?.id && orderItems.length > 0) {
@@ -700,7 +761,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     } else {
       dispatch(clearCustomerDiscount());
     }
-  }, [selectedCustomer?.id, orderItems.length]);
+  }, [selectedCustomer?.id, orderItems, calculateAndApplyDiscount, dispatch]);
 
   useEffect(() => {
     if (!selectedCustomer) {
@@ -944,14 +1005,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const errors: string[] = [];
 
     try {
-      const paidItems = orderItems.filter(item => 
-        item.quantity > 0 && !item.isFreeItem
+      const itemsToValidate = orderItems.filter(item => 
+        item.quantity > 0
       );
-      if (paidItems.length === 0) {
+      if (itemsToValidate.length === 0) {
         return { isValid: true, errors: [] };
       }
 
-      const requiredProductIds = [...new Set(paidItems.map(item => item.id))];
+      const requiredProductIds = [...new Set(itemsToValidate.map(item => item.id))];
       
       if (!database) {
         return {
@@ -994,7 +1055,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       });
 
       const productSummary = new Map();
-      paidItems.forEach((item) => {
+      itemsToValidate.forEach((item) => {
         if (productSummary.has(item.id)) {
           productSummary.set(item.id, {
             ...productSummary.get(item.id),

@@ -21,6 +21,7 @@ import { request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { Customer } from '../services/CustomerService';
 
 import { LocationButton } from './LocationButton';
+import NetworkGuard from './NetworkGuard';
 
 interface CreateCustomerModalProps {
   visible: boolean;
@@ -283,6 +284,37 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
     console.log('🏗️ CreateCustomerModal - Starting customer creation process...');
     
     try {
+      // ONLINE DUPLICATE CHECK (Aggressive layer)
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const sessionId = await AsyncStorage.getItem('session_id');
+
+      if (serverAddress && sessionId) {
+        console.log('📡 Performing online duplicate check before creation...');
+        try {
+          // Import OdooSyncService dynamically or ensure it's imported at top
+          const { OdooSyncService } = require('../services/SyncService');
+          const onlineDuplicate = await OdooSyncService.searchCustomerInOdoo(
+            serverAddress,
+            sessionId,
+            name.trim(),
+            phone.trim(),
+            email.trim()
+          );
+
+          if (onlineDuplicate) {
+            setLoading(false);
+            Alert.alert(
+              'Customer Already Exists in Odoo',
+              `A customer named "${onlineDuplicate.name}" (ID: ${onlineDuplicate.id}) already exists in the backend database.\n\nPlease close this modal and search for the existing customer instead.`,
+              [{ text: 'OK' }]
+            );
+            return;
+          }
+        } catch (onlineError) {
+          console.warn('⚠️ Online duplicate check failed (probably offline), proceeding with local checks:', onlineError);
+        }
+      }
+
       const clientId = `c-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
       const createdAt = new Date().toISOString();
 
@@ -388,8 +420,9 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
       animationType="slide"
       onRequestClose={handleClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <NetworkGuard enabled={visible}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
               <Text style={styles.closeButtonText}>←</Text>
@@ -598,35 +631,36 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
                     }
 
                     setGoogleLocation(googleMapsUrl);
-                    console.log('📍 Location captured for customer registration:', {
-                      latitude,
-                      longitude,
-                      url: googleMapsUrl,
-                    });
+                    stopGpsLoading();
                   }}
                   onLocationStart={() => {
-                    clearGpsLoadingTimeouts();
-                    gpsLocationRequestIdRef.current = Date.now();
-                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
+                    const requestId = Date.now();
+                    gpsLocationRequestIdRef.current = requestId;
                     setShowGPSLoading(true);
-                    const requestId = gpsLocationRequestIdRef.current;
-                    gpsLoadingTimeoutsRef.current = [
-                      setTimeout(() => {
-                        if (gpsLocationRequestIdRef.current === requestId) {
-                          setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
-                        }
-                      }, 1000),
-                      setTimeout(() => {
-                        if (gpsLocationRequestIdRef.current === requestId) {
-                          setGpsLoadingMessage('📍 Getting High Accuracy Position...');
-                        }
-                      }, 3000),
-                    ];
+                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
+                    
+                    const t1 = setTimeout(() => {
+                      if (gpsLocationRequestIdRef.current === requestId) {
+                        setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
+                      }
+                    }, 1000);
+                    
+                    const t2 = setTimeout(() => {
+                      if (gpsLocationRequestIdRef.current === requestId) {
+                        setGpsLoadingMessage('📍 Getting High Accuracy Position...');
+                      }
+                    }, 3000);
+                    
+                    gpsLoadingTimeoutsRef.current = [t1, t2];
                   }}
                   onLocationEnd={() => {
                     stopGpsLoading();
                   }}
-                  style={styles.locationButton}
+                  onProgress={(accuracy) => {
+                    setGpsLoadingMessage(`🛰️ Accuracy: ±${accuracy.toFixed(0)}m\n(Target: ±50m or better)`);
+                  }}
+                  disabled={loading}
+                  style={styles.locationBtn}
                 />
               </View>
               {googleLocation && (
@@ -734,7 +768,8 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
           )}
         </View>
       </View>
-    </Modal>
+    </NetworkGuard>
+  </Modal>
   );
 };
 

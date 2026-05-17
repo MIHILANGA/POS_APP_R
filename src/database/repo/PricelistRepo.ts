@@ -150,7 +150,11 @@ export const replaceAllPricelistItems = async (
       const batchResolved = batch.map(itemData => {
         let resolvedProductId = null;
 
-        if (itemData.product_tmpl_id) {
+        if (itemData.product_id) {
+          resolvedProductId = Array.isArray(itemData.product_id)
+            ? itemData.product_id[0]
+            : itemData.product_id;
+        } else if (itemData.product_tmpl_id) {
           const templateId = Array.isArray(itemData.product_tmpl_id)
             ? itemData.product_tmpl_id[0]
             : itemData.product_tmpl_id;

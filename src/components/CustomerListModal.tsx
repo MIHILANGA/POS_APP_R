@@ -15,6 +15,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateCustomerModal from './CreateCustomerModal';
+import EditCustomerModal from './EditCustomerModal';
 import CustomerService, { Customer } from '../services/CustomerService';
 import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
@@ -26,9 +27,16 @@ interface CustomerListModalProps {
   onClose: () => void;
   onSelectCustomer: (customer: Customer) => void;
   skipUnpaidOrderCheck?: boolean;
+  isUpdateMode?: boolean;
 }
 
-const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrderCheck = false }: CustomerListModalProps) => {
+const CustomerListModal = ({ 
+  visible, 
+  onClose, 
+  onSelectCustomer, 
+  skipUnpaidOrderCheck = false,
+  isUpdateMode = false 
+}: CustomerListModalProps) => {
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -44,6 +52,8 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedCustomerForEdit, setSelectedCustomerForEdit] = useState<Customer | null>(null);
   
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -320,8 +330,29 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
     }
   }, [onSelectCustomer]);
 
+  const handleCustomerUpdated = useCallback(async (updatedCustomer: Customer) => {
+    setCustomers(prev => prev.map(c => c.id === updatedCustomer.id ? updatedCustomer : c));
+    setPendingCustomers(prev => prev.map(c => (c.id === updatedCustomer.id || (c as any).tempId === updatedCustomer.id) ? updatedCustomer : c));
+    setShowEditModal(false);
+    setSelectedCustomerForEdit(null);
+  }, []);
+
+  const selectionGuardRef = useRef(false);
+
   const handleCustomerSelect = useCallback(async (customer: Customer) => {
+    if (selectionGuardRef.current) {
+      console.log('🚫 CustomerListModal - Selection already in progress, ignoring...');
+      return;
+    }
+    
     try {
+      selectionGuardRef.current = true;
+      if (isUpdateMode) {
+        console.log('📝 CustomerListModal - Update mode active, skipping location and unpaid checks');
+        onSelectCustomer(customer);
+        return;
+      }
+
       console.log('🔍 STARTING CHECK - Customer:', customer.name, 'ID:', customer.id);
 
       const sessionReasonsData = await AsyncStorage.getItem('session_not_visit_reasons');
@@ -408,6 +439,8 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
           { text: 'Cancel', style: 'cancel' },
         ]
       );
+    } finally {
+      selectionGuardRef.current = false;
     }
   }, [onSelectCustomer, skipUnpaidOrderCheck]);
 
@@ -465,6 +498,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
   const customerCount = useMemo(() => filteredCustomers.length, [filteredCustomers.length]);
 
   const getImageSource = useCallback((customer: Customer) => {
+    // 1. Prefer local base64 image if available (not the placeholder 'STORED_SEPARATELY')
+    // This allows immediate feedback after an edit
+    if (customer.shop_front_photo && 
+        customer.shop_front_photo !== 'STORED_SEPARATELY' && 
+        customer.shop_front_photo.length > 100) {
+      return { uri: `data:image/jpeg;base64,${customer.shop_front_photo}` };
+    }
+
     if (!imageServerAddress || !imageSessionId) {
       return null;
     }
@@ -475,9 +516,14 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
       return null;
     }
 
+    // 2. Fallback to server URL
     const field = hasImage128 ? 'image_128' : 'shop_front_photo';
+    
+    // Use write_date or a timestamp as a cache buster to force refresh when image changes
+    const cacheBuster = customer.write_date || Date.now();
+    
     return {
-      uri: `${imageServerAddress}/web/image?model=res.partner&id=${customer.id}&field=${field}&unique=${customer.id}`,
+      uri: `${imageServerAddress}/web/image?model=res.partner&id=${customer.id}&field=${field}&unique=${cacheBuster}`,
       headers: {
         Cookie: `session_id=${imageSessionId}`,
       },
@@ -531,27 +577,40 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
               </Text>
             )}
           </View>
-          <View style={styles.badgeContainer}>
-            {isPending && (
-              <View style={styles.pendingBadge}>
-                <Text style={styles.pendingText}>Pending</Text>
-              </View>
+          <View style={styles.headerActions}>
+            {isUpdateMode && (
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() => {
+                  setSelectedCustomerForEdit(item);
+                  setShowEditModal(true);
+                }}
+              >
+                <Icon name="edit" size={20} color="#875A7B" />
+              </TouchableOpacity>
             )}
-            {showOfflineBadge && (
-              <View style={styles.offlineBadge}>
-                <Text style={styles.offlineText}>Offline</Text>
-              </View>
-            )}
-            {showSyncingBadge && (
-              <View style={styles.syncingBadge}>
-                <Text style={styles.syncingText}>Syncing</Text>
-              </View>
-            )}
-            {showErrorBadge && (
-              <View style={styles.errorBadge}>
-                <Text style={styles.errorText}>Sync Error</Text>
-              </View>
-            )}
+            <View style={styles.badgeContainer}>
+              {isPending && (
+                <View style={styles.pendingBadge}>
+                  <Text style={styles.pendingText}>Pending</Text>
+                </View>
+              )}
+              {showOfflineBadge && (
+                <View style={styles.offlineBadge}>
+                  <Text style={styles.offlineText}>Offline</Text>
+                </View>
+              )}
+              {showSyncingBadge && (
+                <View style={styles.syncingBadge}>
+                  <Text style={styles.syncingText}>Syncing</Text>
+                </View>
+              )}
+              {showErrorBadge && (
+                <View style={styles.errorBadge}>
+                  <Text style={styles.errorText}>Sync Error</Text>
+                </View>
+              )}
+            </View>
           </View>
         </View>
         {address && (
@@ -775,6 +834,16 @@ const CustomerListModal = ({ visible, onClose, onSelectCustomer, skipUnpaidOrder
             onCustomerCreated={handleCustomerCreated}
             existingCustomers={[...customers, ...pendingCustomers]}
           />
+
+          <EditCustomerModal
+            visible={showEditModal}
+            onClose={() => {
+              setShowEditModal(false);
+              setSelectedCustomerForEdit(null);
+            }}
+            onCustomerUpdated={handleCustomerUpdated}
+            customer={selectedCustomerForEdit}
+          />
         </View>
       </View>
     </Modal>
@@ -979,11 +1048,26 @@ const styles = StyleSheet.create({
   customerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
     alignItems: 'center',
+  },
+  editButton: {
+    padding: 8,
+    marginRight: 8,
+    backgroundColor: '#FAF9FB',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E3DCE1',
   },
   badgeContainer: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 4,
   },
   pendingBadge: {
     backgroundColor: '#D69E2E',

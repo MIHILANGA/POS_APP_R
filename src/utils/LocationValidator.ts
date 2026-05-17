@@ -6,6 +6,32 @@ export interface LocationCoordinates {
   latitude: number;
   longitude: number;
   accuracy?: number;
+  storedAccuracy?: number;
+}
+
+export function parseStoredAccuracy(googleLocation: string): number | undefined {
+  if (!googleLocation) {
+    return undefined;
+  }
+  const accMatch = googleLocation.match(/[?&]acc=(\d+(?:\.\d+)?)/i);
+  if (accMatch) {
+    const acc = parseFloat(accMatch[1]);
+    return isNaN(acc) ? undefined : acc;
+  }
+  return undefined;
+}
+
+/** Parse capture timestamp from URL `t=` param (ignored for distance math). */
+export function parseStoredCaptureTime(googleLocation: string): number | undefined {
+  if (!googleLocation) {
+    return undefined;
+  }
+  const tMatch = googleLocation.match(/[?&]t=(\d+)/i);
+  if (tMatch) {
+    const t = parseInt(tMatch[1], 10);
+    return Number.isNaN(t) ? undefined : t;
+  }
+  return undefined;
 }
 
 export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates | null {
@@ -16,13 +42,15 @@ export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates 
     const cleanUrl = googleLocation.trim();
 
     const urlMatch = cleanUrl.match(/[?&]q=([0-9.-]+),([0-9.-]+)/);
+    const storedAccuracy = parseStoredAccuracy(cleanUrl);
+
     if (urlMatch) {
       const latitude = parseFloat(urlMatch[1]);
       const longitude = parseFloat(urlMatch[2]);
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
         console.log('✅ Parsed coordinates from ?q= format:', { latitude, longitude });
-        return { latitude, longitude };
+        return { latitude, longitude, storedAccuracy };
       }
     }
 
@@ -33,7 +61,7 @@ export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates 
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
         console.log('✅ Parsed coordinates from /@lat,lng format:', { latitude, longitude });
-        return { latitude, longitude };
+        return { latitude, longitude, storedAccuracy };
       }
     }
 
@@ -44,7 +72,7 @@ export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates 
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
         console.log('✅ Parsed coordinates from /maps/@ format:', { latitude, longitude });
-        return { latitude, longitude };
+        return { latitude, longitude, storedAccuracy };
       }
     }
 
@@ -55,7 +83,7 @@ export function parseGoogleMapsUrl(googleLocation: string): LocationCoordinates 
       
       if (!isNaN(latitude) && !isNaN(longitude)) {
         console.log('✅ Parsed coordinates from direct format:', { latitude, longitude });
-        return { latitude, longitude };
+        return { latitude, longitude, storedAccuracy };
       }
     }
 
@@ -100,7 +128,7 @@ export async function getCurrentLocationCoordinates(): Promise<LocationCoordinat
     console.log(`📡 Network status: ${netInfo.isConnected ? 'Online' : 'Offline'}`);
     console.log('📍 Location validation works offline - using device GPS only');
     
-    const result = await universalLocationService.getCurrentLocation();
+    const result = await universalLocationService.getCurrentLocationForValidation();
     
     if (result.success && result.coords) {
       console.log('✅ Current location retrieved:', result.coords);
@@ -173,20 +201,30 @@ export async function validateCustomerLocation(
       };
     }
 
-    const accuracy = currentLocation.accuracy;
-    const warningAccuracyLimit = Math.min(90, maxDistanceMeters * 1.8);
-    const lowAccuracy = typeof accuracy === 'number' && accuracy > warningAccuracyLimit;
+    const deviceAccuracy = currentLocation.accuracy;
+    const storedAccuracy = customerCoords.storedAccuracy;
+    const effectiveRadius = Math.max(
+      maxDistanceMeters,
+      typeof deviceAccuracy === 'number' ? deviceAccuracy : 0,
+      typeof storedAccuracy === 'number' ? storedAccuracy * 0.5 : 0,
+    );
+    const warningAccuracyLimit = Math.min(90, effectiveRadius * 1.8);
+    const lowAccuracy =
+      typeof deviceAccuracy === 'number' && deviceAccuracy > warningAccuracyLimit;
 
     const distance = calculateDistance(currentLocation, customerCoords);
-    const accuracyInfo = accuracy ? ` (±${accuracy.toFixed(0)}m accuracy)` : '';
-    console.log(`📏 Distance to customer: ${distance.toFixed(2)} meters${accuracyInfo} (${isOffline ? 'OFFLINE' : 'ONLINE'} mode)`);
+    const accuracyInfo = deviceAccuracy ? ` (±${deviceAccuracy.toFixed(0)}m accuracy)` : '';
+    const storedAccInfo = storedAccuracy ? ` [registered ±${storedAccuracy}m]` : '';
+    console.log(
+      `📏 Distance to customer: ${distance.toFixed(2)} meters${accuracyInfo}${storedAccInfo} (effective radius ${effectiveRadius.toFixed(0)}m)`,
+    );
 
     let warning: string | undefined;
     if (lowAccuracy) {
-      warning = `GPS accuracy is low (±${accuracy?.toFixed(0)}m). Validation used fused location estimate.`;
+      warning = `GPS accuracy is low (±${deviceAccuracy?.toFixed(0)}m). Validation used fused location estimate.`;
     }
 
-    if (distance <= maxDistanceMeters) {
+    if (distance <= effectiveRadius) {
       return {
         isValid: true,
         distance,
@@ -196,21 +234,25 @@ export async function validateCustomerLocation(
         isOffline,
       };
     } else {
-      const estimatedCoverage = typeof accuracy === 'number' ? accuracy * 0.9 : 0;
-      if (lowAccuracy && distance <= maxDistanceMeters + estimatedCoverage) {
+      const estimatedCoverage = typeof deviceAccuracy === 'number' ? deviceAccuracy * 0.9 : 0;
+      if (lowAccuracy && distance <= effectiveRadius + estimatedCoverage) {
         return {
           isValid: true,
           distance,
           warning:
-            `Distance is near limit (${distance.toFixed(0)}m), but GPS accuracy is ±${accuracy?.toFixed(0)}m. Allowed with low-accuracy warning.`,
+            `Distance is near limit (${distance.toFixed(0)}m), but GPS accuracy is ±${deviceAccuracy?.toFixed(0)}m. Allowed with low-accuracy warning.`,
           currentLocation,
           customerCoords,
           isOffline,
         };
       }
 
-      const accuracyWarning = accuracy && accuracy > 30 
-        ? `\n\n⚠️ Note: GPS accuracy is ±${accuracy.toFixed(0)}m. Actual distance may vary.`
+      const accuracyWarning =
+        deviceAccuracy && deviceAccuracy > 30
+          ? `\n\n⚠️ Note: GPS accuracy is ±${deviceAccuracy.toFixed(0)}m. Actual distance may vary.`
+          : '';
+      const storedWarning = storedAccuracy
+        ? `\n\n📍 Customer location was registered with ±${storedAccuracy}m accuracy.`
         : '';
       
       return {
@@ -218,7 +260,7 @@ export async function validateCustomerLocation(
         distance,
         currentLocation,
         customerCoords,
-        error: `Customer is ${distance.toFixed(0)} meters away.\n\nYou must be within ${maxDistanceMeters} meters to place an order.${accuracyWarning}`,
+        error: `Customer is ${distance.toFixed(0)} meters away.\n\nYou must be within ${effectiveRadius.toFixed(0)} meters to place an order.${accuracyWarning}${storedWarning}`,
         isOffline,
       };
     }

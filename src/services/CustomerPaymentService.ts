@@ -3,6 +3,20 @@ import {CustomerPaymentRepo} from '../database/repo/CustomerPaymentRepo';
 import CustomerPayment from '../database/models/CustomerPayment';
 
 export class CustomerPaymentService {
+  private static normalizePaymentStatus(status?: string | null): 'draft' | 'validated' | 'cancelled' {
+    const normalizedStatus = (status || '').toLowerCase();
+
+    if (['validated', 'posted', 'paid', 'done', 'invoiced', 'in_process'].includes(normalizedStatus)) {
+      return 'validated';
+    }
+
+    if (['cancelled', 'canceled', 'cancel'].includes(normalizedStatus)) {
+      return 'cancelled';
+    }
+
+    return 'draft';
+  }
+
   static async createPayment(paymentData: {
     customerId: number;
     customerName: string;
@@ -199,7 +213,7 @@ export class CustomerPaymentService {
       amount: payment.amount.toFixed(2),
       paymentMethodName: payment.paymentMethodName,
       paymentDate: new Date(payment.paymentDate).toLocaleDateString(),
-      status: payment.status,
+      status: this.normalizePaymentStatus(payment.status),
       description: payment.description || '',
       isSynced: payment.isSynced,
     };
@@ -219,7 +233,7 @@ export class CustomerPaymentService {
         description: payment.description || '',
       },
       user: payment.userName,
-      status: payment.status.toUpperCase(),
+      status: this.normalizePaymentStatus(payment.status).toUpperCase(),
     };
   }
 }

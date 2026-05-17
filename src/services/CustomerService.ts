@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import {
   transformCustomerDataForOdoo,
+  transformPartialCustomerDataForOdoo,
   validateOdooCompatibility,
   logCustomerDataDebug,
   getOdooAPIFields,
 } from '../utils/CustomerFieldsCompatibility';
 import { retryRequest } from '../utils/requestRetry';
+import { OdooSyncService } from './SyncService';
 
 export interface Customer {
   id: number;
@@ -65,7 +67,7 @@ class CustomerService {
   private isCreatingCustomer: boolean = false;
   private isSyncing: boolean = false;
 
-  private constructor() {}
+  private constructor() { }
 
   static getInstance(): CustomerService {
     if (!CustomerService.instance) {
@@ -89,23 +91,23 @@ class CustomerService {
 
       const localCustomersJson = await AsyncStorage.getItem('localCustomers');
       const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
-      
+
       if (localCustomersJson && localCustomersJson.length > 2000000) {
         console.warn('⚠️ CustomerService - Local customer data is too large, clearing it');
         await AsyncStorage.removeItem('localCustomers');
         return { customers: [], pendingCustomers: [] };
       }
-      
+
       let customers: Customer[] = [];
       let pendingCustomers: PendingCustomer[] = [];
-      
+
       if (localCustomersJson) {
         try {
           customers = JSON.parse(localCustomersJson);
           customers = customers.map(customer => ({
             ...customer,
-            image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
-            shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+            image_1920: (customer.image_1920 && customer.image_1920.length < 100) ? 'STORED_SEPARATELY' : customer.image_1920,
+            shop_front_photo: (customer.shop_front_photo && customer.shop_front_photo.length < 100) ? 'STORED_SEPARATELY' : customer.shop_front_photo,
           }));
         } catch (parseError) {
           console.error('❌ CustomerService - Error parsing local customers, clearing data:', parseError);
@@ -113,14 +115,14 @@ class CustomerService {
           customers = [];
         }
       }
-      
+
       if (pendingCustomersJson) {
         try {
           pendingCustomers = JSON.parse(pendingCustomersJson);
           pendingCustomers = pendingCustomers.map(customer => ({
             ...customer,
-            image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
-            shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+            image_1920: (customer.image_1920 && customer.image_1920.length < 100) ? 'STORED_SEPARATELY' : customer.image_1920,
+            shop_front_photo: (customer.shop_front_photo && customer.shop_front_photo.length < 100) ? 'STORED_SEPARATELY' : customer.shop_front_photo,
           }));
         } catch (parseError) {
           console.error('❌ CustomerService - Error parsing pending customers, clearing data:', parseError);
@@ -128,17 +130,17 @@ class CustomerService {
           pendingCustomers = [];
         }
       }
-      
+
       console.log(`📋 Loaded local data: ${customers.length} local customers, ${pendingCustomers.length} pending customers`);
 
       const activePendingCustomers = pendingCustomers.filter(pc => pc.status !== 'synced');
-      
+
       if (activePendingCustomers.length !== pendingCustomers.length) {
         const cleanedCount = pendingCustomers.length - activePendingCustomers.length;
         console.log(`🧹 Filtered out ${cleanedCount} already-synced customers from pending list`);
         await AsyncStorage.setItem('pendingCustomers', JSON.stringify(activePendingCustomers));
       }
-      
+
       console.log(`✅ CustomerService - Final result: ${customers.length} customers and ${activePendingCustomers.length} pending customers`);
       return {
         customers,
@@ -151,7 +153,7 @@ class CustomerService {
         console.warn('⚠️ CustomerService - CursorWindow error detected, clearing all local customer data');
         await this.clearAllLocalData();
       }
-      
+
       return { customers: [], pendingCustomers: [] };
     }
   }
@@ -160,10 +162,10 @@ class CustomerService {
     try {
       const customersToSave = customers.map(customer => ({
         ...customer,
-        image_1920: customer.image_1920 ? 'STORED_SEPARATELY' : undefined,
-        shop_front_photo: customer.shop_front_photo ? 'STORED_SEPARATELY' : undefined,
+        image_1920: (customer.image_1920 && customer.image_1920.length < 100) ? 'STORED_SEPARATELY' : customer.image_1920,
+        shop_front_photo: (customer.shop_front_photo && customer.shop_front_photo.length < 100) ? 'STORED_SEPARATELY' : customer.shop_front_photo,
       }));
-      
+
       await AsyncStorage.setItem('localCustomers', JSON.stringify(customersToSave));
       this.lastSyncTimestamp = new Date().toISOString();
       await AsyncStorage.setItem('lastCustomerSync', this.lastSyncTimestamp);
@@ -365,6 +367,49 @@ class CustomerService {
         }
 
         const pendingCustomers = await this.getPendingCustomers();
+
+        // DUPLICATE CHECK: Look for existing customer with same name+phone in pending queue
+        const normalizedName = (customerData.name || '').trim().toLowerCase();
+        const normalizedPhone = (customerData.phone || '').trim();
+
+        const existingPending = pendingCustomers.find(c => {
+          const cName = (c.name || '').trim().toLowerCase();
+          const cPhone = ((c as any).phone || '').trim();
+          return cName === normalizedName &&
+            normalizedPhone && cPhone && cPhone === normalizedPhone &&
+            c.status !== 'synced';
+        });
+
+        if (existingPending) {
+          console.log(`🔄 CustomerService - DUPLICATE PREVENTED: Customer "${customerData.name}" with phone "${normalizedPhone}" already exists in pending queue`);
+          const existingId = Number((existingPending.tempId || '').replace('temp_', '')) || Date.now();
+          return {
+            ...hydratedCustomerData,
+            id: existingId,
+            is_offline_created: true,
+            sync_status: 'pending' as const,
+            created_offline_at: existingPending.createdAt,
+          };
+        }
+
+        // Also check local customers list for same name+phone
+        try {
+          const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+          const localCustomers: Customer[] = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+          const existingLocal = localCustomers.find(c => {
+            const cName = (c.name || '').trim().toLowerCase();
+            const cPhone = (c.phone || '').trim();
+            return cName === normalizedName &&
+              normalizedPhone && cPhone && cPhone === normalizedPhone;
+          });
+          if (existingLocal) {
+            console.log(`🔄 CustomerService - DUPLICATE PREVENTED: Customer "${customerData.name}" already exists locally with ID: ${existingLocal.id}`);
+            return existingLocal;
+          }
+        } catch (localCheckError) {
+          console.warn('⚠️ CustomerService - Error checking local duplicates:', localCheckError);
+        }
+
         pendingCustomers.push(pendingCustomerDraft);
         await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
         await CustomerService.persistPendingCustomerQueueItem(pendingCustomerDraft);
@@ -406,8 +451,9 @@ class CustomerService {
 
       console.log('📡 CustomerService - Sending customer creation request to server...');
 
-      const response = await retryRequest(
-        () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
+      let data: any;
+      try {
+        const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner/create`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -415,15 +461,33 @@ class CustomerService {
           },
           body: JSON.stringify(payload),
           credentials: 'include',
-        }),
-        {
-          maxAttempts: 3,
-          baseDelayMs: 500,
-          timeoutMs: 20000,
-        },
-      );
+        });
+        data = await response.json();
+      } catch (fetchError: any) {
+        console.warn('⚠️ CustomerService - Network/timeout error creating customer online:', fetchError?.message || fetchError);
+        console.log('🔍 CustomerService - TIMEOUT RECOVERY: Checking if customer exists on server...');
+        
+        try {
+          const existingOnServer = await OdooSyncService.searchCustomerInOdoo(
+            serverAddress,
+            session_id,
+            hydratedCustomerData.name || '',
+            hydratedCustomerData.phone,
+            hydratedCustomerData.email,
+          );
 
-      const data = await response.json();
+          if (existingOnServer) {
+            console.log(`✅ CustomerService - TIMEOUT RECOVERY SUCCESS: Found existing Odoo ID: ${existingOnServer.id}`);
+            data = { result: existingOnServer.id };
+          } else {
+            console.error('❌ CustomerService - TIMEOUT RECOVERY FAILED: Customer not found. Propagating error to trigger offline fallback.');
+            throw fetchError;
+          }
+        } catch (recoveryError) {
+          console.error('❌ CustomerService - Timeout recovery failed:', recoveryError);
+          throw fetchError;
+        }
+      }
 
       console.log('📡 CustomerService - Server response received:', {
         hasError: !!data.error,
@@ -535,6 +599,63 @@ class CustomerService {
       if (looksNetworkRelated) {
         try {
           console.warn('⚠️ CustomerService - Falling back to offline queue after network-like failure');
+
+          try {
+            const { serverAddress, session_id } = await this.getSessionInfo();
+            const existingOnServer = await OdooSyncService.searchCustomerInOdoo(
+              serverAddress,
+              session_id,
+              hydratedCustomerData.name || '',
+              hydratedCustomerData.phone,
+              hydratedCustomerData.email,
+            );
+
+            if (existingOnServer) {
+              console.log(
+                `✅ CustomerService - Found customer on server after network failure (ID: ${existingOnServer.id}), skipping offline queue`,
+              );
+
+              const recoveredCustomer: Customer = {
+                ...hydratedCustomerData,
+                id: existingOnServer.id,
+                name: existingOnServer.name || hydratedCustomerData.name,
+                is_offline_created: false,
+                sync_status: 'synced',
+              };
+
+              try {
+                const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+                const localCustomers: Customer[] = localCustomersJson ? JSON.parse(localCustomersJson) : [];
+                if (!localCustomers.some(c => c.id === recoveredCustomer.id)) {
+                  localCustomers.unshift(recoveredCustomer);
+                  await AsyncStorage.setItem('localCustomers', JSON.stringify(localCustomers));
+                }
+              } catch (saveError) {
+                console.warn('⚠️ CustomerService - Could not persist recovered customer:', saveError);
+              }
+
+              if (pendingCustomerDraft?.tempId) {
+                const pendingCustomers = await this.getPendingCustomers();
+                const idx = pendingCustomers.findIndex(
+                  c => c.client_id === pendingCustomerDraft.client_id || c.tempId === pendingCustomerDraft.tempId,
+                );
+                if (idx >= 0) {
+                  pendingCustomers[idx] = {
+                    ...pendingCustomers[idx],
+                    status: 'synced',
+                    odooId: existingOnServer.id,
+                    synced_at: new Date().toISOString(),
+                  };
+                  await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+                }
+              }
+
+              return recoveredCustomer;
+            }
+          } catch (searchError) {
+            console.warn('⚠️ CustomerService - Could not search Odoo before offline fallback:', searchError);
+          }
+
           const pendingCustomers = await this.getPendingCustomers();
           const fallbackDraft = pendingCustomerDraft ?? {
             ...hydratedCustomerData,
@@ -547,6 +668,29 @@ class CustomerService {
             sync_status: 'pending' as const,
             created_offline_at: new Date().toISOString(),
           };
+
+          // DUPLICATE CHECK: Prevent re-queueing if already in pending queue
+          const normalizedName = (hydratedCustomerData.name || '').trim().toLowerCase();
+          const normalizedPhone = (hydratedCustomerData.phone || '').trim();
+          const existingPendingDup = pendingCustomers.find(c => {
+            const cName = (c.name || '').trim().toLowerCase();
+            const cPhone = ((c as any).phone || '').trim();
+            return cName === normalizedName &&
+              normalizedPhone && cPhone && cPhone === normalizedPhone &&
+              c.status !== 'synced';
+          });
+
+          if (existingPendingDup) {
+            console.log(`🔄 CustomerService - DUPLICATE PREVENTED in fallback: Customer "${hydratedCustomerData.name}" already in pending queue`);
+            return {
+              ...hydratedCustomerData,
+              id: Number((existingPendingDup.tempId || '').replace('temp_', '')) || Date.now(),
+              is_offline_created: true,
+              sync_status: 'pending' as const,
+              created_offline_at: existingPendingDup.createdAt,
+            };
+          }
+
           const alreadyQueued = pendingCustomers.some(customer => {
             const queueId = customer.client_id || customer.tempId;
             const draftId = fallbackDraft.client_id || fallbackDraft.tempId;
@@ -573,11 +717,117 @@ class CustomerService {
           console.error('❌ CustomerService - Offline fallback failed:', fallbackError);
         }
       }
-      
+
       throw error;
     } finally {
       this.isCreatingCustomer = false;
       console.log('🔓 CustomerService - Customer creation lock released');
+    }
+  }
+
+  async updateCustomer(customerId: number, customerData: Partial<Customer>): Promise<Customer | null> {
+    console.log(`🏗️ CustomerService - Starting customer update process for ID ${customerId}...`);
+    
+    try {
+      // 1. Update local data first to provide immediate UI feedback
+      let updatedLocalCustomer: Customer | null = null;
+      
+      // Update localCustomers (synced or merged customers)
+      const localCustomersJson = await AsyncStorage.getItem('localCustomers');
+      if (localCustomersJson) {
+        const customers: Customer[] = JSON.parse(localCustomersJson);
+        const index = customers.findIndex(c => c.id === customerId);
+        if (index !== -1) {
+          customers[index] = { ...customers[index], ...customerData };
+          updatedLocalCustomer = customers[index];
+          await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
+          console.log(`✅ CustomerService - localCustomers updated for ID ${customerId}`);
+        }
+      }
+
+      // Update pendingCustomers (offline-created customers)
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      if (pendingCustomersJson) {
+        const pendingCustomers = JSON.parse(pendingCustomersJson);
+        const pIndex = pendingCustomers.findIndex((c: any) => c.id === customerId || c.tempId === customerId);
+        if (pIndex !== -1) {
+          pendingCustomers[pIndex] = { ...pendingCustomers[pIndex], ...customerData };
+          if (!updatedLocalCustomer) updatedLocalCustomer = pendingCustomers[pIndex];
+          await AsyncStorage.setItem('pendingCustomers', JSON.stringify(pendingCustomers));
+          console.log(`✅ CustomerService - pendingCustomers updated for ID ${customerId}`);
+        }
+      }
+
+      if (!updatedLocalCustomer) {
+          console.warn(`⚠️ CustomerService - Customer ${customerId} not found in local storage, but proceeding with server update if possible`);
+      }
+
+      // If it's a temp ID (> 10^9), we can't sync to Odoo yet because it doesn't exist there
+      if (customerId > 1000000000) {
+        console.log('📝 CustomerService - Offline-created customer updated locally, sync will happen during next global sync');
+        return updatedLocalCustomer;
+      }
+
+      const isConnected = (await NetInfo.fetch()).isConnected;
+      if (!isConnected) {
+        console.log('📴 CustomerService - No internet connection, update stored locally');
+        return updatedLocalCustomer;
+      }
+
+      // 2. Update on server
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      const transformedData = transformPartialCustomerDataForOdoo(customerData);
+      
+      console.log('📡 CustomerService - Sending partial customer update to Odoo:', transformedData);
+      
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner',
+          method: 'write',
+          args: [[customerId], transformedData],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      console.log('📡 CustomerService - Sending customer update request to server...');
+
+      const response = await retryRequest(
+        () => fetch(`${serverAddress}/web/dataset/call_kw/res.partner/write`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': `session_id=${session_id}`,
+          },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        }),
+        {
+          maxAttempts: 3,
+          baseDelayMs: 500,
+          timeoutMs: 20000,
+        },
+      );
+
+      const data = await response.json();
+
+      if (data.error) {
+        console.error('❌ CustomerService - Server error updating customer:', data.error);
+        throw new Error(data.error.data?.message || 'Failed to update customer on server');
+      }
+
+      if (data.result) {
+        console.log(`✅ CustomerService - Customer updated on server successfully for ID: ${customerId}`);
+        return updatedLocalCustomer;
+      } else {
+        console.error('❌ CustomerService - Server returned false for update');
+        throw new Error('Failed to update customer on server');
+      }
+    } catch (error) {
+      console.error('❌ CustomerService - Error updating customer:', error);
+      throw error;
     }
   }
 
@@ -691,7 +941,7 @@ class CustomerService {
   async syncPendingCustomers(): Promise<void> {
     console.log('⚠️ CustomerService.syncPendingCustomers() DISABLED - sync handled by OdooSyncService');
     return;
-    
+
     /* ORIGINAL CODE DISABLED TO PREVENT DUPLICATE CUSTOMERS
     // Prevent multiple simultaneous sync operations
     if (this.isSyncing) {
@@ -756,7 +1006,7 @@ class CustomerService {
 
   async syncWithServer(routeId?: number): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     console.log('⚠️ CustomerService.syncWithServer() - customer sync DISABLED, only fetching customers');
-    
+
     try {
       const isConnected = (await NetInfo.fetch()).isConnected;
       if (!isConnected) {
@@ -769,16 +1019,16 @@ class CustomerService {
 
       console.log(`📥 Fetching customers from server${routeId ? ` (route ${routeId})` : ''}...`);
       const serverCustomers = await this.fetchCustomers(routeId);
-      
+
       console.log('🔄 Merging server customers with local offline-created customers...');
       const unsyncedCustomerIds = await this.getCustomerIdsWithUnsyncedOrders();
-      
+
       const mergedCustomers = this.mergeCustomersPreservingOffline(
-        localData.customers, 
+        localData.customers,
         serverCustomers,
         unsyncedCustomerIds
       );
-      
+
       if (mergedCustomers.length > 0) {
         await this.saveLocalData(mergedCustomers);
         console.log(`✅ Saved ${mergedCustomers.length} merged customers locally (${serverCustomers.length} from server, ${localData.customers.length} local)`);
@@ -786,7 +1036,7 @@ class CustomerService {
 
       const pendingCustomers = await this.getPendingCustomers();
       console.log(`📋 Returning ${mergedCustomers.length} customers and ${pendingCustomers.length} pending customers`);
-      
+
       return { customers: mergedCustomers, pendingCustomers };
     } catch (error) {
       console.error('Error syncing with server:', error);
@@ -795,37 +1045,37 @@ class CustomerService {
   }
 
   private mergeCustomersPreservingOffline(
-    localCustomers: Customer[], 
+    localCustomers: Customer[],
     serverCustomers: Customer[],
     unsyncedCustomerIds: Set<number>
   ): Customer[] {
     console.log('🔄 Merging customers to preserve offline-created ones and local outstanding changes...');
     console.log(`📋 Customers with unsynced orders: ${Array.from(unsyncedCustomerIds).join(', ')}`);
-    
+
     const serverCustomerIds = new Set(serverCustomers.map(c => c.id));
     const localCustomerMap = new Map(localCustomers.map(c => [c.id, c]));
-    const offlineCustomersToKeep = localCustomers.filter(customer => 
-      customer.is_offline_created && 
-      customer.sync_status !== 'synced' && 
+    const offlineCustomersToKeep = localCustomers.filter(customer =>
+      customer.is_offline_created &&
+      customer.sync_status !== 'synced' &&
       !serverCustomerIds.has(customer.id)
     );
 
-    console.log(`📋 Preserving ${offlineCustomersToKeep.length} offline-created customers:`, 
+    console.log(`📋 Preserving ${offlineCustomersToKeep.length} offline-created customers:`,
       offlineCustomersToKeep.map(c => `${c.name} (ID: ${c.id})`)
     );
 
     const mergedServerCustomers = serverCustomers.map(serverCustomer => {
       const localCustomer = localCustomerMap.get(serverCustomer.id);
-      
+
       if (localCustomer && unsyncedCustomerIds.has(serverCustomer.id)) {
         const localOutstanding = localCustomer.total_due || 0;
         const serverOutstanding = serverCustomer.total_due || 0;
         const outstandingDiff = localOutstanding - serverOutstanding;
-        
+
         const localUnpaidCount = localCustomer.unpaid_invoices_count || 0;
         const serverUnpaidCount = serverCustomer.unpaid_invoices_count || 0;
         const unpaidCountDiff = localUnpaidCount - serverUnpaidCount;
-        
+
         console.log(`💰 Customer ${serverCustomer.name} (ID: ${serverCustomer.id}) HAS UNSYNCED ORDERS - preserving local values:`, {
           outstandingDiff,
           unpaidCountDiff,
@@ -846,7 +1096,7 @@ class CustomerService {
         const serverOutstanding = serverCustomer.total_due || 0;
         const localUnpaidCount = localCustomer.unpaid_invoices_count || 0;
         const serverUnpaidCount = serverCustomer.unpaid_invoices_count || 0;
-        
+
         if (localOutstanding !== serverOutstanding || localUnpaidCount !== serverUnpaidCount) {
           console.log(`✅ Updating ${serverCustomer.name} (ID: ${serverCustomer.id}) with server values (no unsynced orders):`, {
             outstanding: `${localOutstanding} → ${serverOutstanding}`,
@@ -854,15 +1104,15 @@ class CustomerService {
           });
         }
       }
-      
+
       return serverCustomer;
     });
 
     const mergedCustomers = [...mergedServerCustomers, ...offlineCustomersToKeep];
     mergedCustomers.sort((a, b) => a.name.localeCompare(b.name));
-    
+
     console.log(`✅ Merged result: ${serverCustomers.length} server + ${offlineCustomersToKeep.length} offline = ${mergedCustomers.length} total customers`);
-    
+
     return mergedCustomers;
   }
 
@@ -870,7 +1120,7 @@ class CustomerService {
     try {
       const database = (await import('../database')).default;
       const Order = (await import('../database/models/Order')).default;
-      const {Q} = await import('@nozbe/watermelondb');
+      const { Q } = await import('@nozbe/watermelondb');
 
       // Include orders that are either unsynced OR were recently updated (within 30 min).
       // This prevents Odoo's delayed outstanding computation from wiping local values
@@ -887,13 +1137,13 @@ class CustomerService {
           )
         )
         .fetch();
-      
+
       const customerIds = new Set<number>(
         relevantOrders
           .map(order => (order as any).partnerId)
           .filter((id): id is number => id !== null && id !== undefined)
       );
-      
+
       console.log(`📋 Found ${customerIds.size} customers with unsynced or recently-updated orders:`, Array.from(customerIds));
       return customerIds;
     } catch (error) {
@@ -904,7 +1154,7 @@ class CustomerService {
 
   async initialize(): Promise<{ customers: Customer[]; pendingCustomers: PendingCustomer[] }> {
     const localData = await this.loadLocalData();
-    
+
     // Get session route ID to filter customers by route
     AsyncStorage.getItem('session_route_id').then(sessionRouteId => {
       const routeId = sessionRouteId ? parseInt(sessionRouteId, 10) : undefined;
@@ -938,13 +1188,13 @@ class CustomerService {
           outstandingCustomers: [],
         };
       }
-      
+
       const routeId = parseInt(sessionRouteId, 10);
       console.log(`📍 Checking customers for route ID: ${routeId}`);
       const { customers } = await this.loadLocalData();
       const netInfo = await NetInfo.fetch();
       let allCustomers = customers;
-      
+
       if (netInfo.isConnected) {
         try {
           // Fetch only customers for this route
@@ -953,18 +1203,18 @@ class CustomerService {
           console.warn('Failed to fetch fresh customer data, using local data:', error);
         }
       }
-      
+
       const routeCustomersWithOutstanding = allCustomers.filter(customer => {
         const customerRouteId = Array.isArray(customer.route_id)
           ? customer.route_id[0]
           : customer.route_id;
         return customerRouteId === routeId &&
-               customer.total_due &&
-               customer.total_due > 0;
+          customer.total_due &&
+          customer.total_due > 0;
       });
-      
+
       console.log(`📊 Found ${routeCustomersWithOutstanding.length} customers in route ${routeId} with outstanding amounts`);
-      
+
       if (routeCustomersWithOutstanding.length > 0) {
         console.log('Outstanding customers in route:', routeCustomersWithOutstanding.map(c => ({
           id: c.id,
@@ -973,7 +1223,7 @@ class CustomerService {
           total_due: c.total_due,
         })));
       }
-      
+
       return {
         hasOutstanding: routeCustomersWithOutstanding.length > 0,
         outstandingCustomers: routeCustomersWithOutstanding,
@@ -989,22 +1239,22 @@ class CustomerService {
   async handleSyncedCustomers(): Promise<void> {
     try {
       console.log('🔄 CustomerService - Processing synced customers...');
-      
+
       const pendingCustomers = await this.getPendingCustomers();
       const syncedCustomers = pendingCustomers.filter(c => c.status === 'synced');
-      
+
       if (syncedCustomers.length === 0) {
         console.log('✅ CustomerService - No synced customers to process');
         return;
       }
-      
+
       console.log(`🔄 CustomerService - Found ${syncedCustomers.length} synced customers to process`);
       const stillPendingCustomers = pendingCustomers.filter(c => c.status !== 'synced');
       await AsyncStorage.setItem('pendingCustomers', JSON.stringify(stillPendingCustomers));
-      
+
       console.log(`✅ CustomerService - Removed ${syncedCustomers.length} synced customers from pending list`);
       console.log(`📊 CustomerService - ${stillPendingCustomers.length} customers still pending sync`);
-      
+
       if ((await NetInfo.fetch()).isConnected) {
         console.log('🔄 CustomerService - Refreshing customer data from server...');
         const sessionRouteId = await AsyncStorage.getItem('session_route_id');
@@ -1015,7 +1265,7 @@ class CustomerService {
           console.log('✅ CustomerService - Customer data refreshed successfully');
         }
       }
-      
+
     } catch (error) {
       console.error('❌ CustomerService - Error handling synced customers:', error);
     }
@@ -1029,20 +1279,20 @@ class CustomerService {
   async checkAndRepairLocalData(): Promise<void> {
     try {
       console.log('🔧 CustomerService - Checking local data integrity...');
-      
+
       const localCustomersJson = await AsyncStorage.getItem('localCustomers');
       const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
-      
+
       if (localCustomersJson && localCustomersJson.length > 2000000) {
         console.warn('⚠️ CustomerService - Local customers data too large, clearing');
         await AsyncStorage.removeItem('localCustomers');
       }
-      
+
       if (pendingCustomersJson && pendingCustomersJson.length > 1000000) {
         console.warn('⚠️ CustomerService - Pending customers data too large, clearing');
         await AsyncStorage.removeItem('pendingCustomers');
       }
-      
+
       console.log('✅ CustomerService - Data integrity check completed');
     } catch (error) {
       console.error('❌ CustomerService - Error during data integrity check:', error);

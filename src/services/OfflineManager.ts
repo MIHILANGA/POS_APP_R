@@ -246,7 +246,7 @@ export class OfflineManager {
       console.log('🔄 Connection restored, automatically syncing all pending data...');
     
       const { default: DirectPaymentService } = await import('./DirectPaymentService');
-      const { default: SyncService } = await import('./SyncService');
+      const { OdooSyncService } = await import('./SyncService');
       const { default: NotVisitReasonsService } = await import('./NotVisitReasonsService');
       
       let totalSynced = 0;
@@ -270,30 +270,19 @@ export class OfflineManager {
       }
 
       try {
-        console.log('👥 Syncing pending customers...');
-        const syncResult = await SyncService.syncData();
-        if (syncResult.success && syncResult.customersSynced) {
-          syncResults.customers = syncResult.customersSynced;
-          totalSynced += syncResult.customersSynced;
-          console.log(`✅ Synced ${syncResult.customersSynced} pending customer(s)`);
-        }
-      } catch (error) {
-        console.error('❌ Error syncing customers:', error);
-      }
-
-      try {
-        console.log('📦 Syncing pending orders...');
-        const ordersResult = await SyncService.syncUnsyncedOrders();
-        const ordersSynced = (ordersResult && typeof ordersResult === 'object' && 'success' in ordersResult) 
-          ? ordersResult.success 
-          : 0;
+        console.log('📦 Syncing pending customers and orders (unified pipeline)...');
+        const ordersResult = await OdooSyncService.syncUnsyncedOrders();
+        const ordersSynced =
+          ordersResult && typeof ordersResult === 'object' && 'success' in ordersResult
+            ? ordersResult.success
+            : 0;
         syncResults.orders = ordersSynced;
         totalSynced += ordersSynced;
         if (ordersSynced > 0) {
-          console.log(`✅ Synced ${ordersSynced} pending order(s)`);
+          console.log(`✅ Synced ${ordersSynced} pending order(s) via unified pipeline`);
         }
       } catch (error) {
-        console.error('❌ Error syncing orders:', error);
+        console.error('❌ Error syncing customers and orders:', error);
       }
 
       try {

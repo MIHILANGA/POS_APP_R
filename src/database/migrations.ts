@@ -246,5 +246,16 @@ export default schemaMigrations({
         }),
       ],
     },
+    {
+      toVersion: 37,
+      steps: [
+        addColumns({
+          table: 'orders',
+          columns: [
+            {name: 'sync_confirmed', type: 'boolean', isOptional: true},
+          ],
+        }),
+      ],
+    },
   ],
 });

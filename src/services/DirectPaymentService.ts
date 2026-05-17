@@ -42,6 +42,20 @@ export interface DirectPaymentResult {
 }
 
 export class DirectPaymentService {
+  private static normalizePaymentStatus(status?: string | null): 'draft' | 'validated' | 'cancelled' {
+    const normalizedStatus = (status || '').toLowerCase();
+
+    if (['validated', 'posted', 'paid', 'done', 'invoiced', 'in_process'].includes(normalizedStatus)) {
+      return 'validated';
+    }
+
+    if (['cancelled', 'canceled', 'cancel'].includes(normalizedStatus)) {
+      return 'cancelled';
+    }
+
+    return 'draft';
+  }
+
   static async reduceCustomerOutstanding(customerId: number, amount: number, fullyPaidOrdersCount: number = 0): Promise<void> {
     try {
       console.log(`👤 Reducing customer ${customerId} outstanding by ${amount}, fully paid orders: ${fullyPaidOrdersCount}`);
@@ -674,7 +688,7 @@ export class DirectPaymentService {
               payment.odooId = odooId;
               payment.isSynced = true;
               payment.needsSync = false;
-              payment.status = 'posted';
+              payment.status = 'validated';
             });
           });
 
@@ -1011,7 +1025,7 @@ export class DirectPaymentService {
               record.odooId = odooId;
               record.isSynced = true;
               record.needsSync = false;
-              record.status = 'posted';
+              record.status = 'validated';
             });
           });
 
@@ -1157,7 +1171,7 @@ export class DirectPaymentService {
           const odooId: number = sp.id;
           const appPaymentId: string = sp.app_payment_id || '';
           const serverRef: string = sp.name || '';
-          const status = sp.state === 'posted' ? 'posted' : sp.state === 'cancel' ? 'cancelled' : 'draft';
+          const status = this.normalizePaymentStatus(sp.state);
 
           // Check all three keys — if ANY match, this record already exists locally
           const existing =
