@@ -36,6 +36,7 @@ import ImagePickerModal from '../components/ImagePickerModal';
 import DueOrdersModal from '../components/DueOrdersModal';
 import DirectPaymentService, { DirectPaymentData, POSDueOrder } from '../services/DirectPaymentService';
 import CustomerService from '../services/CustomerService';
+import { NetworkService } from '../services/NetworkService';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
 
@@ -133,6 +134,20 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         journals: journalsData.length,
       });
 
+      // Check connectivity and warn user if offline
+      const networkService = NetworkService.getInstance();
+      await networkService.ensureInitialized();
+      const isOnline = await networkService.isConnected();
+      const isManualOffline = networkService.getManualOfflineMode();
+
+      if (!isOnline || isManualOffline) {
+        Alert.alert(
+          isManualOffline ? 'Manual Offline Mode Active' : 'Device Offline',
+          'Notice: You are currently offline. POS Due orders for customers may not be displayed or could be outdated until you reconnect.',
+          [{ text: 'Got it' }]
+        );
+      }
+
       if (journalsData.length === 0) {
         setTimeout(() => {
           Alert.alert(
@@ -151,7 +166,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     } catch (error) {
       console.error('Error loading initial data:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      
+
       Alert.alert(
         'Error Loading Data',
         `Failed to load data: ${errorMessage}\n\n` +
@@ -194,7 +209,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     const journalName = selectedJournal.name.toLowerCase();
     const journalCode = selectedJournal.code.toLowerCase();
     return journalName.includes('cheque') || journalName.includes('check') ||
-           journalCode.includes('cheque') || journalCode.includes('check');
+      journalCode.includes('cheque') || journalCode.includes('check');
   };
 
   const validateCheckDate = (date: Date | null): { isValid: boolean; message?: string } => {
@@ -222,7 +237,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     } catch (error) {
       return { isValid: false, message: 'Invalid date format' };
     }
-  };  const handleCreatePayment = async () => {
+  }; const handleCreatePayment = async () => {
     // Validation
     if (!selectedCustomer) {
       Alert.alert('Error', 'Please select a customer');
@@ -244,6 +259,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       return;
     }
 
+    if (selectedDueOrders.length === 0) {
+      Alert.alert('Error', 'Please select at least one POS due order');
+      return;
+    }
+
     if (isChequeJournal()) {
       const validation = validateCheckDate(selectedDate);
       if (!validation.isValid) {
@@ -259,7 +279,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         if (networkService.getManualOfflineMode()) {
           console.log('🔧 Manual offline mode: Payment will be stored locally');
         }
@@ -295,7 +315,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           odooId: result.odooId,
           isOffline: result.isOffline,
         });
-        
+
         if (result.paymentId) {
           navigation.navigate('PaySlip', { paymentId: result.paymentId });
         }
@@ -320,7 +340,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         if (networkService.getManualOfflineMode()) {
           console.log('🔧 Manual offline mode active - blocking payment sync');
           Alert.alert(
@@ -449,7 +469,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
           {selectedCustomer && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>POS Due Orders (Optional)</Text>
+              <Text style={styles.label}>POS Due Orders *</Text>
               <Text style={styles.helpText}>
                 Select specific orders to link this payment to their invoices
               </Text>
@@ -530,7 +550,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 journals.length === 0 && styles.disabledText,
               ]}>
                 {selectedJournal ? selectedJournal.name :
-                 journals.length === 0 ? 'No journals available for your account' : 'Select journal'}
+                  journals.length === 0 ? 'No journals available for your account' : 'Select journal'}
               </Text>
               <ChevronDownIcon width={16} height={16} color={journals.length > 0 ? '#6B7280' : '#D0C6CC'} />
             </TouchableOpacity>

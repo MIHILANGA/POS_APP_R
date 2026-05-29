@@ -588,7 +588,7 @@ export class OdooSyncService {
           } catch (fetchError: any) {
             console.warn(`⚠️ Network/timeout error creating customer ${customer.name}:`, fetchError?.message || fetchError);
             console.log(`🔍 TIMEOUT RECOVERY: Verifying if customer ${customer.name} was actually created on Odoo...`);
-            
+
             const existingOnServer = await this.searchCustomerInOdoo(
               serverAddress,
               sessionId,
@@ -983,7 +983,7 @@ export class OdooSyncService {
     // STEP 1: Handle orders still pointing to temporary customer IDs
     if (isTemporaryId(order.partnerId)) {
       console.log(`⚠️ Order ${order.posReference} entered sync loop with temporary customer ID: ${order.partnerId}`);
-      
+
       // Attempt a "last chance" individual sync for this customer
       try {
         const realCustomerId = await this.syncOfflineCustomerToOdoo(
@@ -1193,7 +1193,7 @@ export class OdooSyncService {
               ? { ...c, odooId: existingCustomer.id, status: 'synced', synced_at: new Date().toISOString() }
               : c;
           });
-          
+
           await AsyncStorage.setItem('pendingCustomers', JSON.stringify(updatedCustomers));
           await this.persistCustomerIdMapping(`temp_${tempCustomerId}`, existingCustomer.id);
           await OdooSyncService.removePendingCustomerQueueItem(customer);
@@ -1369,6 +1369,9 @@ export class OdooSyncService {
           payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
           session_id: order.sessionId,
           partner_id: this.resolvePartnerIdForSync(order.partnerId),
+          ...(payment.chequeNumber ? { cheque_number: payment.chequeNumber } : {}),
+          ...(payment.chequeDate ? { cheque_date: payment.chequeDate } : {}),
+          ...(payment.chequeImage ? { cheque_image: payment.chequeImage } : {}),
         };
 
         console.log(`💳 Creating payment with validated method ID ${validPaymentMethodId}:`, paymentData);
@@ -1860,6 +1863,9 @@ export class OdooSyncService {
         payment_method_id: safeInteger(payment.paymentMethodId),
         payment_date: new Date().toISOString().replace('T', ' ').slice(0, 19),
         name: `Payment - ${order.posReference}`,
+        ...(payment.chequeNumber ? { cheque_number: payment.chequeNumber } : {}),
+        ...(payment.chequeDate ? { cheque_date: payment.chequeDate } : {}),
+        ...(payment.chequeImage ? { cheque_image: payment.chequeImage } : {}),
       };
 
       console.log(`💳 Payment data prepared:`, paymentData);
@@ -2066,6 +2072,27 @@ export class OdooSyncService {
         const errorMsg = `Server error ${response.status}: Server is experiencing internal issues. This may be due to module loading, high server load, or server restart.`;
 
         if (retryAttempt < maxRetries) {
+          // Bug #3 Fix: Before retrying, check if the order was already created in Odoo.
+          // A 500 error can happen AFTER the server successfully processed the order,
+          // so retrying without checking would create a duplicate.
+          const orderName = orders[0]?.name || orders[0]?.pos_reference;
+          if (orderName) {
+            console.log(`🔍 Bug#3 pre-retry check: verifying if order "${orderName}" already exists in Odoo before retry attempt ${retryAttempt + 1}...`);
+            try {
+              const existingId = await this.verifyOrderExistsInOdoo(serverAddress, sessionId, orderName);
+              if (existingId) {
+                console.log(`✅ Bug#3 pre-retry: Order "${orderName}" already exists in Odoo (ID: ${existingId}) - preventing duplicate retry!`);
+                return {
+                  success: true,
+                  data: { 'pos.order': [{ id: existingId, name: orderName }] },
+                  orderId: existingId,
+                  wasIgnored: true,
+                };
+              }
+            } catch (checkError) {
+              console.warn(`⚠️ Bug#3 pre-retry existence check failed (will retry anyway):`, checkError);
+            }
+          }
           console.log(`🔄 Server error detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
           return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
         }
@@ -2077,6 +2104,25 @@ export class OdooSyncService {
         const errorMsg = `HTTP error ${response.status}: ${response.statusText}`;
 
         if ((response.status === 502 || response.status === 503 || response.status === 504) && retryAttempt < maxRetries) {
+          // Bug #3 Fix: Same pre-retry check for gateway errors
+          const orderName = orders[0]?.name || orders[0]?.pos_reference;
+          if (orderName) {
+            console.log(`🔍 Bug#3 pre-retry check (HTTP ${response.status}): verifying if order "${orderName}" already exists in Odoo...`);
+            try {
+              const existingId = await this.verifyOrderExistsInOdoo(serverAddress, sessionId, orderName);
+              if (existingId) {
+                console.log(`✅ Bug#3 pre-retry (HTTP ${response.status}): Order "${orderName}" already exists (ID: ${existingId}) - preventing duplicate!`);
+                return {
+                  success: true,
+                  data: { 'pos.order': [{ id: existingId, name: orderName }] },
+                  orderId: existingId,
+                  wasIgnored: true,
+                };
+              }
+            } catch (checkError) {
+              console.warn(`⚠️ Bug#3 pre-retry existence check failed:`, checkError);
+            }
+          }
           console.log(`🔄 HTTP error ${response.status} detected, will retry... (${retryAttempt + 1}/${maxRetries})`);
           return await this.callOdooSyncFromUI(serverAddress, sessionId, orders, retryAttempt + 1, fingerprint, externalAbortController);
         }
@@ -2364,6 +2410,25 @@ export class OdooSyncService {
     abortController?: AbortController,
   ): Promise<any> {
     console.log(`🛠️ Handling sync failure for order ${order.posReference} (attempt ${attempt})`);
+
+    // Bug #4 Fix: Before attempting any error recovery/retry, check if the order
+    // was already successfully created in Odoo. This prevents duplicates when
+    // the first sync succeeded but the response was lost (network/server error).
+    try {
+      console.log(`🔍 Bug#4 pre-recovery check: verifying \"${order.posReference}\" in Odoo...`);
+      const existingId = await this.verifyOrderExistsInOdoo(serverAddress, sessionId, order.posReference);
+      if (existingId) {
+        console.log(`✅ Bug#4: Order \"${order.posReference}\" already in Odoo (ID: ${existingId}) - skipping retry!`);
+        return {
+          success: true,
+          data: { 'pos.order': [{ id: existingId, name: order.posReference }] },
+          orderId: existingId,
+          wasIgnored: true,
+        };
+      }
+    } catch (checkError) {
+      console.warn(`⚠️ Bug#4 existence check failed (continuing with recovery):`, checkError);
+    }
 
     const maxAttempts = 3;
     if (attempt >= maxAttempts) {

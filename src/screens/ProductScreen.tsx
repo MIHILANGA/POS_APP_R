@@ -16,6 +16,7 @@ import PricelistService from '../services/PricelistService';
 import OrderService from '../services/OrderService';
 import { OrderState } from '../utils/constants';
 import { OdooSyncService } from '../services/SyncService';
+import { PosOrderService } from '../services/PosOrderService';
 import PerformanceService from '../services/PerformanceService';
 import ProductReportService from '../services/ProductReportService';
 import { CompanyService } from '../services/CompanyService';
@@ -44,7 +45,7 @@ import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
 import CustomerPayment from '../database/models/CustomerPayment';
-import {Q} from '@nozbe/watermelondb'; // 🚀 Add Q import
+import { Q } from '@nozbe/watermelondb'; // 🚀 Add Q import
 import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
 
 interface OrderItem extends OdooProduct {
@@ -63,7 +64,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const currentItems = useSelector((state: RootState) => state.order.currentItems);
   const username = useSelector((state: RootState) => state.auth.username);
   const insets = useSafeAreaInsets();
-  
+
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [cashCount, setCashCount] = useState('0');
@@ -114,14 +115,14 @@ const ProductScreen = ({ route, navigation }: any) => {
   const { width: screenWidth, height: screenHeight } = screenData;
   const isSmallScreen = screenWidth < 400;
   const isMediumScreen = screenWidth >= 400 && screenWidth < 600;
-  
+
   const getNumColumns = () => {
-    if (screenWidth < 360) return 2; 
-    if (screenWidth < 500) return 2; 
+    if (screenWidth < 360) return 2;
+    if (screenWidth < 500) return 2;
     if (screenWidth < 700) return 3;
     return 4;
   };
-  
+
   const numColumns = getNumColumns();
   const orderItems = useMemo(() => {
     const items = [];
@@ -152,7 +153,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       await CustomerService.initialize();
       console.log('💰 Preloading customer discount rules for offline use...');
       await CustomerDiscountService.preloadAllCustomerDiscountRules();
-    
+
       const discountStats = CustomerDiscountService.getDiscountStatistics();
       const allCachedRules = CustomerDiscountService.getCachedDiscountRules();
       console.log('📊 Discount cache statistics:', discountStats);
@@ -160,7 +161,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         const rules = allCachedRules[parseInt(customerId)];
         return `Customer ${customerId}: ${rules.length} rules - ${rules.map(rule => `${rule.required_amount} ${rule.formula} ${rule.discount_percentage}%`).join(', ')}`;
       }));
-      
+
       setCustomersPreloaded(true);
       console.log('✅ Customers and discount rules preloaded successfully');
     } catch (error) {
@@ -179,7 +180,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     try {
       console.log('🚀 Preloading payment methods...');
       await PaymentMethodService.getPaymentMethodsWithFallback(sessionId);
-      
+
       setPaymentMethodsPreloaded(true);
       console.log('✅ Payment methods preloaded successfully');
     } catch (error) {
@@ -273,7 +274,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     };
 
     setupImmersiveMode();
-    
+
     return () => {
       try {
         if (Platform.OS === 'android') {
@@ -293,7 +294,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   useEffect(() => {
     let subscription: any = null;
-    
+
     try {
       subscription = Dimensions.addEventListener('change', ({ window }) => {
         try {
@@ -337,7 +338,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         return unsubscribe;
       } catch (error) {
         console.warn('⚠️ Memory optimizer not available:', error);
-        return () => {};
+        return () => { };
       }
     };
 
@@ -366,7 +367,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       try {
         console.log('🔄 Attempting to auto-connect to saved printer...');
         const success = await bluetoothPrinterService.autoConnect();
-        
+
         if (success) {
           const status = await bluetoothPrinterService.getPrinterStatus();
           setPrinterStatus(status);
@@ -395,16 +396,16 @@ const ProductScreen = ({ route, navigation }: any) => {
       currentItems.forEach(item => {
         calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
       });
-      
+
       console.log('📊 Calculated quantities:', calculatedQuantities);
       React.startTransition(() => {
         setQuantities(prev => {
-          const hasChanges = Object.keys(calculatedQuantities).some(id => 
+          const hasChanges = Object.keys(calculatedQuantities).some(id =>
             calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
-          ) || Object.keys(prev).some(id => 
+          ) || Object.keys(prev).some(id =>
             (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
           );
-          
+
           return hasChanges ? calculatedQuantities : prev;
         });
       });
@@ -451,7 +452,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         } catch (debugError) {
           console.warn('Failed to store debug info:', debugError);
         }
-        
+
         const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
         console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
         const convertedProducts = dbProducts
@@ -527,7 +528,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
 
     setLoadingProducts(true);
-    
+
     try {
       console.log('🔄 Loading data from local database...');
 
@@ -536,7 +537,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
         memoryOptimizer = MemoryOptimizer.getInstance();
         const memoryStats = memoryOptimizer.getMemoryStats();
-        
+
         if (memoryStats.cacheUtilization > 90) {
           console.log('⚠️ High memory usage detected, cleaning caches before data load...');
           memoryOptimizer.cleanup();
@@ -638,7 +639,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       setProducts([]);
       setCategories([]);
       setLastSyncTime(null);
-      
+
     } finally {
       setLoadingProducts(false);
     }
@@ -653,7 +654,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const { NetworkService } = await import('../services/NetworkService');
       const networkService = NetworkService.getInstance();
       await networkService.ensureInitialized();
-      
+
       if (networkService.getManualOfflineMode()) {
         console.log('📵 Manual offline mode active - sync blocked');
         setAutoSyncToast('Cannot sync in offline mode - switch to Auto mode first');
@@ -681,27 +682,27 @@ const ProductScreen = ({ route, navigation }: any) => {
       setAutoSyncToast('Step 1/7: Syncing customers and orders...');
 
       let ordersSynced = 0;
-      
+
       try {
         console.log('📋 PHASE 2: Syncing unsynced orders...');
         console.log('🧹 Smart validation: Checking payment method compatibility...');
         setAutoSyncToast('Step 2/7: Validating payment methods...');
         await OdooSyncService.cleanupInvalidPaymentMethodIds();
-        
+
         setAutoSyncToast('Step 2/7: Syncing offline orders...');
         const syncStatus = await OdooSyncService.getSyncStatus();
-        
+
         if (syncStatus.orders.unsyncedOrders > 0 || syncStatus.customers.pendingCustomers > 0) {
           console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
 
           const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
           ordersSynced = orderSyncResult.success || 0;
           console.log(`✅ Regular sync completed: ${ordersSynced} orders synced`);
-          
+
           if (orderSyncResult.failed > 0) {
             console.log('🔄 Attempting alternative sync for remaining orders...');
             setAutoSyncToast('Step 2/7: Alternative sync for completed orders...');
-            
+
             const alternativeResult = await OdooSyncService.syncCompletedOrdersWithInvalidPayments();
             if (alternativeResult.success > 0) {
               ordersSynced += alternativeResult.success;
@@ -713,7 +714,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
       } catch (error) {
         console.error('❌ Error in order sync phase:', error);
-        
+
         const errorMessage = error instanceof Error ? error.message : String(error);
         if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
           console.log('🔍 Payment method error detected during sync, listing available payment methods...');
@@ -727,11 +728,11 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       setAutoSyncToast('Step 3/7: Syncing offline payments...');
       let paymentsSynced = 0;
-      
+
       try {
         console.log('💳 PHASE 3: Syncing unsynced payments...');
         const unsyncedPaymentCount = await DirectPaymentService.getUnsyncedPaymentsCount();
-        
+
         if (unsyncedPaymentCount > 0) {
           console.log(`Found ${unsyncedPaymentCount} unsynced payments to sync`);
           paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
@@ -745,13 +746,13 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       setAutoSyncToast('Step 4/7: Syncing customer not visit reasons...');
       let notVisitReasonsSynced = 0;
-      
+
       try {
         console.log('📝 PHASE 4: Syncing not visit reasons...');
         const syncResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
         notVisitReasonsSynced = syncResult.syncedCount;
         console.log(`✅ Not visit reasons sync completed: ${syncResult.syncedCount}/${syncResult.totalCount} reasons synced - ${syncResult.message}`);
-        
+
         if (syncResult.syncedCount > 0) {
           await updatePendingCount();
         }
@@ -822,24 +823,24 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         if (customers.length > 0) {
           console.log('💰 Starting discount data preload for customers...');
-          
+
           setTimeout(async () => {
             try {
               const customerIds = customers.map(customer => customer.id).filter(id => id);
-              
+
               if (customerIds.length > 0) {
                 const chunkSize = 50;
                 const chunks = [];
                 for (let i = 0; i < customerIds.length; i += chunkSize) {
                   chunks.push(customerIds.slice(i, i + chunkSize));
                 }
-                
+
                 for (const chunk of chunks) {
                   await CustomerDiscountService.fetchMultipleCustomerDiscountRules(chunk);
                   console.log('✅ Discount data loaded for chunk:', chunk.length, 'customers');
                   await new Promise(resolve => setTimeout(resolve, 500));
                 }
-                
+
                 console.log('✅ Customer discount data preloaded for', customerIds.length, 'customers');
               }
             } catch (error) {
@@ -892,7 +893,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       setTimeout(() => {
         setAutoSyncToast(null);
       }, 3000);
-      
+
       console.log('🏁 Comprehensive sync process finished');
     }
   }, [isOnline, isSyncing]);
@@ -920,7 +921,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         const isManualOffline = networkService.getManualOfflineMode();
         if (isManualOffline) {
           console.log('🔧 Manual offline mode is active on mount');
@@ -930,7 +931,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         console.error('❌ Error loading manual offline mode state:', error);
       }
     };
-    
+
     loadManualOfflineState();
   }, []);
 
@@ -969,16 +970,16 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       if (isConnected) {
         console.log('🌐 Online - Starting smart sync (only changed data)...');
-        
+
         // Customers + orders via unified sync (customers always first)
         setAutoSyncToast('Step 1/5: Syncing customers and orders...');
         let ordersSynced = 0;
         try {
           console.log('📋 PHASE 2: Syncing unsynced orders...');
           await OdooSyncService.cleanupInvalidPaymentMethodIds();
-          
+
           const syncStatus = await OdooSyncService.getSyncStatus();
-          
+
           if (syncStatus.orders.unsyncedOrders > 0 || syncStatus.customers.pendingCustomers > 0) {
             console.log(`Found ${syncStatus.orders.unsyncedOrders} unsynced orders to sync`);
             const orderSyncResult = await OdooSyncService.syncUnsyncedOrders();
@@ -1004,7 +1005,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         try {
           console.log('💳 PHASE 3: Syncing unsynced payments...');
           const unsyncedPaymentCount = await DirectPaymentService.getUnsyncedPaymentsCount();
-          
+
           if (unsyncedPaymentCount > 0) {
             console.log(`Found ${unsyncedPaymentCount} unsynced payments to sync`);
             paymentsSynced = await DirectPaymentService.syncUnsyncedPayments();
@@ -1023,7 +1024,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           const syncResult = await NotVisitReasonsService.syncPendingNotVisitReasons();
           notVisitReasonsSynced = syncResult.syncedCount;
           console.log(`✅ Not visit reasons: ${syncResult.syncedCount}/${syncResult.totalCount} synced`);
-          
+
           if (syncResult.syncedCount > 0) {
             await updatePendingCount();
           }
@@ -1056,13 +1057,13 @@ const ProductScreen = ({ route, navigation }: any) => {
             // Get session route ID to filter customers
             const sessionRouteId = await AsyncStorage.getItem('session_route_id');
             const routeId = sessionRouteId ? parseInt(sessionRouteId, 10) : undefined;
-            
+
             if (routeId) {
               console.log(`👥 Fetching customers for route ${routeId} from Odoo...`);
             } else {
               console.log('👥 Fetching all customers from Odoo (no route assigned)...');
             }
-            
+
             const customers = await CustomerService.fetchCustomers(routeId);
             console.log('✅ Customers fetched:', customers.length);
             await AsyncStorage.setItem('lastManualCustomerSync', Date.now().toString());
@@ -1083,7 +1084,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
           if (staticSyncAge > STATIC_CACHE_DURATION) {
             console.log('💾 Static data cache expired, refreshing...');
-            
+
             // Pricelists (rarely change)
             console.log('💰 Syncing pricelist data...');
             const pricelistService = PricelistService.getInstance();
@@ -1193,7 +1194,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         product.default_code?.toLowerCase().includes(searchLower)
       );
     }
-    
+
     if (selectedCategory) {
       const category = categories.find(c => c.id === selectedCategory);
       if (category) {
@@ -1208,7 +1209,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         );
       }
     }
-    
+
     return [...filtered].sort((a, b) => (b.qty_available ?? 0) - (a.qty_available ?? 0));
   }, [products, selectedCategory, categories, searchText]);
 
@@ -1231,7 +1232,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         totalAmount,
         cashierName: username || 'Admin',
       });
-      
+
       setIsProcessingPayment(false);
     }, 50);
 
@@ -1255,7 +1256,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     const newTotal = updatedItems
       .filter(orderItem => orderItem.id === itemId)
       .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
-    
+
     setQuantities(prev => ({ ...prev, [itemId]: newTotal }));
   }, [currentItems, dispatch]);
 
@@ -1306,10 +1307,10 @@ const ProductScreen = ({ route, navigation }: any) => {
     setDownloadingReport(true);
     try {
       console.log('📊 Starting stock report generation...');
-      
+
       const productReportService = ProductReportService.getInstance();
       const result = await productReportService.downloadProductReport();
-      
+
       if (result.success) {
         Alert.alert(
           'Print Dialog Opened',
@@ -1334,15 +1335,15 @@ const ProductScreen = ({ route, navigation }: any) => {
       setDownloadingReport(false);
     }
   };
-  
+
   const handleBluetoothStockReport = async () => {
     setDownloadingReport(true);
     try {
       console.log('🖨️ Bluetooth stock report button pressed');
-      
+
       const status = await bluetoothPrinterService.getPrinterStatus();
       console.log('📱 Printer status:', status);
-      
+
       if (!status.isConnected) {
         console.log('❌ Printer not connected');
         Alert.alert(
@@ -1354,6 +1355,51 @@ const ProductScreen = ({ route, navigation }: any) => {
         return;
       }
 
+      console.log('📡 Checking synchronization status before printing...');
+      // 1. Check for unsynced orders
+      const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
+      if (unsyncedOrders.length > 0) {
+        console.log(`⚠️ Blocked: ${unsyncedOrders.length} unsynced orders found`);
+        Alert.alert(
+          'Synchronization Required',
+          `There are ${unsyncedOrders.length} unsynced orders. Please sync all orders before printing the stock report.`,
+          [{ text: 'OK' }]
+        );
+        setDownloadingReport(false);
+        return;
+      }
+
+      // 2. Check for unsynced customer payments
+      const unsyncedPayments = await database.get<CustomerPayment>('customer_payments')
+        .query(Q.where('needs_sync', true))
+        .fetch();
+      if (unsyncedPayments.length > 0) {
+        console.log(`⚠️ Blocked: ${unsyncedPayments.length} unsynced payments found`);
+        Alert.alert(
+          'Synchronization Required',
+          `There are ${unsyncedPayments.length} unsynced customer payments. Please sync all payments before printing the stock report.`,
+          [{ text: 'OK' }]
+        );
+        setDownloadingReport(false);
+        return;
+      }
+
+      // 3. Check for pending customers
+      const pendingCustomersJson = await AsyncStorage.getItem('pendingCustomers');
+      const pendingCustomers = pendingCustomersJson ? JSON.parse(pendingCustomersJson) : [];
+      const strictlyPending = pendingCustomers.filter((c: any) => c.status === 'pending' || c.status === 'error');
+      if (strictlyPending.length > 0) {
+        console.log(`⚠️ Blocked: ${strictlyPending.length} pending customers found`);
+        Alert.alert(
+          'Synchronization Required',
+          `There are ${strictlyPending.length} pending/unsynced customers. Please sync all customers before printing the stock report.`,
+          [{ text: 'OK' }]
+        );
+        setDownloadingReport(false);
+        return;
+      }
+
+      console.log('✅ All data synchronized. Proceeding with report...');
       console.log('📊 Generating Bluetooth stock report...');
       const ProductReportService = (await import('../services/ProductReportService')).default;
       const reportService = ProductReportService.getInstance();
@@ -1420,20 +1466,83 @@ const ProductScreen = ({ route, navigation }: any) => {
       const printCount = prevCount + 1;
       await AsyncStorage.setItem(printCountKey, String(printCount));
 
-      const totalOnHand = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
+      const totalAvailable = availableProducts.reduce((sum: number, item: any) => sum + item.qty_available, 0);
       const totalReturned = availableProducts.reduce((sum: number, item: any) => sum + item.returned_quantity, 0);
       const totalFreeIssue = availableProducts.reduce((sum: number, item: any) => sum + item.free_issue_quantity, 0);
 
       // --- Journal wise payment totals (POS bills + customer direct payments, kept separate) ---
-      const paymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
-      const directPaymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
+      let paymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
+      let directPaymentSummaries: Array<{ paymentMethodName: string; totalAmount: number; count: number }> = [];
+
       try {
+        const { NetworkService } = await import('../services/NetworkService');
+        const isOnline = await NetworkService.getInstance().isConnected();
+
+        if (isOnline) {
+          console.log('🌐 Online: Fetching POS payments from Odoo backend...');
+          try {
+            const { default: PaymentService } = await import('../services/PaymentService');
+            const odooPayments = await PaymentService.fetchSessionPayments(sessionId);
+
+            if (odooPayments && odooPayments.length > 0) {
+              const paymentMap = new Map<string, { totalAmount: number; count: number }>();
+              for (const p of odooPayments) {
+                const methodName = Array.isArray(p.payment_method_id) ? p.payment_method_id[1] : 'Unknown';
+                const amount = p.amount || 0;
+
+                if (paymentMap.has(methodName)) {
+                  const existing = paymentMap.get(methodName)!;
+                  existing.totalAmount += amount;
+                  existing.count += 1;
+                } else {
+                  paymentMap.set(methodName, { totalAmount: amount, count: 1 });
+                }
+              }
+
+              paymentSummaries = Array.from(paymentMap.entries())
+                .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
+                .sort((a, b) => b.totalAmount - a.totalAmount);
+
+              console.log('✅ Odoo POS payments fetched:', paymentSummaries.length);
+            }
+          } catch (odooPayErr) {
+            console.warn('⚠️ Error fetching POS payments from Odoo:', odooPayErr);
+          }
+        }
+
+        // --- Local fallback / Direct payments ---
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const todayEnd = new Date();
         todayEnd.setHours(23, 59, 59, 999);
 
-        // Build paymentMethodOdooId → journalName map from local DB
+        // If Odoo fetch failed or returned nothing, fall back to local for POS bills
+        if (paymentSummaries.length === 0) {
+          console.log('📱 Using local database for POS payment summaries...');
+          const paidOrders = await database.get<Order>('orders')
+            .query(
+              Q.where('session_id', sessionId),
+              Q.where('date_order', Q.gte(today.getTime())),
+              Q.where('date_order', Q.lte(todayEnd.getTime())),
+              Q.where('state', Q.oneOf(['paid', 'done', 'invoiced']))
+            ).fetch();
+          const paidOrderIds = new Set(paidOrders.map(o => o.id));
+          const allPaymentLines = await database.get<PaymentLine>('payment_lines').query().fetch();
+          const sessionPaymentLines = allPaymentLines.filter(pl => paidOrderIds.has(pl.orderId));
+
+          const billMap: Record<string, { totalAmount: number; count: number }> = {};
+          for (const pl of sessionPaymentLines) {
+            const name = pl.paymentMethodName || 'Unknown';
+            if (!billMap[name]) billMap[name] = { totalAmount: 0, count: 0 };
+            billMap[name].totalAmount += pl.amount || 0;
+            billMap[name].count += 1;
+          }
+          paymentSummaries = Object.entries(billMap)
+            .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
+            .sort((a, b) => b.totalAmount - a.totalAmount);
+        }
+
+        // Build paymentMethodOdooId → journalName map from local DB for Direct Payments
         const allPM = await DirectPaymentService.getAvailablePaymentMethods();
         const pmToJournal: Record<number, string> = {};
         for (const pm of allPM) {
@@ -1444,36 +1553,13 @@ const ProductScreen = ({ route, navigation }: any) => {
           }
         }
 
-        // POS order payment lines (today's bills in this session)
-        const paidOrders = await database.get<Order>('orders')
-          .query(
-            Q.where('session_id', sessionId),
-            Q.where('date_order', Q.gte(today.getTime())),
-            Q.where('date_order', Q.lte(todayEnd.getTime())),
-            Q.where('state', Q.oneOf(['paid', 'done', 'invoiced']))
-          ).fetch();
-        const paidOrderIds = new Set(paidOrders.map(o => o.id));
-        const allPaymentLines = await database.get<PaymentLine>('payment_lines').query().fetch();
-        const sessionPaymentLines = allPaymentLines.filter(pl => paidOrderIds.has(pl.orderId));
-
-        const billMap: Record<string, { totalAmount: number; count: number }> = {};
-        for (const pl of sessionPaymentLines) {
-          const name = pl.paymentMethodName || 'Unknown';
-          if (!billMap[name]) billMap[name] = { totalAmount: 0, count: 0 };
-          billMap[name].totalAmount += pl.amount || 0;
-          billMap[name].count += 1;
-        }
-        Object.entries(billMap)
-          .sort(([, a], [, b]) => b.totalAmount - a.totalAmount)
-          .forEach(([name, val]) => paymentSummaries.push({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }));
-
         // Customer direct payments from session start_at → now (current user, non-cancelled)
         const userId = await AsyncStorage.getItem('user_id');
         const currentUserId = userId ? parseInt(userId, 10) : null;
         const nowMs = Date.now();
 
-        // Fetch session start_at from Odoo backend
-        let sessionStartMs: number = today.getTime(); // fallback: start of today
+        // Fetch session start_at from Odoo backend for direct payment filtering
+        let sessionStartMs: number = today.getTime();
         try {
           const serverAddress = await AsyncStorage.getItem('lastServerAddress');
           const odooSessionId = await AsyncStorage.getItem('session_id');
@@ -1495,13 +1581,11 @@ const ProductScreen = ({ route, navigation }: any) => {
             const json = await resp.json();
             const startAt: string | undefined = json?.result?.[0]?.start_at;
             if (startAt) {
-              // Odoo returns UTC datetime string e.g. "2026-03-03 05:08:11"
               sessionStartMs = new Date(startAt.replace(' ', 'T') + 'Z').getTime();
-              console.log('📅 Session start_at (UTC):', startAt, '→', sessionStartMs);
             }
           }
         } catch (sessionErr) {
-          console.warn('⚠️ Could not fetch session start_at, using start of today:', sessionErr);
+          console.warn('⚠️ Could not fetch session start_at:', sessionErr);
         }
 
         const allCustomerPayments = await database.get<CustomerPayment>('customer_payments').query().fetch();
@@ -1529,9 +1613,10 @@ const ProductScreen = ({ route, navigation }: any) => {
           directMap[journalName].totalAmount += amount;
           directMap[journalName].count += 1;
         }
-        Object.entries(directMap)
-          .sort(([, a], [, b]) => b.totalAmount - a.totalAmount)
-          .forEach(([name, val]) => directPaymentSummaries.push({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }));
+        directPaymentSummaries = Object.entries(directMap)
+          .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
+          .sort((a, b) => b.totalAmount - a.totalAmount);
+
       } catch (payErr) {
         console.warn('⚠️ Could not fetch payment summaries:', payErr);
       }
@@ -1541,12 +1626,14 @@ const ProductScreen = ({ route, navigation }: any) => {
           name: product.name,
           default_code: product.default_code,
           qty_available: product.qty_available,
+          load_quantity: product.load_quantity,
           sold_quantity: product.sold_quantity,
           returned_quantity: product.returned_quantity,
+          good_returned_quantity: product.good_returned_quantity,
           free_issue_quantity: product.free_issue_quantity,
         })),
         salesRepName: salesRepName,
-        totalOnHand,
+        totalAvailable,
         totalReturned,
         totalFreeIssue,
         billCount,
@@ -1555,10 +1642,14 @@ const ProductScreen = ({ route, navigation }: any) => {
         directPaymentSummaries,
       };
 
-      console.log('🖨️ Sending to printer...');
+      console.log('🖨️ Calling printStockReport with data...', {
+        paymentMethods: paymentSummaries.length,
+        directMethods: directPaymentSummaries.length,
+      });
+
       const success = await bluetoothPrinterService.printStockReport(stockReportData);
       console.log('✅ Print result:', success);
-      
+
       if (success) {
         Alert.alert('Success', 'Stock report printed successfully via Bluetooth!');
       }
@@ -1732,7 +1823,7 @@ const ProductScreen = ({ route, navigation }: any) => {
         'order_sync_timestamp',
         'lastSyncTime',
       ];
-      
+
       await Promise.all(sessionKeys.map(key => AsyncStorage.removeItem(key)));
       console.log(`✅ Cleared ${sessionKeys.length} session-related items from AsyncStorage`);
       const clearResult = await clearInventoryData();
@@ -1795,7 +1886,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     } catch (error) {
       console.error('❌ Error closing session:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
-      
+
       if (errorMessage.includes('payment_method_id') || errorMessage.includes('payment method')) {
         console.log('🔍 Payment method error detected during session close, listing available payment methods...');
         try {
@@ -1804,7 +1895,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.error('❌ Error listing payment methods:', debugError);
         }
       }
-      
+
       Alert.alert('Error', `Failed to close session: ${errorMessage}`);
       setClosing(false);
     }
@@ -1819,7 +1910,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     try {
       const cacheKey = `lots_${product.id}`;
       const cachedLots = PerformanceService.getInstance().getCache(cacheKey);
-      
+
       if (cachedLots) {
         setAvailableLots(cachedLots);
         setSelectedLot(cachedLots[0] || null);
@@ -1868,7 +1959,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     }
 
     const existingItems = currentItems.filter(item => item.id === id);
-    
+
     if (existingItems.length === 0) {
       const newItem = {
         id: product.id,
@@ -1881,10 +1972,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         lot_id: null,
         lot_name: null,
       };
-      
+
       const updatedItems = [...currentItems, newItem];
       dispatch(setCurrentItems(updatedItems));
-      
+
       setQuantities(prev => ({ ...prev, [id]: 1 }));
     } else if (existingItems.length === 1) {
       const item = existingItems[0];
@@ -1894,7 +1985,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           : orderItem
       );
       dispatch(setCurrentItems(updatedItems));
-      
+
       const newTotalQuantity = updatedItems
         .filter(orderItem => orderItem.id === id)
         .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
@@ -1943,7 +2034,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const ProductCard = React.memo(({ item, quantity }: { item: OdooProduct; quantity: number }) => {
     const isAvailable = (item.qty_available || 0) > 0;
     const isSelected = quantity > 0;
-    
+
     if (item.tracking && item.tracking !== 'none' && item.qty_available !== (item as any).original_qty_available) {
       console.log(`📦 Product "${item.name}": Lot Total=${item.qty_available}, Original=${(item as any).original_qty_available || 0}`);
     }
@@ -2000,7 +2091,7 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         </View>
 
-        <Text 
+        <Text
           style={[
             styles.productName,
             !isAvailable && styles.disabledText,
@@ -2098,7 +2189,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const fetchComprehensiveTargetData = async () => {
         setLoadingTargets(true);
         setTargetsError(null);
-        
+
         try {
           const salesTargetService = SalesTargetService.getInstance();
 
@@ -2114,12 +2205,12 @@ const ProductScreen = ({ route, navigation }: any) => {
               achievement_percentage_monthly: cachedComprehensiveAchievement.sales_achievement_percentage_monthly,
             });
           }
-          
+
           console.log('🔄 Force syncing all target data for debugging...');
           await salesTargetService.syncTargetData();
           const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
           setComprehensiveAchievement(comprehensiveData);
-          
+
           setSalesAchievement({
             daily_achievement: comprehensiveData.sales_daily_achievement,
             monthly_achievement: comprehensiveData.sales_monthly_achievement,
@@ -2128,19 +2219,19 @@ const ProductScreen = ({ route, navigation }: any) => {
             achievement_percentage_daily: comprehensiveData.sales_achievement_percentage_daily,
             achievement_percentage_monthly: comprehensiveData.sales_achievement_percentage_monthly,
           });
-          
+
           await salesTargetService.cacheComprehensiveAchievement(comprehensiveData);
-          
+
         } catch (error) {
           console.error('❌ Error fetching comprehensive target data:', error);
-          
+
           const errorMessage = error instanceof Error ? error.message : String(error);
-          
+
           if (errorMessage.includes('404')) {
             setTargetsError('Target addons not found. Please install the required target addons.');
           } else {
             setTargetsError('Failed to load targets. Using cached data if available.');
-            
+
             const salesTargetService = SalesTargetService.getInstance();
             const cachedComprehensiveAchievement = await salesTargetService.getCachedComprehensiveAchievement();
             if (cachedComprehensiveAchievement) {
@@ -2210,8 +2301,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
   const handleQuantityInputChange = useCallback((value: string) => {
-  const sanitizedValue = value.replace(/[^0-9.]/g, '');
-    
+    const sanitizedValue = value.replace(/[^0-9.]/g, '');
+
     const parts = sanitizedValue.split('.');
     let finalValue = parts[0];
     if (parts.length > 1) {
@@ -2222,7 +2313,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     if (validationTimeout) {
       clearTimeout(validationTimeout);
     }
-    
+
     const newTimeout = setTimeout(() => {
       if (availableLots.length > 0 && selectedLot) {
         validateQuantity(finalValue, selectedLot);
@@ -2237,10 +2328,10 @@ const ProductScreen = ({ route, navigation }: any) => {
         }
       }
     }, 150);
-    
+
     setValidationTimeout(newTimeout);
   }, [availableLots.length, selectedLot, selectedProduct?.qty_available, validationTimeout]);
-  
+
   useEffect(() => {
     return () => {
       if (validationTimeout) {
@@ -2271,7 +2362,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     const productToProcess = selectedProduct;
     const quantityToProcess = parseFloat(quantityInput);
     const lotToProcess = selectedLot;
-    
+
     setShowQuantityModal(false);
     setShowLotDropdown(false);
     setQuantityInput('');
@@ -2285,8 +2376,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
     const newTotal = productToProcess.lst_price * quantityToProcess;
-    const existingItemIndex = currentItems.findIndex(item => 
-      lotToProcess 
+    const existingItemIndex = currentItems.findIndex(item =>
+      lotToProcess
         ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
         : (item.id === productToProcess.id && !item.lot_id)
     );
@@ -2326,7 +2417,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     if (validationTimeout) {
       clearTimeout(validationTimeout);
     }
-    
+
     setShowQuantityModal(false);
     setShowLotDropdown(false);
     setQuantityError('');
@@ -2465,7 +2556,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       const devices = await bluetoothPrinterService.scanDevices();
       setAvailablePrinters(devices);
       console.log(`✅ Found ${devices.length} Bluetooth devices`);
-      
+
       if (devices.length === 0) {
         Alert.alert('No Devices Found', 'Make sure Bluetooth is enabled and your printer is paired in device settings.');
       }
@@ -2481,9 +2572,9 @@ const ProductScreen = ({ route, navigation }: any) => {
     try {
       setConnectingPrinter(true);
       console.log(`📱 Connecting to printer: ${printer.name} (${printer.address})`);
-      
+
       const success = await bluetoothPrinterService.connectPrinter(printer);
-      
+
       if (success) {
         setPrinterStatus({
           isConnected: true,
@@ -2561,13 +2652,13 @@ const ProductScreen = ({ route, navigation }: any) => {
                 🔒 Close
               </Text>
             </TouchableOpacity>
-            
+
             <View style={styles.userInfoContainer}>
               <View style={styles.userInfoRow}>
                 <Text style={[styles.cashierName, isSmallScreen && styles.cashierNameSmall]} numberOfLines={1}>
                   👋 Hi, <Text style={styles.cashierNameBold}>{username}</Text>
                 </Text>
-                
+
                 {(refreshing || preloadingStatus) && (
                   <View style={styles.statusContainer}>
                     {refreshing && isOnline && (
@@ -2585,21 +2676,21 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </View>
                 )}
               </View>
-              
+
               {lastSyncTime && !refreshing && (
                 <Text style={styles.lastSyncText} numberOfLines={1}>
-                  🕐 Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', { 
-                    hour: '2-digit', 
-                    minute: '2-digit' 
+                  🕐 Last sync: {new Date(lastSyncTime).toLocaleTimeString('en-US', {
+                    hour: '2-digit',
+                    minute: '2-digit'
                   })}
                 </Text>
               )}
             </View>
           </View>
-          
+
           <View style={styles.headerRight}>
-            
-            
+
+
             <TouchableOpacity
               style={[styles.orderSummaryButton, isSmallScreen && styles.orderSummaryButtonSmall]}
               onPress={() => setShowTargetsModal(true)}
@@ -2612,8 +2703,8 @@ const ProductScreen = ({ route, navigation }: any) => {
                 </View>
               )}
             </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.menuIcon, isSmallScreen && styles.menuIconSmall]} 
+            <TouchableOpacity
+              style={[styles.menuIcon, isSmallScreen && styles.menuIconSmall]}
               onPress={() => setShowActionModal(true)}
               activeOpacity={0.8}
             >
@@ -2635,10 +2726,10 @@ const ProductScreen = ({ route, navigation }: any) => {
               }}
               activeOpacity={0.7}
             >
-              <SearchIcon 
-                width={isSmallScreen ? 18 : 20} 
-                height={isSmallScreen ? 18 : 20} 
-                color="#875A7B" 
+              <SearchIcon
+                width={isSmallScreen ? 18 : 20}
+                height={isSmallScreen ? 18 : 20}
+                color="#875A7B"
               />
             </TouchableOpacity>
             <TouchableOpacity
@@ -2646,10 +2737,10 @@ const ProductScreen = ({ route, navigation }: any) => {
               onPress={() => setShowPrinterModal(true)}
               activeOpacity={0.7}
             >
-              <PrintIcon 
-                width={isSmallScreen ? 18 : 20} 
-                height={isSmallScreen ? 18 : 20} 
-                color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'} 
+              <PrintIcon
+                width={isSmallScreen ? 18 : 20}
+                height={isSmallScreen ? 18 : 20}
+                color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'}
               />
               {printerStatus.isConnected && (
                 <View style={styles.printerConnectedDot} />
@@ -2657,7 +2748,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
             <View style={[styles.connectionIndicator, isSmallScreen && styles.connectionIndicatorSmall]}>
               <View style={[
-                styles.connectionDot, 
+                styles.connectionDot,
                 { backgroundColor: isOnline ? '#4F9D69' : '#C0394A' }
               ]} />
               {!isSmallScreen && (
@@ -2668,7 +2759,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             </View>
           </View>
         </View>
-        
+
         {showSearchBar && (
           <View style={[styles.searchBarContainer, isSmallScreen && styles.searchBarContainerSmall]}>
             <SearchIcon width={16} height={16} color="#6c757d" />
@@ -2692,453 +2783,453 @@ const ProductScreen = ({ route, navigation }: any) => {
           </View>
         )}
 
-      <View style={styles.categoriesContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryGrid}
-        >
-          <TouchableOpacity
-            style={[
-              styles.categoryButton,
-              !selectedCategory && styles.selectedCategory,
-            ]}
-            onPress={() => setSelectedCategory(null)}
+        <View style={styles.categoriesContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryGrid}
           >
-            <Text style={[
-              styles.categoryText,
-              !selectedCategory && styles.selectedCategoryText,
-            ]}>
-              All
-            </Text>
-          </TouchableOpacity>
-          {categories.map((category) => (
             <TouchableOpacity
-              key={category.id}
               style={[
                 styles.categoryButton,
-                selectedCategory === category.id && styles.selectedCategory,
+                !selectedCategory && styles.selectedCategory,
               ]}
-              onPress={() => setSelectedCategory(category.id)}
+              onPress={() => setSelectedCategory(null)}
             >
-              {category.has_image && category.image_128 && (
-                <Image
-                  source={{ uri: `data:image/png;base64,${category.image_128}` }}
-                  style={styles.categoryImage}
-                />
-              )}
               <Text style={[
                 styles.categoryText,
-                selectedCategory === category.id && styles.selectedCategoryText,
+                !selectedCategory && styles.selectedCategoryText,
               ]}>
-                {category.name}
+                All
               </Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {loadingProducts ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#875A7B" />
-          <Text style={styles.loadingText}>Loading products...</Text>
+            {categories.map((category) => (
+              <TouchableOpacity
+                key={category.id}
+                style={[
+                  styles.categoryButton,
+                  selectedCategory === category.id && styles.selectedCategory,
+                ]}
+                onPress={() => setSelectedCategory(category.id)}
+              >
+                {category.has_image && category.image_128 && (
+                  <Image
+                    source={{ uri: `data:image/png;base64,${category.image_128}` }}
+                    style={styles.categoryImage}
+                  />
+                )}
+                <Text style={[
+                  styles.categoryText,
+                  selectedCategory === category.id && styles.selectedCategoryText,
+                ]}>
+                  {category.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
-      ) : !products || products.length === 0 ? (
-        <View style={styles.noProductsContainer}>
-          <PackageIcon width={48} height={48} color="#D0C6CC" />
-          <Text style={styles.noProductsText}>No products found</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-            <RefreshIcon width={20} height={20} color="#875A7B" />
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredProducts}
-          keyExtractor={keyExtractor}
-          numColumns={numColumns}
-          key={`${numColumns}-${screenWidth}`}
-          contentContainerStyle={{ 
-            paddingBottom: 100,
-            paddingHorizontal: 8,
-            paddingTop: 8
-          }}
-          initialNumToRender={numColumns * 4}
-          maxToRenderPerBatch={numColumns * 2}
-          windowSize={10}
-          removeClippedSubviews={true}
-          getItemLayout={(data, index) => ({
-            length: 190,
-            offset: 190 * Math.floor(index / numColumns),
-            index,
-          })}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={['#875A7B']}
-            />
-          }
-          renderItem={renderProduct}
-        />
-      )}
 
-      <Modal
-        visible={showQuantityModal}
-        transparent={true}
-        animationType="none"
-        onRequestClose={handleModalClose}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.quantityModalContent, { width: '90%', maxWidth: 400 }]}>
-            <Text style={styles.modalTitle}>
-              Select {availableLots.length > 0 ? 'Lot/Serial & ' : ''}Quantity
-            </Text>
-            <Text style={styles.productNameInModal}>{selectedProduct?.name}</Text>
+        {loadingProducts ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#875A7B" />
+            <Text style={styles.loadingText}>Loading products...</Text>
+          </View>
+        ) : !products || products.length === 0 ? (
+          <View style={styles.noProductsContainer}>
+            <PackageIcon width={48} height={48} color="#D0C6CC" />
+            <Text style={styles.noProductsText}>No products found</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
+              <RefreshIcon width={20} height={20} color="#875A7B" />
+              <Text style={styles.retryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredProducts}
+            keyExtractor={keyExtractor}
+            numColumns={numColumns}
+            key={`${numColumns}-${screenWidth}`}
+            contentContainerStyle={{
+              paddingBottom: 100,
+              paddingHorizontal: 8,
+              paddingTop: 8
+            }}
+            initialNumToRender={numColumns * 4}
+            maxToRenderPerBatch={numColumns * 2}
+            windowSize={10}
+            removeClippedSubviews={true}
+            getItemLayout={(data, index) => ({
+              length: 190,
+              offset: 190 * Math.floor(index / numColumns),
+              index,
+            })}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={['#875A7B']}
+              />
+            }
+            renderItem={renderProduct}
+          />
+        )}
 
-            {availableLots.length > 0 && (
-              <View style={{ width: '100%', marginBottom: 16 }}>
-                <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
-                <TouchableOpacity
-                  style={styles.dropdownButton}
-                  onPress={() => setShowLotDropdown(!showLotDropdown)}
-                >
-                  <Text style={styles.dropdownButtonText}>
-                    {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
-                  </Text>
-                  {showLotDropdown ?
-                    <ChevronUpIcon width={24} height={24} color="#6B7280" /> :
-                    <ChevronDownIcon width={24} height={24} color="#6B7280" />
-                  }
-                </TouchableOpacity>
+        <Modal
+          visible={showQuantityModal}
+          transparent={true}
+          animationType="none"
+          onRequestClose={handleModalClose}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.quantityModalContent, { width: '90%', maxWidth: 400 }]}>
+              <Text style={styles.modalTitle}>
+                Select {availableLots.length > 0 ? 'Lot/Serial & ' : ''}Quantity
+              </Text>
+              <Text style={styles.productNameInModal}>{selectedProduct?.name}</Text>
 
-                {showLotDropdown && (
-                  <View style={styles.dropdownContent}>
-                    <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
-                      {availableLots.map((lot, index) => (
-                        <TouchableOpacity
-                          key={lot.id}
-                          style={[
-                            styles.dropdownItem,
-                            selectedLot?.id === lot.id && styles.selectedDropdownItem,
-                            index === availableLots.length - 1 && { borderBottomWidth: 0 },
-                          ]}
-                          onPress={() => handleLotSelection(lot)}
-                        >
-                          <View style={styles.lotItemContent}>
-                            <Text style={[
-                              styles.lotName,
-                              selectedLot?.id === lot.id && styles.selectedLotText,
-                            ]}>
-                              {lot.name}
-                            </Text>
-                            <Text style={[
-                              styles.lotQuantity,
-                              selectedLot?.id === lot.id && styles.selectedLotText,
-                            ]}>
-                              Available: {lot.quantity}
-                            </Text>
-                            {lot.expiration_date && (
+              {availableLots.length > 0 && (
+                <View style={{ width: '100%', marginBottom: 16 }}>
+                  <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
+                  <TouchableOpacity
+                    style={styles.dropdownButton}
+                    onPress={() => setShowLotDropdown(!showLotDropdown)}
+                  >
+                    <Text style={styles.dropdownButtonText}>
+                      {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
+                    </Text>
+                    {showLotDropdown ?
+                      <ChevronUpIcon width={24} height={24} color="#6B7280" /> :
+                      <ChevronDownIcon width={24} height={24} color="#6B7280" />
+                    }
+                  </TouchableOpacity>
+
+                  {showLotDropdown && (
+                    <View style={styles.dropdownContent}>
+                      <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
+                        {availableLots.map((lot, index) => (
+                          <TouchableOpacity
+                            key={lot.id}
+                            style={[
+                              styles.dropdownItem,
+                              selectedLot?.id === lot.id && styles.selectedDropdownItem,
+                              index === availableLots.length - 1 && { borderBottomWidth: 0 },
+                            ]}
+                            onPress={() => handleLotSelection(lot)}
+                          >
+                            <View style={styles.lotItemContent}>
                               <Text style={[
-                                styles.lotExpiry,
+                                styles.lotName,
                                 selectedLot?.id === lot.id && styles.selectedLotText,
                               ]}>
-                                Exp: {new Date(lot.expiration_date).toLocaleDateString()}
+                                {lot.name}
                               </Text>
+                              <Text style={[
+                                styles.lotQuantity,
+                                selectedLot?.id === lot.id && styles.selectedLotText,
+                              ]}>
+                                Available: {lot.quantity}
+                              </Text>
+                              {lot.expiration_date && (
+                                <Text style={[
+                                  styles.lotExpiry,
+                                  selectedLot?.id === lot.id && styles.selectedLotText,
+                                ]}>
+                                  Exp: {new Date(lot.expiration_date).toLocaleDateString()}
+                                </Text>
+                              )}
+                            </View>
+                            {selectedLot?.id === lot.id && (
+                              <CheckIcon width={20} height={20} color="#875A7B" />
                             )}
-                          </View>
-                          {selectedLot?.id === lot.id && (
-                            <CheckIcon width={20} height={20} color="#875A7B" />
-                          )}
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </View>
-            )}
-
-            <View style={{ width: '100%' }}>
-              <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
-
-              {selectedLot && (
-                <Text style={styles.availableQtyInfo}>
-                  Available in selected lot: {selectedLot.quantity}
-                </Text>
-              )}
-              {!selectedLot && availableLots.length === 0 && selectedProduct && (
-                <Text style={styles.availableQtyInfo}>
-                  Total available: {selectedProduct.qty_available || 0}
-                </Text>
-              )}
-
-              <TextInput
-                style={[
-                  styles.quantityInput,
-                  quantityError ? styles.quantityInputError : null,
-                ]}
-                keyboardType="decimal-pad"
-                value={quantityInput}
-                onChangeText={handleQuantityInputChange}
-                placeholder="Enter quantity (e.g., 1.5)"
-                autoFocus={availableLots.length === 0}
-              />
-
-              {quantityError ? (
-                <Text style={styles.errorText}>{quantityError}</Text>
-              ) : null}
-            </View>
-
-            <View style={styles.modalButtonRow}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={handleModalClose}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.modalButton,
-                  styles.confirmButton,
-                  isConfirmDisabled && styles.disabledConfirmButton,
-                ]}
-                onPress={handleQuantityConfirm}
-                disabled={isConfirmDisabled}
-              >
-                <Text style={[
-                  styles.confirmButtonText,
-                  isConfirmDisabled && styles.disabledConfirmButtonText,
-                ]}>
-                  Confirm
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <View style={styles.bottomNav}>
-        <TouchableOpacity style={styles.reviewButton} onPress={handleReview}>
-          <Text style={styles.buttonText}>Review</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[
-            styles.paymentButton,
-            isProcessingPayment && styles.paymentButtonProcessing
-          ]} 
-          onPress={handlePayment}
-          disabled={isProcessingPayment}
-        >
-          {isProcessingPayment ? (
-            <>
-              <ActivityIndicator size="small" color="#fff" />
-              <Text style={styles.buttonText}>Processing...</Text>
-            </>
-          ) : (
-            <>
-              <ShoppingCartIcon width={20} height={20} color="#fff" />
-              <Text style={styles.buttonText}>Payment</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <Modal
-        visible={showReviewModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowReviewModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.reviewModalContent}>
-            <Text style={styles.modalTitle}>Order Review</Text>
-            <FlatList
-              data={currentItems}
-              keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
-              renderItem={({ item, index }) => (
-                <View style={styles.orderItem}>
-                  <View style={styles.productInfoContainer}>
-                    <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
-                    {item.lot_name && (
-                      <Text style={styles.lotInfoText}>
-                        Lot: {item.lot_name}
-                      </Text>
-                    )}
-                    <Text style={styles.inlineQuantityText}>
-                      Quantity: {item.quantity}
-                    </Text>
-                  </View>
-                  
-                  <View style={styles.removeButtonContainer}>
-                    <TouchableOpacity
-                      onPress={() => handleRemoveItem(index, item.id)}
-                      style={styles.removeItemButton}
-                      activeOpacity={0.7}
-                    >
-                      <TrashIcon width={16} height={16} color="#fff" strokeWidth={2} />
-                    </TouchableOpacity>
-                  </View>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
                 </View>
               )}
-            />
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total:</Text>
-              <Text style={styles.totalAmount}>
-                {currentItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)} Rs
-              </Text>
+
+              <View style={{ width: '100%' }}>
+                <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
+
+                {selectedLot && (
+                  <Text style={styles.availableQtyInfo}>
+                    Available in selected lot: {selectedLot.quantity}
+                  </Text>
+                )}
+                {!selectedLot && availableLots.length === 0 && selectedProduct && (
+                  <Text style={styles.availableQtyInfo}>
+                    Total available: {selectedProduct.qty_available || 0}
+                  </Text>
+                )}
+
+                <TextInput
+                  style={[
+                    styles.quantityInput,
+                    quantityError ? styles.quantityInputError : null,
+                  ]}
+                  keyboardType="decimal-pad"
+                  value={quantityInput}
+                  onChangeText={handleQuantityInputChange}
+                  placeholder="Enter quantity (e.g., 1.5)"
+                  autoFocus={availableLots.length === 0}
+                />
+
+                {quantityError ? (
+                  <Text style={styles.errorText}>{quantityError}</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.modalButtonRow}>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.cancelButton]}
+                  onPress={handleModalClose}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.modalButton,
+                    styles.confirmButton,
+                    isConfirmDisabled && styles.disabledConfirmButton,
+                  ]}
+                  onPress={handleQuantityConfirm}
+                  disabled={isConfirmDisabled}
+                >
+                  <Text style={[
+                    styles.confirmButtonText,
+                    isConfirmDisabled && styles.disabledConfirmButtonText,
+                  ]}>
+                    Confirm
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={() => setShowReviewModal(false)}
-            >
-              <Text style={styles.closeButtonText}>Close</Text>
-            </TouchableOpacity>
           </View>
+        </Modal>
+
+        <View style={styles.bottomNav}>
+          <TouchableOpacity style={styles.reviewButton} onPress={handleReview}>
+            <Text style={styles.buttonText}>Review</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.paymentButton,
+              isProcessingPayment && styles.paymentButtonProcessing
+            ]}
+            onPress={handlePayment}
+            disabled={isProcessingPayment}
+          >
+            {isProcessingPayment ? (
+              <>
+                <ActivityIndicator size="small" color="#fff" />
+                <Text style={styles.buttonText}>Processing...</Text>
+              </>
+            ) : (
+              <>
+                <ShoppingCartIcon width={20} height={20} color="#fff" />
+                <Text style={styles.buttonText}>Payment</Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
-      </Modal>
 
-      <Modal
-        visible={showCloseModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowCloseModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Closing Register</Text>
-            <View style={styles.balanceContainer}>
-              <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
-              <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
-            </View>
+        <Modal
+          visible={showReviewModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowReviewModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.reviewModalContent}>
+              <Text style={styles.modalTitle}>Order Review</Text>
+              <FlatList
+                data={currentItems}
+                keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
+                renderItem={({ item, index }) => (
+                  <View style={styles.orderItem}>
+                    <View style={styles.productInfoContainer}>
+                      <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
+                      {item.lot_name && (
+                        <Text style={styles.lotInfoText}>
+                          Lot: {item.lot_name}
+                        </Text>
+                      )}
+                      <Text style={styles.inlineQuantityText}>
+                        Quantity: {item.quantity}
+                      </Text>
+                    </View>
 
-            <Text style={styles.modalLabel}>Cash Count</Text>
-            <TextInput
-              style={styles.modalInput}
-              keyboardType="numeric"
-              value={cashCount}
-              onChangeText={setCashCount}
-              placeholder="Enter closing cash count"
-              autoFocus
-            />
-
-            {cashCount && !isNaN(parseFloat(cashCount)) && (
-              <View style={styles.differenceContainer}>
-                <Text style={styles.differenceLabel}>
-                  Difference: LKR {(parseFloat(cashCount) - parseFloat(closingBalance)).toFixed(2)}
+                    <View style={styles.removeButtonContainer}>
+                      <TouchableOpacity
+                        onPress={() => handleRemoveItem(index, item.id)}
+                        style={styles.removeItemButton}
+                        activeOpacity={0.7}
+                      >
+                        <TrashIcon width={16} height={16} color="#fff" strokeWidth={2} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              />
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Total:</Text>
+                <Text style={styles.totalAmount}>
+                  {currentItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)} Rs
                 </Text>
               </View>
-            )}
-
-            <Text style={styles.modalLabel}>Closing note</Text>
-            <TextInput
-              style={[styles.modalInput, { height: 60 }]}
-              value={closeNote}
-              onChangeText={setCloseNote}
-              placeholder="Add a closing note..."
-              multiline
-            />
-            
-            <TouchableOpacity
-              style={[styles.reportButton, { marginBottom: 12 }]}
-              onPress={handleDownloadReport}
-              disabled={downloadingReport || closing}
-            >
-              <Text style={styles.reportButtonText}>
-                {downloadingReport ? 'Generating PDF...' : 'Download Stock Report (PDF)'}
-              </Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity
-              style={[styles.reportButton, { backgroundColor: '#2196f3', marginBottom: 12 }]}
-              onPress={handleBluetoothStockReport}
-              disabled={downloadingReport || closing}
-            >
-              <Text style={styles.reportButtonText}>
-                {downloadingReport ? 'Printing...' : 'Print Stock Report (Bluetooth)'}
-              </Text>
-            </TouchableOpacity>
-            
-            <View style={styles.modalButtonRow}>
               <TouchableOpacity
-                style={[styles.closeButton, { flex: 1, marginRight: 8 }]}
-                onPress={handleCloseRegister}
-                disabled={closing || isNaN(parseFloat(cashCount))}
+                style={styles.closeButton}
+                onPress={() => setShowReviewModal(false)}
               >
-                <Text style={styles.closeButtonText}>{closing ? 'Closing...' : 'Close Register'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.cancelButton, { flex: 1 }]}
-                onPress={() => setShowCloseModal(false)}
-                disabled={closing}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.closeButtonText}>Close</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
 
-      <Modal
-        visible={showActionModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowActionModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
-            {pendingNotVisitCount > 0 && (
-              <View style={{
-                backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
-                padding: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: '#E3DCE1',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Text style={{
-                  fontSize: 14,
-                  color: isOnline ? '#856404' : '#721C24',
-                  textAlign: 'center',
-                  fontWeight: '500',
+        <Modal
+          visible={showCloseModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowCloseModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Closing Register</Text>
+              <View style={styles.balanceContainer}>
+                <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
+                <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
+              </View>
+
+              <Text style={styles.modalLabel}>Cash Count</Text>
+              <TextInput
+                style={styles.modalInput}
+                keyboardType="numeric"
+                value={cashCount}
+                onChangeText={setCashCount}
+                placeholder="Enter closing cash count"
+                autoFocus
+              />
+
+              {cashCount && !isNaN(parseFloat(cashCount)) && (
+                <View style={styles.differenceContainer}>
+                  <Text style={styles.differenceLabel}>
+                    Difference: LKR {(parseFloat(cashCount) - parseFloat(closingBalance)).toFixed(2)}
+                  </Text>
+                </View>
+              )}
+
+              <Text style={styles.modalLabel}>Closing note</Text>
+              <TextInput
+                style={[styles.modalInput, { height: 60 }]}
+                value={closeNote}
+                onChangeText={setCloseNote}
+                placeholder="Add a closing note..."
+                multiline
+              />
+
+              <TouchableOpacity
+                style={[styles.reportButton, { marginBottom: 12 }]}
+                onPress={handleDownloadReport}
+                disabled={downloadingReport || closing}
+              >
+                <Text style={styles.reportButtonText}>
+                  {downloadingReport ? 'Generating PDF...' : 'Download Stock Report (PDF)'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.reportButton, { backgroundColor: '#2196f3', marginBottom: 12 }]}
+                onPress={handleBluetoothStockReport}
+                disabled={downloadingReport || closing}
+              >
+                <Text style={styles.reportButtonText}>
+                  {downloadingReport ? 'Printing...' : 'Print Stock Report (Bluetooth)'}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.modalButtonRow}>
+                <TouchableOpacity
+                  style={[styles.closeButton, { flex: 1, marginRight: 8 }]}
+                  onPress={handleCloseRegister}
+                  disabled={closing || isNaN(parseFloat(cashCount))}
+                >
+                  <Text style={styles.closeButtonText}>{closing ? 'Closing...' : 'Close Register'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.cancelButton, { flex: 1 }]}
+                  onPress={() => setShowCloseModal(false)}
+                  disabled={closing}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={showActionModal}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setShowActionModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
+              {pendingNotVisitCount > 0 && (
+                <View style={{
+                  backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
+                  padding: 12,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#E3DCE1',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}>
-                  📋 {pendingNotVisitCount} pending not visit reason{pendingNotVisitCount !== 1 ? 's' : ''}
-                  {isOnline ? ' (will sync automatically)' : ' (waiting for connection)'}
-                </Text>
-              </View>
-            )}
+                  <Text style={{
+                    fontSize: 14,
+                    color: isOnline ? '#856404' : '#721C24',
+                    textAlign: 'center',
+                    fontWeight: '500',
+                  }}>
+                    📋 {pendingNotVisitCount} pending not visit reason{pendingNotVisitCount !== 1 ? 's' : ''}
+                    {isOnline ? ' (will sync automatically)' : ' (waiting for connection)'}
+                  </Text>
+                </View>
+              )}
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={() => {
-                setShowActionModal(false);
-                navigation.navigate('PaymentsPreview', { sessionId });
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payments Preview</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  navigation.navigate('PaymentsPreview', { sessionId });
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payments Preview</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={() => {
-                setShowActionModal(false);
-                navigation.navigate('OrderList', { register, sessionId });
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  navigation.navigate('OrderList', { register, sessionId });
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Orders</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={() => {
-                setShowActionModal(false);
-                navigation.navigate('PaymentValidation');
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Direct Payment</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  navigation.navigate('PaymentValidation');
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Direct Payment</Text>
+              </TouchableOpacity>
 
-            {/* <TouchableOpacity
+              {/* <TouchableOpacity
               style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
               onPress={() => {
                 setShowActionModal(false);
@@ -3148,558 +3239,558 @@ const ProductScreen = ({ route, navigation }: any) => {
             <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Today Orders</Text>
             </TouchableOpacity> */}
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={() => {
-                setShowActionModal(false);
-                navigation.navigate('PaymentList');
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payment History</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  navigation.navigate('PaymentList');
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Payment History</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={async () => {
-                setShowActionModal(false);
-                await loadCustomersForModal();
-                setShowCustomerNotVisitModal(true);
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={async () => {
+                  setShowActionModal(false);
+                  await loadCustomersForModal();
+                  setShowCustomerNotVisitModal(true);
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Not Visit</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
-              onPress={() => {
-                setShowActionModal(false);
-                setShowCustomerListModalForUpdate(true);
-              }}
-            >
-              <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Update Customer Details</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  setShowCustomerListModalForUpdate(true);
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Update Customer Details</Text>
+              </TouchableOpacity>
 
 
-            <TouchableOpacity
-              style={{
-                padding: 20,
-                borderBottomWidth: 1,
-                borderBottomColor: '#E3DCE1',
-                backgroundColor: isOnline ? 'transparent' : '#F7F5F8',
-              }}
-              onPress={() => {
-                setShowActionModal(false);
-                syncWithServer();
-              }}
-              disabled={!isOnline}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{
-                  fontSize: 18,
-                  color: isOnline ? '#875A7B' : '#D0C6CC',
-                  textAlign: 'center',
-                }}>
-                  Sync Data {!isOnline && '(Offline)'}
-                </Text>
-              </View>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  padding: 20,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#E3DCE1',
+                  backgroundColor: isOnline ? 'transparent' : '#F7F5F8',
+                }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  syncWithServer();
+                }}
+                disabled={!isOnline}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{
+                    fontSize: 18,
+                    color: isOnline ? '#875A7B' : '#D0C6CC',
+                    textAlign: 'center',
+                  }}>
+                    Sync Data {!isOnline && '(Offline)'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ padding: 10 }}
-              onPress={() => setShowActionModal(false)}
-            >
-              <Text style={{ fontSize: 16, color: '#aaa', textAlign: 'center' }}>Cancel</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 10 }}
+                onPress={() => setShowActionModal(false)}
+              >
+                <Text style={{ fontSize: 16, color: '#aaa', textAlign: 'center' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
 
-      <Modal
-        visible={showTargetsModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowTargetsModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.reviewModalContent}>
-            <Text style={styles.modalTitle}>Sales Targets & Achievement</Text>
-            
-            {loadingTargets ? (
-              <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                <ActivityIndicator size="large" color="#875A7B" />
-                <Text style={{ marginTop: 12, color: '#6B7280' }}>Loading targets...</Text>
-              </View>
-            ) : targetsError ? (
-              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                <Text style={{ color: '#C0394A', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
-                  {targetsError}
-                </Text>
-                {targetsError && (
-                  <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 14, marginBottom: 16 }}>
-                    <Text style={{ color: '#0066cc', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                      📋 Comprehensive Targets Setup Required
+        <Modal
+          visible={showTargetsModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowTargetsModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.reviewModalContent}>
+              <Text style={styles.modalTitle}>Sales Targets & Achievement</Text>
+
+              {loadingTargets ? (
+                <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+                  <ActivityIndicator size="large" color="#875A7B" />
+                  <Text style={{ marginTop: 12, color: '#6B7280' }}>Loading targets...</Text>
+                </View>
+              ) : targetsError ? (
+                <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                  <Text style={{ color: '#C0394A', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                    {targetsError}
+                  </Text>
+                  {targetsError && (
+                    <View style={{ backgroundColor: '#e7f3ff', padding: 12, borderRadius: 14, marginBottom: 16 }}>
+                      <Text style={{ color: '#0066cc', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                        📋 Comprehensive Targets Setup Required
+                      </Text>
+                      <Text style={{ color: '#0066cc', fontSize: 11, textAlign: 'center', lineHeight: 16 }}>
+                        Install 'pos_sales_value_target' addon in Odoo:{'\n'}
+                        • Go to Apps → Search → Install{'\n'}
+                        • Create targets: Sales → Configuration → Sales Targets{'\n'}
+                        • Set up: Sales Value (💰), Bill Count (📋), SKU Value (📦){'\n'}
+                        • Assign targets to users and confirm them{'\n'}
+                        • Restart this app to sync targets
+                      </Text>
+                      <TouchableOpacity
+                        style={{
+                          backgroundColor: '#0066cc',
+                          padding: 8,
+                          borderRadius: 16,
+                          marginTop: 8,
+                          alignSelf: 'center'
+                        }}
+                        onPress={() => {
+                          console.log('📋 Checking addon installation status...');
+                          const fetchComprehensiveTargetData = async () => {
+                            const salesTargetService = SalesTargetService.getInstance();
+                            try {
+                              await salesTargetService.syncTargetData();
+                              const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
+                              setComprehensiveAchievement(comprehensiveData);
+                              setTargetsError(null);
+                            } catch (error) {
+                              console.log('Still having issues:', error);
+                            }
+                          };
+                          fetchComprehensiveTargetData();
+                        }}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
+                          🔄 Retry Sync
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {comprehensiveAchievement && (
+                    <Text style={{ color: '#6B7280', fontSize: 12 }}>
+                      {targetsError.includes('addon not found') ? 'Showing demo data' : 'Showing cached data'}
                     </Text>
-                    <Text style={{ color: '#0066cc', fontSize: 11, textAlign: 'center', lineHeight: 16 }}>
-                      Install 'pos_sales_value_target' addon in Odoo:{'\n'}
-                      • Go to Apps → Search → Install{'\n'}
-                      • Create targets: Sales → Configuration → Sales Targets{'\n'}
-                      • Set up: Sales Value (💰), Bill Count (📋), SKU Value (📦){'\n'}
-                      • Assign targets to users and confirm them{'\n'}
-                      • Restart this app to sync targets
-                    </Text>
-                    <TouchableOpacity 
-                      style={{ 
-                        backgroundColor: '#0066cc', 
-                        padding: 8, 
-                        borderRadius: 16, 
-                        marginTop: 8,
-                        alignSelf: 'center'
-                      }}
-                      onPress={() => {
-                        console.log('📋 Checking addon installation status...');
-                        const fetchComprehensiveTargetData = async () => {
-                          const salesTargetService = SalesTargetService.getInstance();
-                          try {
-                            await salesTargetService.syncTargetData();
-                            const comprehensiveData = await salesTargetService.fetchComprehensiveAchievement();
-                            setComprehensiveAchievement(comprehensiveData);
-                            setTargetsError(null);
-                          } catch (error) {
-                            console.log('Still having issues:', error);
-                          }
-                        };
-                        fetchComprehensiveTargetData();
-                      }}
+                  )}
+                </View>
+              ) : null}
+
+              {comprehensiveAchievement && (
+                <>
+                  <View style={styles.targetTabs}>
+                    <TouchableOpacity
+                      style={[styles.targetTab, selectedTargetTab === 'sales' && styles.activeTargetTab]}
+                      onPress={() => setSelectedTargetTab('sales')}
                     >
-                      <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>
-                        🔄 Retry Sync
+                      <Text style={[styles.targetTabText, selectedTargetTab === 'sales' && styles.activeTargetTabText]}>
+                        Sales Value
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.targetTab, selectedTargetTab === 'bills' && styles.activeTargetTab]}
+                      onPress={() => setSelectedTargetTab('bills')}
+                    >
+                      <Text style={[styles.targetTabText, selectedTargetTab === 'bills' && styles.activeTargetTabText]}>
+                        Bill Count
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.targetTab, selectedTargetTab === 'sku' && styles.activeTargetTab]}
+                      onPress={() => setSelectedTargetTab('sku')}
+                    >
+                      <Text style={[styles.targetTabText, selectedTargetTab === 'sku' && styles.activeTargetTabText]}>
+                        SKU Value
                       </Text>
                     </TouchableOpacity>
                   </View>
-                )}
-                {comprehensiveAchievement && (
-                  <Text style={{ color: '#6B7280', fontSize: 12 }}>
-                    {targetsError.includes('addon not found') ? 'Showing demo data' : 'Showing cached data'}
-                  </Text>
-                )}
-              </View>
-            ) : null}
 
-            {comprehensiveAchievement && (
-              <>
-                <View style={styles.targetTabs}>
-                  <TouchableOpacity 
-                    style={[styles.targetTab, selectedTargetTab === 'sales' && styles.activeTargetTab]}
-                    onPress={() => setSelectedTargetTab('sales')}
-                  >
-                    <Text style={[styles.targetTabText, selectedTargetTab === 'sales' && styles.activeTargetTabText]}>
-                      Sales Value
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[styles.targetTab, selectedTargetTab === 'bills' && styles.activeTargetTab]}
-                    onPress={() => setSelectedTargetTab('bills')}
-                  >
-                    <Text style={[styles.targetTabText, selectedTargetTab === 'bills' && styles.activeTargetTabText]}>
-                      Bill Count
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[styles.targetTab, selectedTargetTab === 'sku' && styles.activeTargetTab]}
-                    onPress={() => setSelectedTargetTab('sku')}
-                  >
-                    <Text style={[styles.targetTabText, selectedTargetTab === 'sku' && styles.activeTargetTabText]}>
-                      SKU Value
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {selectedTargetTab === 'sales' && (
-                  <ScrollView style={styles.targetContent}>
-                    {comprehensiveAchievement.sales_daily_target === 0 && comprehensiveAchievement.sales_monthly_target === 0 ? (
-                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
-                          No Sales Value Targets Set
-                        </Text>
-                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
-                          No sales value targets have been assigned to your user account.
-                        </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            � Your Current Sales Value:
+                  {selectedTargetTab === 'sales' && (
+                    <ScrollView style={styles.targetContent}>
+                      {comprehensiveAchievement.sales_daily_target === 0 && comprehensiveAchievement.sales_monthly_target === 0 ? (
+                        <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                          <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                            No Sales Value Targets Set
                           </Text>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)}{'\n'}
-                            This Month: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)}
+                          <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                            No sales value targets have been assigned to your user account.
                           </Text>
+                          <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                              � Your Current Sales Value:
+                            </Text>
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                              Today: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)}{'\n'}
+                              This Month: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)}
+                            </Text>
+                          </View>
                         </View>
-                      </View>
-                    ) : (
-                      <>
-                        {comprehensiveAchievement.sales_daily_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_daily, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                      ) : (
+                        <>
+                          {comprehensiveAchievement.sales_daily_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Sales Value Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_daily, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.sales_achievement_percentage_daily.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.sales_achievement_percentage_daily.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Achieved: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_daily_target.toFixed(2)}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.sales_achievement_percentage_daily >= 100
+                                  ? 'Daily target achieved!'
+                                  : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sales_daily_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_daily_target.toFixed(2)}
-                            </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.sales_achievement_percentage_daily >= 100 
-                                ? 'Daily target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sales_daily_target - comprehensiveAchievement.sales_daily_achievement).toFixed(2)} remaining`}
-                            </Text>
-                          </View>
-                        )}
+                          )}
 
-                        {comprehensiveAchievement.sales_monthly_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_monthly, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                          {comprehensiveAchievement.sales_monthly_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={styles.monthlyTargetTitle}>Monthly Sales Value Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_monthly, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.sales_achievement_percentage_monthly.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.sales_achievement_percentage_monthly.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Achieved: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_monthly_target.toFixed(2)}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100
+                                  ? 'Monthly target achieved!'
+                                  : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Achieved: LKR {comprehensiveAchievement.sales_monthly_achievement.toFixed(2)} / LKR {comprehensiveAchievement.sales_monthly_target.toFixed(2)}
+                          )}
+                        </>
+                      )}
+                    </ScrollView>
+                  )}
+
+                  {selectedTargetTab === 'bills' && (
+                    <ScrollView style={styles.targetContent}>
+                      {comprehensiveAchievement.bill_daily_target === 0 && comprehensiveAchievement.bill_monthly_target === 0 ? (
+                        <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                          <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                            No Bill Count Targets Set
+                          </Text>
+                          <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                            No bill count targets have been assigned to your user account.
+                          </Text>
+                          <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                              Your Current Bills:
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 
-                                ? 'Monthly target achieved!' 
-                                : `LKR ${(comprehensiveAchievement.sales_monthly_target - comprehensiveAchievement.sales_monthly_achievement).toFixed(2)} remaining`}
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                              Today: {comprehensiveAchievement.bill_daily_achievement} bills{'\n'}
+                              This Month: {comprehensiveAchievement.bill_monthly_achievement} bills
                             </Text>
                           </View>
-                        )}
-                      </>
-                    )}
-                  </ScrollView>
-                )}
-
-                {selectedTargetTab === 'bills' && (
-                  <ScrollView style={styles.targetContent}>
-                    {comprehensiveAchievement.bill_daily_target === 0 && comprehensiveAchievement.bill_monthly_target === 0 ? (
-                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
-                          No Bill Count Targets Set
-                        </Text>
-                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
-                          No bill count targets have been assigned to your user account.
-                        </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            Your Current Bills:
-                          </Text>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: {comprehensiveAchievement.bill_daily_achievement} bills{'\n'}
-                            This Month: {comprehensiveAchievement.bill_monthly_achievement} bills
-                          </Text>
                         </View>
-                      </View>
-                    ) : (
-                      <>
-                        {comprehensiveAchievement.bill_daily_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Bill Count Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_daily, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                      ) : (
+                        <>
+                          {comprehensiveAchievement.bill_daily_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily Bill Count Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_daily, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.bill_achievement_percentage_daily.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.bill_achievement_percentage_daily.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Achieved: {comprehensiveAchievement.bill_daily_achievement} / {comprehensiveAchievement.bill_daily_target} bills
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.bill_achievement_percentage_daily >= 100
+                                  ? 'Daily target achieved!'
+                                  : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Achieved: {comprehensiveAchievement.bill_daily_achievement} / {comprehensiveAchievement.bill_daily_target} bills
-                            </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.bill_achievement_percentage_daily >= 100 
-                                ? 'Daily target achieved!' 
-                                : `${(comprehensiveAchievement.bill_daily_target - comprehensiveAchievement.bill_daily_achievement)} bills remaining`}
-                            </Text>
-                          </View>
-                        )}
+                          )}
 
-                        {comprehensiveAchievement.bill_monthly_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly Bill Count Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_monthly, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                          {comprehensiveAchievement.bill_monthly_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={styles.monthlyTargetTitle}>Monthly Bill Count Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_monthly, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.bill_achievement_percentage_monthly.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.bill_achievement_percentage_monthly.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Achieved: {comprehensiveAchievement.bill_monthly_achievement} / {comprehensiveAchievement.bill_monthly_target} bills
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100
+                                  ? 'Monthly target achieved!'
+                                  : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Achieved: {comprehensiveAchievement.bill_monthly_achievement} / {comprehensiveAchievement.bill_monthly_target} bills
+                          )}
+                        </>
+                      )}
+                    </ScrollView>
+                  )}
+
+                  {selectedTargetTab === 'sku' && (
+                    <ScrollView style={styles.targetContent}>
+                      {comprehensiveAchievement.sku_daily_target === 0 && comprehensiveAchievement.sku_monthly_target === 0 ? (
+                        <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                          <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
+                            No SKU Value Targets Set
+                          </Text>
+                          <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                            No SKU value targets have been assigned to your user account.
+                          </Text>
+                          <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
+                              Your Current SKU Performance:
                             </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 
-                                ? 'Monthly target achieved!' 
-                                : `${(comprehensiveAchievement.bill_monthly_target - comprehensiveAchievement.bill_monthly_achievement)} bills remaining`}
+                            <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
+                              Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} SKU{'\n'}
+                              This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} SKU
+                            </Text>
+                            <Text style={{ color: '#856404', fontSize: 10, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }}>
+                              (Average unique products per order)
                             </Text>
                           </View>
-                        )}
-                      </>
-                    )}
-                  </ScrollView>
-                )}
-
-                {selectedTargetTab === 'sku' && (
-                  <ScrollView style={styles.targetContent}>
-                    {comprehensiveAchievement.sku_daily_target === 0 && comprehensiveAchievement.sku_monthly_target === 0 ? (
-                      <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={{ color: '#C0394A', fontSize: 16, fontWeight: 'bold', textAlign: 'center', marginBottom: 12 }}>
-                          No SKU Value Targets Set
-                        </Text>
-                        <Text style={{ color: '#6c757d', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
-                          No SKU value targets have been assigned to your user account.
-                        </Text>
-                        <View style={{ backgroundColor: '#fff3cd', padding: 12, borderRadius: 14, marginBottom: 16 }}>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center', fontWeight: 'bold', marginBottom: 8 }}>
-                            Your Current SKU Performance:
-                          </Text>
-                          <Text style={{ color: '#856404', fontSize: 12, textAlign: 'center' }}>
-                            Today: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} SKU{'\n'}
-                            This Month: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} SKU
-                          </Text>
-                          <Text style={{ color: '#856404', fontSize: 10, textAlign: 'center', marginTop: 4, fontStyle: 'italic' }}>
-                            (Average unique products per order)
-                          </Text>
                         </View>
-                      </View>
-                    ) : (
-                      <>
-                        {comprehensiveAchievement.sku_daily_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_daily, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#8b5cf6', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                      ) : (
+                        <>
+                          {comprehensiveAchievement.sku_daily_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={{ fontSize: 16, fontWeight: 'bold', marginBottom: 8 }}>Daily SKU Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_daily, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#8b5cf6',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.sku_achievement_percentage_daily.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.sku_achievement_percentage_daily.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Average SKU per Order: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.sku_achievement_percentage_daily >= 100
+                                  ? 'Daily target achieved!'
+                                  : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)} more SKU per order needed`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Average SKU per Order: {comprehensiveAchievement.sku_daily_achievement.toFixed(1)} / {comprehensiveAchievement.sku_daily_target.toFixed(1)}
-                            </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_daily >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.sku_achievement_percentage_daily >= 100 
-                                ? 'Daily target achieved!' 
-                                : `${(comprehensiveAchievement.sku_daily_target - comprehensiveAchievement.sku_daily_achievement).toFixed(1)} more SKU per order needed`}
-                            </Text>
-                          </View>
-                        )}
+                          )}
 
-                        {comprehensiveAchievement.sku_monthly_target > 0 && (
-                          <View style={{ marginBottom: 24 }}>
-                            <Text style={styles.monthlyTargetTitle}>Monthly SKU Target</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
-                                <View 
-                                  style={{ 
-                                    width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_monthly, 100)}%`, 
-                                    height: 10, 
-                                    backgroundColor: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#8b5cf6', 
-                                    borderRadius: 5 
-                                  }} 
-                                />
+                          {comprehensiveAchievement.sku_monthly_target > 0 && (
+                            <View style={{ marginBottom: 24 }}>
+                              <Text style={styles.monthlyTargetTitle}>Monthly SKU Target</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                <View style={{ flex: 1, height: 10, backgroundColor: '#E3DCE1', borderRadius: 16, marginRight: 8 }}>
+                                  <View
+                                    style={{
+                                      width: `${Math.min(comprehensiveAchievement.sku_achievement_percentage_monthly, 100)}%`,
+                                      height: 10,
+                                      backgroundColor: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#8b5cf6',
+                                      borderRadius: 5
+                                    }}
+                                  />
+                                </View>
+                                <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
+                                  {comprehensiveAchievement.sku_achievement_percentage_monthly.toFixed(1)}%
+                                </Text>
                               </View>
-                              <Text style={{ fontSize: 16, fontWeight: 'bold' }}>
-                                {comprehensiveAchievement.sku_achievement_percentage_monthly.toFixed(1)}%
+                              <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
+                                Average SKU per Order: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
+                              </Text>
+                              <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
+                                {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100
+                                  ? 'Monthly target achieved!'
+                                  : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)} more SKU per order needed`}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, color: '#6B7280', marginBottom: 4 }}>
-                              Average SKU per Order: {comprehensiveAchievement.sku_monthly_achievement.toFixed(1)} / {comprehensiveAchievement.sku_monthly_target.toFixed(1)}
-                            </Text>
-                            <Text style={{ fontSize: 12, color: comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#6c757d' }}>
-                              {comprehensiveAchievement.sku_achievement_percentage_monthly >= 100 
-                                ? 'Monthly target achieved!' 
-                                : `${(comprehensiveAchievement.sku_monthly_target - comprehensiveAchievement.sku_monthly_achievement).toFixed(1)} more SKU per order needed`}
-                            </Text>
-                          </View>
-                        )}
-                      </>
-                    )}
-                  </ScrollView>
-                )}
+                          )}
+                        </>
+                      )}
+                    </ScrollView>
+                  )}
 
-                <View style={{ backgroundColor: '#FAF9FB', padding: 12, borderRadius: 14, marginBottom: 16 }}>
-                  <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
-                    Last updated: {new Date().toLocaleString()}
+                  <View style={{ backgroundColor: '#FAF9FB', padding: 12, borderRadius: 14, marginBottom: 16 }}>
+                    <Text style={{ fontSize: 12, color: '#6c757d', textAlign: 'center' }}>
+                      Last updated: {new Date().toLocaleString()}
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              {!comprehensiveAchievement && !loadingTargets && !targetsError && (
+                <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                  <Text style={{ color: '#6c757d', fontSize: 14 }}>No target data available</Text>
+                  <Text style={{ color: '#6c757d', fontSize: 12, marginTop: 4 }}>
+                    Contact your manager to set up comprehensive targets
                   </Text>
                 </View>
-              </>
-            )}
-            
-            {!comprehensiveAchievement && !loadingTargets && !targetsError && (
-              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                <Text style={{ color: '#6c757d', fontSize: 14 }}>No target data available</Text>
-                <Text style={{ color: '#6c757d', fontSize: 12, marginTop: 4 }}>
-                  Contact your manager to set up comprehensive targets
-                </Text>
-              </View>
-            )}
-            
-            <TouchableOpacity style={styles.closeButton} onPress={() => setShowTargetsModal(false)}>
-              <Text style={styles.closeButtonText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+              )}
 
-      <CustomerNotVisitModal
-        visible={showCustomerNotVisitModal}
-        onClose={() => {
-          setShowCustomerNotVisitModal(false);
-          updatePendingCount();
-        }}
-        customers={customers}
-      />
-
-      <CustomerListModal
-        visible={showCustomerListModalForUpdate}
-        isUpdateMode={true}
-        onClose={() => setShowCustomerListModalForUpdate(false)}
-        onSelectCustomer={() => {
-          setShowCustomerListModalForUpdate(false);
-        }}
-      />
-
-      {autoSyncToast && (
-        <View style={styles.toastContainer}>
-          <View style={styles.toastContent}>
-            <ActivityIndicator size="small" color="#fff" style={styles.toastIcon} />
-            <Text style={styles.toastText}>{autoSyncToast}</Text>
-          </View>
-        </View>
-      )}
-
-      {showPrinterModal && (
-        <View style={styles.printerModalOverlay}>
-          <View style={styles.printerModal}>
-            <View style={styles.printerModalHeader}>
-              <Text style={styles.printerModalTitle}>Bluetooth Printer Settings</Text>
-              <TouchableOpacity onPress={() => setShowPrinterModal(false)}>
-                <Text style={styles.closeModalButton}>✕</Text>
+              <TouchableOpacity style={styles.closeButton} onPress={() => setShowTargetsModal(false)}>
+                <Text style={styles.closeButtonText}>Close</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </Modal>
 
-            <View style={styles.printerStatusSection}>
-              <Text style={styles.printerSectionTitle}>Current Status</Text>
-              {printerStatus.isConnected ? (
-                <View style={styles.connectedPrinterInfo}>
-                  <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
-                  <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
-                  <View style={styles.printerActions}>
-                    <TouchableOpacity 
-                      style={styles.testPrintButton}
-                      onPress={handleTestPrint}
-                    >
-                      <Text style={styles.testPrintButtonText}>Test Print</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      style={styles.disconnectButton}
-                      onPress={handleDisconnectPrinter}
-                    >
-                      <Text style={styles.disconnectButtonText}>Disconnect</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
-                <Text style={styles.notConnectedText}>❌ No printer connected</Text>
-              )}
+        <CustomerNotVisitModal
+          visible={showCustomerNotVisitModal}
+          onClose={() => {
+            setShowCustomerNotVisitModal(false);
+            updatePendingCount();
+          }}
+          customers={customers}
+        />
+
+        <CustomerListModal
+          visible={showCustomerListModalForUpdate}
+          isUpdateMode={true}
+          onClose={() => setShowCustomerListModalForUpdate(false)}
+          onSelectCustomer={() => {
+            setShowCustomerListModalForUpdate(false);
+          }}
+        />
+
+        {autoSyncToast && (
+          <View style={styles.toastContainer}>
+            <View style={styles.toastContent}>
+              <ActivityIndicator size="small" color="#fff" style={styles.toastIcon} />
+              <Text style={styles.toastText}>{autoSyncToast}</Text>
             </View>
+          </View>
+        )}
 
-            <View style={styles.availablePrintersSection}>
-              <View style={styles.printerSectionHeader}>
-                <Text style={styles.printerSectionTitle}>Available Devices</Text>
-                <TouchableOpacity 
-                  style={styles.scanButton}
-                  onPress={handleScanPrinters}
-                  disabled={scanningPrinters}
-                >
-                  <Text style={styles.scanButtonText}>
-                    {scanningPrinters ? '🔄 Scanning...' : '🔍 Scan'}
-                  </Text>
+        {showPrinterModal && (
+          <View style={styles.printerModalOverlay}>
+            <View style={styles.printerModal}>
+              <View style={styles.printerModalHeader}>
+                <Text style={styles.printerModalTitle}>Bluetooth Printer Settings</Text>
+                <TouchableOpacity onPress={() => setShowPrinterModal(false)}>
+                  <Text style={styles.closeModalButton}>✕</Text>
                 </TouchableOpacity>
               </View>
 
-              <ScrollView style={styles.printerList}>
-                {availablePrinters.length === 0 ? (
-                  <Text style={styles.noPrintersText}>
-                    No printers found. Tap "Scan" to search for Bluetooth devices.
-                  </Text>
+              <View style={styles.printerStatusSection}>
+                <Text style={styles.printerSectionTitle}>Current Status</Text>
+                {printerStatus.isConnected ? (
+                  <View style={styles.connectedPrinterInfo}>
+                    <Text style={styles.connectedPrinterText}>✅ Connected to:</Text>
+                    <Text style={styles.printerNameText}>{printerStatus.printerName}</Text>
+                    <View style={styles.printerActions}>
+                      <TouchableOpacity
+                        style={styles.testPrintButton}
+                        onPress={handleTestPrint}
+                      >
+                        <Text style={styles.testPrintButtonText}>Test Print</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.disconnectButton}
+                        onPress={handleDisconnectPrinter}
+                      >
+                        <Text style={styles.disconnectButtonText}>Disconnect</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 ) : (
-                  availablePrinters.map((printer) => (
-                    <TouchableOpacity
-                      key={printer.address}
-                      style={styles.printerItem}
-                      onPress={() => handleConnectPrinter(printer)}
-                      disabled={connectingPrinter}
-                    >
-                      <View>
-                        <Text style={styles.printerItemName}>{printer.name}</Text>
-                        <Text style={styles.printerItemAddress}>{printer.address}</Text>
-                      </View>
-                      {connectingPrinter ? (
-                        <ActivityIndicator size="small" color="#875A7B" />
-                      ) : (
-                        <Text style={styles.connectText}>Connect →</Text>
-                      )}
-                    </TouchableOpacity>
-                  ))
+                  <Text style={styles.notConnectedText}>❌ No printer connected</Text>
                 )}
-              </ScrollView>
+              </View>
+
+              <View style={styles.availablePrintersSection}>
+                <View style={styles.printerSectionHeader}>
+                  <Text style={styles.printerSectionTitle}>Available Devices</Text>
+                  <TouchableOpacity
+                    style={styles.scanButton}
+                    onPress={handleScanPrinters}
+                    disabled={scanningPrinters}
+                  >
+                    <Text style={styles.scanButtonText}>
+                      {scanningPrinters ? '🔄 Scanning...' : '🔍 Scan'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView style={styles.printerList}>
+                  {availablePrinters.length === 0 ? (
+                    <Text style={styles.noPrintersText}>
+                      No printers found. Tap "Scan" to search for Bluetooth devices.
+                    </Text>
+                  ) : (
+                    availablePrinters.map((printer) => (
+                      <TouchableOpacity
+                        key={printer.address}
+                        style={styles.printerItem}
+                        onPress={() => handleConnectPrinter(printer)}
+                        disabled={connectingPrinter}
+                      >
+                        <View>
+                          <Text style={styles.printerItemName}>{printer.name}</Text>
+                          <Text style={styles.printerItemAddress}>{printer.address}</Text>
+                        </View>
+                        {connectingPrinter ? (
+                          <ActivityIndicator size="small" color="#875A7B" />
+                        ) : (
+                          <Text style={styles.connectText}>Connect →</Text>
+                        )}
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </ScrollView>
+              </View>
             </View>
           </View>
-        </View>
-      )}
+        )}
 
       </View>
     </SafeAreaView>
@@ -3714,7 +3805,7 @@ const getColorFromNumber = (colorNumber: number): string => {
     4: '7C7BAD',
     5: '3388BB',
     6: '4D8E4D',
-    7: 'B22222', 
+    7: 'B22222',
     8: 'FF8C00',
     9: '009EFB',
     10: 'C77BAD',
@@ -4756,7 +4847,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  
+
   printerModalOverlay: {
     position: 'absolute',
     top: 0,
@@ -4982,7 +5073,7 @@ const getTrackingBackgroundColor = (tracking: string): string => {
     case 'lot':
       return '#e8f4f8';
     case 'serial':
-      return '#e8f5e8'; 
+      return '#e8f5e8';
     default:
       return '#FAF9FB';
   }

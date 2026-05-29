@@ -35,9 +35,10 @@ interface RefundProductModalProps {
   visible: boolean;
   onClose: () => void;
   onSelectProduct: (product: Product) => void;
-  onConfirmSelection?: (selections: Array<{product: Product, quantity: number, reason: RefundReason}>) => void;
+  onConfirmSelection?: (selections: Array<{ product: Product, quantity: number, reason: RefundReason }>) => void;
   refundType: 'item' | 'cash';
   selectedOrder?: any;
+  orderItems?: any[]; // Current items in OrderLineScreen
 }
 
 const RefundProductModal: React.FC<RefundProductModalProps> = ({
@@ -47,6 +48,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   onConfirmSelection,
   refundType,
   selectedOrder,
+  orderItems = [],
 }) => {
   console.log('🔍 RefundProductModal rendered with props:', {
     visible,
@@ -60,7 +62,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   const [products, setProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
-  
+
   // Multi-select state
   const [selectedItems, setSelectedItems] = useState<Array<{
     product: Product;
@@ -109,7 +111,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   const loadProducts = async () => {
     try {
       setLoading(true);
-      
+
       console.log('🔍 RefundProductModal loadProducts called:', {
         hasSelectedOrder: !!selectedOrder,
         selectedOrderId: selectedOrder?.id,
@@ -117,7 +119,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
         orderLinesCount: selectedOrder?.orderLines?.length,
         orderLines: selectedOrder?.orderLines,
       });
-      
+
       // If we have a selected order, show only its products
       if (selectedOrder && selectedOrder.orderLines && selectedOrder.orderLines.length > 0) {
         console.log('🔄 Loading products from selected order:', {
@@ -128,17 +130,17 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
           sampleLineProductId: selectedOrder.orderLines[0]?.product_id,
           sampleLineOdooId: selectedOrder.orderLines[0]?.odoo_id,
         });
-        
+
         // Get all products to match with order lines
         const allProducts = await getAllProducts();
-        
+
         // Create a map of odoo_id to product for quick lookup
         const productMap = new Map(
           allProducts
             .filter(p => p.odoo_id)
             .map(p => [p.odoo_id, p])
         );
-        
+
         // Map order lines to product objects
         const productList = selectedOrder.orderLines
           .map((line: any) => {
@@ -152,10 +154,10 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
                 lineDiscount: line.discount,
                 productName: product.name,
               });
-              
+
               const actualDiscount = line.discount ?? line.lineDiscountPercentage ?? null;
               console.log('🔥 Captured discount for', line.product_name || 'product', ':', actualDiscount);
-              
+
               return {
                 id: product.id,
                 odoo_id: product.odoo_id!,
@@ -181,12 +183,12 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             return null;
           })
           .filter((p: Product | null): p is Product => p !== null);
-        
+
         console.log('✅ Loaded products from order:', {
           productsCount: productList.length,
           productNames: productList.map((p: Product) => p.name),
         });
-        
+
         setProducts(productList);
         setFilteredProducts(productList);
       } else {
@@ -225,7 +227,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
       originalQty: product.originalQty,
       originalPrice: product.originalPrice,
     });
-    
+
     // Check if we're using batch selection mode
     if (onConfirmSelection && selectedOrder) {
       // Open quantity modal for multi-select
@@ -243,26 +245,26 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
 
   const handleQuantityConfirm = () => {
     if (!currentProduct) return;
-    
+
     const quantity = parseFloat(tempQuantity);
     if (isNaN(quantity) || quantity <= 0) {
       Alert.alert('Invalid Quantity', 'Please enter a valid quantity');
       return;
     }
-    
+
     setShowQuantityModal(false);
     setShowReasonModal(true);
   };
 
   const handleReasonConfirm = (reason: RefundReason) => {
     if (!currentProduct) return;
-    
+
     const quantity = parseFloat(tempQuantity);
     setTempReason(reason);
-    
+
     // Check if product already selected
     const existingIndex = selectedItems.findIndex(item => item.product.odoo_id === currentProduct.odoo_id);
-    
+
     if (existingIndex >= 0) {
       const newItems = [...selectedItems];
       newItems[existingIndex] = {
@@ -278,7 +280,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
         reason: reason,
       }]);
     }
-    
+
     setShowReasonModal(false);
     setCurrentProduct(null);
     setTempQuantity('');
@@ -294,11 +296,11 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
       Alert.alert('No Items Selected', 'Please select at least one item to refund');
       return;
     }
-    
+
     if (onConfirmSelection) {
       onConfirmSelection(selectedItems);
     }
-    
+
     setSelectedItems([]);
     setSearchQuery('');
     onClose();
@@ -321,7 +323,15 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
   const renderProductItem = ({ item }: { item: Product }) => {
     const isSelected = isProductSelected(item.odoo_id);
     const selectedItem = selectedItems.find(si => si.product.odoo_id === item.odoo_id);
-    
+
+    // Calculate quantity already in the current order
+    const inCartQty = (orderItems || [])
+      .filter(ol => Number(ol.id || ol.productId) === Number(item.odoo_id))
+      .reduce((sum, ol) => sum + (ol.quantity || 0), 0);
+
+    // Adjusted available quantity
+    const adjustedQty = Math.max(0, item.qty_available - inCartQty);
+
     return (
       <TouchableOpacity
         style={[styles.productItem, isSelected && styles.productItemSelected]}
@@ -369,12 +379,19 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             </Text>
           )}
           {item.originalQty !== undefined ? (
-            <Text style={styles.originalQtyText}>
-              Original Qty: {item.originalQty}
-            </Text>
+            <View>
+              <Text style={styles.originalQtyText}>
+                Original Qty: {item.originalQty}
+              </Text>
+              {inCartQty > 0 && (
+                <Text style={[styles.qtyAvailable, { color: '#C0394A' }]}>
+                  In Order: {inCartQty} (Actual Available: {adjustedQty})
+                </Text>
+              )}
+            </View>
           ) : (
             <Text style={styles.qtyAvailable}>
-              Available: {item.qty_available}
+              Available: {adjustedQty} {inCartQty > 0 ? `(${inCartQty} in order)` : ''}
             </Text>
           )}
         </View>
@@ -395,7 +412,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             <ArrowLeftIcon width={24} height={24} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>
-            {selectedOrder 
+            {selectedOrder
               ? `Refund from ${selectedOrder.posReference || selectedOrder.pos_reference || 'Order'}`
               : `Select Product for ${refundType === 'item' ? 'Item Refund' : 'Cash Refund'}`
             }
@@ -431,9 +448,9 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
                   <Text style={styles.emptyText}>
-                    {searchQuery ? 'No products found' : 
-                     selectedOrder ? `No products in order ${selectedOrder.posReference || ''}` :
-                     'No products available'}
+                    {searchQuery ? 'No products found' :
+                      selectedOrder ? `No products in order ${selectedOrder.posReference || ''}` :
+                        'No products available'}
                   </Text>
                   {selectedOrder && !searchQuery && (
                     <Text style={styles.emptySubText}>
@@ -457,7 +474,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
                 <Text style={styles.clearAllText}>Clear All</Text>
               </TouchableOpacity>
             </View>
-            
+
             <TouchableOpacity
               style={styles.confirmButton}
               onPress={handleConfirm}
@@ -482,7 +499,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             <Text style={styles.quantityModalTitle}>
               {currentProduct?.name}
             </Text>
-            
+
             <Text style={styles.inputLabel}>Quantity to Refund</Text>
             <TextInput
               style={styles.quantityInput}
@@ -504,7 +521,7 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
               >
                 <Text style={styles.quantityModalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              
+
               <TouchableOpacity
                 style={styles.quantityModalConfirmButton}
                 onPress={handleQuantityConfirm}

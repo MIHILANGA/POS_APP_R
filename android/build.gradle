@@ -6,6 +6,7 @@ buildscript {
         targetSdkVersion = 35
         ndkVersion = "26.1.10909125"
         kotlinVersion = "2.0.21"
+        googlePlayServicesLocationVersion = "21.0.1"
     }
     repositories {
         google()
@@ -19,3 +20,13 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+subprojects {
+    project.configurations.all {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'com.google.android.gms' && details.requested.name.contains('play-services-location')) {
+                details.useVersion '21.0.1'
+            }
+        }
+    }
+}

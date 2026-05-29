@@ -30,12 +30,12 @@ interface CustomerListModalProps {
   isUpdateMode?: boolean;
 }
 
-const CustomerListModal = ({ 
-  visible, 
-  onClose, 
-  onSelectCustomer, 
+const CustomerListModal = ({
+  visible,
+  onClose,
+  onSelectCustomer,
   skipUnpaidOrderCheck = false,
-  isUpdateMode = false 
+  isUpdateMode = false
 }: CustomerListModalProps) => {
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,7 +54,7 @@ const CustomerListModal = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedCustomerForEdit, setSelectedCustomerForEdit] = useState<Customer | null>(null);
-  
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const syncRotateAnim = useRef(new Animated.Value(0)).current;
@@ -113,7 +113,7 @@ const CustomerListModal = ({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
-  
+
   const dataLoadedRef = useRef(false);
   const customerSearchIndexRef = useRef<Map<number, string>>(new Map());
 
@@ -143,14 +143,14 @@ const CustomerListModal = ({
     try {
       const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
       const sessionReasons = await AsyncStorage.getItem('session_not_visit_reasons');
-      
+
       if (sessionReasons) {
         const reasons = JSON.parse(sessionReasons);
         const reasonsMap = new Map<number, { reason: string; details?: string }>();
-        
+
         const allReasons = await NotVisitReasonsService.getNotVisitingReasons();
         const reasonIdToName = new Map(allReasons.map(r => [r.id, r.name]));
-        
+
         reasons.forEach((entry: any) => {
           const reasonName = reasonIdToName.get(entry.reason_id) || 'Unknown Reason';
           reasonsMap.set(entry.customer_id, {
@@ -158,7 +158,7 @@ const CustomerListModal = ({
             details: entry.addtional_details,
           });
         });
-        
+
         setCustomerNotVisitReasons(reasonsMap);
       }
     } catch (error) {
@@ -191,7 +191,7 @@ const CustomerListModal = ({
     setIsSyncing(true);
     try {
       console.log(`🔄 Quick sync starting${sessionRouteId ? ` for route ${sessionRouteId}` : ''}...`);
-      
+
       const { customers: serverCustomers, pendingCustomers: serverPending } = await CustomerService.syncWithServer(sessionRouteId || undefined);
 
       console.log(`✅ Quick sync completed: ${serverCustomers.length} customers, ${serverPending.length} pending`);
@@ -212,7 +212,7 @@ const CustomerListModal = ({
 
       const lastSync = await CustomerService.getLastSyncTimestamp();
       setLastSyncTime(lastSync);
-      
+
       const routeInfo = sessionRouteId ? ' for current route' : '';
       Alert.alert('Sync Complete', `Successfully synced ${serverCustomers.length} customers${routeInfo}`, [{ text: 'OK' }]);
     } catch (error) {
@@ -240,11 +240,11 @@ const CustomerListModal = ({
     if (loading) {
       return;
     }
-    
+
     setLoading(true);
     try {
       await CustomerService.checkAndRepairLocalData();
-      
+
       const { customers: localCustomers, pendingCustomers: localPending } = await CustomerService.cleanupSyncedCustomers();
 
       React.startTransition(() => {
@@ -260,7 +260,7 @@ const CustomerListModal = ({
     } catch (error) {
       console.error('Error loading customers:', error);
       Alert.alert('Error', 'Failed to load customers. The app will refresh the data.');
-      
+
       try {
         await CustomerService.checkAndRepairLocalData();
         const { customers: recoveredCustomers, pendingCustomers: recoveredPending } = await CustomerService.loadLocalData();
@@ -288,13 +288,13 @@ const CustomerListModal = ({
       hasInlinePhoto: !!newCustomer.shop_front_photo,
       hasLocation: !!newCustomer.google_location,
     });
-    
+
     try {
       try {
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         if (networkService.getManualOfflineMode()) {
           console.log('🔧 Manual offline mode: Customer will be created locally only');
         }
@@ -303,7 +303,7 @@ const CustomerListModal = ({
       }
 
       const createdCustomer = await CustomerService.createCustomer(newCustomer);
-      
+
       if (createdCustomer) {
         console.log('✅ CustomerListModal - Customer created successfully:', {
           id: createdCustomer.id,
@@ -311,13 +311,13 @@ const CustomerListModal = ({
           is_offline_created: createdCustomer.is_offline_created,
           sync_status: createdCustomer.sync_status,
         });
-        
+
         setCustomers(prev => [createdCustomer, ...prev]);
-        
+
         onSelectCustomer(createdCustomer);
-        
+
         setShowCreateModal(false);
-        
+
         console.log('✅ CustomerListModal - Customer selected and modal closed');
       } else {
         console.error('❌ CustomerListModal - Customer creation returned null');
@@ -325,7 +325,7 @@ const CustomerListModal = ({
       }
     } catch (error) {
       console.error('❌ CustomerListModal - Error in customer creation:', error);
-      
+
       throw error;
     }
   }, [onSelectCustomer]);
@@ -344,7 +344,7 @@ const CustomerListModal = ({
       console.log('🚫 CustomerListModal - Selection already in progress, ignoring...');
       return;
     }
-    
+
     try {
       selectionGuardRef.current = true;
       if (isUpdateMode) {
@@ -357,7 +357,7 @@ const CustomerListModal = ({
 
       const sessionReasonsData = await AsyncStorage.getItem('session_not_visit_reasons');
       console.log('📦 Session reasons RAW data:', sessionReasonsData);
-      
+
       if (sessionReasonsData) {
         const sessionReasons = JSON.parse(sessionReasonsData);
         console.log('📋 Parsed session reasons:', JSON.stringify(sessionReasons, null, 2));
@@ -366,24 +366,24 @@ const CustomerListModal = ({
         for (const entry of sessionReasons) {
           console.log(`Checking entry - customer_id: ${entry.customer_id} (${typeof entry.customer_id}) vs ${customer.id} (${typeof customer.id})`);
         }
-        
+
         const hasNotVisitReason = sessionReasons.some((entry: any) => {
           const match = entry.customer_id === customer.id;
           console.log(`  Comparing ${entry.customer_id} === ${customer.id} = ${match}`);
           return match;
         });
-        
+
         console.log('✅ Has not visit reason?', hasNotVisitReason);
-        
+
         if (hasNotVisitReason) {
           console.log('🚫 BLOCKING CUSTOMER SELECTION - Has not visit reason');
           const reasonEntry = sessionReasons.find((entry: any) => entry.customer_id === customer.id);
           console.log('📄 Reason entry found:', reasonEntry);
-          
+
           const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
           const allReasons = await NotVisitReasonsService.getNotVisitingReasons();
           const reasonName = allReasons.find(r => r.id === reasonEntry.reason_id)?.name || 'Unknown Reason';
-          
+
           Alert.alert(
             'Customer Not Available',
             `Cannot bill this customer. They were marked as not visited during this session.\n\nReason: ${reasonName}${reasonEntry.addtional_details ? `\nDetails: ${reasonEntry.addtional_details}` : ''}`,
@@ -446,7 +446,7 @@ const CustomerListModal = ({
 
   const filteredCustomers = useMemo(() => {
     const startTime = performance.now();
-    
+
     if (!searchQuery && !sessionRouteId) {
       const combined = [...customers, ...pendingCustomers];
       return combined.length > 1000 ? combined.slice(0, 1000) : combined;
@@ -477,10 +477,10 @@ const CustomerListModal = ({
 
       const searchText = `${customer.name || ''} ${customer.route_name || ''} ${customer.phone || ''} ${customer.street || ''}`.toLowerCase();
 
-      const matches = queryWords.length === 1 
+      const matches = queryWords.length === 1
         ? searchText.includes(query)
         : queryWords.every(word => searchText.includes(word));
-      
+
       if (matches) {
         filtered.push(customer);
       }
@@ -500,9 +500,9 @@ const CustomerListModal = ({
   const getImageSource = useCallback((customer: Customer) => {
     // 1. Prefer local base64 image if available (not the placeholder 'STORED_SEPARATELY')
     // This allows immediate feedback after an edit
-    if (customer.shop_front_photo && 
-        customer.shop_front_photo !== 'STORED_SEPARATELY' && 
-        customer.shop_front_photo.length > 100) {
+    if (customer.shop_front_photo &&
+      customer.shop_front_photo !== 'STORED_SEPARATELY' &&
+      customer.shop_front_photo.length > 100) {
       return { uri: `data:image/jpeg;base64,${customer.shop_front_photo}` };
     }
 
@@ -518,10 +518,10 @@ const CustomerListModal = ({
 
     // 2. Fallback to server URL
     const field = hasImage128 ? 'image_128' : 'shop_front_photo';
-    
+
     // Use write_date or a timestamp as a cache buster to force refresh when image changes
     const cacheBuster = customer.write_date || Date.now();
-    
+
     return {
       uri: `${imageServerAddress}/web/image?model=res.partner&id=${customer.id}&field=${field}&unique=${cacheBuster}`,
       headers: {
@@ -550,7 +550,7 @@ const CustomerListModal = ({
     const hasAddress = addressParts.length > 0;
     const address = hasAddress ? addressParts.join(', ') : null;
     const imageSource = getImageSource(item);
-    
+
     const phoneNumbers = [item.phone, item.mobile].filter(Boolean);
     const phoneDisplay = phoneNumbers.length > 0 ? phoneNumbers.join(' / ') : null;
 
@@ -675,7 +675,7 @@ const CustomerListModal = ({
   const handleClose = useCallback(() => {
 
     dataLoadedRef.current = false;
-    
+
     onClose();
   }, [onClose]);
 
@@ -747,10 +747,10 @@ const CustomerListModal = ({
               disabled={isSyncing || !isOnline}
             >
               <Animated.View style={{ transform: [{ rotate: syncSpin }] }}>
-                <Icon 
-                  name="refresh" 
-                  size={24} 
-                  color={isSyncing || !isOnline ? '#D0C6CC' : '#875A7B'} 
+                <Icon
+                  name="refresh"
+                  size={24}
+                  color={isSyncing || !isOnline ? '#D0C6CC' : '#875A7B'}
                 />
               </Animated.View>
             </TouchableOpacity>
@@ -790,7 +790,7 @@ const CustomerListModal = ({
           {showGPSLoading && (
             <View style={styles.gpsLoadingOverlay}>
               <View style={styles.gpsLoadingModal}>
-                <Animated.View 
+                <Animated.View
                   style={[
                     styles.gpsIconContainer,
                     {
@@ -803,11 +803,11 @@ const CustomerListModal = ({
                 >
                   <Text style={styles.gpsIcon}>📡</Text>
                 </Animated.View>
-                
+
                 <Text style={styles.gpsLoadingText}>
                   🎯 Validating Customer Location
                 </Text>
-                
+
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
                   {'\n'}
@@ -818,10 +818,10 @@ const CustomerListModal = ({
                   {'\n'}
                   {'\n'}⏱️ Wait 10-20 seconds for best accuracy
                 </Text>
-                
-                <ActivityIndicator 
-                  size="large" 
-                  color="#875A7B" 
+
+                <ActivityIndicator
+                  size="large"
+                  color="#875A7B"
                   style={styles.gpsSpinner}
                 />
               </View>
@@ -1250,6 +1250,5 @@ const styles = StyleSheet.create({
 });
 
 export default CustomerListModal;
-
 
 

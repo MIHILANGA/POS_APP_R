@@ -137,8 +137,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [showFreeItemSelectionModal, setShowFreeItemSelectionModal] = useState(false);
   const [refundType, setRefundType] = useState<'item' | 'cash'>('item');
   const [selectedRefundProduct, setSelectedRefundProduct] = useState<any>(null);
-  const [pendingRefundData, setPendingRefundData] = useState<{product: any, lotNumber: string, quantity: number} | null>(null);
-  const [remainingBatchRefunds, setRemainingBatchRefunds] = useState<Array<{product: any, quantity: number, reason: any}>>([]);
+  const [pendingRefundData, setPendingRefundData] = useState<{ product: any, lotNumber: string, quantity: number } | null>(null);
+  const [remainingBatchRefunds, setRemainingBatchRefunds] = useState<Array<{ product: any, quantity: number, reason: any }>>([]);
   const [selectedRefundOrder, setSelectedRefundOrder] = useState<any>(null);
   const selectedRefundOrderRef = useRef<any>(null);
   const [isKeypadMinimized, setIsKeypadMinimized] = useState(false);
@@ -153,9 +153,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [manualDiscountAmount, setManualDiscountAmount] = useState<number>(0);
   const [customerDiscountRules, setCustomerDiscountRules] = useState<CustomerDiscountRule[]>([]);
   const [discountCalculating, setDiscountCalculating] = useState(false);
-  const pendingUpdatesRef = useRef<{[key: string]: any}>({});
+  const pendingUpdatesRef = useRef<{ [key: string]: any }>({});
   const discountCalculatingRef = useRef(false);
-  const lastDiscountCalculationRef = useRef<{customerId: number, total: number} | null>(null);
+  const lastDiscountCalculationRef = useRef<{ customerId: number, total: number } | null>(null);
   const [pricingCache, setPricingCache] = useState<Map<string, number>>(new Map());
   const customerPricingAppliedRef = useRef(false);
   const lastCustomerIdRef = useRef<number | null>(null);
@@ -163,7 +163,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const isManualEditInProgressRef = useRef(false);
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1): Promise<number> => {
     try {
-      const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
+      const pricelistId = selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist;
       if (!pricelistId) {
         return basePrice;
       }
@@ -194,8 +194,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const applyCustomerPricing = useCallback(async () => {
     const startTime = performance.now();
-    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
-    
+    const pricelistId = selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist;
+
     if (!pricelistId || orderItems.length === 0) {
       console.log(`👀 Pricelist Debug - Skipping applyCustomerPricing. pricelistId: ${pricelistId}, orderItems count: ${orderItems.length}`);
       return;
@@ -209,9 +209,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     try {
       const itemsNeedingPricing = orderItems.filter((item, index) => {
         const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
-        return !item.isFreeItem && 
-               !(item as any).hasCustomerPricing && 
-               !manuallyEditedItemsRef.current.has(itemKey);
+        return !item.isFreeItem &&
+          !(item as any).hasCustomerPricing &&
+          !manuallyEditedItemsRef.current.has(itemKey);
       });
 
       console.log(`👀 Pricelist Debug - itemsNeedingPricing:`, itemsNeedingPricing.map(item => ({ id: item.id, name: item.name, hasCustomerPricing: (item as any).hasCustomerPricing })));
@@ -226,7 +226,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       const products = await productsCollection
         .query(Q.where('odoo_id', Q.oneOf(productIds)))
         .fetch();
-      
+
       console.log(`👀 Pricelist Debug - Query returned ${products.length} products from local database:`, products.map((p: any) => ({ odoo_id: p._raw.odoo_id, id: p._raw.id, name: p._raw.name })));
 
       const productMap = new Map<number, any>();
@@ -295,7 +295,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   useEffect(() => {
     const refundOrderFromRoute = route.params?.refundOrder;
     const refundTypeFromRoute = route.params?.refundType;
-    
+
     if (refundOrderFromRoute) {
       console.log('🔄 Refund order detected from route:', {
         hasOrder: !!refundOrderFromRoute,
@@ -305,15 +305,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         orderLinesCount: refundOrderFromRoute.orderLines?.length,
         refundType: refundTypeFromRoute,
       });
-      
+
       setSelectedRefundOrder(refundOrderFromRoute);
       selectedRefundOrderRef.current = refundOrderFromRoute;
-      
+
       if (refundTypeFromRoute) {
         setRefundType(refundTypeFromRoute);
         console.log('✅ Refund type set to:', refundTypeFromRoute);
       }
-      
+
       // Load customer if present
       if (refundOrderFromRoute.partner_id && Array.isArray(refundOrderFromRoute.partner_id)) {
         const customerId = refundOrderFromRoute.partner_id[0];
@@ -325,14 +325,14 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         setSelectedCustomer(customer);
         console.log('✅ Customer loaded for refund:', customerName, 'ID:', customerId);
       }
-      
+
       // Open refund modal after delay
       console.log('🔓 Opening refund modal after 200ms delay...');
       const timer = setTimeout(() => {
         console.log('🔓 NOW opening refund modal');
         setShowRefundModal(true);
       }, 200);
-      
+
       return () => clearTimeout(timer);
     }
   }, [route.params?.refundOrder, route.params?.refundType]);
@@ -370,20 +370,19 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }, 1000);
 
     return () => clearTimeout(timeoutId);
-  }, [selectedCustomer?.id, hasFreeItems]); 
+  }, [selectedCustomer?.id, hasFreeItems]);
   // Trigger pricing application when order items or selected customer changes
   useEffect(() => {
     const currentCustomerId = selectedCustomer?.id || null;
-    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
-    const pricelistName = selectedCustomer?.pricelistName || (selectedCustomer as any)?.pricelist_name;
+    const pricelistId = selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist;
+    const pricelist_name = selectedCustomer?.pricelist_name || (selectedCustomer as any)?.pricelist_name;
 
     console.log('👀 Pricelist Debug - Selected Customer:', {
       id: selectedCustomer?.id,
       name: selectedCustomer?.name,
-      propertyProductPricelist: selectedCustomer?.propertyProductPricelist,
-      property_product_pricelist: (selectedCustomer as any)?.property_product_pricelist,
+      property_product_pricelist: selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist,
       pricelistId,
-      pricelistName
+      pricelist_name
     });
     console.log('👀 Pricelist Debug - Order Items:', orderItems.map(item => ({
       id: item.id,
@@ -398,7 +397,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       lastCustomerIdRef.current = currentCustomerId;
       setPricingCache(new Map());
       manuallyEditedItemsRef.current.clear();
-      
+
       if (orderItems.length > 0) {
         const clearedItems = orderItems.map(item => ({
           ...item,
@@ -412,9 +411,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       // Find if there are any non-free, non-manually-edited items that haven't had customer pricing applied yet
       const hasUnpricedItems = orderItems.some((item, index) => {
         const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
-        return !item.isFreeItem && 
-               !(item as any).hasCustomerPricing && 
-               !manuallyEditedItemsRef.current.has(itemKey);
+        return !item.isFreeItem &&
+          !(item as any).hasCustomerPricing &&
+          !manuallyEditedItemsRef.current.has(itemKey);
       });
 
       console.log('👀 Pricelist Debug - hasUnpricedItems:', hasUnpricedItems);
@@ -434,7 +433,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         hasOrderItems: orderItems.length > 0
       });
     }
-  }, [selectedCustomer?.id, selectedCustomer?.propertyProductPricelist, (selectedCustomer as any)?.property_product_pricelist, orderItems, dispatch, applyCustomerPricing]);
+  }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist, (selectedCustomer as any)?.property_product_pricelist, orderItems, dispatch, applyCustomerPricing]);
 
   const getItemKey = useCallback((item: OrderItem, index: number) => {
     if (item.lot_id) {
@@ -445,11 +444,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const orderItemsRef = useRef(orderItems);
   const selectedItemKeyRef = useRef(selectedItemKey);
-  
+
   useEffect(() => {
     orderItemsRef.current = orderItems;
   }, [orderItems]);
-  
+
   useEffect(() => {
     selectedItemKeyRef.current = selectedItemKey;
   }, [selectedItemKey]);
@@ -470,11 +469,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
       return prevItem;
     });
-    
+
     React.startTransition(() => {
       dispatch(setCurrentItems(updatedItems));
     });
-    
+
     setTimeout(() => {
       isManualEditInProgressRef.current = false;
     }, 100);
@@ -484,7 +483,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     isManualEditInProgressRef.current = true;
     manuallyEditedItemsRef.current.add(itemKey);
     const currentItems = orderItemsRef.current;
-    
+
     const updatedItems = currentItems.map((prevItem, index) => {
       const prevItemKey = getItemKey(prevItem, index);
       if (prevItemKey === itemKey) {
@@ -500,7 +499,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     React.startTransition(() => {
       dispatch(setCurrentItems(updatedItems));
     });
-    
+
     setTimeout(() => {
       isManualEditInProgressRef.current = false;
     }, 100);
@@ -513,7 +512,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         if (!isNaN(numValue) && numValue >= 0) {
           const currentItems = orderItemsRef.current;
           if (!currentItems || currentItems.length === 0) return;
-          
+
           const memoizedItems = currentItems.map((item, index) => ({
             ...item,
             itemKey: getItemKey(item, index),
@@ -548,7 +547,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   }, [inputMode, updateItemQuantity, updateItemPrice, getItemKey]);
 
   const handleKeyPress = useCallback((key: string) => {
-    
+
     if (key === 'clear') {
       setInputValue('');
       if (selectedItemKeyRef.current) {
@@ -591,7 +590,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   }, [inputValue, inputMode, applyValueChange, getItemKey]);
 
   const applyCustomerPricingWhenNeeded = useCallback(async () => {
-    const pricelistId = selectedCustomer?.propertyProductPricelist || (selectedCustomer as any)?.property_product_pricelist;
+    const pricelistId = selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist;
     if (!pricelistId) return;
     if (isManualEditInProgressRef.current) {
       setTimeout(() => {
@@ -606,7 +605,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         applyCustomerPricing();
       }, 100);
     });
-  }, [selectedCustomer?.propertyProductPricelist, (selectedCustomer as any)?.property_product_pricelist, applyCustomerPricing]);
+  }, [selectedCustomer?.property_product_pricelist, (selectedCustomer as any)?.property_product_pricelist, applyCustomerPricing]);
 
   const handleModeChange = useCallback((mode: 'qty' | 'disc' | 'price') => {
     setInputMode(mode);
@@ -628,13 +627,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       setDiscountCalculating(true);
       console.log('💰 Loading discount rules for customer:', customerId, retryCount > 0 ? `(retry ${retryCount})` : '');
-      
+
       const allCachedRules = CustomerDiscountService.getCachedDiscountRules();
       const cachedRules = allCachedRules[customerId] || [];
       const customersWithRules = Object.keys(allCachedRules);
       console.log('🔍 DEBUG: All customers with cached discount rules:', customersWithRules);
       console.log('🔍 DEBUG: Looking for customer:', customerId, 'Found rules:', cachedRules.length);
-      
+
       if (cachedRules.length > 0) {
         console.log('📋 Using cached discount rules for customer:', customerId, '-', cachedRules.length, 'rules found');
         console.log('📋 Rule details:', cachedRules.map(rule => `${rule.required_amount} ${rule.formula} ${rule.discount_percentage}%`));
@@ -652,7 +651,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       console.log('🌐 No cached rules, fetching from server for customer:', customerId);
       const rules = await CustomerDiscountService.getCustomerDiscountRules(customerId);
       setCustomerDiscountRules(rules);
-      
+
       console.log('✅ Loaded discount rules from server:', rules.length, 'rules');
       return rules;
     } catch (error) {
@@ -663,10 +662,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         setTimeout(() => {
           loadCustomerDiscountRules(customerId, 1);
         }, 1000);
-        
+
         return [];
       }
-      
+
       const cachedRules = CustomerDiscountService.getCachedDiscountRules()[customerId] || [];
       setCustomerDiscountRules(cachedRules);
       console.log('📋 Fallback to cached discount rules:', cachedRules.length, 'rules');
@@ -711,7 +710,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
 
       const applicableRule = findBestDiscountRule(rules, subtotal);
-      
+
       if (!applicableRule) {
         console.log('💰 No applicable discount rule found for amount:', subtotal);
         dispatch(clearCustomerDiscount());
@@ -787,7 +786,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       if (replaceExisting) {
         const newRuleIds = new Set(freeItems.map(item => item.ruleId).filter(id => id !== undefined));
-        const filteredItems = currentItems.filter(item => 
+        const filteredItems = currentItems.filter(item =>
           !item.isFreeItem || !newRuleIds.has(item.ruleId || -1)
         );
 
@@ -812,7 +811,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         });
 
         const updatedItems = [...currentItems];
-        
+
         freeItems.forEach(newFreeItem => {
           const itemKey = `${newFreeItem.id}_${newFreeItem.ruleId}_${newFreeItem.lot_id || 'null'}`;
           const existing = itemsMap.get(itemKey);
@@ -1005,7 +1004,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     const errors: string[] = [];
 
     try {
-      const itemsToValidate = orderItems.filter(item => 
+      const itemsToValidate = orderItems.filter(item =>
         item.quantity > 0
       );
       if (itemsToValidate.length === 0) {
@@ -1013,7 +1012,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
 
       const requiredProductIds = [...new Set(itemsToValidate.map(item => item.id))];
-      
+
       if (!database) {
         return {
           isValid: false,
@@ -1181,22 +1180,22 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   // Process next item in the batch refund queue (for item refunds)
-  const processNextBatchItem = (items: Array<{product: any, quantity: number, reason: any}>) => {
+  const processNextBatchItem = (items: Array<{ product: any, quantity: number, reason: any }>) => {
     if (items.length === 0) {
       setRemainingBatchRefunds([]);
       return;
     }
-    
+
     // Take first item
     const nextItem = items[0];
     const remaining = items.slice(1);
-    
+
     // Update queue
     setRemainingBatchRefunds(remaining);
-    
+
     // Prepare data
     const { product, quantity, reason } = nextItem;
-    
+
     // Prepare refund product data
     const refundProduct = {
       ...product,
@@ -1207,10 +1206,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     setSelectedRefundProduct(refundProduct);
     setCurrentRefundReason(reason);
-    
+
     const lotNumber = `BATCH-${Date.now()}-${product.odoo_id}`;
     setPendingRefundData({ product: refundProduct, lotNumber, quantity });
-    
+
     // Show free item modal
     setTimeout(() => {
       setShowFreeItemSelectionModal(true);
@@ -1218,7 +1217,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   };
 
   // Handle batch refund selection (multiple products at once)
-  const handleBatchRefundSelection = async (selections: Array<{product: any, quantity: number, reason: any}>) => {
+  const handleBatchRefundSelection = async (selections: Array<{ product: any, quantity: number, reason: any }>) => {
     console.log('🔄 Processing batch refund:', {
       itemCount: selections.length,
       refundType
@@ -1233,10 +1232,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       // 🆕 Optimized Cash Batch Processing (Single Dispatch)
       try {
         let currentList = [...orderItems];
-        
+
         for (const selection of selections) {
           const { product, quantity, reason } = selection;
-          
+
           // Prepare product with refund information
           const refundProduct = {
             ...product,
@@ -1244,15 +1243,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             original_price: product.originalPrice,
             original_discount: product.originalDiscount,
           };
-          
+
           console.log('🔥 Batch refund product prepared:', {
             productName: refundProduct.name,
             originalDiscount: product.originalDiscount,
             originalDiscountMapped: refundProduct.original_discount,
           });
-          
+
           const lotNumber = `BATCH-${Date.now()}-${product.odoo_id}`;
-          
+
           // Chain the updates: pass currentList and capture the returned list
           const updatedList = await addRefundItemToOrder(refundProduct, lotNumber, quantity, [], reason, currentList);
           if (updatedList) {
@@ -1283,11 +1282,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   };
 
-  const handleFreeItemsConfirm = async (selectedFreeItems: Array<{product: any, quantity: number}>, applyDiscount: boolean) => {
+  const handleFreeItemsConfirm = async (selectedFreeItems: Array<{ product: any, quantity: number }>, applyDiscount: boolean = true) => {
     if (pendingRefundData && currentRefundReason) {
       const itemsWithLots = await Promise.all(
-        selectedFreeItems.map(async (item) => {
+        selectedFreeItems.map(async (item: any) => {
           if (item.product.tracking && item.product.tracking !== 'none') {
+            // Priority 1: Use user-selected lot from modal
+            if (item.lot_id) {
+              return item;
+            }
+
+            // Priority 2: Fallback to auto-selecting first available lot (legacy support)
             try {
               const lotsCollection = database.collections.get('product_lots');
               const lots = await lotsCollection
@@ -1310,6 +1315,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                   lot_id: selectedLot.id,
                   lot_name: selectedLot.name,
                   lot_qty_available: selectedLot.quantity,
+                  pack_lot_ids: [{
+                    lot_id: selectedLot.id,
+                    lot_name: selectedLot.name,
+                    quantity: item.quantity,
+                  }]
                 };
               }
             } catch (error) {
@@ -1343,7 +1353,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     product: any,
     lotNumber: string,
     quantity: number,
-    selectedFreeItems: Array<{product: any, quantity: number}>,
+    selectedFreeItems: Array<{ product: any, quantity: number }>,
     refundReason: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage',
     existingItems?: any[],
     applyDiscountToFreeItems: boolean = true
@@ -1362,17 +1372,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       const refundPrice = product.lst_price;
       const refundValue = quantity * refundPrice;
-      
+
       // Apply discount if available
       let appliedCustomerDiscount = 0;
-      
+
       console.log('🔥 DEBUG discount check:', {
         hasOriginalDiscount: product.original_discount !== undefined && product.original_discount !== null,
         originalDiscountValue: product.original_discount,
         hasOrderDiscount: selectedRefundOrderRef.current?.discountPercentage > 0,
         orderDiscountValue: selectedRefundOrderRef.current?.discountPercentage,
       });
-      
+
       if (product.original_discount !== undefined && product.original_discount !== null) {
         appliedCustomerDiscount = product.original_discount;
         console.log(`💰 Applying original line discount: ${appliedCustomerDiscount}%`);
@@ -1383,7 +1393,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
       const discountMultiplier = appliedCustomerDiscount > 0 ? (100 - appliedCustomerDiscount) / 100 : 1;
       const totalAfterDiscount = quantity * refundPrice * discountMultiplier;
-      
+
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: refundType === 'cash' ? `[CASH-REFUND] ${product.name}` : `[ITEM-REFUND] ${product.name}`,
@@ -1401,7 +1411,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         }] : undefined,
         refundReason: refundReason,
       };
-      
+
       console.log('🔄 Created refund item:', {
         name: refundItem.name,
         refundReason: refundItem.refundReason,
@@ -1418,24 +1428,24 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         alertMessage = `Item refund for ${product.name} has been added to the order.`;
         console.log('🎁 Adding selected free items from modal:', selectedFreeItems);
         console.log('💰 Apply discount to free items:', applyDiscountToFreeItems);
-        
+
         let totalFreeItemsValue = 0;
-        
+
         for (const freeItemSelection of selectedFreeItems) {
           const freeProduct = freeItemSelection.product;
           const freeQty = freeItemSelection.quantity;
           const freeLotId = (freeItemSelection as any).lot_id;
           const freeLotName = (freeItemSelection as any).lot_name;
           const freeLotQty = (freeItemSelection as any).lot_qty_available;
-          
+
           // 💰 Apply the same discount to free items as the refund item (if checkbox is checked)
           const freeItemPrice = freeProduct.lst_price;
           const freeItemValueBeforeDiscount = freeQty * freeItemPrice;
-          const freeItemValue = applyDiscountToFreeItems 
-            ? freeItemValueBeforeDiscount * discountMultiplier 
+          const freeItemValue = applyDiscountToFreeItems
+            ? freeItemValueBeforeDiscount * discountMultiplier
             : freeItemValueBeforeDiscount;
           totalFreeItemsValue += freeItemValue;
-          
+
           const freeItem: OrderItem = {
             id: freeProduct.odoo_id,
             name: `[FREE-REFUND] ${freeProduct.name}`,
@@ -1456,20 +1466,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             has_lot: !!freeLotId,
             tracking: freeProduct.tracking || 'none',
           };
-          
+
           updatedItems.push(freeItem);
           console.log(`✅ Added free item: ${freeProduct.name} x${freeQty} = Rs.${freeItemValue.toFixed(2)}${(applyDiscountToFreeItems && appliedCustomerDiscount > 0) ? ` (${appliedCustomerDiscount}% discount applied)` : ''}${freeLotName ? ` (Lot: ${freeLotName})` : ''}`);
         }
-        
+
         // 💰 Calculate price difference using DISCOUNTED values
         const discountedRefundValue = Math.abs(totalAfterDiscount);
         const priceDifference = discountedRefundValue - totalFreeItemsValue;
-        
+
         const totalFreeQty = selectedFreeItems.reduce((sum, item) => sum + item.quantity, 0);
         alertMessage += `\n\n🎁 ${selectedFreeItems.length} FREE ITEM(S) ADDED (${totalFreeQty} total qty)`;
         alertMessage += `\n\n💰 Refund Value: Rs.${discountedRefundValue.toFixed(2)}${appliedCustomerDiscount > 0 ? ` (after ${appliedCustomerDiscount}% discount)` : ''}`;
         alertMessage += `\n💰 Free Items Value: Rs.${totalFreeItemsValue.toFixed(2)}${(applyDiscountToFreeItems && appliedCustomerDiscount > 0) ? ` (after ${appliedCustomerDiscount}% discount)` : ''}`;
-        
+
         if (priceDifference > 0) {
           alertMessage += `\n✅ Bill Deduction: Rs.${priceDifference.toFixed(2)}`;
         } else if (priceDifference < 0) {
@@ -1477,7 +1487,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         } else {
           alertMessage += `\n✅ Equal Exchange - No Additional Charge`;
         }
-        
+
         console.log('💰 Item Refund Calculation:', {
           refundValue,
           totalFreeItemsValue,
@@ -1502,13 +1512,13 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             quantityToAdd: quantity,
             lotNumber: lotNumber || 'N/A',
           });
-          
+
           const updatedProduct = await updateProductQuantityByOdooId(
-            product.odoo_id, 
+            product.odoo_id,
             quantity,
             lotNumber
           );
-          
+
           if (updatedProduct) {
             console.log('✅ Local inventory updated successfully:', {
               productId: updatedProduct.odoo_id,
@@ -1535,7 +1545,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       setShowLotModal(false);
       setCurrentRefundReason(null);
       setShowRefundReasonModal(false);
-      
+
       // Only show alert if not batch processing
       if (!existingItems) {
         Alert.alert(
@@ -1544,7 +1554,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           [{ text: 'OK', style: 'default' }]
         );
       }
-      
+
       // Return updated items for batch processing
       return updatedItems;
 
@@ -1586,10 +1596,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleApplyManualDiscount = () => {
     const subtotal = orderTotals.subtotal;
-    
+
     let discountAmount = 0;
     let discountPercentage = 0;
-    
+
     if (manualDiscountType === 'percentage') {
       discountPercentage = manualDiscountValue;
       discountAmount = (subtotal * manualDiscountValue) / 100;
@@ -1597,11 +1607,11 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       discountAmount = manualDiscountValue;
       discountPercentage = (manualDiscountValue / subtotal) * 100;
     }
-    
+
     setManualDiscountPercentage(discountPercentage);
     setManualDiscountAmount(discountAmount);
     setShowManualDiscountModal(false);
-    
+
     Alert.alert(
       'Discount Applied',
       `${discountPercentage.toFixed(2)}% discount (${discountAmount.toFixed(2)}) applied successfully.`
@@ -1707,7 +1717,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const totalAmount = useMemo(() => {
     let total = orderTotals.subtotal;
-    
+
     if (customerDiscount && customerDiscount.discountAmount > 0) {
       total -= customerDiscount.discountAmount;
     }
@@ -1746,7 +1756,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         [{ text: 'OK' }],
       );
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasNormalSaleItems]);
 
   const renderOrderItem_old = ({ item, index }: { item: any; index: number }) => {
@@ -1857,7 +1867,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           <Text style={styles.totalLabel}>Subtotal</Text>
           <Text style={styles.totalAmount}>{subtotalBeforeDiscounts.toFixed(2)}</Text>
         </View>
-        
+
         {customerDiscount && customerDiscount.discountAmount > 0 && (
           <View style={styles.discountRow}>
             <Text style={styles.discountLabel}>
@@ -1873,7 +1883,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             <Text style={styles.discountAmount}>-{manualDiscountAmount.toFixed(2)}</Text>
           </View>
         )}
-        
+
         <View style={[styles.totalRow, styles.finalTotalRow]}>
           <Text style={[styles.totalLabel, styles.finalTotalLabel]}>Total</Text>
           <Text style={[styles.totalAmount, styles.finalTotalAmount]}>{totalAmount.toFixed(2)}</Text>
@@ -2022,46 +2032,46 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
         <View style={styles.keypadContainer}>
           {!isKeypadMinimized && (
-          <View style={styles.keypadGrid}>
-            <View style={styles.numbersSection}>
-              {keypadNumbers.map((num) => (
-                <View key={num} style={styles.keypadCell}>
-                  {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
+            <View style={styles.keypadGrid}>
+              <View style={styles.numbersSection}>
+                {keypadNumbers.map((num) => (
+                  <View key={num} style={styles.keypadCell}>
+                    {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
+                  </View>
+                ))}
+                <View style={styles.keypadCell}>
+                  {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
                 </View>
-              ))}
-              <View style={styles.keypadCell}>
-                {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
+                <View style={styles.keypadCell}>
+                  {renderKeypadButton('.', () => handleKeyPress('.'))}
+                </View>
               </View>
-              <View style={styles.keypadCell}>
-                {renderKeypadButton('.', () => handleKeyPress('.'))}
-              </View>
-            </View>
 
-            <View style={styles.rightColumnButtons}>
-              {(() => {
-                const selectedItem = selectedItemKey ? memoizedOrderItems.find(item => item.itemKey === selectedItemKey) : null;
-                const isSelectedItemFree = selectedItem?.isFreeItem || false;
+              <View style={styles.rightColumnButtons}>
+                {(() => {
+                  const selectedItem = selectedItemKey ? memoizedOrderItems.find(item => item.itemKey === selectedItemKey) : null;
+                  const isSelectedItemFree = selectedItem?.isFreeItem || false;
 
-                return (
-                  <>
-                    <TouchableOpacity
-                      style={[
-                        styles.modeButton,
-                        inputMode === 'qty' && styles.activeModeButton,
-                      ]}
-                      onPress={() => handleModeChange('qty')}
-                    >
-                      <TagIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'qty' ? '#fff' : '#875A7B')
-                      } />
-                      <Text style={[
-                        styles.modeButtonText,
-                        inputMode === 'qty' && styles.activeModeButtonText,
-                      ]}>
-                        Qty
-                      </Text>
-                    </TouchableOpacity>
-                    {/*
+                  return (
+                    <>
+                      <TouchableOpacity
+                        style={[
+                          styles.modeButton,
+                          inputMode === 'qty' && styles.activeModeButton,
+                        ]}
+                        onPress={() => handleModeChange('qty')}
+                      >
+                        <TagIcon width={20} height={20} color={
+                          isSelectedItemFree ? '#D0C6CC' : (inputMode === 'qty' ? '#fff' : '#875A7B')
+                        } />
+                        <Text style={[
+                          styles.modeButtonText,
+                          inputMode === 'qty' && styles.activeModeButtonText,
+                        ]}>
+                          Qty
+                        </Text>
+                      </TouchableOpacity>
+                      {/*
                     <TouchableOpacity
                       style={[
                         styles.modeButton,
@@ -2083,45 +2093,45 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       </Text>
                     </TouchableOpacity>
                     */}
-                    <TouchableOpacity
-                      style={[
-                        styles.modeButton,
-                        inputMode === 'price' && styles.activeModeButton,
-                        isSelectedItemFree && styles.disabledModeButton,
-                      ]}
-                      onPress={() => handleModeChange('price')}
-                      disabled={isSelectedItemFree}
-                    >
-                      <DollarSignIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'price' ? '#fff' : '#875A7B')
-                      } />
-                      <Text style={[
-                        styles.modeButtonText,
-                        inputMode === 'price' && styles.activeModeButtonText,
-                        isSelectedItemFree && styles.disabledModeButtonText,
-                      ]}>
-                        Price
-                      </Text>
-                    </TouchableOpacity>
-                  </>
-                );
-              })()}
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={() => handleKeyPress('clear')}
-              >
-                <Text style={styles.clearButtonText}>Clear</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.removeButton, !selectedItemKey && styles.removeButtonDisabled]}
-                onPress={handleRemoveItem}
-                disabled={!selectedItemKey}
-              >
-                <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#D0C6CC'} />
-                <Text style={styles.removeButtonText}>Remove</Text>
-              </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.modeButton,
+                          inputMode === 'price' && styles.activeModeButton,
+                          isSelectedItemFree && styles.disabledModeButton,
+                        ]}
+                        onPress={() => handleModeChange('price')}
+                        disabled={isSelectedItemFree}
+                      >
+                        <DollarSignIcon width={20} height={20} color={
+                          isSelectedItemFree ? '#D0C6CC' : (inputMode === 'price' ? '#fff' : '#875A7B')
+                        } />
+                        <Text style={[
+                          styles.modeButtonText,
+                          inputMode === 'price' && styles.activeModeButtonText,
+                          isSelectedItemFree && styles.disabledModeButtonText,
+                        ]}>
+                          Price
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  );
+                })()}
+                <TouchableOpacity
+                  style={styles.clearButton}
+                  onPress={() => handleKeyPress('clear')}
+                >
+                  <Text style={styles.clearButtonText}>Clear</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.removeButton, !selectedItemKey && styles.removeButtonDisabled]}
+                  onPress={handleRemoveItem}
+                  disabled={!selectedItemKey}
+                >
+                  <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#D0C6CC'} />
+                  <Text style={styles.removeButtonText}>Remove</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
           )}
 
           <TouchableOpacity
@@ -2160,6 +2170,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           quantity: item.quantity,
           isFreeItem: item.isFreeItem || false,
           ruleId: item.ruleId,
+          lot_id: item.lot_id,
         }))}
         selectedCustomer={selectedCustomer}
       />
@@ -2184,6 +2195,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         onConfirmSelection={handleBatchRefundSelection}
         refundType={refundType}
         selectedOrder={selectedRefundOrder}
+        orderItems={orderItems}
       />
 
       <LotNumberModal
@@ -2203,6 +2215,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         onConfirm={handleFreeItemsConfirm}
         refundedProduct={pendingRefundData?.product || null}
         refundQuantity={pendingRefundData?.quantity || 0}
+        orderItems={orderItems}
       />
 
       <DueOrdersModal
@@ -2220,7 +2233,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         <View style={styles.modalOverlay}>
           <View style={styles.discountModalContainer}>
             <Text style={styles.discountModalTitle}>Apply Discount</Text>
-            
+
             <View style={styles.discountTypeSelector}>
               <TouchableOpacity
                 style={[
@@ -2234,7 +2247,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                   manualDiscountType === 'percentage' && styles.discountTypeButtonTextActive,
                 ]}>Percentage (%)</Text>
               </TouchableOpacity>
-              
+
               <TouchableOpacity
                 style={[
                   styles.discountTypeButton,
@@ -2286,7 +2299,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               >
                 <Text style={styles.discountModalButtonText}>Cancel</Text>
               </TouchableOpacity>
-              
+
               {manualDiscountAmount > 0 && (
                 <TouchableOpacity
                   style={[styles.discountModalButton, styles.discountModalButtonClear]}
@@ -2295,7 +2308,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                   <Text style={styles.discountModalButtonText}>Clear</Text>
                 </TouchableOpacity>
               )}
-              
+
               <TouchableOpacity
                 style={[styles.discountModalButton, styles.discountModalButtonApply]}
                 onPress={handleApplyManualDiscount}

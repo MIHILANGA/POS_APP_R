@@ -4,9 +4,9 @@ import OrderLine from '../database/models/OrderLine';
 import PaymentLine from '../database/models/PaymentLine';
 import Customer from '../database/models/Customer';
 import { OrderReferenceService } from './OrderReferenceService';
-import {Q} from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {generateAppOrderId} from '../utils/generateUUID';
+import { generateAppOrderId } from '../utils/generateUUID';
 
 export class PosOrderService {
   private static orderCreationLocks = new Map<string, boolean>();
@@ -14,7 +14,7 @@ export class PosOrderService {
   private static readonly LOCK_TIMEOUT = 10000;
   private static async acquireLock(lockKey: string): Promise<boolean> {
     const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
-    
+
     if (this.orderCreationLocks.get(lockKey)) {
       console.log('🚫 Memory lock already held for:', lockKey);
       return false;
@@ -24,7 +24,7 @@ export class PosOrderService {
       if (existingLock) {
         const lockTime = parseInt(existingLock, 10);
         const lockAge = Date.now() - lockTime;
-        
+
         if (lockAge < this.LOCK_TIMEOUT) {
           console.log('🚫 Distributed lock already held for:', lockKey, `(age: ${lockAge}ms)`);
           return false;
@@ -32,7 +32,7 @@ export class PosOrderService {
           console.log('⚠️ Lock expired, cleaning up:', lockKey);
         }
       }
-      
+
       this.orderCreationLocks.set(lockKey, true);
       await AsyncStorage.setItem(fullLockKey, Date.now().toString());
       console.log('🔒 Lock acquired for:', lockKey);
@@ -45,7 +45,7 @@ export class PosOrderService {
 
   private static async releaseLock(lockKey: string): Promise<void> {
     const fullLockKey = this.LOCK_KEY_PREFIX + lockKey;
-    
+
     try {
 
       this.orderCreationLocks.delete(lockKey);
@@ -56,28 +56,46 @@ export class PosOrderService {
     }
   }
 
-  private static async checkForDuplicateOrder(sessionId: number, amountTotal: number): Promise<Order | null> {
+  private static async checkForDuplicateOrder(sessionId: number, amountTotal: number, partnerId?: number | null): Promise<Order | null> {
     try {
-      const fiveSecondsAgo = Date.now() - 5000;
-      
+      const thirtySecondsAgo = Date.now() - 30000;
+
+      // Build query — must match session, amount, partner AND be within 30 seconds
+      // Including partner_id prevents false duplicate detection between different
+      // customers who happen to have the same order total (especially 0.00 Rs orders)
+      const queryConditions: any[] = [
+        Q.where('session_id', sessionId),
+        Q.where('amount_total', amountTotal),
+        Q.where('created_at', Q.gte(thirtySecondsAgo)),
+      ];
+
+      if (partnerId != null && partnerId > 0) {
+        queryConditions.push(Q.where('partner_id', partnerId));
+      } else {
+        // For anonymous (walk-in) orders, only match other anonymous orders
+        queryConditions.push(
+          Q.or(
+            Q.where('partner_id', null),
+            Q.where('partner_id', 0)
+          )
+        );
+      }
+
       const recentOrders = await database.get<Order>('orders')
-        .query(
-          Q.where('session_id', sessionId),
-          Q.where('amount_total', amountTotal),
-          Q.where('created_at', Q.gte(fiveSecondsAgo))
-        )
+        .query(...queryConditions)
         .fetch();
-      
+
       if (recentOrders.length > 0) {
         console.log('🚫 Duplicate order detected:', {
           sessionId,
           amountTotal,
+          partnerId,
           recentOrdersCount: recentOrders.length,
           duplicateOrder: recentOrders[0].posReference,
         });
         return recentOrders[0];
       }
-      
+
       return null;
     } catch (error) {
       console.error('❌ Error checking for duplicate orders:', error);
@@ -90,12 +108,12 @@ export class PosOrderService {
       const existingOrders = await database.get<Order>('orders')
         .query(Q.where('pos_reference', posReference))
         .fetchCount();
-      
+
       if (existingOrders > 0) {
         console.log('🚫 posReference already exists:', posReference);
         return true;
       }
-      
+
       return false;
     } catch (error) {
       console.error('❌ Error checking posReference:', error);
@@ -104,22 +122,27 @@ export class PosOrderService {
   }
 
   static async createOrder(orderData: any): Promise<Order | null> {
-    const lockKey = `${orderData.sessionId}_${orderData.totalAmount}`;
-    
+    // Bug #2 Fix: Include partnerId in lockKey so different customers with the
+    // same total amount don't share the same lock (especially 0.00 Rs orders)
+    const partnerPart = orderData.partnerId ? orderData.partnerId : 'anonymous';
+    const lockKey = `${orderData.sessionId}_${partnerPart}_${orderData.totalAmount}`;
+
     try {
       console.log('💾 Creating order with lot information:', orderData);
-      
+
       const lockAcquired = await this.acquireLock(lockKey);
       if (!lockAcquired) {
         console.error('❌ ORDER_CREATION_IN_PROGRESS: Could not acquire lock');
         throw new Error('ORDER_CREATION_IN_PROGRESS');
       }
 
+      // Bug #1 Fix: Pass partnerId so duplicate check is customer-specific
       const duplicateOrder = await this.checkForDuplicateOrder(
         orderData.sessionId,
-        orderData.totalAmount
+        orderData.totalAmount,
+        orderData.partnerId
       );
-      
+
       if (duplicateOrder) {
         console.error('❌ DUPLICATE_ORDER: Order already exists');
         await this.releaseLock(lockKey);
@@ -165,7 +188,7 @@ export class PosOrderService {
       });
 
       const order = await database.write(async () => {
-        const posReference = await OrderReferenceService.generateOrderReference(
+        const posReference = orderData.posReference || await OrderReferenceService.generateOrderReference(
           orderData.sessionId,
           orderData.configId
         );
@@ -178,11 +201,10 @@ export class PosOrderService {
         }
 
         console.log(
-          '📝 Creating main order record with custom reference:',
           posReference,
         );
-        const appOrderId = generateAppOrderId(orderData.sessionId, posReference);
-        console.log('🆔 Generated app_order_id:', appOrderId);
+        const appOrderId = orderData.appOrderId || generateAppOrderId(orderData.sessionId, posReference);
+        console.log('🆔 Using app_order_id:', appOrderId);
         let dayOutstanding = 0;
         if (orderData.partnerId) {
           try {
@@ -314,8 +336,7 @@ export class PosOrderService {
           orderData.paymentDetails || []
         ).entries()) {
           console.log(
-            `💳 Creating payment line ${index + 1}/${
-              orderData.paymentDetails.length
+            `💳 Creating payment line ${index + 1}/${orderData.paymentDetails.length
             }:`,
             {
               methodId: payment.methodId,
@@ -337,6 +358,9 @@ export class PosOrderService {
               payment_line.paymentDate = new Date().toISOString();
               payment_line.paymentStatus = 'done';
               payment_line.journalId = payment.journalId;
+              payment_line.chequeNumber = payment.chequeNumber || null;
+              payment_line.chequeDate = payment.chequeDate || null;
+              payment_line.chequeImage = payment.chequeImage || null;
             });
 
           paymentLines.push(paymentLine);
@@ -390,11 +414,11 @@ export class PosOrderService {
         errorMessage: error?.message,
       });
       if (error.message === 'ORDER_CREATION_IN_PROGRESS' ||
-          error.message === 'DUPLICATE_ORDER' ||
-          error.message === 'DUPLICATE_POS_REFERENCE') {
+        error.message === 'DUPLICATE_ORDER' ||
+        error.message === 'DUPLICATE_POS_REFERENCE') {
         throw error;
       }
-      
+
       return null;
     } finally {
       await this.releaseLock(lockKey);
@@ -450,14 +474,14 @@ export class PosOrderService {
           )
           .fetch();
       });
-      
+
       console.log(`📊 Found ${orders.length} unsynced orders (excluding already synced)`);
       const trulyUnsyncedOrders = orders.filter(order => !order.odooId || order.odooId === 0);
-      
+
       if (trulyUnsyncedOrders.length !== orders.length) {
         console.warn(`⚠️ Filtered out ${orders.length - trulyUnsyncedOrders.length} orders that had Odoo IDs but were marked as unsynced`);
       }
-      
+
       return trulyUnsyncedOrders;
     } catch (error) {
       console.error('❌ Error fetching unsynced orders:', error);
@@ -476,7 +500,7 @@ export class PosOrderService {
           console.warn(`⚠️ Order ${orderId} is already synced with Odoo ID ${order.odooId}, skipping update`);
           return;
         }
-        
+
         await order.update(orderRecord => {
           orderRecord.isSynced = true;
           orderRecord.needsSync = false;
@@ -527,10 +551,10 @@ export class PosOrderService {
   }> {
     try {
       console.log('🧹 Starting duplicate order cleanup...');
-      
+
       const allOrders = await database.get<Order>('orders').query().fetch();
       const ordersByReference = new Map<string, Order[]>();
-      
+
       allOrders.forEach(order => {
         const reference = order.posReference;
         if (!ordersByReference.has(reference)) {
@@ -538,61 +562,61 @@ export class PosOrderService {
         }
         ordersByReference.get(reference)!.push(order);
       });
-      
+
       const duplicateGroups = Array.from(ordersByReference.entries())
         .filter(([_, orders]) => orders.length > 1);
-      
+
       if (duplicateGroups.length === 0) {
         console.log('✅ No duplicate orders found');
         return { duplicatesFound: 0, duplicatesRemoved: 0 };
       }
-      
+
       console.log(`⚠️ Found ${duplicateGroups.length} order references with duplicates`);
-      
+
       let totalDuplicates = 0;
       let removedCount = 0;
-    
+
       await database.write(async () => {
         for (const [reference, orders] of duplicateGroups) {
           totalDuplicates += orders.length - 1;
-          
+
           console.log(`🔍 Processing duplicates for ${reference}:`, {
             count: orders.length,
             orderIds: orders.map(o => o.id),
           });
-          
+
           orders.sort((a, b) => {
             if (a.isSynced && !b.isSynced) return -1;
             if (!a.isSynced && b.isSynced) return 1;
             return b.dateOrder.getTime() - a.dateOrder.getTime();
           });
-          
+
           const orderToKeep = orders[0];
           const ordersToRemove = orders.slice(1);
-          
+
           console.log(`✅ Keeping order: ${orderToKeep.id} (synced: ${orderToKeep.isSynced})`);
-          
+
           for (const orderToRemove of ordersToRemove) {
             try {
               const orderLines = await database.get<OrderLine>('order_lines')
                 .query(Q.where('order_id', orderToRemove.id))
                 .fetch();
-              
+
               for (const line of orderLines) {
                 await line.markAsDeleted();
               }
-              
+
               const paymentLines = await database.get<PaymentLine>('payment_lines')
                 .query(Q.where('order_id', orderToRemove.id))
                 .fetch();
-              
+
               for (const line of paymentLines) {
                 await line.markAsDeleted();
               }
-          
+
               await orderToRemove.markAsDeleted();
               removedCount++;
-              
+
               console.log(`🗑️ Removed duplicate order: ${orderToRemove.id}`);
             } catch (deleteError) {
               console.error(`❌ Error removing order ${orderToRemove.id}:`, deleteError);
@@ -600,14 +624,14 @@ export class PosOrderService {
           }
         }
       });
-      
+
       console.log(`✅ Duplicate cleanup completed: ${removedCount}/${totalDuplicates} duplicates removed`);
-      
+
       return {
         duplicatesFound: totalDuplicates,
         duplicatesRemoved: removedCount,
       };
-      
+
     } catch (error) {
       console.error('❌ Error during duplicate cleanup:', error);
       return { duplicatesFound: 0, duplicatesRemoved: 0 };

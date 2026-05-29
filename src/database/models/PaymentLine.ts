@@ -21,4 +21,7 @@ export default class PaymentLine extends Model {
   @field('transaction_id') transactionId!: string | null;
   @field('payment_status') paymentStatus!: string;
   @field('journal_id') journalId!: number;
+  @field('cheque_number') chequeNumber!: string | null;
+  @field('cheque_date') chequeDate!: string | null;
+  @field('cheque_image') chequeImage!: string | null;
 }

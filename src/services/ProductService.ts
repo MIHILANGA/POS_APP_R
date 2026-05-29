@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
-import {replaceAllProducts} from '../database/repo/ProductRepo';
-import {replaceAllProductLots} from '../database/repo/ProductLotRepo';
+import { replaceAllProducts } from '../database/repo/ProductRepo';
+import { replaceAllProductLots } from '../database/repo/ProductLotRepo';
 import PerformanceService from './PerformanceService';
 
 export interface OdooProduct {
@@ -49,7 +49,7 @@ class ProductService {
   private lastSyncTimestamp: string | null = null;
   private performanceService = PerformanceService.getInstance();
 
-  private constructor() {}
+  private constructor() { }
 
   static getInstance(): ProductService {
     if (!ProductService.instance) {
@@ -67,7 +67,7 @@ class ProductService {
     if (!serverAddress || !session_id) {
       throw new Error('Missing server address or session ID');
     }
-    return {serverAddress, session_id};
+    return { serverAddress, session_id };
   }
   async loadLocalCategories(): Promise<POSCategory[]> {
     try {
@@ -91,7 +91,7 @@ class ProductService {
     return await this.performanceService.cachedOperation(
       'fetchProducts',
       async () => {
-        const {serverAddress, session_id} = await this.getSessionInfo();
+        const { serverAddress, session_id } = await this.getSessionInfo();
         const payload = {
           jsonrpc: '2.0',
           method: 'call',
@@ -152,7 +152,7 @@ class ProductService {
   }
 
   async fetchProductLots(): Promise<any[]> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -165,7 +165,7 @@ class ProductService {
             'id',
             'name',
             'product_id',
-            'quantity',
+            'available_quantity',
             'expiration_date',
             'location_id',
           ],
@@ -189,11 +189,14 @@ class ProductService {
     );
 
     const data = await response.json();
-    return data.result || [];
+    return (data.result || []).map((lot: any) => ({
+      ...lot,
+      quantity: lot.available_quantity || 0,
+    }));
   }
 
   async fetchCategories(): Promise<POSCategory[]> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -240,7 +243,7 @@ class ProductService {
     products: OdooProduct[];
     categories: POSCategory[];
     lots: any[];
-    quantities: {[productId: number]: number};
+    quantities: { [productId: number]: number };
   }> {
     return await this.performanceService.queuedRequest(
       'syncWithServer',
@@ -267,10 +270,10 @@ class ProductService {
               const [products, categories, quantities, lots] = await Promise.all([
                 this.performanceService.measurePerformance('fetchProducts', () => this.fetchProducts()),
                 this.performanceService.measurePerformance('fetchCategories', () => this.fetchCategories()),
-                this.performanceService.measurePerformance('fetchQuantities', () => 
+                this.performanceService.measurePerformance('fetchQuantities', () =>
                   this.fetchProductQuantitiesByLocation(locationId)
                 ),
-                this.performanceService.measurePerformance('fetchLots', () => 
+                this.performanceService.measurePerformance('fetchLots', () =>
                   this.fetchProductLotsByLocation(locationId)
                 )
               ]);
@@ -288,13 +291,13 @@ class ProductService {
               }));
 
               await Promise.all([
-                this.performanceService.measurePerformance('storeProducts', () => 
+                this.performanceService.measurePerformance('storeProducts', () =>
                   replaceAllProducts(productsWithQty)
                 ),
-                this.performanceService.measurePerformance('storeLots', () => 
+                this.performanceService.measurePerformance('storeLots', () =>
                   replaceAllProductLots(lots)
                 ),
-                this.performanceService.measurePerformance('storeCategories', () => 
+                this.performanceService.measurePerformance('storeCategories', () =>
                   this.saveLocalCategories(categories)
                 )
               ]);
@@ -304,7 +307,7 @@ class ProductService {
 
               console.log('✅ Optimized sync completed successfully');
 
-              return {products: productsWithQty, categories, lots, quantities};
+              return { products: productsWithQty, categories, lots, quantities };
             } catch (error) {
               console.error('❌ Error in optimized sync:', error);
               return {
@@ -327,7 +330,7 @@ class ProductService {
   }> {
     const categories = await this.loadLocalCategories();
     this.syncWithServer();
-    return {products: [], categories, lots: []};
+    return { products: [], categories, lots: [] };
   }
 
   async getLastSyncTimestamp(): Promise<string | null> {
@@ -338,10 +341,10 @@ class ProductService {
   }
 
   async fetchSessionLocationId(): Promise<number> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const posSessionId = await AsyncStorage.getItem('pos_session_id');
     console.log('📋 Checking POS session ID from AsyncStorage:', posSessionId);
-    
+
     if (!posSessionId) {
       console.warn('❌ No POS session ID set, using fallback location');
       const configId = await AsyncStorage.getItem('config_id');
@@ -352,7 +355,7 @@ class ProductService {
         session_route_id: sessionRouteId,
         server_session_id: session_id
       });
-      
+
       return this.getFallbackLocationId();
     }
 
@@ -386,12 +389,12 @@ class ProductService {
         },
       );
       const sessionData = await sessionRes.json();
-      
+
       if (sessionData.error) {
         console.warn('❌ Odoo session fetch error:', sessionData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const configId = sessionData.result?.[0]?.config_id?.[0];
       if (!configId) {
         console.warn('❌ No POS config found for session, using fallback location');
@@ -425,12 +428,12 @@ class ProductService {
         },
       );
       const configData = await configRes.json();
-      
+
       if (configData.error) {
         console.warn('❌ Odoo config fetch error:', configData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const pickingTypeId = configData.result?.[0]?.picking_type_id?.[0];
       if (!pickingTypeId) {
         console.warn('❌ No picking type found for POS config, using fallback location');
@@ -464,15 +467,15 @@ class ProductService {
         },
       );
       const pickingTypeData = await pickingTypeRes.json();
-      
+
       if (pickingTypeData.error) {
         console.warn('❌ Odoo picking type fetch error:', pickingTypeData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const locationId = pickingTypeData.result?.[0]?.default_location_src_id?.[0];
       if (!locationId) {
-        console.warn('❌ No stock location found for POS picking type, using fallback location');  
+        console.warn('❌ No stock location found for POS picking type, using fallback location');
         return this.getFallbackLocationId();
       }
 
@@ -485,8 +488,8 @@ class ProductService {
 
   private async getFallbackLocationId(): Promise<number> {
     try {
-      const {serverAddress, session_id} = await this.getSessionInfo();
-      
+      const { serverAddress, session_id } = await this.getSessionInfo();
+
       const payload = {
         jsonrpc: '2.0',
         method: 'call',
@@ -534,7 +537,7 @@ class ProductService {
   async fetchProductIdsWithStockInLocation(
     locationId: number,
   ): Promise<number[]> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -582,7 +585,7 @@ class ProductService {
       return [];
     }
     console.log('Fetching products for IDs:', ids);
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -658,8 +661,8 @@ class ProductService {
 
   async fetchProductQuantitiesByLocation(
     locationId: number,
-  ): Promise<{[productId: number]: number}> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+  ): Promise<{ [productId: number]: number }> {
+    const { serverAddress, session_id } = await this.getSessionInfo();
     const payload = {
       jsonrpc: '2.0',
       method: 'call',
@@ -668,7 +671,7 @@ class ProductService {
         method: 'search_read',
         args: [],
         kwargs: {
-          fields: ['product_id', 'quantity', 'location_id'],
+          fields: ['product_id', 'available_quantity', 'location_id'],
           domain: [['location_id', '=', locationId]],
         },
       },
@@ -688,11 +691,11 @@ class ProductService {
       },
     );
     const data = await response.json();
-    const quantities: {[productId: number]: number} = {};
+    const quantities: { [productId: number]: number } = {};
     (data.result || []).forEach((quant: any) => {
       const pid = quant.product_id?.[0];
       if (pid) {
-        quantities[pid] = (quantities[pid] || 0) + (quant.quantity || 0);
+        quantities[pid] = (quantities[pid] || 0) + (quant.available_quantity || 0);
       }
     });
     console.log('Fetched product quantities by location:', quantities);
@@ -700,7 +703,7 @@ class ProductService {
   }
 
   async fetchProductLotsByLocation(locationId: number): Promise<any[]> {
-    const {serverAddress, session_id} = await this.getSessionInfo();
+    const { serverAddress, session_id } = await this.getSessionInfo();
 
     console.log('Fetching lots for location:', locationId);
 
@@ -714,13 +717,13 @@ class ProductService {
         kwargs: {
           fields: [
             'product_id',
-            'quantity',
+            'available_quantity',
             'location_id',
             'lot_id',
           ],
           domain: [
             ['location_id', '=', locationId],
-            ['quantity', '>', 0],
+            ['available_quantity', '>', 0],
             ['lot_id', '!=', false],
           ],
         },
@@ -752,7 +755,7 @@ class ProductService {
         name: quant.lot_id[1],
         product_id: quant.product_id[0],
         product_name: quant.product_id[1],
-        quantity: quant.quantity,
+        quantity: quant.available_quantity,
         location_id: quant.location_id[0],
         location_name: quant.location_id[1],
         expiration_date: '',

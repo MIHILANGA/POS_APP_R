@@ -13,16 +13,25 @@ import {
   Platform,
   KeyboardAvoidingView,
   Keyboard,
+  Modal,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { format, isSameDay, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay } from 'date-fns';
 import { PosOrderService } from '../services/PosOrderService';
 import { ProductUpdateService } from '../services/ProductUpdateService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import CustomerService from '../services/CustomerService';
 import DirectPaymentService, { POSDueOrder } from '../services/DirectPaymentService';
+import { OrderReferenceService } from '../services/OrderReferenceService';
+import { generateAppOrderId } from '../utils/generateUUID';
 import PaymentMethod from '../database/models/PaymentMethod';
+import Journal from '../database/models/Journal';
+import database from '../database';
+import { Q } from '@nozbe/watermelondb';
+import ImagePickerModal from '../components/ImagePickerModal';
 import {
   DollarSignIcon,
   CreditCardIcon,
@@ -30,8 +39,11 @@ import {
   CheckCircleIcon,
   ArrowLeftIcon,
   UserIcon,
+  CalendarIcon,
+  CameraIcon,
+  CloseIcon,
 } from '../components/common/SvgIcons';
-import { clearOrder } from '../store/orderSlice';
+import { clearOrder, selectOrderMetadata, setOrderMetadata } from '../store/orderSlice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface ValidationScreenProps {
@@ -73,33 +85,58 @@ interface ValidationScreenProps {
   navigation: any;
 }
 
+interface ChequeDetails {
+  chequeNumber: string;
+  chequeDate: string | null;
+  chequeImage: string | null;
+  chequeImageUri: string | null;
+}
+
 interface PaymentData {
   methodId: number;
   methodName: string;
   methodType: string;
   amount: number;
   journalId: number;
+  chequeNumber?: string;
+  chequeDate?: string;
+  chequeImage?: string;
 }
 
 const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }) => {
   const dispatch = useDispatch();
+  const { appOrderId: existingAppOrderId, posReference: existingPosReference } = useSelector(selectOrderMetadata);
   const insets = useSafeAreaInsets();
-  
+
   const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
   const [paymentAmounts, setPaymentAmounts] = useState<{ [key: number]: string }>({});
   const [selectedMethod, setSelectedMethod] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
+  // Double-press fix: useRef updates SYNCHRONOUSLY unlike useState.
+  // This prevents rapid Alert "Confirm" double-taps from both being processed
+  // before the React state re-render happens.
+  const processingRef = useRef<boolean>(false);
   const [lastSuccessfulLoad, setLastSuccessfulLoad] = useState<number>(0);
   const [backupStatus, setBackupStatus] = useState<{ isHealthy: boolean; lastBackup?: number } | null>(null);
   const inputRefs = useRef<{ [key: number]: TextInput | null }>({});
   const scrollViewRef = useRef<ScrollView>(null);
+
+  // Cheque payment state
+  const [chequeMethodIds, setChequeMethodIds] = useState<Set<number>>(new Set());
+  const [chequeDetails, setChequeDetails] = useState<{ [methodId: number]: ChequeDetails }>({});
+  const [showChequeDatePicker, setShowChequeDatePicker] = useState(false);
+  const [chequeDatePickerMethodId, setChequeDatePickerMethodId] = useState<number | null>(null);
+  const [chequeCalendarMonth, setChequeCalendarMonth] = useState(new Date());
+  const [showChequeImagePicker, setShowChequeImagePicker] = useState(false);
+  const [chequeImagePickerMethodId, setChequeImagePickerMethodId] = useState<number | null>(null);
+
   const totalAmount = route.params?.totalAmount || 0;
   const items = (route.params?.items || []) as any[];
   const cashierName = route.params?.cashierName || 'Unknown';
   const register = route.params?.register;
-  const sessionId = typeof route.params?.sessionId === 'string' 
-    ? parseInt(route.params.sessionId, 10) 
+  const sessionId = typeof route.params?.sessionId === 'string'
+    ? parseInt(route.params.sessionId, 10)
     : route.params?.sessionId;
   const customer = route.params?.customer;
   const discountInfo = route.params?.discountInfo;
@@ -159,7 +196,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           } else if (retryCount === 1) {
             const NetInfo = require('@react-native-community/netinfo');
             const netInfo = await NetInfo.fetch();
-            
+
             if (netInfo.isConnected) {
               console.log('💳 Attempt 2: Force refreshing payment methods from Odoo...');
               methods = await PaymentMethodService.fetchAndStorePaymentMethods(sessionId);
@@ -174,12 +211,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         } catch (attemptError) {
           console.warn(`💳 Attempt ${retryCount + 1} failed:`, attemptError);
           retryCount++;
-          
+
           if (retryCount < maxRetries) {
             await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
           }
         }
-        
+
         if (methods.length > 0) {
           break;
         }
@@ -192,30 +229,34 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           'Unable to load payment methods after multiple attempts. This may be due to connectivity issues or data corruption.',
           [
             { text: 'Force Refresh', onPress: () => loadPaymentMethods(true) },
-            { text: 'Setup Offline', onPress: async () => {
-              try {
-                console.log('🏪 Setting up offline billing from ValidationScreen...');
-                const offlineSetup = await PaymentMethodService.ensureOfflineBillingReadiness();
-                console.log(`✅ Offline setup complete: ${offlineSetup.paymentMethods.length} methods available`);
-                
-                loadPaymentMethods(false);
-              } catch (setupError) {
-                console.error('❌ Failed to setup offline billing:', setupError);
-                Alert.alert('Setup Failed', 'Could not setup offline billing. Please try restarting the app.');
-              }
-            }},
-            { text: 'Create Default', onPress: async () => {
-              try {
-                const defaultMethods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
-                if (defaultMethods.length > 0) {
-                  setPaymentMethods(defaultMethods);
-                  initializePaymentAmounts(defaultMethods);
+            {
+              text: 'Setup Offline', onPress: async () => {
+                try {
+                  console.log('🏪 Setting up offline billing from ValidationScreen...');
+                  const offlineSetup = await PaymentMethodService.ensureOfflineBillingReadiness();
+                  console.log(`✅ Offline setup complete: ${offlineSetup.paymentMethods.length} methods available`);
+
+                  loadPaymentMethods(false);
+                } catch (setupError) {
+                  console.error('❌ Failed to setup offline billing:', setupError);
+                  Alert.alert('Setup Failed', 'Could not setup offline billing. Please try restarting the app.');
                 }
-              } catch (error) {
-                console.error('❌ Failed to create default methods:', error);
-                Alert.alert('Error', 'Failed to create default payment methods. Please restart the app.');
               }
-            }},
+            },
+            {
+              text: 'Create Default', onPress: async () => {
+                try {
+                  const defaultMethods = await PaymentMethodService.ensureDefaultPaymentMethods(sessionId);
+                  if (defaultMethods.length > 0) {
+                    setPaymentMethods(defaultMethods);
+                    initializePaymentAmounts(defaultMethods);
+                  }
+                } catch (error) {
+                  console.error('❌ Failed to create default methods:', error);
+                  Alert.alert('Error', 'Failed to create default payment methods. Please restart the app.');
+                }
+              }
+            },
             { text: 'Go Back', style: 'cancel', onPress: () => navigation.goBack() }
           ]
         );
@@ -224,7 +265,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       setPaymentMethods(methods);
       setLastSuccessfulLoad(Date.now());
-      
+
       console.log(`✅ Successfully loaded ${methods.length} payment methods:`, methods.map(m => ({
         id: m.odooId,
         name: m.name,
@@ -237,11 +278,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         lastBackup: Date.now()
       });
 
+      // Detect cheque payment methods by looking up their journals
+      await detectChequePaymentMethods(methods);
+
       initializePaymentAmounts(methods);
 
     } catch (error) {
       console.error('❌ Critical error loading payment methods:', error);
-      
+
       try {
         console.log('💾 Trying persistent storage fallback...');
         const storedMethods = await loadPaymentMethodsFromStorage();
@@ -273,9 +317,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         'Unable to load any payment methods. The app may need to be restarted or reinitialized.',
         [
           { text: 'Force Retry', onPress: () => loadPaymentMethods(true) },
-          { text: 'Restart Required', style: 'destructive', onPress: () => {
-            Alert.alert('Restart Required', 'Please close and restart the app to resolve this issue.');
-          }}
+          {
+            text: 'Restart Required', style: 'destructive', onPress: () => {
+              Alert.alert('Restart Required', 'Please close and restart the app to resolve this issue.');
+            }
+          }
         ]
       );
     } finally {
@@ -328,13 +374,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         createdAt: method.createdAt?.getTime(),
         updatedAt: method.updatedAt?.getTime(),
       }));
-      
+
       const dataToStore = {
         methods: serializedMethods,
         timestamp: Date.now(),
         sessionId: sessionId,
       };
-      
+
       await AsyncStorage.setItem(storageKey, JSON.stringify(dataToStore));
       console.log(`💾 Saved ${methods.length} payment methods to persistent storage`);
     } catch (error) {
@@ -346,7 +392,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     try {
       const storageKey = `payment_methods_${sessionId}`;
       const storedData = await AsyncStorage.getItem(storageKey);
-      
+
       if (!storedData) {
         console.log('💾 No payment methods found in storage');
         return [];
@@ -355,11 +401,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       const parsedData = JSON.parse(storedData);
       const storedMethods = parsedData.methods || [];
       const timestamp = parsedData.timestamp || 0;
-      
+
 
       const maxAge = 24 * 60 * 60 * 1000;
       const age = Date.now() - timestamp;
-      
+
       if (age > maxAge) {
         console.log('💾 Stored payment methods are too old, discarding');
         await AsyncStorage.removeItem(storageKey);
@@ -395,10 +441,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   const performHealthCheck = useCallback(async () => {
     try {
       console.log('🏥 Performing payment methods health check...');
-      
+
       if (paymentMethods.length === 0) {
         console.log('🏥 No methods in state, attempting recovery...');
-        
+
         const storedMethods = await loadPaymentMethodsFromStorage();
         if (storedMethods.length > 0) {
           console.log('🏥 Recovered methods from storage');
@@ -428,6 +474,55 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       console.error('❌ Health check failed:', error);
     }
   }, [paymentMethods.length, sessionId, loadPaymentMethodsFromStorage, initializePaymentAmounts, savePaymentMethodsToStorage]);
+
+  // Detect which payment methods are cheque-type by looking up their journal names
+  const detectChequePaymentMethods = useCallback(async (methods: PaymentMethod[]) => {
+    try {
+      const journalIds = [...new Set(methods.map(m => m.journalId).filter(id => id > 0))];
+      if (journalIds.length === 0) return;
+
+      const journals = await database.get<Journal>('journals')
+        .query(Q.where('odoo_id', Q.oneOf(journalIds)))
+        .fetch();
+
+      const chequeJournalIds = new Set<number>();
+      journals.forEach(journal => {
+        const name = journal.name.toLowerCase();
+        const code = journal.code.toLowerCase();
+        if (name.includes('cheque') || name.includes('check') ||
+          code.includes('cheque') || code.includes('check')) {
+          chequeJournalIds.add(journal.odooId);
+        }
+      });
+
+      const chequeIds = new Set<number>();
+      methods.forEach(method => {
+        if (chequeJournalIds.has(method.journalId)) {
+          chequeIds.add(method.odooId);
+          console.log(`🏦 Cheque payment method detected: ${method.name} (ID: ${method.odooId}, Journal: ${method.journalId})`);
+        }
+      });
+
+      setChequeMethodIds(chequeIds);
+      console.log(`🏦 Total cheque payment methods found: ${chequeIds.size}`);
+    } catch (error) {
+      console.error('❌ Error detecting cheque payment methods:', error);
+    }
+  }, []);
+
+  const isChequeMethod = useCallback((methodId: number): boolean => {
+    return chequeMethodIds.has(methodId);
+  }, [chequeMethodIds]);
+
+  const updateChequeDetail = useCallback((methodId: number, field: keyof ChequeDetails, value: any) => {
+    setChequeDetails(prev => ({
+      ...prev,
+      [methodId]: {
+        ...prev[methodId] || { chequeNumber: '', chequeDate: null, chequeImage: null, chequeImageUri: null },
+        [field]: value,
+      },
+    }));
+  }, []);
 
   useEffect(() => {
     loadPaymentMethods();
@@ -478,7 +573,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       try {
 
         const storedMethods = await loadPaymentMethodsFromStorage();
-        const hasRecentBackup = backupStatus?.lastBackup && 
+        const hasRecentBackup = backupStatus?.lastBackup &&
           (Date.now() - backupStatus.lastBackup) < 5 * 60 * 1000; // 5 minutes
 
         if (storedMethods.length > 0 && hasRecentBackup) {
@@ -563,7 +658,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         ...prev,
         [methodId]: cleanValue,
       };
-  
+
       let nonCashTotal = 0;
       Object.entries(newAmounts).forEach(([id, val]) => {
         const idNum = parseInt(id, 10);
@@ -589,13 +684,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }));
     setTimeout(() => {
       inputRefs.current[methodId]?.focus();
-      
+
       const methodIndex = paymentMethods.findIndex(method => method.odooId === methodId);
       if (methodIndex !== -1 && scrollViewRef.current) {
         const yOffset = 300 + (methodIndex * 70);
-        scrollViewRef.current.scrollTo({ 
-          y: yOffset, 
-          animated: true 
+        scrollViewRef.current.scrollTo({
+          y: yOffset,
+          animated: true
         });
       }
     }, 100);
@@ -646,6 +741,26 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
     const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
 
+    // Validate cheque details are filled for cheque payment methods
+    if (isPaymentComplete) {
+      for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
+        const methodId = parseInt(methodIdStr, 10);
+        const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+
+        if (amountNum !== 0 && isChequeMethod(methodId)) {
+          const details = chequeDetails[methodId];
+          if (!details?.chequeNumber || !details.chequeNumber.trim()) {
+            Alert.alert('Cheque Details Required', 'Please enter a cheque number for the cheque payment.');
+            return;
+          }
+          if (!details?.chequeDate) {
+            Alert.alert('Cheque Details Required', 'Please select a cheque date for the cheque payment.');
+            return;
+          }
+        }
+      }
+    }
+
     if (isPaymentComplete) {
       Alert.alert(
         'Confirm Payment',
@@ -658,7 +773,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           {
             text: 'Confirm',
             onPress: async () => {
-              setProcessing(true); 
+              // Double-press fix: check the ref FIRST (synchronous) before doing anything
+              if (processingRef.current) {
+                console.log('🚫 Alert Confirm double-tap blocked by processingRef');
+                return;
+              }
+              processingRef.current = true;  // set synchronously — instant
+              setProcessing(true);
+              console.log('✅ Payment confirmed by user, starting processing...');
               try {
                 await AsyncStorage.setItem('last_order_creation_time', Date.now().toString());
               } catch (error) {
@@ -679,6 +801,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
   const handlePaymentComplete = async () => {
     try {
+      // Double-press safety layer: check if already processing
+      if (processing) {
+        console.log('🚫 handlePaymentComplete called while already processing - blocking duplicate');
+        return;
+      }
       console.log('💳 Starting payment validation with inventory updates...');
 
       if (discountInfo) {
@@ -701,13 +828,28 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         if (amountNum !== 0) {
           const method = paymentMethods.find(pm => pm.odooId === methodId);
           if (method) {
-            paymentData.push({
+            const payment: PaymentData = {
               methodId: method.odooId,
               methodName: method.name,
               methodType: method.type,
               amount: amountNum,
               journalId: method.journalId,
-            });
+            };
+
+            // Merge cheque details if this is a cheque payment method
+            if (isChequeMethod(methodId) && chequeDetails[methodId]) {
+              const details = chequeDetails[methodId];
+              if (details.chequeNumber) payment.chequeNumber = details.chequeNumber;
+              if (details.chequeDate) payment.chequeDate = details.chequeDate;
+              if (details.chequeImage) payment.chequeImage = details.chequeImage;
+              console.log(`🏦 Cheque details attached for method ${method.name}:`, {
+                chequeNumber: details.chequeNumber,
+                chequeDate: details.chequeDate,
+                hasImage: !!details.chequeImage,
+              });
+            }
+
+            paymentData.push(payment);
 
             if (method.type.toLowerCase() === 'pay_later') {
               creditAmount += amountNum;
@@ -781,13 +923,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log('🔍 CRITICAL DEBUG: About to filter items for lot updates');
       console.log('🔍 Total items to check:', items.length);
-      
+
       items.forEach((item, index) => {
         const hasLot = item.has_lot;
         const hasLotId = !!item.lot_id;
         const hasPositiveQty = item.quantity > 0;
         const isEligible = hasLot && hasLotId && hasPositiveQty;
-        
+
         console.log(`🔍 Item ${index + 1} eligibility check:`, {
           name: item.name,
           has_lot: hasLot,
@@ -817,7 +959,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           productId: update.productId,
           quantity: update.quantity,
         })));
-        
+
         try {
           await ProductUpdateService.updateLotQuantities(lotUpdates);
           console.log('✅ Lot quantity updates completed successfully');
@@ -854,11 +996,42 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         console.log('✅ Customer outstanding reduced by refund amount');
       }
 
+      // 🆔 Handle persistent App Order ID and POS Reference
+      let finalPosReference = existingPosReference;
+      let finalAppOrderId = existingAppOrderId;
+
+      if (!finalPosReference) {
+        console.log('🆔 Generating new POS Reference...');
+        finalPosReference = await OrderReferenceService.generateOrderReference(
+          sessionId,
+          register?.id || 1
+        );
+      } else {
+        console.log('🆔 Reusing existing POS Reference:', finalPosReference);
+      }
+
+      if (!finalAppOrderId) {
+        console.log('🆔 Generating new App Order ID...');
+        finalAppOrderId = generateAppOrderId(sessionId, finalPosReference);
+      } else {
+        console.log('🆔 Reusing existing App Order ID:', finalAppOrderId);
+      }
+
+      // 💾 Persist to Redux so it can be reused on retry
+      if (!existingPosReference || !existingAppOrderId) {
+        dispatch(setOrderMetadata({
+          appOrderId: finalAppOrderId,
+          posReference: finalPosReference
+        }));
+      }
+
       const orderData = {
         sessionId: sessionId,
         configId: register?.id || 1,
         userId: 1,
         cashierName: cashierName,
+        posReference: finalPosReference,
+        appOrderId: finalAppOrderId,
         items: items.map(item => ({
           productId: item.id,
           id: item.id,
@@ -892,49 +1065,49 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         refundedOrderId: (route.params as any)?.refundedOrderId || null,
       };
 
-        console.log('💾 Complete Order Data Being Created:', {
-          sessionId: orderData.sessionId,
-          configId: orderData.configId,
-          userId: orderData.userId,
-          cashierName: orderData.cashierName,
-          totalAmount: orderData.totalAmount,
-          partnerId: orderData.partnerId,
-          note: orderData.note,
-          itemsCount: orderData.items.length,
-          paymentsCount: orderData.paymentDetails.length,
-          creditAmount: creditAmount,
+      console.log('💾 Complete Order Data Being Created:', {
+        sessionId: orderData.sessionId,
+        configId: orderData.configId,
+        userId: orderData.userId,
+        cashierName: orderData.cashierName,
+        totalAmount: orderData.totalAmount,
+        partnerId: orderData.partnerId,
+        note: orderData.note,
+        itemsCount: orderData.items.length,
+        paymentsCount: orderData.paymentDetails.length,
+        creditAmount: creditAmount,
 
-          discountInfo: discountInfo ? {
-            customerId: discountInfo.customerId,
-            discountPercentage: discountInfo.discountPercentage,
-            discountAmount: discountInfo.discountAmount,
-            appliedRuleId: discountInfo.appliedRuleId,
-          } : null,
+        discountInfo: discountInfo ? {
+          customerId: discountInfo.customerId,
+          discountPercentage: discountInfo.discountPercentage,
+          discountAmount: discountInfo.discountAmount,
+          appliedRuleId: discountInfo.appliedRuleId,
+        } : null,
 
-          sampleLineDiscounts: orderData.items.slice(0, 3).map(item => ({
-            productName: item.name,
-            discount: item.discount,
-            quantity: item.quantity,
-            price: item.price,
-          })),
+        sampleLineDiscounts: orderData.items.slice(0, 3).map(item => ({
+          productName: item.name,
+          discount: item.discount,
+          quantity: item.quantity,
+          price: item.price,
+        })),
 
-          inventoryUpdates: {
-            totalItems: items.length,
-            positiveQuantityItems: items.filter(item => item.quantity > 0).length,
-            negativeQuantityItems: items.filter(item => item.quantity <= 0).length,
-            lotUpdates: items.filter(item => item.has_lot && item.lot_id && item.quantity > 0).length,
-            skippedReturns: items.filter(item => item.quantity <= 0).map(item => `${item.name} (${item.quantity})`),
-          },
-          customer: customer ? {
-            id: customer.id,
-            name: customer.name,
-            address: customer.address,
-            total_due: customer.total_due,
-            credit: customer.credit,
-            creditAdded: creditAmount,
-            newTotalDue: getCustomerOutstanding(customer) + creditAmount,
-          } : null,
-        });
+        inventoryUpdates: {
+          totalItems: items.length,
+          positiveQuantityItems: items.filter(item => item.quantity > 0).length,
+          negativeQuantityItems: items.filter(item => item.quantity <= 0).length,
+          lotUpdates: items.filter(item => item.has_lot && item.lot_id && item.quantity > 0).length,
+          skippedReturns: items.filter(item => item.quantity <= 0).map(item => `${item.name} (${item.quantity})`),
+        },
+        customer: customer ? {
+          id: customer.id,
+          name: customer.name,
+          address: customer.address,
+          total_due: customer.total_due,
+          credit: customer.credit,
+          creditAdded: creditAmount,
+          newTotalDue: getCustomerOutstanding(customer) + creditAmount,
+        } : null,
+      });
       const order = await PosOrderService.createOrder(orderData);
 
       if (order) {
@@ -1024,12 +1197,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         });
 
       } else {
+        processingRef.current = false;
         setProcessing(false);
         Alert.alert('Error', 'Failed to create order in database');
       }
 
     } catch (error) {
       console.error('❌ Error processing payment and creating order:', error);
+      processingRef.current = false;
       setProcessing(false);
       Alert.alert('Error', 'Failed to process payment and save order. Please try again.');
     }
@@ -1039,35 +1214,109 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     const methodId = method.odooId;
     const amount = paymentAmounts[methodId] || '0.00';
     const isSelected = selectedMethod === methodId;
+    const isCheque = isChequeMethod(methodId);
+    const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+    const showChequeFields = isCheque && amountNum !== 0;
+    const details = chequeDetails[methodId] || { chequeNumber: '', chequeDate: null, chequeImage: null, chequeImageUri: null };
 
     return (
-      <TouchableOpacity
-        key={methodId}
-        style={[
-          styles.methodRow,
-          isSelected && styles.selectedMethodRow,
-        ]}
-        onPress={() => handleMethodSelect(methodId)}
-      >
-        <View style={styles.methodLabelContainer}>
-          {getPaymentIcon(method.type)}
-          <Text style={styles.methodLabel}>{method.name}</Text>
-          {method.isCashCount && (
-            <Text style={styles.cashBadge}>CASH</Text>
-          )}
-        </View>
-        <TextInput
-          ref={ref => { inputRefs.current[methodId] = ref; }}
-          style={styles.amountInput}
-          value={amount}
-          onChangeText={(value) => handleAmountChange(value, methodId)}
-          keyboardType="numbers-and-punctuation"
-          onFocus={() => handleMethodSelect(methodId)}
-          onBlur={() => handleInputBlur(methodId)}
-          selectTextOnFocus
-          placeholder="0.00 (- for refund)"
-        />
-      </TouchableOpacity>
+      <View key={methodId}>
+        <TouchableOpacity
+          style={[
+            styles.methodRow,
+            isSelected && styles.selectedMethodRow,
+          ]}
+          onPress={() => handleMethodSelect(methodId)}
+        >
+          <View style={styles.methodLabelContainer}>
+            {getPaymentIcon(method.type)}
+            <Text style={styles.methodLabel}>{method.name}</Text>
+            {method.isCashCount && (
+              <Text style={styles.cashBadge}>CASH</Text>
+            )}
+            {isCheque && (
+              <Text style={styles.chequeBadge}>CHEQUE</Text>
+            )}
+          </View>
+          <TextInput
+            ref={ref => { inputRefs.current[methodId] = ref; }}
+            style={styles.amountInput}
+            value={amount}
+            onChangeText={(value) => handleAmountChange(value, methodId)}
+            keyboardType="numbers-and-punctuation"
+            onFocus={() => handleMethodSelect(methodId)}
+            onBlur={() => handleInputBlur(methodId)}
+            selectTextOnFocus
+            placeholder="0.00 (- for refund)"
+          />
+        </TouchableOpacity>
+
+        {showChequeFields && (
+          <View style={styles.chequeDetailsContainer}>
+            <Text style={styles.chequeDetailsTitle}>Cheque Details</Text>
+
+            {/* Cheque Number */}
+            <View style={styles.chequeInputGroup}>
+              <Text style={styles.chequeLabel}>Cheque Number</Text>
+              <TextInput
+                style={styles.chequeInput}
+                placeholder="Enter cheque number"
+                value={details.chequeNumber}
+                onChangeText={(value) => updateChequeDetail(methodId, 'chequeNumber', value)}
+                placeholderTextColor="#9CA3AF"
+              />
+            </View>
+
+            {/* Cheque Date */}
+            <View style={styles.chequeInputGroup}>
+              <Text style={styles.chequeLabel}>Cheque Date</Text>
+              <TouchableOpacity
+                style={styles.chequeDateSelector}
+                onPress={() => {
+                  setChequeDatePickerMethodId(methodId);
+                  setChequeCalendarMonth(details.chequeDate ? new Date(details.chequeDate) : new Date());
+                  setShowChequeDatePicker(true);
+                }}
+              >
+                <CalendarIcon width={18} height={18} color="#6B7280" />
+                <Text style={[styles.chequeDateText, !details.chequeDate && styles.chequeDatePlaceholder]}>
+                  {details.chequeDate ? format(new Date(details.chequeDate), 'MMMM dd, yyyy') : 'Select cheque date'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Cheque Image */}
+            <View style={styles.chequeInputGroup}>
+              <Text style={styles.chequeLabel}>Cheque Image (Optional)</Text>
+              {details.chequeImageUri ? (
+                <View style={styles.chequeImageContainer}>
+                  <Image source={{ uri: details.chequeImageUri }} style={styles.chequeImagePreview} />
+                  <TouchableOpacity
+                    style={styles.chequeRemoveImageBtn}
+                    onPress={() => {
+                      updateChequeDetail(methodId, 'chequeImage', null);
+                      updateChequeDetail(methodId, 'chequeImageUri', null);
+                    }}
+                  >
+                    <CloseIcon width={14} height={14} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.chequeImageSelector}
+                  onPress={() => {
+                    setChequeImagePickerMethodId(methodId);
+                    setShowChequeImagePicker(true);
+                  }}
+                >
+                  <CameraIcon width={20} height={20} color="#6B7280" />
+                  <Text style={styles.chequeImageSelectorText}>Take Photo</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
+      </View>
     );
   };
 
@@ -1098,12 +1347,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         <View style={styles.headerSpacer} />
       </View>
 
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.keyboardAvoidingView}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
-        <ScrollView 
+        <ScrollView
           ref={scrollViewRef}
           style={styles.content}
           contentContainerStyle={styles.scrollContent}
@@ -1111,147 +1360,147 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           showsVerticalScrollIndicator={true}
           onScrollBeginDrag={() => Keyboard.dismiss()}
         >
-        <View style={styles.totalSection}>
-          {discountInfo && discountInfo.discountAmount > 0 && (
-            <>
-              <Text style={styles.label}>Subtotal (before discount)</Text>
-              <Text style={styles.subtotalAmount}>LKR {(totalAmount + discountInfo.discountAmount).toFixed(2)}</Text>
-              
-              <View style={styles.discountSummary}>
-                <View style={styles.discountRow}>
-                  <Text style={styles.discountLabel}>
-                    Customer Discount ({discountInfo.discountPercentage.toFixed(1)}%)
-                  </Text>
-                  <Text style={styles.discountAmount}>-LKR {discountInfo.discountAmount.toFixed(2)}</Text>
-                </View>
-                <View style={styles.savingsHighlight}>
-                  <Text style={styles.savingsText}>
-                    🎉 You Save: LKR {discountInfo.discountAmount.toFixed(2)}
-                  </Text>
-                </View>
-              </View>
-            </>
-          )}
-          
-          <Text style={styles.label}>Total</Text>
-          <Text style={styles.totalAmount}>LKR {totalAmount.toFixed(2)}</Text>
-          <Text style={styles.label}>Remaining</Text>
-          <Text style={[
-            styles.remainingAmount,
-            Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError,
-          ]}>
-            LKR {remainingAmount.toFixed(2)}
-          </Text>
-        </View>
+          <View style={styles.totalSection}>
+            {discountInfo && discountInfo.discountAmount > 0 && (
+              <>
+                <Text style={styles.label}>Subtotal (before discount)</Text>
+                <Text style={styles.subtotalAmount}>LKR {(totalAmount + discountInfo.discountAmount).toFixed(2)}</Text>
 
-        {customer && (
-          <View style={styles.customerSection}>
-            <View style={styles.customerHeader}>
-              <UserIcon width={20} height={20} color="#2D5F2D" />
-              <Text style={styles.customerTitle}>Selected Customer</Text>
-            </View>
-            <Text style={styles.customerName}>{customer.name}</Text>
-            {customer.address && (
-              <Text style={styles.customerAddress}>{customer.address}</Text>
-            )}
-
-            <View style={styles.outstandingContainer}>
-              <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
-              <Text style={[
-                styles.customerOutstanding,
-                getCustomerOutstanding(customer) > 0 ? styles.outstandingPositive : styles.outstandingZero,
-              ]}>
-                LKR {getCustomerOutstanding(customer).toFixed(2)}
-              </Text>
-            </View>
-            {getCustomerOutstanding(customer) > 0 && (
-              <View style={styles.outstandingWarning}>
-                <Text style={styles.outstandingWarningText}>
-                  ⚠️ Customer has pending payments of LKR {getCustomerOutstanding(customer).toFixed(2)}
-                </Text>
-              </View>
-            )}
-
-            {getCustomerOutstanding(customer) === 0 && (
-              <View style={styles.outstandingSuccess}>
-                <Text style={styles.outstandingSuccessText}>
-                  ✅ No outstanding balance
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        {!customer && (
-          <View style={styles.walkInSection}>
-            <Text style={styles.walkInText}>Walk-in Customer</Text>
-          </View>
-        )}
-
-        <View style={styles.methodsSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
-              Payment Methods ({paymentMethods.length} available)
-            </Text>
-            {backupStatus && (
-              <Text style={[styles.backupStatus, backupStatus.isHealthy ? styles.statusHealthy : styles.statusWarning]}>
-                {backupStatus.isHealthy ? '✓ Synced' : '⚠ Needs Backup'}
-              </Text>
-            )}
-          </View>
-
-          {paymentMethods.length === 0 ? (
-            <View style={styles.noMethodsContainer}>
-              <Text style={styles.noMethodsText}>
-                No payment methods available
-              </Text>
-              <TouchableOpacity
-                style={styles.retryButton}
-                onPress={() => loadPaymentMethods(false)}
-              >
-                <Text style={styles.retryButtonText}>Retry</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            paymentMethods.map(renderPaymentMethod)
-          )}
-        </View>
-
-        {getTotalPaid() !== 0 && (
-          <View style={styles.summarySection}>
-            <Text style={styles.sectionTitle}>Payment Summary</Text>
-            {Object.entries(paymentAmounts).map(([methodIdStr, amount]) => {
-              const methodId = parseInt(methodIdStr, 10);
-              const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
-
-              if (amountNum !== 0) {
-                const method = paymentMethods.find(pm => pm.odooId === methodId);
-                return (
-                  <View key={methodId} style={styles.summaryRow}>
-                    <Text style={styles.summaryMethod}>{method?.name}</Text>
-                    <Text style={[
-                      styles.summaryAmount,
-                      amountNum < 0 && styles.summaryAmountNegative,
-                    ]}>
-                      LKR {amountNum.toFixed(2)}
+                <View style={styles.discountSummary}>
+                  <View style={styles.discountRow}>
+                    <Text style={styles.discountLabel}>
+                      Customer Discount ({discountInfo.discountPercentage.toFixed(1)}%)
+                    </Text>
+                    <Text style={styles.discountAmount}>-LKR {discountInfo.discountAmount.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.savingsHighlight}>
+                    <Text style={styles.savingsText}>
+                      🎉 You Save: LKR {discountInfo.discountAmount.toFixed(2)}
                     </Text>
                   </View>
-                );
-              }
-              return null;
-            })}
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryTotalLabel}>Total Paid:</Text>
-              <Text style={[
-                styles.summaryTotalAmount,
-                getTotalPaid() < 0 && styles.summaryAmountNegative,
-              ]}>
-                LKR {getTotalPaid().toFixed(2)}
-              </Text>
-            </View>
+                </View>
+              </>
+            )}
+
+            <Text style={styles.label}>Total</Text>
+            <Text style={styles.totalAmount}>LKR {totalAmount.toFixed(2)}</Text>
+            <Text style={styles.label}>Remaining</Text>
+            <Text style={[
+              styles.remainingAmount,
+              Math.abs(remainingAmount) > 0.01 && styles.remainingAmountError,
+            ]}>
+              LKR {remainingAmount.toFixed(2)}
+            </Text>
           </View>
-        )}
+
+          {customer && (
+            <View style={styles.customerSection}>
+              <View style={styles.customerHeader}>
+                <UserIcon width={20} height={20} color="#2D5F2D" />
+                <Text style={styles.customerTitle}>Selected Customer</Text>
+              </View>
+              <Text style={styles.customerName}>{customer.name}</Text>
+              {customer.address && (
+                <Text style={styles.customerAddress}>{customer.address}</Text>
+              )}
+
+              <View style={styles.outstandingContainer}>
+                <Text style={styles.outstandingLabel}>Outstanding Balance:</Text>
+                <Text style={[
+                  styles.customerOutstanding,
+                  getCustomerOutstanding(customer) > 0 ? styles.outstandingPositive : styles.outstandingZero,
+                ]}>
+                  LKR {getCustomerOutstanding(customer).toFixed(2)}
+                </Text>
+              </View>
+              {getCustomerOutstanding(customer) > 0 && (
+                <View style={styles.outstandingWarning}>
+                  <Text style={styles.outstandingWarningText}>
+                    ⚠️ Customer has pending payments of LKR {getCustomerOutstanding(customer).toFixed(2)}
+                  </Text>
+                </View>
+              )}
+
+              {getCustomerOutstanding(customer) === 0 && (
+                <View style={styles.outstandingSuccess}>
+                  <Text style={styles.outstandingSuccessText}>
+                    ✅ No outstanding balance
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {!customer && (
+            <View style={styles.walkInSection}>
+              <Text style={styles.walkInText}>Walk-in Customer</Text>
+            </View>
+          )}
+
+          <View style={styles.methodsSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>
+                Payment Methods ({paymentMethods.length} available)
+              </Text>
+              {backupStatus && (
+                <Text style={[styles.backupStatus, backupStatus.isHealthy ? styles.statusHealthy : styles.statusWarning]}>
+                  {backupStatus.isHealthy ? '✓ Synced' : '⚠ Needs Backup'}
+                </Text>
+              )}
+            </View>
+
+            {paymentMethods.length === 0 ? (
+              <View style={styles.noMethodsContainer}>
+                <Text style={styles.noMethodsText}>
+                  No payment methods available
+                </Text>
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  onPress={() => loadPaymentMethods(false)}
+                >
+                  <Text style={styles.retryButtonText}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              paymentMethods.map(renderPaymentMethod)
+            )}
+          </View>
+
+          {getTotalPaid() !== 0 && (
+            <View style={styles.summarySection}>
+              <Text style={styles.sectionTitle}>Payment Summary</Text>
+              {Object.entries(paymentAmounts).map(([methodIdStr, amount]) => {
+                const methodId = parseInt(methodIdStr, 10);
+                const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+
+                if (amountNum !== 0) {
+                  const method = paymentMethods.find(pm => pm.odooId === methodId);
+                  return (
+                    <View key={methodId} style={styles.summaryRow}>
+                      <Text style={styles.summaryMethod}>{method?.name}</Text>
+                      <Text style={[
+                        styles.summaryAmount,
+                        amountNum < 0 && styles.summaryAmountNegative,
+                      ]}>
+                        LKR {amountNum.toFixed(2)}
+                      </Text>
+                    </View>
+                  );
+                }
+                return null;
+              })}
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryTotalLabel}>Total Paid:</Text>
+                <Text style={[
+                  styles.summaryTotalAmount,
+                  getTotalPaid() < 0 && styles.summaryAmountNegative,
+                ]}>
+                  LKR {getTotalPaid().toFixed(2)}
+                </Text>
+              </View>
+            </View>
+          )}
         </ScrollView>
 
         <TouchableOpacity
@@ -1269,7 +1518,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             <CheckCircleIcon width={20} height={20} color="#fff" />
           )}
           <Text style={styles.validateButtonText}>
-            {processing ? 
+            {processing ?
               'Processing Payment...' :
               Math.abs(remainingAmount) > 0.01 ?
                 `Remaining: LKR ${remainingAmount.toFixed(2)}` :
@@ -1278,6 +1527,112 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           </Text>
         </TouchableOpacity>
       </KeyboardAvoidingView>
+
+      {/* Cheque Date Picker Modal */}
+      <Modal
+        visible={showChequeDatePicker}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowChequeDatePicker(false)}
+      >
+        <View style={styles.chequeModalOverlay}>
+          <View style={styles.chequeCalendarContainer}>
+            <View style={styles.chequeModalHeader}>
+              <Text style={styles.chequeModalTitle}>Select Cheque Date</Text>
+              <TouchableOpacity onPress={() => setShowChequeDatePicker(false)}>
+                <Text style={styles.chequeModalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.chequeMonthNav}>
+              <TouchableOpacity
+                style={styles.chequeMonthBtn}
+                onPress={() => setChequeCalendarMonth(subMonths(chequeCalendarMonth, 1))}
+              >
+                <Text style={styles.chequeMonthBtnText}>‹</Text>
+              </TouchableOpacity>
+              <Text style={styles.chequeMonthTitle}>{format(chequeCalendarMonth, 'MMMM yyyy')}</Text>
+              <TouchableOpacity
+                style={styles.chequeMonthBtn}
+                onPress={() => setChequeCalendarMonth(addMonths(chequeCalendarMonth, 1))}
+              >
+                <Text style={styles.chequeMonthBtnText}>›</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.chequeWeekdayHeader}>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                <View key={day} style={styles.chequeWeekdayCell}>
+                  <Text style={styles.chequeWeekdayText}>{day}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.chequeCalendarGrid}>
+              {(() => {
+                const monthStart = startOfMonth(chequeCalendarMonth);
+                const monthEnd = endOfMonth(chequeCalendarMonth);
+                const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
+                const startDayOfWeek = getDay(monthStart);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const selectedDateObj = chequeDatePickerMethodId && chequeDetails[chequeDatePickerMethodId]?.chequeDate
+                  ? new Date(chequeDetails[chequeDatePickerMethodId].chequeDate!)
+                  : null;
+
+                const calendarDays = Array(startDayOfWeek).fill(null).concat(daysInMonth);
+
+                return calendarDays.map((date, index) => {
+                  if (!date) {
+                    return <View key={`empty-${index}`} style={styles.chequeCalendarCell} />;
+                  }
+
+                  const isSelected = selectedDateObj && isSameDay(date, selectedDateObj);
+                  const isToday = isSameDay(date, today);
+
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      style={[
+                        styles.chequeCalendarCell,
+                        isToday && styles.chequeTodayCell,
+                        isSelected && styles.chequeSelectedCell,
+                      ]}
+                      onPress={() => {
+                        if (chequeDatePickerMethodId) {
+                          const dateStr = format(date, 'yyyy-MM-dd');
+                          updateChequeDetail(chequeDatePickerMethodId, 'chequeDate', dateStr);
+                          setShowChequeDatePicker(false);
+                        }
+                      }}
+                    >
+                      <Text style={[
+                        styles.chequeCalendarDayText,
+                        isToday && styles.chequeTodayText,
+                        isSelected && styles.chequeSelectedDayText,
+                      ]}>
+                        {format(date, 'd')}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Cheque Image Picker Modal */}
+      <ImagePickerModal
+        visible={showChequeImagePicker}
+        onClose={() => setShowChequeImagePicker(false)}
+        onImageSelected={(uri: string, base64: string) => {
+          if (chequeImagePickerMethodId) {
+            updateChequeDetail(chequeImagePickerMethodId, 'chequeImage', base64);
+            updateChequeDetail(chequeImagePickerMethodId, 'chequeImageUri', uri);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -1664,6 +2019,192 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff3cd',
   },
 
+  // Cheque payment styles
+  chequeBadge: {
+    backgroundColor: '#3B82F6',
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 14,
+    marginLeft: 8,
+  },
+  chequeDetailsContainer: {
+    backgroundColor: '#EEF2FF',
+    padding: 14,
+    marginBottom: 2,
+    borderRadius: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3B82F6',
+    marginTop: -1,
+  },
+  chequeDetailsTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#3B82F6',
+    marginBottom: 10,
+  },
+  chequeInputGroup: {
+    marginBottom: 10,
+  },
+  chequeLabel: {
+    fontSize: 13,
+    color: '#4B5563',
+    marginBottom: 4,
+    fontWeight: '500',
+  },
+  chequeInput: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    padding: 10,
+    fontSize: 14,
+    color: '#1F2937',
+  },
+  chequeDateSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    padding: 10,
+  },
+  chequeDateText: {
+    fontSize: 14,
+    color: '#1F2937',
+    marginLeft: 8,
+  },
+  chequeDatePlaceholder: {
+    color: '#9CA3AF',
+  },
+  chequeImageContainer: {
+    position: 'relative',
+  },
+  chequeImagePreview: {
+    width: '100%',
+    height: 120,
+    borderRadius: 10,
+    resizeMode: 'cover',
+  },
+  chequeRemoveImageBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 12,
+    padding: 4,
+  },
+  chequeImageSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderStyle: 'dashed',
+    padding: 14,
+  },
+  chequeImageSelectorText: {
+    fontSize: 14,
+    color: '#6B7280',
+    marginLeft: 8,
+  },
+
+  // Calendar modal styles
+  chequeModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chequeCalendarContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '90%',
+    maxWidth: 400,
+  },
+  chequeModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  chequeModalTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  chequeModalClose: {
+    fontSize: 20,
+    color: '#6B7280',
+    padding: 4,
+  },
+  chequeMonthNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  chequeMonthBtn: {
+    padding: 8,
+  },
+  chequeMonthBtnText: {
+    fontSize: 24,
+    color: '#3B82F6',
+  },
+  chequeMonthTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  chequeWeekdayHeader: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  chequeWeekdayCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  chequeWeekdayText: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    fontWeight: '600',
+  },
+  chequeCalendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  chequeCalendarCell: {
+    width: '14.28%',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  chequeTodayCell: {
+    backgroundColor: '#EEF2FF',
+    borderRadius: 20,
+  },
+  chequeSelectedCell: {
+    backgroundColor: '#3B82F6',
+    borderRadius: 20,
+  },
+  chequeCalendarDayText: {
+    fontSize: 14,
+    color: '#1F2937',
+  },
+  chequeTodayText: {
+    color: '#3B82F6',
+    fontWeight: '600',
+  },
+  chequeSelectedDayText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
 });
 
 export default ValidationScreen;

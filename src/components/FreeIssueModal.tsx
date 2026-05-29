@@ -115,7 +115,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
   const availableRuleGroups = useMemo(() => {
     if (ruleGroups.length === 0) return [];
-    
+
     const startTime = performance.now();
 
     const freeItemProductMap = new Map<number, number>();
@@ -125,12 +125,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         freeItemProductMap.set(productId, (freeItemProductMap.get(productId) || 0) + ol.quantity);
       }
     }
-    
+
     const result: FreeIssueRuleGroup[] = [];
-    
+
     for (const group of ruleGroups) {
       if (!group.products || group.products.length === 0) continue;
-      
+
       const groupSelections = selectedItems[group.ruleId] || {};
       const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
       let totalUsedInOrder = 0;
@@ -139,7 +139,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       }
 
       const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
-      
+
       if (remainingFreeQty > 0) {
         result.push(group);
       }
@@ -326,7 +326,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         const orderLineProductMap = new Map<number, number>();
         const freeItemProductSet = new Set<number>();
         const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
-        
+
         for (const ol of orderLinesSnapshot) {
           const productId = Number(ol.productId);
           if (ol.isFreeItem) {
@@ -336,8 +336,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           }
         }
         const rulesForList = localData.rules.filter((rule: any) => {
-          const ruleIssueId = Array.isArray(rule.pos_free_issue_id) 
-            ? rule.pos_free_issue_id[0] 
+          const ruleIssueId = Array.isArray(rule.pos_free_issue_id)
+            ? rule.pos_free_issue_id[0]
             : rule.pos_free_issue_id;
           return ruleIssueId === selectedListId;
         });
@@ -352,21 +352,21 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         }
 
         const qualifyingRules: any[] = [];
-        
+
         for (const line of rulesForList) {
           if (!Array.isArray(line.product_ids) || line.product_ids.length === 0) continue;
-          
+
           const purchasingProductIds = line.product_ids.map(Number);
           let totalQty = 0;
           for (const productIdNum of purchasingProductIds) {
             totalQty += orderLineProductMap.get(productIdNum) || 0;
           }
-          
+
           if (totalQty === 0) continue;
-          
+
           const timesSatisfied = Math.floor(totalQty / (line.quantity || 1));
           if (timesSatisfied <= 0) continue;
-          
+
           let hasMatchingProduct = false;
           for (const productIdNum of purchasingProductIds) {
             if (orderLineProductMap.has(productIdNum)) {
@@ -374,9 +374,9 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               break;
             }
           }
-          
+
           if (!hasMatchingProduct) continue;
-          
+
           qualifyingRules.push({
             ...line,
             totalQty,
@@ -400,12 +400,12 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         }
 
         const updatedRuleGroups: FreeIssueRuleGroup[] = [];
-        
+
         for (const line of qualifyingRules) {
           if (!Array.isArray(line.qualify_product_ids)) continue;
-          
+
           const freeProducts = [];
-          
+
           for (const productId of line.qualify_product_ids) {
             const product = productMap.get(Number(productId));
             if (product) {
@@ -418,6 +418,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                   .fetch();
                 if (localProducts.length > 0) {
                   physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
+
+                  // ➖ Subtract items already in cart (normal + free)
+                  const cartQty = (orderLines || [])
+                    .filter(ol => Number(ol.productId) === Number(productId))
+                    .reduce((sum, ol) => sum + ol.quantity, 0);
+
+                  console.log(`🔍 [LOCAL] Stock Subtraction for ${product.name} (ID: ${productId}): Physical: ${physicalQty}, Cart: ${cartQty}`);
+                  physicalQty = Math.max(0, physicalQty - cartQty);
                 }
               } catch (stockError) {
                 console.warn(`⚠️ Error fetching stock for product ${productId}:`, stockError);
@@ -445,11 +453,11 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
             });
           }
         }
-        
+
         React.startTransition(() => {
           setRuleGroups(updatedRuleGroups);
         });
-        
+
         setLoading(false);
         return;
       }
@@ -501,7 +509,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
         const orderLineProductMap = new Map<number, number>();
         const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
-        
+
         for (const ol of orderLinesSnapshot) {
           if (!ol.isFreeItem) {
             const productId = Number(ol.productId);
@@ -516,7 +524,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           const purchasingProductIds = line.product_ids.map(Number);
           let totalQty = 0;
           let hasMatchingProduct = false;
-          
+
           for (const productId of purchasingProductIds) {
             const qty = orderLineProductMap.get(productId) || 0;
             totalQty += qty;
@@ -602,10 +610,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           }
 
           const updatedRuleGroups: FreeIssueRuleGroup[] = [];
-          
+
           for (const line of qualifyingRules) {
             if (!Array.isArray(line.qualify_product_ids)) continue;
-            
+
             const freeProducts = [];
             for (const productId of line.qualify_product_ids) {
               const product = productMap.get(Number(productId));
@@ -619,6 +627,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                     .fetch();
                   if (localProducts.length > 0) {
                     physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
+
+                    // ➖ Subtract items already in cart (normal + free)
+                    const cartQty = (orderLines || [])
+                      .filter(ol => Number(ol.productId) === Number(productId))
+                      .reduce((sum, ol) => sum + ol.quantity, 0);
+
+                    console.log(`🔍 Stock Subtraction for ${product.name} (ID: ${productId}): Physical: ${physicalQty}, Cart: ${cartQty}`);
+                    physicalQty = Math.max(0, physicalQty - cartQty);
                   }
                 } catch (stockError) {
                   console.warn(`⚠️ Error fetching stock for product ${productId}:`, stockError);
@@ -673,7 +689,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         console.warn(`🐌 Slow fetchRules: ${(endTime - startTime).toFixed(2)}ms`);
       }
     }
-  }, [selectedListId, visible, orderLines]); 
+  }, [selectedListId, visible, orderLines]);
   useEffect(() => {
     fetchListsAndRules();
   }, [fetchListsAndRules]);
@@ -682,7 +698,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     if (visible && selectedListId) {
       fetchRules();
     }
-  }, [selectedListId, visible]);
+  }, [selectedListId, visible, fetchRules]);
   const handleListChange = useCallback((itemValue: number) => {
     setSelectedListId(itemValue);
   }, []);
@@ -699,17 +715,36 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       });
 
       if (productLots.length > 0) {
-        const formattedLots = productLots.map((lot: any) => ({
-          id: (lot._raw as any).odoo_id || (lot._raw as any).id,
-          name: (lot._raw as any).name,
-          quantity: (lot._raw as any).quantity || 0,
-          product_id: (lot._raw as any).product_id,
-          expiration_date: (lot._raw as any).expiration_date || null,
-        }));
+        const formattedLots = productLots.map((lot: any) => {
+          const lotId = (lot._raw as any).odoo_id || (lot._raw as any).id;
+          const lotQty = (lot._raw as any).quantity || 0;
 
-        setAvailableLots(formattedLots);
-        setSelectedLot(formattedLots[0]);
-        console.log('✅ Found lots for free item:', formattedLots);
+          // ➖ Subtract items already in cart with this specific lot
+          const cartLotQty = (orderLines || [])
+            .filter(ol => (ol as any).lot_id === lotId)
+            .reduce((sum, ol) => sum + ol.quantity, 0);
+
+          return {
+            id: lotId,
+            name: (lot._raw as any).name,
+            quantity: Math.max(0, lotQty - cartLotQty),
+            product_id: (lot._raw as any).product_id,
+            expiration_date: (lot._raw as any).expiration_date || null,
+          };
+        });
+
+        // Filter out lots that became 0 due to cart occupancy
+        const remainingLots = formattedLots.filter(l => l.quantity > 0);
+
+        if (remainingLots.length > 0) {
+          setAvailableLots(remainingLots);
+          setSelectedLot(remainingLots[0]);
+          console.log('✅ Found lots for free item:', remainingLots);
+        } else {
+          Alert.alert('No Lots Available', 'No lots/serial numbers available for this product (all available stock is already in cart).');
+          setAvailableLots([]);
+          setSelectedLot(null);
+        }
       } else {
         Alert.alert('No Lots Available', 'No lots/serial numbers available for this product.');
         setAvailableLots([]);
@@ -732,6 +767,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     const totalSelectedQty = Object.values(currentSelections).reduce((sum, qty) => sum + qty, 0);
     const availableQty = group.freeQty - totalSelectedQty;
 
+    console.log(`🖱️ handleItemSelect: ${item.name} (ID: ${item.id}) - Rules Qty: ${item.qty_available}, Lot: ${item.tracking}`);
+
     if (item.tracking === 'lot' || item.tracking === 'serial') {
       if (availableQty > 0) {
         setSelectedFreeItem(item);
@@ -743,16 +780,19 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     } else {
       const currentQty = currentSelections[item.id] || 0;
 
+      // 🔍 Fresh physical stock check to ensure cart subtraction is applied
+      let physicalQty = item.qty_available ?? 0;
+
       if (currentQty > 0) {
         setSelectedProductForQuantity({
-          item,
+          item: { ...item, qty_available: physicalQty },
           groupId,
-          maxQuantity: availableQty + currentQty,
+          maxQuantity: Math.min(availableQty + currentQty, physicalQty + currentQty),
         });
         setQuantityInput(currentQty.toString());
         setShowQuantityModal(true);
       } else if (availableQty > 0) {
-        if (availableQty === 1) {
+        if (availableQty === 1 && physicalQty >= 1) {
           const newSelectedItems = { ...selectedItems };
           if (!newSelectedItems[groupId]) {
             newSelectedItems[groupId] = {};
@@ -761,9 +801,9 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           setSelectedItems(newSelectedItems);
         } else {
           setSelectedProductForQuantity({
-            item,
+            item: { ...item, qty_available: physicalQty },
             groupId,
-            maxQuantity: availableQty,
+            maxQuantity: Math.min(availableQty, physicalQty),
           });
           setQuantityInput('1');
           setShowQuantityModal(true);
@@ -836,7 +876,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
   const selectedItemsList = useMemo(() => {
     const startTime = performance.now();
-    
+
     const result = ruleGroups.flatMap(group => {
       const groupSelections = selectedItems[group.ruleId] || {};
       return Object.entries(groupSelections).flatMap(([productIdStr, quantity]) => {
@@ -874,17 +914,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
   }, [ruleGroups, selectedItems, lotSelections]);
   const applyButtonState = useMemo(() => {
     const isDisabled = selectedItemsList.length === 0 || isApplying;
-    const buttonText = isApplying 
+    const buttonText = isApplying
       ? 'Applying...'
-      : selectedItemsList.length > 0 
+      : selectedItemsList.length > 0
         ? `Apply ${selectedItemsList.length} Selected Items`
         : 'Apply Selected Items';
-    
+
     return { isDisabled, buttonText };
   }, [selectedItemsList.length, isApplying]);
   const handleApply = useCallback(() => {
-    const startTime = performance.now(); 
-    
+    const startTime = performance.now();
+
     console.log('🎯 APPLY BUTTON PRESSED! Debugging info:', {
       selectedItemsListLength: selectedItemsList.length,
       isApplying: isApplying,
@@ -916,7 +956,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       console.log('📞 Calling onApplyFreeItems with', selectedItemsList.length, 'items');
       onApplyFreeItems(selectedItemsList, true);
       console.log('✅ onApplyFreeItems call completed');
-      
+
       AsyncStorage.removeItem('freeItemSelection');
       console.log('🧹 Cleared AsyncStorage');
       React.startTransition(() => {
@@ -973,7 +1013,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       );
       return;
     }
-    
+
     const newSelectedItems = { ...selectedItems };
     if (!newSelectedItems[groupId]) {
       newSelectedItems[groupId] = {};
@@ -1077,7 +1117,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                             return productIds.includes(ol.productId);
                           });
                           const totalUsedInOrder = freeItemsFromThisRule.reduce((sum, ol) => sum + ol.quantity, 0);
-                          
+
                           const remainingFreeQty = group.freeQty - totalUsedInOrder - totalSelectedInModal;
 
                           return (
@@ -1228,24 +1268,32 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         onConfirm={handleLotConfirm}
       />
 
-        <QuantitySelectionModal
-          visible={showQuantityModal}
-          onClose={() => {
-            setShowQuantityModal(false);
-            setSelectedProductForQuantity(null);
-            setQuantityInput('1');
-          }}
-          product={selectedProductForQuantity?.item ?? null}
-          maxQuantity={selectedProductForQuantity?.maxQuantity ?? 0}
-          availableStock={
-            selectedProductForQuantity?.item 
-              ? (lotSelections[selectedProductForQuantity.item.id]?.lot_qty_available ?? selectedProductForQuantity.item.qty_available)
-              : undefined
-          }
-          currentQuantity={quantityInput}
-          onQuantityChange={setQuantityInput}
-          onConfirm={handleQuantityConfirm}
-        />
+      <QuantitySelectionModal
+        visible={showQuantityModal}
+        onClose={() => {
+          setShowQuantityModal(false);
+          setSelectedProductForQuantity(null);
+          setQuantityInput('1');
+        }}
+        product={selectedProductForQuantity?.item ?? null}
+        maxQuantity={selectedProductForQuantity?.maxQuantity ?? 0}
+        availableStock={
+          selectedProductForQuantity?.item
+            ? (() => {
+              const item = selectedProductForQuantity.item;
+              const lotInfo = lotSelections[item.id];
+              const rawStock = lotInfo?.lot_qty_available ?? item.qty_available ?? 0;
+
+              // Note: item.qty_available was already subtracted in fetchRules,
+              // but if we want to be doubly sure or if we didn't subtract there:
+              return rawStock;
+            })()
+            : undefined
+        }
+        currentQuantity={quantityInput}
+        onQuantityChange={setQuantityInput}
+        onConfirm={handleQuantityConfirm}
+      />
     </>
   );
 };

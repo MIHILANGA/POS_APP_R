@@ -260,7 +260,7 @@ export async function validateCustomerLocation(
         distance,
         currentLocation,
         customerCoords,
-        error: `Customer is ${distance.toFixed(0)} meters away.\n\nYou must be within ${effectiveRadius.toFixed(0)} meters to place an order.${accuracyWarning}${storedWarning}`,
+        error: `Customer is ${distance.toFixed(0)} meters away.\n\nYou must be within 50 meters to place an order.${accuracyWarning}${storedWarning}`,
         isOffline,
       };
     }

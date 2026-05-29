@@ -1,7 +1,7 @@
-import {POSOrder} from '../@types/pos';
-import {StorageService} from './StorageService';
-import {NetworkService} from './NetworkService';
-import {StatsService} from './StatsService';
+import { POSOrder } from '../@types/pos';
+import { StorageService } from './StorageService';
+import { NetworkService } from './NetworkService';
+import { StatsService } from './StatsService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export class OrderService {
@@ -44,7 +44,7 @@ export class OrderService {
       ...order,
       create_uid: order.create_uid || order.user_id,
     }));
-  }  async getConfigOrders(configId: number): Promise<POSOrder[]> {
+  } async getConfigOrders(configId: number): Promise<POSOrder[]> {
     try {
       const storedOrders = await AsyncStorage.getItem(`config_orders_${configId}`);
       if (storedOrders) {

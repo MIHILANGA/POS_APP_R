@@ -6,9 +6,11 @@ interface ProductReportData {
   name: string;
   default_code: string;
   barcode: string;
-  qty_available: number;
+  qty_available: number; // This is BAL (Balance)
+  load_quantity: number; // This is LOAD (BAL + SALE + FREE - G.RET)
   sold_quantity: number;
-  returned_quantity: number;
+  returned_quantity: number; // Total returns count
+  good_returned_quantity: number; // Finished Good returns (G.RET)
   free_issue_quantity: number;
   lst_price: number;
   cost: number;
@@ -89,12 +91,12 @@ class ProductReportService {
         },
       );
       const sessionData = await sessionRes.json();
-      
+
       if (sessionData.error) {
         console.warn('❌ Odoo session fetch error:', sessionData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const configId = sessionData.result?.[0]?.config_id?.[0];
       if (!configId) {
         console.warn('❌ No POS config found for session, using fallback location');
@@ -128,12 +130,12 @@ class ProductReportService {
         },
       );
       const configData = await configRes.json();
-      
+
       if (configData.error) {
         console.warn('❌ Odoo config fetch error:', configData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const pickingTypeId = configData.result?.[0]?.picking_type_id?.[0];
       if (!pickingTypeId) {
         console.warn('❌ No picking type found for POS config, using fallback location');
@@ -167,12 +169,12 @@ class ProductReportService {
         },
       );
       const pickingTypeData = await pickingTypeRes.json();
-      
+
       if (pickingTypeData.error) {
         console.warn('❌ Odoo picking type fetch error:', pickingTypeData.error);
         return this.getFallbackLocationId();
       }
-      
+
       const locationId = pickingTypeData.result?.[0]?.default_location_src_id?.[0];
       if (!locationId) {
         console.warn('❌ No stock location found for POS picking type, using fallback location');
@@ -246,7 +248,7 @@ class ProductReportService {
         method: 'search_read',
         args: [],
         kwargs: {
-          fields: ['product_id', 'quantity', 'location_id'],
+          fields: ['product_id', 'available_quantity', 'location_id'],
           domain: [
             ['location_id', '=', locationId],
             ['product_id', 'in', productIds],
@@ -274,10 +276,10 @@ class ProductReportService {
     (data.result || []).forEach((quant: any) => {
       const pid = quant.product_id?.[0];
       if (pid) {
-        quantities[pid] = (quantities[pid] || 0) + (quant.quantity || 0);
+        quantities[pid] = (quantities[pid] || 0) + (quant.available_quantity || 0);
       }
     });
-    
+
     console.log('🏪 Fetched location-specific quantities:', quantities);
     return quantities;
   }
@@ -333,7 +335,7 @@ class ProductReportService {
       console.log('📊 Products with stock > 0:', convertedProducts.filter((p: any) => p.qty_available > 0).length);
       console.log('🔍 Sample products with stock:', convertedProducts.filter((p: any) => p.qty_available > 0).slice(0, 3).map((p: any) => `${p.name}: ${p.qty_available}`).join(', '));
       return convertedProducts;
-      
+
     } catch (error) {
       console.error('❌ Error getting mobile app products from WatermelonDB:', error);
       return [];
@@ -341,27 +343,55 @@ class ProductReportService {
   }
   async fetchProductReportData(): Promise<ProductReportData[]> {
     try {
-      console.log('📊 Fetching product report data using mobile app quantities...');
-      const { serverAddress, session_id, config_id } = await this.getSessionInfo();
-      const sessionInfo = await AsyncStorage.getItem('currentSessionInfo');
-      const currentSession = sessionInfo ? JSON.parse(sessionInfo) : null;
+      console.log('📊 Fetching real-time stock report data from Odoo...');
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      const posSessionId = await AsyncStorage.getItem('pos_session_id');
 
-      if (!currentSession) {
-        throw new Error('No current session found');
+      if (!posSessionId) {
+        throw new Error('No current POS session ID found');
       }
 
-      console.log('🔍 Fetching data for session:', currentSession.sessionId);
-      console.log('📱 Getting products from mobile app WatermelonDB...');
+      // 1️⃣ Fetch Session Details (start_at)
+      const sessionPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.session',
+          method: 'read',
+          args: [[Number(posSessionId)], ['start_at', 'config_id', 'stop_at', 'state']],
+          kwargs: {},
+        },
+        id: Date.now(),
+      };
+
+      const sessionRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` },
+        body: JSON.stringify(sessionPayload),
+      });
+      const sessionData = await sessionRes.json();
+      const sessionObj = sessionData.result?.[0];
+      if (!sessionObj) throw new Error('Could not fetch session details from Odoo');
+
+      const startAtStr = sessionObj.start_at; // UTC string from Odoo
+      console.log(`🕒 Session started at (UTC): ${startAtStr}`);
+
+      // 2️⃣ Fetch Location ID
+      const locationId = await this.fetchSessionLocationId();
+      console.log(`🏪 Current Session Location ID: ${locationId}`);
+
+      // 3️⃣ Fetch All Products (to ensure we have a base list)
+      // We use the local products as a template but will fetch all quantities from Odoo
       const mobileProducts = await this.getMobileAppProducts();
-      
-      if (mobileProducts.length === 0) {
-        throw new Error('No products found in mobile app database. Please sync products first.');
-      }
+      const allProductIds = mobileProducts.map(p => p.id);
 
-      console.log('✅ Using products for report:', mobileProducts.length);
-      console.log('📱 Mobile app WatermelonDB quantities will be used for "On Hand" values');
-      console.log('📈 Fetching sales data from current session...');
-      const productSales: { [productId: number]: { sold: number; returned: number; freeIssue: number } } = {};
+      // 4️⃣ Fetch Current Available Balance (BAL) from Odoo
+      console.log('⚖️ Fetching real-time BAL (available_quantity) from Odoo...');
+      const currentBalances = await this.fetchProductQuantitiesByLocation(locationId, allProductIds);
+
+      // 5️⃣ Fetch Order Lines for Session (SALE, FREE, GOOD_RET)
+      console.log('📈 Fetching session order lines for metrics...');
+      const productMetrics: { [productId: number]: { sold: number; allReturns: number; goodReturns: number; freeIssue: number } } = {};
 
       const orderLinesPayload = {
         jsonrpc: '2.0',
@@ -370,92 +400,80 @@ class ProductReportService {
           model: 'pos.order.line',
           method: 'search_read',
           args: [
-            [['order_id.session_id', '=', currentSession.sessionId]],
-            ['product_id', 'qty', 'price_unit']
+            [['order_id.session_id', '=', Number(posSessionId)]],
+            ['product_id', 'qty', 'price_unit', 'refund_reason']
           ],
-          kwargs: { limit: 5000 },
+          kwargs: { limit: 10000 },
         },
-        id: new Date().getTime(),
+        id: Date.now(),
       };
 
-      const orderLinesResponse = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`, {
+      const olRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': `session_id=${session_id}`,
-        },
+        headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` },
         body: JSON.stringify(orderLinesPayload),
-        credentials: 'include',
+      });
+      const olData = await olRes.json();
+      const orderLines = olData.result || [];
+
+      orderLines.forEach((line: any) => {
+        const pid = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
+        if (!pid) return;
+
+        if (!productMetrics[pid]) {
+          productMetrics[pid] = { sold: 0, allReturns: 0, goodReturns: 0, freeIssue: 0 };
+        }
+
+        const qty = line.qty || 0;
+        const price = line.price_unit || 0;
+        const reason = line.refund_reason || '';
+
+        if (price === 0 && qty > 0) {
+          productMetrics[pid].freeIssue += qty;
+        } else if (qty < 0) {
+          const absQty = Math.abs(qty);
+          productMetrics[pid].allReturns += absQty;
+          if (reason === 'finished_good') {
+            productMetrics[pid].goodReturns += absQty;
+          }
+        } else if (qty > 0) {
+          productMetrics[pid].sold += qty;
+        }
       });
 
-      const orderLinesData = await orderLinesResponse.json();
-      
-      if (!orderLinesData.error && orderLinesData.result) {
-        const orderLines = orderLinesData.result;
-        console.log('✅ Fetched order lines from current session:', orderLines.length);
-        let salesCount = 0, returnsCount = 0, freeItemsCount = 0;
-        
-        orderLines.forEach((line: any) => {
-          const productId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
-          const qty = line.qty || 0;
-          const price = line.price_unit || 0;
+      // 6️⃣ Calculate Final Report Data
+      const reportData: ProductReportData[] = mobileProducts.map((p: any) => {
+        const pid = p.id;
+        const metrics = productMetrics[pid] || { sold: 0, allReturns: 0, goodReturns: 0, freeIssue: 0 };
+        const bal = currentBalances[pid] || 0;
 
-          if (productId && qty !== 0) {
-            if (!productSales[productId]) {
-              productSales[productId] = { sold: 0, returned: 0, freeIssue: 0 };
-            }
-            if (price === 0) {
-              productSales[productId].freeIssue += Math.abs(qty);
-              freeItemsCount++;
-            } else if (qty < 0) {
-              productSales[productId].returned += Math.abs(qty);
-              returnsCount++;
-            } else {
-              productSales[productId].sold += qty;
-              salesCount++;
-            }
-          }
-        });
+        // Algebra: Total Loaded For Sale = Current Stock + Sold - Good Returned
+        // (This excludes damaged returns from LOAD, as they are not sellable anymore)
+        const load = bal + metrics.sold + metrics.freeIssue - metrics.goodReturns;
 
-        console.log('📊 Order lines classified:', {
-          sales: salesCount,
-          returns: returnsCount,
-          freeItems: freeItemsCount,
-          total: orderLines.length
-        });
-
-        console.log('📊 Sales data processed for products:', Object.keys(productSales).length);
-      } else if (orderLinesData.error) {
-        console.warn('⚠️ Could not fetch sales data:', orderLinesData.error);
-      }
-
-      const reportData: ProductReportData[] = mobileProducts.map((product: any) => {
-        const productId = product.id;
-        const sales = productSales[productId] || { sold: 0, returned: 0, freeIssue: 0 };
-        const mobileAppQty = product.qty_available || 0;
-        
         return {
-          id: productId,
-          name: product.name || 'Unknown Product',
-          default_code: product.default_code || '',
-          barcode: product.barcode || '',
-          qty_available: mobileAppQty,
-          sold_quantity: sales.sold,
-          returned_quantity: sales.returned,
-          free_issue_quantity: sales.freeIssue,
-          lst_price: product.lst_price || 0,
-          cost: product.standard_price || 0,
-          category_name: Array.isArray(product.categ_id) ? product.categ_id[1] : 'Uncategorized',
+          id: pid,
+          name: p.name || 'Unknown',
+          default_code: p.default_code || '',
+          barcode: p.barcode || '',
+          qty_available: bal, // BAL
+          load_quantity: load, // LOAD (Sellable Qty during session)
+          sold_quantity: metrics.sold, // SALE
+          returned_quantity: metrics.allReturns,
+          good_returned_quantity: metrics.goodReturns, // G.RET
+          free_issue_quantity: metrics.freeIssue, // FREE
+          lst_price: p.lst_price || 0,
+          cost: p.standard_price || 0,
+          category_name: Array.isArray(p.categ_id) ? p.categ_id[1] : 'Uncategorized',
         };
       });
 
-      console.log('✅ Stock report data processed - Mobile app WatermelonDB products:', reportData.length);
-      console.log('✅ Products with stock from mobile app:', reportData.filter(p => p.qty_available > 0).length);
-      console.log('📱 FIXED: Using mobile app WatermelonDB quantities (lot-based) for "On Hand" values');
-      console.log('🔄 FIXED: Order classification - Free items (price=0), Returns (qty<0), Sales (qty>0 with price)');
-      console.log('🎯 Same quantity logic as ProductScreen - lot quantities + original qty_available');
-      
-      return reportData;
+      const filteredData = reportData.filter(d =>
+        d.qty_available !== 0 || d.load_quantity !== 0 || d.sold_quantity !== 0
+      );
+
+      console.log(`✅ Real-time Stock Report prepared with ${filteredData.length} active products.`);
+      return filteredData;
     } catch (error) {
       console.error('❌ Error fetching product report data from Odoo:', error);
       throw error;
@@ -467,11 +485,11 @@ class ProductReportService {
     const dateStr = now.toLocaleDateString();
     const timeStr = now.toLocaleTimeString();
     const salesRepName = await this.getSalesRepName();
-    const totalOnHand = data.reduce((sum, item) => sum + item.qty_available, 0);
+    const totalAvailable = data.reduce((sum, item) => sum + item.qty_available, 0);
     const totalSales = data.reduce((sum, item) => sum + item.sold_quantity, 0);
     const totalReturned = data.reduce((sum, item) => sum + item.returned_quantity, 0);
     const totalFreeIssue = data.reduce((sum, item) => sum + item.free_issue_quantity, 0);
-    
+
     const htmlContent = `
     <!DOCTYPE html>
     <html>
@@ -619,8 +637,16 @@ class ProductReportService {
         <div class="summary">
             <div class="summary-title">SUMMARY</div>
             <div class="summary-item">
-                <span class="summary-label">Total On Hand:</span>
-                <span class="summary-value">${totalOnHand}</span>
+                <span class="summary-label">Total Load:</span>
+                <span class="summary-value">${data.reduce((sum, item) => sum + item.load_quantity, 0)}</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Total G.Ret:</span>
+                <span class="summary-value">${data.reduce((sum, item) => sum + item.good_returned_quantity, 0)}</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Total Balance:</span>
+                <span class="summary-value">${totalAvailable}</span>
             </div>
             <div class="summary-item">
                 <span class="summary-label">Total Sales:</span>
@@ -646,20 +672,24 @@ class ProductReportService {
                     </div>
                     <div class="product-quantities">
                         <div class="qty-item">
-                            <div class="qty-label">On Hand</div>
-                            <div class="qty-value">${item.qty_available}</div>
+                            <div class="qty-label">Load</div>
+                            <div class="qty-value">${item.load_quantity}</div>
                         </div>
                         <div class="qty-item">
-                            <div class="qty-label">Sold</div>
+                            <div class="qty-label">G.Ret</div>
+                            <div class="qty-value">${item.good_returned_quantity}</div>
+                        </div>
+                        <div class="qty-item">
+                            <div class="qty-label">Sale</div>
                             <div class="qty-value">${item.sold_quantity}</div>
-                        </div>
-                        <div class="qty-item">
-                            <div class="qty-label">Returns</div>
-                            <div class="qty-value">${item.returned_quantity}</div>
                         </div>
                         <div class="qty-item">
                             <div class="qty-label">Free</div>
                             <div class="qty-value">${item.free_issue_quantity}</div>
+                        </div>
+                        <div class="qty-item">
+                            <div class="qty-label">Bal</div>
+                            <div class="qty-value">${item.qty_available}</div>
                         </div>
                     </div>
                 </div>
@@ -673,7 +703,7 @@ class ProductReportService {
     </body>
     </html>
     `;
-    
+
     return htmlContent;
   }
 
@@ -681,13 +711,13 @@ class ProductReportService {
     try {
       console.log('📊 Starting product report generation...');
       const reportData = await this.fetchProductReportData();
-      
+
       if (reportData.length === 0) {
         throw new Error('No product data available for report');
       }
 
       const availableProducts = reportData.filter(product => product.qty_available > 0);
-      
+
       console.log(`📋 Generating report for ${availableProducts.length} products (filtered from ${reportData.length} total products with stock > 0)...`);
 
       const htmlContent = await this.generateHTMLReport(availableProducts);
@@ -713,9 +743,9 @@ class ProductReportService {
     } catch (error) {
       console.error('❌ Error generating product report:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      return { 
-        success: false, 
-        error: errorMessage 
+      return {
+        success: false,
+        error: errorMessage
       };
     }
   }

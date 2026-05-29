@@ -26,7 +26,7 @@ export class OrderReferenceService {
       const existingOrders = await database.get<Order>('orders')
         .query(Q.where('pos_reference', reference))
         .fetchCount();
-      
+
       return existingOrders > 0;
     } catch (error) {
       console.error('❌ Error checking reference existence:', error);
@@ -36,7 +36,7 @@ export class OrderReferenceService {
   static async generateOrderReference(sessionId: number, configId: number): Promise<string> {
     const maxAttempts = 5;
     const retryDelay = 50;
-    
+
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         console.log(`🔢 Generating custom order reference (attempt ${attempt}/${maxAttempts}) for session:`, sessionId, 'config:', configId);
@@ -53,7 +53,7 @@ export class OrderReferenceService {
         const uniqueId = `${deviceId}${timeComponent}${randomComponent}`.substring(0, 6);
         const orderReference = `Order ${sessionNumber}-${daySequence}-${orderSequence}-${uniqueId}`;
         const exists = await this.checkReferenceExists(orderReference);
-        
+
         if (exists) {
           console.log(`⚠️ Reference ${orderReference} already exists, retrying... (attempt ${attempt}/${maxAttempts})`);
           if (attempt < maxAttempts) {
@@ -67,7 +67,7 @@ export class OrderReferenceService {
 
       } catch (error) {
         console.error(`❌ Error generating order reference (attempt ${attempt}):`, error);
-        
+
         if (attempt === maxAttempts) {
           console.log('⚠️ All attempts failed, using timestamp-based fallback');
           const timestamp = Date.now();
@@ -75,7 +75,7 @@ export class OrderReferenceService {
           const deviceId = await this.getDeviceId();
           return `Order ${timestamp}-${deviceId}-${random}`;
         }
-        
+
         await new Promise(resolve => setTimeout(resolve, retryDelay));
       }
     }

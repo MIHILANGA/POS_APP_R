@@ -466,7 +466,7 @@ class CustomerService {
       } catch (fetchError: any) {
         console.warn('⚠️ CustomerService - Network/timeout error creating customer online:', fetchError?.message || fetchError);
         console.log('🔍 CustomerService - TIMEOUT RECOVERY: Checking if customer exists on server...');
-        
+
         try {
           const existingOnServer = await OdooSyncService.searchCustomerInOdoo(
             serverAddress,
@@ -727,11 +727,11 @@ class CustomerService {
 
   async updateCustomer(customerId: number, customerData: Partial<Customer>): Promise<Customer | null> {
     console.log(`🏗️ CustomerService - Starting customer update process for ID ${customerId}...`);
-    
+
     try {
       // 1. Update local data first to provide immediate UI feedback
       let updatedLocalCustomer: Customer | null = null;
-      
+
       // Update localCustomers (synced or merged customers)
       const localCustomersJson = await AsyncStorage.getItem('localCustomers');
       if (localCustomersJson) {
@@ -759,7 +759,7 @@ class CustomerService {
       }
 
       if (!updatedLocalCustomer) {
-          console.warn(`⚠️ CustomerService - Customer ${customerId} not found in local storage, but proceeding with server update if possible`);
+        console.warn(`⚠️ CustomerService - Customer ${customerId} not found in local storage, but proceeding with server update if possible`);
       }
 
       // If it's a temp ID (> 10^9), we can't sync to Odoo yet because it doesn't exist there
@@ -777,9 +777,9 @@ class CustomerService {
       // 2. Update on server
       const { serverAddress, session_id } = await this.getSessionInfo();
       const transformedData = transformPartialCustomerDataForOdoo(customerData);
-      
+
       console.log('📡 CustomerService - Sending partial customer update to Odoo:', transformedData);
-      
+
       const payload = {
         jsonrpc: '2.0',
         method: 'call',

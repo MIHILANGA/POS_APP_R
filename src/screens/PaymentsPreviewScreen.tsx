@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   StatusBar,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import database from '../database';
@@ -18,12 +19,15 @@ import bluetoothPrinterService from '../services/BluetoothPrinterService';
 import DirectPaymentService from '../services/DirectPaymentService';
 import Order from '../database/models/Order';
 import OrderLine from '../database/models/OrderLine';
+import PaymentService from '../services/PaymentService';
+import { NetworkService } from '../services/NetworkService';
 import {
   ArrowLeftIcon,
   DollarSignIcon,
   CreditCardIcon,
   CalendarIcon,
   PrintIcon,
+  RefreshIcon,
 } from '../components/common/SvgIcons';
 
 interface PaymentSummary {
@@ -58,6 +62,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [paymentSummaries, setPaymentSummaries] = useState<PaymentSummary[]>([]);
   const [totalAmount, setTotalAmount] = useState(0);
@@ -164,7 +169,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             const nowMs = Date.now();
 
             // Fetch session start_at from Odoo backend
-            let sessionStartMs: number = (() => { const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+            let sessionStartMs: number = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })();
             try {
               const serverAddress = await AsyncStorage.getItem('lastServerAddress');
               const odooSessionId = await AsyncStorage.getItem('session_id');
@@ -237,14 +242,137 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
     }
   };
 
-  const loadPaymentsData = async () => {
-    setLoading(true);
+  const loadPaymentsData = async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
       console.log('🔍 Loading payments for session:', sessionId);
+
+      const networkService = NetworkService.getInstance();
+      const isOnline = await networkService.isConnected();
+      const cacheKey = `odoo_payments_cache_${sessionId}`;
+
+      if (isOnline) {
+        try {
+          console.log('🌐 Online: Fetching payments from Odoo backend...');
+          const odooPayments = await PaymentService.fetchSessionPayments(sessionId);
+
+          if (odooPayments.length > 0) {
+            const paymentMap = new Map<string, PaymentSummary>();
+            let grandTotal = 0;
+
+            for (const p of odooPayments) {
+              const methodName = Array.isArray(p.payment_method_id) ? p.payment_method_id[1] : 'Unknown';
+              const amount = p.amount || 0;
+              const orderRef = Array.isArray(p.pos_order_id) ? p.pos_order_id[1] : 'Unknown Order';
+              const customerName = Array.isArray(p.partner_id) ? p.partner_id[1] : 'Walk-in Customer';
+
+              let methodType = 'other';
+              const nameLower = methodName.toLowerCase();
+              if (nameLower.includes('cash')) methodType = 'cash';
+              else if (nameLower.includes('bank')) methodType = 'bank';
+              else if (nameLower.includes('card') || nameLower.includes('credit')) methodType = 'card';
+              else if (nameLower.includes('cheque')) methodType = 'cheque';
+
+              const orderInfo: OrderPaymentInfo = {
+                orderReference: orderRef,
+                customerName: customerName,
+                orderDate: new Date(p.payment_date + 'Z'),
+                amount,
+              };
+
+              if (paymentMap.has(methodName)) {
+                const existing = paymentMap.get(methodName)!;
+                existing.totalAmount += amount;
+                existing.count += 1;
+                existing.orders.push(orderInfo);
+              } else {
+                paymentMap.set(methodName, {
+                  paymentMethodName: methodName,
+                  paymentMethodType: methodType,
+                  totalAmount: amount,
+                  count: 1,
+                  orders: [orderInfo],
+                });
+              }
+              grandTotal += amount;
+            }
+
+            const summaries = Array.from(paymentMap.values()).sort(
+              (a, b) => b.totalAmount - a.totalAmount
+            );
+
+            // Cache the results for offline use
+            const uniqueOrders = new Set(odooPayments.map(p => p.pos_order_id[0]));
+            const totalOrdersCount = uniqueOrders.size;
+
+            try {
+              const cacheData = {
+                summaries,
+                totalAmount: grandTotal,
+                totalOrders: totalOrdersCount,
+                timestamp: new Date().toISOString(),
+              };
+              await AsyncStorage.setItem(cacheKey, JSON.stringify(cacheData));
+              console.log('💾 Cached Odoo payment data for offline use');
+            } catch (cacheError) {
+              console.warn('⚠️ Failed to cache Odoo payment data:', cacheError);
+            }
+
+            setPaymentSummaries(summaries);
+            setTotalAmount(grandTotal);
+            setTotalOrders(totalOrdersCount);
+
+            console.log('✅ Payment summaries loaded from Odoo and cached:', {
+              methods: summaries.length,
+              totalAmount: grandTotal,
+              totalOrders: totalOrdersCount,
+            });
+            setLoading(false);
+            setRefreshing(false);
+            return;
+          } else {
+            console.log('ℹ️ No payments found in Odoo for this session.');
+          }
+        } catch (serverError) {
+          console.warn('⚠️ Error fetching from Odoo, checking cache...', serverError);
+        }
+      }
+
+      // If offline or Odoo fetch failed, check cache first
+      try {
+        const cachedDataRaw = await AsyncStorage.getItem(cacheKey);
+        if (cachedDataRaw) {
+          const cachedData = JSON.parse(cachedDataRaw);
+          // Restore Date objects in summaries
+          cachedData.summaries.forEach((s: any) => {
+            s.orders.forEach((o: any) => {
+              o.orderDate = new Date(o.orderDate);
+            });
+          });
+
+          setPaymentSummaries(cachedData.summaries);
+          setTotalAmount(cachedData.totalAmount);
+          setTotalOrders(cachedData.totalOrders);
+          console.log(`📱 Loaded Odoo data from local cache (fetched at: ${cachedData.timestamp})`);
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+      } catch (cacheError) {
+        console.warn('⚠️ Error reading payment cache:', cacheError);
+      }
+
+      // Final Fallback: Local WatermelonDB Logic (Existing Logic)
+      console.log('📱 No cache found, using local database orders...');
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const todayStart = today.getTime();
-      
+
       const todayEnd = new Date();
       todayEnd.setHours(23, 59, 59, 999);
       const todayEndTimestamp = todayEnd.getTime();
@@ -260,13 +388,14 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
           .fetch();
       });
 
-      console.log(`📊 Found ${orders.length} orders for today's session`);
+      console.log(`📊 Found ${orders.length} orders for today's session locally`);
 
       if (orders.length === 0) {
         setPaymentSummaries([]);
         setTotalAmount(0);
         setTotalOrders(0);
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -282,7 +411,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         return lines;
       });
 
-      console.log(`💳 Found ${allPaymentLines.length} payment lines`);
+      console.log(`💳 Found ${allPaymentLines.length} payment lines locally`);
       const paymentMap = new Map<string, PaymentSummary>();
       let grandTotal = 0;
 
@@ -344,7 +473,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       setTotalAmount(grandTotal);
       setTotalOrders(orders.length);
 
-      console.log('✅ Payment summaries loaded:', {
+      console.log('✅ Payment summaries loaded from local database:', {
         methods: summaries.length,
         totalAmount: grandTotal,
         totalOrders: orders.length,
@@ -354,7 +483,12 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       Alert.alert('Error', 'Failed to load payments data. Please try again.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+  };
+
+  const onRefresh = () => {
+    loadPaymentsData(true);
   };
 
   const getPaymentMethodIcon = (type: string) => {
@@ -444,7 +578,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#875A7B" />
-      
+
       <View
         style={[
           styles.header,
@@ -460,6 +594,13 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
           <ArrowLeftIcon width={24} height={24} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.title}>Payments Preview</Text>
+        <TouchableOpacity
+          style={styles.refreshButton}
+          onPress={onRefresh}
+          disabled={loading || refreshing}
+        >
+          <RefreshIcon width={20} height={20} color="#fff" />
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.printButton, isPrinting && styles.printButtonDisabled]}
           onPress={handlePrintStockReport}
@@ -481,7 +622,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
           </View>
         </View>
 
-        
+
 
         <View style={styles.summaryCard}>
           <CalendarIcon width={28} height={28} color="#875A7B" />
@@ -510,6 +651,14 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             },
           ]}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#875A7B']}
+              tintColor="#875A7B"
+            />
+          }
         />
       )}
     </SafeAreaView>
@@ -546,6 +695,12 @@ const styles = StyleSheet.create({
     color: '#fff',
     flex: 1,
     letterSpacing: 0.5,
+  },
+  refreshButton: {
+    padding: 8,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginRight: 10,
   },
   printButton: {
     flexDirection: 'row',

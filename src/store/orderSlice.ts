@@ -1,6 +1,6 @@
-import {createSlice, PayloadAction, createSelector} from '@reduxjs/toolkit';
+import { createSlice, PayloadAction, createSelector } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {RootState} from './store';
+import { RootState } from './store';
 
 export interface OrderItem {
   id: number;
@@ -24,7 +24,7 @@ export interface OrderItem {
   write_date?: string;
   available_in_pos?: boolean;
   image_128?: string;
-  isFreeItem?: boolean; 
+  isFreeItem?: boolean;
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -55,6 +55,8 @@ interface OrderState {
   customerDiscount: CustomerDiscount | null;
   totalBeforeDiscount: number;
   totalAfterDiscount: number;
+  appOrderId: string | null;
+  posReference: string | null;
 }
 
 const initialState: OrderState = {
@@ -64,6 +66,8 @@ const initialState: OrderState = {
   customerDiscount: null,
   totalBeforeDiscount: 0,
   totalAfterDiscount: 0,
+  appOrderId: null,
+  posReference: null,
 };
 
 export const selectCurrentItems = (state: RootState) =>
@@ -102,7 +106,7 @@ export const selectOrderTotals = createSelector(
     const subtotal = items.reduce((sum, item) => sum + item.total, 0);
     const discountAmount = customerDiscount?.discountAmount || 0;
     const total = subtotal - discountAmount;
-    
+
     return {
       subtotal,
       discountAmount,
@@ -112,19 +116,24 @@ export const selectOrderTotals = createSelector(
   }
 );
 
+export const selectOrderMetadata = (state: RootState) => ({
+  appOrderId: state.order.appOrderId,
+  posReference: state.order.posReference,
+});
+
 export const orderSlice = createSlice({
   name: 'order',
   initialState,
   reducers: {
     setCurrentItems: (state, action: PayloadAction<OrderItem[]>) => {
-      console.log('🚀 Redux setCurrentItems called with:', action.payload.map(item => ({ 
-        id: item.id, 
-        name: item.name, 
-        quantity: item.quantity, 
+      console.log('🚀 Redux setCurrentItems called with:', action.payload.map(item => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
         lst_price: item.lst_price,
-        total: item.total 
+        total: item.total
       })));
-      
+
       state.currentItems = action.payload;
       const itemsToSave = action.payload.map(item => ({
         ...item,
@@ -163,7 +172,7 @@ export const orderSlice = createSlice({
         lot_qty_available: number | null;
       }>,
     ) => {
-      const {itemId, lot_id, lot_name, lot_qty_available} = action.payload;
+      const { itemId, lot_id, lot_name, lot_qty_available } = action.payload;
       const itemIndex = state.currentItems.findIndex(
         item => item.id === itemId,
       );
@@ -176,12 +185,12 @@ export const orderSlice = createSlice({
           lot_qty_available,
           pack_lot_ids: lot_id
             ? [
-                {
-                  lot_id,
-                  lot_name: lot_name || '',
-                  quantity: state.currentItems[itemIndex].quantity,
-                },
-              ]
+              {
+                lot_id,
+                lot_name: lot_name || '',
+                quantity: state.currentItems[itemIndex].quantity,
+              },
+            ]
             : [],
         };
 
@@ -193,7 +202,7 @@ export const orderSlice = createSlice({
     },
     setSessionInfo: (
       state,
-      action: PayloadAction<{sessionId: string; register: any}>,
+      action: PayloadAction<{ sessionId: string; register: any }>,
     ) => {
       state.sessionId = action.payload.sessionId;
       state.register = action.payload.register;
@@ -210,7 +219,7 @@ export const orderSlice = createSlice({
       const subtotal = state.currentItems.reduce((sum, item) => sum + item.total, 0);
       state.totalBeforeDiscount = subtotal;
       state.totalAfterDiscount = subtotal - (action.payload?.discountAmount || 0);
-      
+
       console.log('💰 Redux - Customer discount updated:', {
         discount: action.payload,
         totalBeforeDiscount: state.totalBeforeDiscount,
@@ -222,8 +231,15 @@ export const orderSlice = createSlice({
       const subtotal = state.currentItems.reduce((sum, item) => sum + item.total, 0);
       state.totalBeforeDiscount = subtotal;
       state.totalAfterDiscount = subtotal;
-      
+
       console.log('🧹 Redux - Customer discount cleared');
+    },
+    setOrderMetadata: (
+      state,
+      action: PayloadAction<{ appOrderId: string; posReference: string }>
+    ) => {
+      state.appOrderId = action.payload.appOrderId;
+      state.posReference = action.payload.posReference;
     },
     clearOrder: state => {
       console.log('🧹 Redux - Clearing order state');
@@ -233,6 +249,8 @@ export const orderSlice = createSlice({
       state.customerDiscount = null;
       state.totalBeforeDiscount = 0;
       state.totalAfterDiscount = 0;
+      state.appOrderId = null;
+      state.posReference = null;
       AsyncStorage.removeItem('currentOrderItems');
       AsyncStorage.removeItem('currentSessionInfo');
     },
@@ -240,11 +258,12 @@ export const orderSlice = createSlice({
 });
 
 export const {
-  setCurrentItems, 
-  updateItemLotInfo, 
-  setSessionInfo, 
-  setCustomerDiscount, 
-  clearCustomerDiscount, 
+  setCurrentItems,
+  updateItemLotInfo,
+  setSessionInfo,
+  setCustomerDiscount,
+  clearCustomerDiscount,
+  setOrderMetadata,
   clearOrder
 } = orderSlice.actions;
 

@@ -10,8 +10,12 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  ScrollView,
 } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 import database from '../database';
+import { Q } from '@nozbe/watermelondb';
+import { CloseIcon, CheckIcon } from './common/SvgIcons';
 
 interface Product {
   id: string;
@@ -28,6 +32,18 @@ interface Product {
 interface SelectedFreeItem {
   product: Product;
   quantity: number;
+  lot_id?: number | null;
+  lot_name?: string | null;
+  lot_qty_available?: number | null;
+  pack_lot_ids?: any[];
+}
+
+interface LotInfo {
+  id: number;
+  name: string;
+  quantity: number;
+  product_id: number;
+  expiration_date: string | null;
 }
 
 interface FreeItemSelectionModalProps {
@@ -36,6 +52,7 @@ interface FreeItemSelectionModalProps {
   onConfirm: (selectedItems: SelectedFreeItem[]) => void;
   refundedProduct: Product | null;
   refundQuantity: number;
+  orderItems?: any[]; // Current items in OrderLineScreen
 }
 
 const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
@@ -44,6 +61,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
   onConfirm,
   refundedProduct,
   refundQuantity,
+  orderItems = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
@@ -51,6 +69,59 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
   const [selectedItems, setSelectedItems] = useState<Map<number, SelectedFreeItem>>(new Map());
   const [loading, setLoading] = useState(false);
   const [categoryName, setCategoryName] = useState<string>('');
+
+  // Lot Selection State
+  const [showLotModal, setShowLotModal] = useState(false);
+  const [selectedLot, setSelectedLot] = useState<LotInfo | null>(null);
+  const [availableLots, setAvailableLots] = useState<LotInfo[]>([]);
+  const [selectedFreeItemForLot, setSelectedFreeItemForLot] = useState<Product | null>(null);
+
+  // Quantity Modal State (for tracked items)
+  const [showQuantityModal, setShowQuantityModal] = useState(false);
+  const [quantityInput, setQuantityInput] = useState('1');
+  const [maxQuantityForTracked, setMaxQuantityForTracked] = useState(0);
+
+  const fetchLotsForProduct = useCallback(async (productId: number) => {
+    try {
+      const lotsCollection = database.collections.get('product_lots');
+      const allLots = await lotsCollection
+        .query(Q.where('product_id', productId))
+        .fetch();
+
+      const filteredLots: LotInfo[] = allLots
+        .map((lot: any) => {
+          const lotId = (lot._raw as any).odoo_id || (lot._raw as any).id;
+          const lotQty = (lot._raw as any).quantity || 0;
+
+          // Deduct lot quantity already in cart
+          const cartLotQty = (orderItems || [])
+            .filter(ol => (ol as any).lot_id === lotId)
+            .reduce((sum, ol) => sum + ol.quantity, 0);
+
+          return {
+            id: lotId,
+            name: (lot._raw as any).name,
+            quantity: Math.max(0, lotQty - cartLotQty),
+            product_id: (lot._raw as any).product_id,
+            expiration_date: (lot._raw as any).expiration_date || null,
+          };
+        })
+        .filter(l => l.quantity > 0);
+
+      if (filteredLots.length > 0) {
+        setAvailableLots(filteredLots);
+        setSelectedLot(filteredLots[0]);
+      } else {
+        setAvailableLots([]);
+        setSelectedLot(null);
+        Alert.alert('No Lots Available', 'All available lots for this product are already in the order.');
+      }
+    } catch (error) {
+      console.error('Error fetching lots:', error);
+      setAvailableLots([]);
+      setSelectedLot(null);
+    }
+  }, [orderItems]);
 
   const loadProductsFromCategory = useCallback(async () => {
     if (!refundedProduct) {
@@ -100,7 +171,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
 
   useEffect(() => {
     let filtered: Product[] = [];
-    
+
     if (searchQuery.trim() === '') {
       filtered = products;
     } else {
@@ -109,37 +180,113 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
         product.display_name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
-    
+
     if (refundedProduct && refundedProduct.qty_available > 0) {
       const matchesSearch = searchQuery.trim() === '' ||
         refundedProduct.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         refundedProduct.display_name.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       if (matchesSearch) {
         filtered = filtered.filter(p => p.odoo_id !== refundedProduct.odoo_id);
         filtered = [refundedProduct, ...filtered];
       }
     }
-    
+
     setFilteredProducts(filtered);
   }, [searchQuery, products, refundedProduct]);
 
-  const handleQuantityChange = (product: Product, change: number) => {
+  const handleLotConfirm = () => {
+    if (selectedFreeItemForLot && selectedLot) {
+      setShowLotModal(false);
+
+      // Calculate max allowed quantity (adjusted available)
+      const inCartQty = (orderItems || [])
+        .filter(ol => Number(ol.id || ol.productId) === Number(selectedFreeItemForLot.odoo_id))
+        .reduce((sum, ol) => sum + (ol.quantity || 0), 0);
+
+      const adjustedAvailable = Math.max(0, selectedFreeItemForLot.qty_available - inCartQty);
+      const maxQty = Math.min(adjustedAvailable, selectedLot.quantity);
+
+      setMaxQuantityForTracked(maxQty);
+      setQuantityInput('1');
+      setShowQuantityModal(true);
+    }
+  };
+
+  const handleQuantityConfirm = () => {
+    const qty = parseInt(quantityInput, 10);
+    if (!selectedFreeItemForLot || !selectedLot || isNaN(qty) || qty <= 0 || qty > maxQuantityForTracked) {
+      Alert.alert('Invalid Quantity', `Please enter a quantity between 1 and ${maxQuantityForTracked}`);
+      return;
+    }
+
+    const newSelectedItems = new Map(selectedItems);
+    newSelectedItems.set(selectedFreeItemForLot.odoo_id, {
+      product: selectedFreeItemForLot,
+      quantity: qty,
+      lot_id: selectedLot.id,
+      lot_name: selectedLot.name,
+      lot_qty_available: selectedLot.quantity,
+      pack_lot_ids: [{
+        lot_id: selectedLot.id,
+        lot_name: selectedLot.name,
+        quantity: qty,
+      }]
+    });
+
+    setSelectedItems(newSelectedItems);
+    setShowQuantityModal(false);
+    setSelectedFreeItemForLot(null);
+    setSelectedLot(null);
+  };
+
+  const handleQuantityChange = async (product: Product, change: number) => {
+    // Calculate quantity already in the current order
+    const inCartQty = (orderItems || [])
+      .filter(ol => Number(ol.id || ol.productId) === Number(product.odoo_id))
+      .reduce((sum, ol) => sum + (ol.quantity || 0), 0);
+
+    // Adjusted available quantity for new selection
+    const adjustedAvailable = Math.max(0, product.qty_available - inCartQty);
+
     const newSelectedItems = new Map(selectedItems);
     const currentItem = newSelectedItems.get(product.odoo_id);
-    
+
     if (currentItem) {
-      const newQuantity = Math.max(0, Math.min(product.qty_available, currentItem.quantity + change));
-      
-      if (newQuantity === 0) {
-        newSelectedItems.delete(product.odoo_id);
+      if (product.tracking && product.tracking !== 'none') {
+        const newQuantity = currentItem.quantity + change;
+        if (newQuantity <= 0) {
+          newSelectedItems.delete(product.odoo_id);
+        } else {
+          if (change > 0) {
+            Alert.alert('Selection exists', 'This item is already selected. Remove and re-add if you need a different quantity or lot.');
+            return;
+          }
+          newSelectedItems.delete(product.odoo_id);
+        }
       } else {
-        newSelectedItems.set(product.odoo_id, { product, quantity: newQuantity });
+        const newQuantity = Math.max(0, Math.min(adjustedAvailable, currentItem.quantity + change));
+
+        if (newQuantity === 0) {
+          newSelectedItems.delete(product.odoo_id);
+        } else {
+          newSelectedItems.set(product.odoo_id, { product, quantity: newQuantity });
+        }
       }
     } else if (change > 0) {
-      newSelectedItems.set(product.odoo_id, { product, quantity: 1 });
+      if (adjustedAvailable > 0) {
+        if (product.tracking && product.tracking !== 'none') {
+          setSelectedFreeItemForLot(product);
+          await fetchLotsForProduct(product.odoo_id);
+          setShowLotModal(true);
+          return;
+        }
+        newSelectedItems.set(product.odoo_id, { product, quantity: 1 });
+      } else {
+        Alert.alert('Out of Stock', `All available stock for ${product.name} is already in the order.`);
+      }
     }
-    
+
     setSelectedItems(newSelectedItems);
   };
 
@@ -169,6 +316,14 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
     const isSelected = !!selectedItem;
     const selectedQty = selectedItem?.quantity || 0;
     const isRefundedItem = refundedProduct?.odoo_id === item.odoo_id;
+
+    // Calculate quantity already in the current order
+    const inCartQty = (orderItems || [])
+      .filter(ol => Number(ol.id || ol.productId) === Number(item.odoo_id))
+      .reduce((sum, ol) => sum + (ol.quantity || 0), 0);
+
+    // Adjusted available quantity
+    const adjustedQty = Math.max(0, item.qty_available - inCartQty);
 
     return (
       <View style={[
@@ -203,11 +358,16 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
               Price: Rs. {item.lst_price.toFixed(2)}
             </Text>
             <Text style={styles.productStock}>
-              Stock: {item.qty_available}
+              Stock: {adjustedQty} {inCartQty > 0 ? `(${inCartQty} in order)` : ''}
             </Text>
+            {isSelected && selectedItem.lot_name && (
+              <Text style={styles.lotInfoText}>
+                Lot: {selectedItem.lot_name}
+              </Text>
+            )}
           </View>
         </View>
-        
+
         {isSelected ? (
           <View style={styles.quantityControls}>
             <TouchableOpacity
@@ -222,7 +382,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
                 value={selectedQty.toString()}
                 onChangeText={(text) => {
                   const qty = parseInt(text, 10) || 0;
-                  if (qty >= 0 && qty <= item.qty_available) {
+                  if (qty >= 0 && qty <= adjustedQty) {
                     const newSelectedItems = new Map(selectedItems);
                     if (qty === 0) {
                       newSelectedItems.delete(item.odoo_id);
@@ -241,23 +401,30 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
             <TouchableOpacity
               style={[
                 styles.quantityButton,
-                selectedQty >= item.qty_available && styles.quantityButtonDisabled,
+                selectedQty >= adjustedQty && styles.quantityButtonDisabled,
               ]}
               onPress={() => handleQuantityChange(item, 1)}
-              disabled={selectedQty >= item.qty_available}
+              disabled={selectedQty >= adjustedQty}
             >
               <Text style={[
                 styles.quantityButtonText,
-                selectedQty >= item.qty_available && styles.quantityButtonTextDisabled,
+                selectedQty >= adjustedQty && styles.quantityButtonTextDisabled,
               ]}>+</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity
-            style={styles.addButton}
+            style={[
+              styles.addButton,
+              adjustedQty <= 0 && styles.quantityButtonDisabled
+            ]}
             onPress={() => handleQuantityChange(item, 1)}
+            disabled={adjustedQty <= 0}
           >
-            <Text style={styles.addButtonText}>Add</Text>
+            <Text style={[
+              styles.addButtonText,
+              adjustedQty <= 0 && styles.quantityButtonTextDisabled
+            ]}>Add</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -265,92 +432,124 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={false}
-      onRequestClose={handleSkip}
-    >
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={handleSkip} style={styles.backButton}>
-            <Text style={styles.backButtonText}>← Skip</Text>
-          </TouchableOpacity>
-          <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>Select Free Items</Text>
-            <Text style={styles.headerSubtitle}>
-              {categoryName ? `Category: ${categoryName}` : 'Choose replacement items for refund'}
+    <>
+      <Modal
+        visible={visible}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={handleSkip}
+      >
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={handleSkip} style={styles.backButton}>
+              <Text style={styles.backButtonText}>← Skip</Text>
+            </TouchableOpacity>
+            <View style={styles.headerCenter}>
+              <Text style={styles.headerTitle}>Select Free Items</Text>
+              <Text style={styles.headerSubtitle}>
+                {categoryName ? `Category: ${categoryName}` : 'Choose replacement items for refund'}
+              </Text>
+            </View>
+            <View style={styles.backButton} />
+          </View>
+
+          <View style={styles.refundedItemContainer}>
+            <Text style={styles.refundedItemLabel}>Refunded Item:</Text>
+            <Text style={styles.refundedItemText}>
+              {refundedProduct?.name || 'Unknown'}
+            </Text>
+            <View style={styles.refundQtyRow}>
+              <Text style={styles.refundedItemLabel}>Refund Quantity: </Text>
+              <Text style={styles.refundQtyValue}>{refundQuantity}</Text>
+            </View>
+            <Text style={styles.refundedItemNote}>
+              Select any quantity of free replacement items
             </Text>
           </View>
-          <View style={styles.backButton} />
-        </View>
 
-        <View style={styles.refundedItemContainer}>
-          <Text style={styles.refundedItemLabel}>Refunded Item:</Text>
-          <Text style={styles.refundedItemText}>
-            {refundedProduct?.name || 'Unknown'}
-          </Text>
-          <View style={styles.refundQtyRow}>
-            <Text style={styles.refundedItemLabel}>Refund Quantity: </Text>
-            <Text style={styles.refundQtyValue}>{refundQuantity}</Text>
+          <View style={styles.searchContainer}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search products..."
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
           </View>
-          <Text style={styles.refundedItemNote}>
-            Select any quantity of free replacement items
-          </Text>
-        </View>
 
-        <View style={styles.searchContainer}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search products..."
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#875A7B" />
+            </View>
+          ) : (
+            <FlatList
+              data={filteredProducts}
+              keyExtractor={item => item.id}
+              renderItem={renderProductItem}
+              contentContainerStyle={styles.listContent}
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>
+                    {searchQuery ? 'No products found' : 'No products available in this category'}
+                  </Text>
+                </View>
+              }
+            />
+          )}
 
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#875A7B" />
+          <View style={styles.footer}>
+            <View style={styles.summaryContainer}>
+              <Text style={styles.summaryText}>
+                Selected: {getTotalSelectedQuantity()} items
+              </Text>
+              <Text style={styles.summarySubtext}>
+                (Refund: {refundQuantity} items)
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.confirmButton,
+                selectedItems.size === 0 && styles.confirmButtonDisabled,
+              ]}
+              onPress={handleConfirm}
+              disabled={selectedItems.size === 0}>
+              <Text style={styles.confirmButtonText}>
+                Confirm Selection ({selectedItems.size} product{selectedItems.size !== 1 ? 's' : ''})
+              </Text>
+            </TouchableOpacity>
           </View>
-        ) : (
-          <FlatList
-            data={filteredProducts}
-            keyExtractor={item => item.id}
-            renderItem={renderProductItem}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>
-                  {searchQuery ? 'No products found' : 'No products available in this category'}
-                </Text>
-              </View>
-            }
-          />
-        )}
-
-        <View style={styles.footer}>
-          <View style={styles.summaryContainer}>
-            <Text style={styles.summaryText}>
-              Selected: {getTotalSelectedQuantity()} items
-            </Text>
-            <Text style={styles.summarySubtext}>
-              (Refund: {refundQuantity} items)
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={[
-              styles.confirmButton,
-              selectedItems.size === 0 && styles.confirmButtonDisabled,
-            ]}
-            onPress={handleConfirm}
-            disabled={selectedItems.size === 0}>
-            <Text style={styles.confirmButtonText}>
-              Confirm Selection ({selectedItems.size} product{selectedItems.size !== 1 ? 's' : ''})
-            </Text>
-          </TouchableOpacity>
         </View>
-      </View>
-    </Modal>
+      </Modal>
+
+      <LotSelectionModal
+        visible={showLotModal}
+        onClose={() => {
+          setShowLotModal(false);
+          setSelectedFreeItemForLot(null);
+          setSelectedLot(null);
+          setAvailableLots([]);
+        }}
+        product={selectedFreeItemForLot}
+        availableLots={availableLots}
+        selectedLot={selectedLot}
+        onLotSelect={setSelectedLot}
+        onConfirm={handleLotConfirm}
+      />
+
+      <QuantitySelectionModal
+        visible={showQuantityModal}
+        onClose={() => {
+          setShowQuantityModal(false);
+          setSelectedFreeItemForLot(null);
+          setQuantityInput('1');
+        }}
+        product={selectedFreeItemForLot}
+        maxQuantity={maxQuantityForTracked}
+        availableStock={selectedLot?.quantity}
+        currentQuantity={quantityInput}
+        onQuantityChange={setQuantityInput}
+        onConfirm={handleQuantityConfirm}
+      />
+    </>
   );
 };
 
@@ -635,8 +834,364 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 'bold',
   },
+  lotInfoText: {
+    fontSize: 12,
+    color: '#875A7B',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  lotModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  lotModalContent: {
+    backgroundColor: '#FFF',
+    borderRadius: 18,
+    width: '90%',
+    maxWidth: 400,
+    padding: 20,
+  },
+  lotModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E3DCE1',
+    paddingBottom: 10,
+  },
+  lotModalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2F2F2F',
+  },
+  lotCloseButton: {
+    padding: 4,
+  },
+  productNameInLotModal: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#875A7B',
+    marginBottom: 20,
+  },
+  lotSelectionContainer: {
+    marginBottom: 20,
+  },
+  lotSerialLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6B7280',
+    marginBottom: 8,
+  },
+  dropdownButton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E3DCE1',
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: '#FAF9FB',
+  },
+  dropdownButtonText: {
+    fontSize: 15,
+    color: '#2F2F2F',
+  },
+  dropdownContent: {
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: '#E3DCE1',
+    borderRadius: 12,
+    backgroundColor: '#FFF',
+    overflow: 'hidden',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3EEF2',
+  },
+  selectedDropdownItem: {
+    backgroundColor: '#F8E8F3',
+  },
+  lotItemContent: {
+    flex: 1,
+  },
+  lotName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#2F2F2F',
+  },
+  lotQuantity: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  lotExpiry: {
+    fontSize: 12,
+    color: '#875A7B',
+    marginTop: 2,
+  },
+  selectedLotText: {
+    color: '#875A7B',
+  },
+  lotModalButtonRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  lotCancelButton: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E3DCE1',
+    alignItems: 'center',
+  },
+  lotCancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  lotConfirmButton: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#875A7B',
+    alignItems: 'center',
+  },
+  lotConfirmButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFF',
+  },
+  noLotsText: {
+    fontSize: 14,
+    color: '#C0394A',
+    textAlign: 'center',
+    marginBottom: 20,
+    fontStyle: 'italic',
+  },
+  quantityInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  stockLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#875A7B',
+  },
+});
+
+const QuantitySelectionModal = React.memo(({
+  visible,
+  onClose,
+  product,
+  maxQuantity,
+  availableStock,
+  currentQuantity,
+  onQuantityChange,
+  onConfirm,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  product: Product | null;
+  maxQuantity: number;
+  availableStock?: number | null;
+  currentQuantity: string;
+  onQuantityChange: (quantity: string) => void;
+  onConfirm: () => void;
+}) => {
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.lotModalOverlay}>
+        <View style={styles.lotModalContent}>
+          <View style={styles.lotModalHeader}>
+            <Text style={styles.lotModalTitle}>Select Quantity</Text>
+            <TouchableOpacity onPress={onClose} style={styles.lotCloseButton}>
+              <CloseIcon width={24} height={24} color="#6B7280" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.productNameInLotModal}>
+            {product?.name}
+          </Text>
+
+          <View style={styles.lotSelectionContainer}>
+            <View style={styles.quantityInfoRow}>
+              <Text style={styles.lotSerialLabel}>
+                Qty (Max: {maxQuantity}):
+              </Text>
+              {availableStock !== undefined && availableStock !== null && (
+                <Text style={styles.stockLabel}>
+                  Lot Available: {availableStock}
+                </Text>
+              )}
+            </View>
+            <TextInput
+              style={styles.quantityInput}
+              value={currentQuantity}
+              onChangeText={onQuantityChange}
+              keyboardType="numeric"
+              placeholder={`Enter quantity (1-${maxQuantity})`}
+              maxLength={3}
+              autoFocus
+            />
+          </View>
+
+          <View style={styles.lotModalButtonRow}>
+            <TouchableOpacity
+              style={styles.lotCancelButton}
+              onPress={onClose}
+            >
+              <Text style={styles.lotCancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.lotConfirmButton,
+                (!currentQuantity || parseInt(currentQuantity, 10) <= 0) && { opacity: 0.5 },
+              ]}
+              onPress={onConfirm}
+              disabled={!currentQuantity || parseInt(currentQuantity, 10) <= 0}
+            >
+              <Text style={styles.lotConfirmButtonText}>Confirm</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+});
+
+const LotSelectionModal = React.memo(({
+  visible,
+  onClose,
+  product,
+  availableLots,
+  selectedLot,
+  onLotSelect,
+  onConfirm,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  product: Product | null;
+  availableLots: LotInfo[];
+  selectedLot: LotInfo | null;
+  onLotSelect: (lot: LotInfo) => void;
+  onConfirm: () => void;
+}) => {
+  const [showLotDropdown, setShowLotDropdown] = useState(false);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.lotModalOverlay}>
+        <View style={styles.lotModalContent}>
+          <View style={styles.lotModalHeader}>
+            <Text style={styles.lotModalTitle}>Select Lot/Serial</Text>
+            <TouchableOpacity onPress={onClose} style={styles.lotCloseButton}>
+              <CloseIcon width={24} height={24} color="#6B7280" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.productNameInLotModal}>
+            {product?.name}
+          </Text>
+
+          {availableLots.length > 0 ? (
+            <View style={styles.lotSelectionContainer}>
+              <Text style={styles.lotSerialLabel}>Lot/Serial Number:</Text>
+              <TouchableOpacity
+                style={styles.dropdownButton}
+                onPress={() => setShowLotDropdown(!showLotDropdown)}
+              >
+                <Text style={styles.dropdownButtonText}>
+                  {selectedLot ? `${selectedLot.name} (Qty: ${selectedLot.quantity})` : 'Select Lot/Serial'}
+                </Text>
+                <Icon
+                  name={showLotDropdown ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+                  size={24}
+                  color="#6B7280"
+                />
+              </TouchableOpacity>
+
+              {showLotDropdown && (
+                <View style={styles.dropdownContent}>
+                  <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled={true}>
+                    {availableLots.map((lot, index) => (
+                      <TouchableOpacity
+                        key={lot.id}
+                        style={[
+                          styles.dropdownItem,
+                          selectedLot?.id === lot.id && styles.selectedDropdownItem,
+                          index === availableLots.length - 1 && { borderBottomWidth: 0 },
+                        ]}
+                        onPress={() => {
+                          onLotSelect(lot);
+                          setShowLotDropdown(false);
+                        }}
+                      >
+                        <View style={styles.lotItemContent}>
+                          <Text style={[
+                            styles.lotName,
+                            selectedLot?.id === lot.id && styles.selectedLotText,
+                          ]}>
+                            {lot.name}
+                          </Text>
+                          <Text style={[
+                            styles.lotQuantity,
+                            selectedLot?.id === lot.id && styles.selectedLotText,
+                          ]}>
+                            Available: {lot.quantity}
+                          </Text>
+                        </View>
+                        {selectedLot?.id === lot.id && (
+                          <CheckIcon width={20} height={20} color="#875A7B" />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.noLotsText}>No lots available for this product</Text>
+          )}
+
+          <View style={styles.lotModalButtonRow}>
+            <TouchableOpacity
+              style={styles.lotCancelButton}
+              onPress={onClose}
+            >
+              <Text style={styles.lotCancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.lotConfirmButton,
+                !selectedLot && { opacity: 0.5 },
+              ]}
+              onPress={onConfirm}
+              disabled={!selectedLot}
+            >
+              <Text style={styles.lotConfirmButtonText}>Confirm</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 });
 
 export default FreeItemSelectionModal;
+
 
 
