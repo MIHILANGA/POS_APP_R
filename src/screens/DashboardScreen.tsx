@@ -31,6 +31,7 @@ import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { JournalService } from '../services/JournalService';
 import { appColors, appRadii, appShadows, appSpacing, appTypography } from '../theme/appTheme';
+import { scale, moderateScale } from '../utils/responsive';
 import { useAppTheme } from '../theme/ThemeProvider';
 
 interface POSSession {
@@ -79,6 +80,7 @@ const DashboardScreen = ({ navigation }: any) => {
   const { isDarkMode, toggleTheme } = useAppTheme();
   const dispatch = useDispatch();
   const username = useSelector((state: RootState) => state.auth.username);
+  const selectedConfigId = useSelector((state: RootState) => state.auth.selectedConfigId);
   const [registers, setRegisters] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [actioning, setActioning] = useState<number | null>(null);
@@ -95,7 +97,7 @@ const DashboardScreen = ({ navigation }: any) => {
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
-  
+
   const autoNavigationAttempted = useRef(false);
   const currentItems = useSelector(selectCurrentItems);
   const savedSession = useSelector(selectSessionInfo);
@@ -159,12 +161,12 @@ const DashboardScreen = ({ navigation }: any) => {
 
       const pricelistService = PricelistService.getInstance();
       const { pricelists, pricelistItems } = await pricelistService.fetchAndStorePricelists();
-      
+
       console.log(`? Pricelist sync completed: ${pricelists.length} pricelists, ${pricelistItems.length} items`);
-      
+
       const pricelistStats = await pricelistService.getPricelistStats();
       console.log('?? Pricelist Stats:', pricelistStats);
-      
+
     } catch (e) {
       console.error('? Error fetching/storing pricelists:', e);
     }
@@ -236,7 +238,7 @@ const DashboardScreen = ({ navigation }: any) => {
     setLoading(true);
     try {
       const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
+      if (!serverAddress || !session_id) { throw new Error('Missing server or session info'); }
 
       const registerPayload = {
         jsonrpc: '2.0',
@@ -314,7 +316,13 @@ const DashboardScreen = ({ navigation }: any) => {
         }));
 
         console.log('Final registers with sessions:', registersWithSessions);
-        setRegisters(registersWithSessions);
+
+        // Filter by selectedConfigId if available
+        const filteredRegisters = selectedConfigId
+          ? registersWithSessions.filter(r => r.id === selectedConfigId)
+          : registersWithSessions;
+
+        setRegisters(filteredRegisters);
       } else {
         setRegisters([]);
       }
@@ -354,9 +362,9 @@ const DashboardScreen = ({ navigation }: any) => {
         setActioning(null);
         return;
       }
-      
+
       const { serverAddress, session_id } = await getSessionInfo();
-      if (!serverAddress || !session_id) {throw new Error('Missing server or session info');}
+      if (!serverAddress || !session_id) { throw new Error('Missing server or session info'); }
 
       let sessionId = register.current_session_id ? register.current_session_id[0] : null;
       let sessionState = register.current_session_state;
@@ -472,7 +480,7 @@ const DashboardScreen = ({ navigation }: any) => {
       }
 
       console.log('?? Storing session ID in AsyncStorage:', sessionId);
-      
+
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
@@ -483,7 +491,7 @@ const DashboardScreen = ({ navigation }: any) => {
       } catch (error) {
         console.warn('?? Failed to clear previous session blocked customers:', error);
       }
-      
+
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
 
       console.log('?? NEW SESSION - Loading fresh data from server...');
@@ -493,14 +501,14 @@ const DashboardScreen = ({ navigation }: any) => {
         registerId: register.id
       });
       setLoadingMessage('Loading fresh data from server...');
-      
+
       try {
         await loadEssentialDataFromServer(sessionId.toString(), register, true);
         console.log('? NEW SESSION: Fresh data loaded successfully');
       } catch (dataError) {
         console.error('? Failed to load data from server:', dataError);
         Alert.alert(
-          'Data Loading Failed', 
+          'Data Loading Failed',
           'Failed to load data from server. You can continue but some features may not work properly.',
           [
             { text: 'Continue Anyway', style: 'default' },
@@ -520,7 +528,7 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   const handleCashModalConfirm = async () => {
-    if (!pendingSession) {return;}
+    if (!pendingSession) { return; }
     setShowCashModal(false);
     setActioning(pendingSession.register.id);
 
@@ -528,7 +536,7 @@ const DashboardScreen = ({ navigation }: any) => {
       const netInfo = await NetInfo.fetch();
       const connectionType = netInfo.type;
       const effectiveType = (netInfo.details as any)?.cellularGeneration;
-      
+
       if (connectionType === 'cellular') {
         if (effectiveType === '2g' || !effectiveType) {
           Alert.alert(
@@ -553,7 +561,7 @@ const DashboardScreen = ({ navigation }: any) => {
         setShowCashModal(true);
         return;
       }
-      
+
       const { serverAddress, session_id } = await getSessionInfo();
       const { sessionId, register } = pendingSession;
 
@@ -620,7 +628,7 @@ const DashboardScreen = ({ navigation }: any) => {
         return;
       }
       console.log('?? Storing session ID in AsyncStorage:', sessionId);
-      
+
       try {
         const previousSessionId = await AsyncStorage.getItem('pos_session_id');
         if (previousSessionId && previousSessionId !== sessionId.toString()) {
@@ -631,9 +639,9 @@ const DashboardScreen = ({ navigation }: any) => {
       } catch (error) {
         console.warn('?? Failed to clear previous session blocked customers:', error);
       }
-      
+
       await AsyncStorage.setItem('pos_session_id', sessionId.toString());
-      
+
       console.log('?? Loading fresh data from server for new session with cash control...');
       try {
         await loadEssentialDataFromServer(sessionId.toString(), pendingSession.register, true);
@@ -641,7 +649,7 @@ const DashboardScreen = ({ navigation }: any) => {
       } catch (dataError) {
         console.error('? Failed to load essential data from server:', dataError);
         Alert.alert(
-          'Data Loading Error', 
+          'Data Loading Error',
           'Failed to load essential data from server. This may affect POS functionality.',
           [
             { text: 'Continue Anyway', style: 'default' },
@@ -651,7 +659,7 @@ const DashboardScreen = ({ navigation }: any) => {
       }
 
       await validateSessionData();
-      
+
       navigation.navigate('Product', { register, sessionId });
       setPendingSession(null);
 
@@ -671,7 +679,7 @@ const DashboardScreen = ({ navigation }: any) => {
         try {
           const dashboardStatsService = DashboardStatsService.getInstance();
           const odooStats = await dashboardStatsService.getDashboardStats();
-          
+
           setStats({
             today: {
               orderCount: odooStats.today.orderCount,
@@ -682,7 +690,7 @@ const DashboardScreen = ({ navigation }: any) => {
               totalSales: odooStats.monthly.totalSales,
             },
           });
-          
+
           console.log('? Dashboard stats loaded from Odoo successfully');
           return;
         } catch (odooError) {
@@ -770,7 +778,7 @@ const DashboardScreen = ({ navigation }: any) => {
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = state.isConnected ?? false;
       setIsOnline(online);
-      
+
       if (online) {
         console.log('?? DashboardScreen - Network came online, but automatic stats reload is DISABLED');
       }
@@ -779,24 +787,7 @@ const DashboardScreen = ({ navigation }: any) => {
     return () => unsubscribe();
   }, []);
 
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
 
-  useEffect(() => {
-    let retryTimeout: NodeJS.Timeout;
-    const tryFetchRegisters = async () => {
-      const { serverAddress, session_id } = await getSessionInfo();
-      if (serverAddress && session_id) {
-        fetchRegisters();
-      } else {
-        setRegisters([]);
-        retryTimeout = setTimeout(tryFetchRegisters, 500);
-      }
-    };
-    tryFetchRegisters();
-    return () => clearTimeout(retryTimeout);
-  }, [fetchRegisters]);
 
   useEffect(() => {
     const findActiveRegister = () => {
@@ -1056,9 +1047,9 @@ const DashboardScreen = ({ navigation }: any) => {
       await AsyncStorage.multiRemove(keysToRemove);
 
       await Promise.all([
-        CompanyService.clearCompanyData().catch(() => {}),
-        EmployeeService.clearEmployeeProfile().catch(() => {}),
-        JournalService.clearPaymentData().catch(() => {}),
+        CompanyService.clearCompanyData().catch(() => { }),
+        EmployeeService.clearEmployeeProfile().catch(() => { }),
+        JournalService.clearPaymentData().catch(() => { }),
       ]);
 
       dispatch(setCurrentItems([]));
@@ -1074,7 +1065,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const loadEssentialDataFromServer = async (sessionId: string, register: any, isNewSession: boolean = true) => {
     console.log(`?? Loading ${isNewSession ? 'fresh' : 'missing'} data from server...`);
-    
+
     try {
       setLoadingMessage('Syncing products and categories...');
       console.log('?? Syncing products and categories...');
@@ -1094,7 +1085,7 @@ const DashboardScreen = ({ navigation }: any) => {
       setLoadingMessage('Loading additional data...');
       console.log('?? Loading free issue data...');
       await FreeIssueService.fetchAndStoreFreeIssueData();
-      
+
       console.log('?? Loading pricelists...');
       await fetchAndStorePricelists();
 
@@ -1161,11 +1152,11 @@ const DashboardScreen = ({ navigation }: any) => {
       });
 
       const hasLocalData = await DataAvailabilityService.hasMinimumData();
-      
+
       if (hasLocalData) {
         console.log('? CONTINUE: Local data available - ensuring payment methods are loaded');
         setLoadingMessage('Verifying payment methods...');
-        
+
         try {
           const sessionIdNum = parseInt(savedSession.sessionId, 10);
           const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
@@ -1173,9 +1164,9 @@ const DashboardScreen = ({ navigation }: any) => {
         } catch (paymentError) {
           console.error('? Failed to load payment methods for continue selling:', paymentError);
         }
-        
+
         setLoadingMessage('Opening POS...');
-        
+
         navigation.navigate('Product', {
           sessionId: savedSession.sessionId,
           register: savedSession.register,
@@ -1183,9 +1174,9 @@ const DashboardScreen = ({ navigation }: any) => {
       } else {
         console.log('?? CONTINUE: Missing local data - loading from server first');
         setLoadingMessage('Loading missing data...');
-        
+
         await loadEssentialDataFromServer(savedSession.sessionId, savedSession.register, false);
-        
+
         setLoadingMessage('Opening POS...');
         navigation.navigate('Product', {
           sessionId: savedSession.sessionId,
@@ -1318,56 +1309,56 @@ const DashboardScreen = ({ navigation }: any) => {
                   style: 'default',
                   onPress: async () => {
                     if (hasActiveSession && register.current_session_id) {
-              try {
-                const previousSessionId = await AsyncStorage.getItem('pos_session_id');
-                const newSessionId = register.current_session_id[0].toString();
-                if (previousSessionId && previousSessionId !== newSessionId) {
-                  console.log('?? Clearing blocked customers from previous session:', previousSessionId);
-                  const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
-                  await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
-                }
-              } catch (error) {
-                console.warn('?? Failed to clear previous session blocked customers:', error);
-              }
-              
-              await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
-              await AsyncStorage.setItem('config_id', register.id.toString());
-              if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
-                await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
-                console.log('? Stored session_route_id for continuing session:', register.session_route_id[0]);
-              }
+                      try {
+                        const previousSessionId = await AsyncStorage.getItem('pos_session_id');
+                        const newSessionId = register.current_session_id[0].toString();
+                        if (previousSessionId && previousSessionId !== newSessionId) {
+                          console.log('?? Clearing blocked customers from previous session:', previousSessionId);
+                          const NotVisitReasonsService = (await import('../services/NotVisitReasonsService')).default;
+                          await NotVisitReasonsService.clearBlockedCustomersForSession(parseInt(previousSessionId, 10));
+                        }
+                      } catch (error) {
+                        console.warn('?? Failed to clear previous session blocked customers:', error);
+                      }
 
-              await validateSessionData();
+                      await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
+                      await AsyncStorage.setItem('config_id', register.id.toString());
+                      if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
+                        await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
+                        console.log('? Stored session_route_id for continuing session:', register.session_route_id[0]);
+                      }
 
-              try {
-                await syncProductsAndCategories();
-            
-                console.log('?? Loading payment methods for continuing session...');
-                const sessionIdNum = register.current_session_id[0];
-                const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                console.log(`? Loaded ${paymentMethods.length} payment methods for continuing session`);
-                
-                navigation.navigate('Product', {
-                  register,
-                  sessionId: register.current_session_id[0],
-                });
-              } catch (syncError) {
-                console.error('Sync failed for continuing session:', syncError);
-              
-                try {
-                  console.log('?? Attempting to load payment methods despite sync error...');
-                  const sessionIdNum = register.current_session_id[0];
-                  const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
-                  console.log(`? Loaded ${paymentMethods.length} payment methods as fallback`);
-                } catch (paymentError) {
-                  console.error('? Failed to load payment methods:', paymentError);
-                }
-                navigation.navigate('Product', {
-                  register,
-                  sessionId: register.current_session_id[0],
-                });
-              }
-            } else {
+                      await validateSessionData();
+
+                      try {
+                        await syncProductsAndCategories();
+
+                        console.log('?? Loading payment methods for continuing session...');
+                        const sessionIdNum = register.current_session_id[0];
+                        const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                        console.log(`? Loaded ${paymentMethods.length} payment methods for continuing session`);
+
+                        navigation.navigate('Product', {
+                          register,
+                          sessionId: register.current_session_id[0],
+                        });
+                      } catch (syncError) {
+                        console.error('Sync failed for continuing session:', syncError);
+
+                        try {
+                          console.log('?? Attempting to load payment methods despite sync error...');
+                          const sessionIdNum = register.current_session_id[0];
+                          const paymentMethods = await PaymentMethodService.getPaymentMethodsWithFallback(sessionIdNum);
+                          console.log(`? Loaded ${paymentMethods.length} payment methods as fallback`);
+                        } catch (paymentError) {
+                          console.error('? Failed to load payment methods:', paymentError);
+                        }
+                        navigation.navigate('Product', {
+                          register,
+                          sessionId: register.current_session_id[0],
+                        });
+                      }
+                    } else {
                       await handleRegisterAction(register);
                     }
                   },
@@ -1461,141 +1452,141 @@ const DashboardScreen = ({ navigation }: any) => {
   };
 
   return (
-    <OfflineWrapper 
-      screenName="Dashboard" 
+    <OfflineWrapper
+      screenName="Dashboard"
       requiresData={['customers', 'products', 'paymentMethods']}
       showOfflineIndicator={false}
     >
       <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.menuButton}>
-            <UserIcon width={28} height={28} color="#fff" />
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.headerTitle}>hi, {username}</Text>
-        <View style={styles.headerRight}>
-          {!isOnline && (
-            <View style={styles.offlineIndicator}>
-              <WifiOffIcon width={16} height={16} color="#fff" />
-              <Text style={styles.offlineText}>Offline</Text>
-            </View>
-          )}
-
-          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <LogOutIcon width={30} height={30} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView
-        style={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={['#875A7B']}
-            tintColor="#875A7B"
-          />
-        }
-      >
-        <View style={styles.dateContainer}>
-          <View style={styles.dateLeft}>
-            <CalendarIcon width={24} height={24} color="#6B7280" />
-            <Text style={styles.dateText}>
-              {formatDate(new Date())}
-            </Text>
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity style={styles.menuButton}>
+              <UserIcon width={28} height={28} color="#fff" />
+            </TouchableOpacity>
           </View>
-          {lastOrderSync && (
-            <Text style={styles.syncText}>
-              Last sync: {formatSriLankanDateTime(lastOrderSync, 'time')}
-            </Text>
-          )}
-        </View>
-        <View style={styles.statsContainer}>
-          <View style={styles.statsCard}>
-            <Text style={styles.statsTitle}>Today's Orders</Text>
-            <Text style={styles.statsValue}>{stats.today.orderCount}</Text>
-            <Text style={styles.statsSubtitle}>Total Sales</Text>
-            <Text style={styles.statsAmount}>{stats.today.totalSales.toFixed(2)} Rs</Text>
-          </View>
-          <View style={styles.statsCard}>
-            <Text style={styles.statsTitle}>Monthly Orders</Text>
-            <Text style={styles.statsValue}>{stats.monthly.orderCount}</Text>
-            <Text style={styles.statsSubtitle}>Total Sales</Text>
-            <Text style={styles.statsAmount}>{stats.monthly.totalSales.toFixed(2)} Rs</Text>
+          <Text style={styles.headerTitle}>hi, {username}</Text>
+          <View style={styles.headerRight}>
+            {!isOnline && (
+              <View style={styles.offlineIndicator}>
+                <WifiOffIcon width={16} height={16} color="#fff" />
+                <Text style={styles.offlineText}>Offline</Text>
+              </View>
+            )}
+
+            <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
+              <LogOutIcon width={30} height={30} color="#fff" />
+            </TouchableOpacity>
           </View>
         </View>
 
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#875A7B" />
-            <Text style={styles.loadingText}>
-              {loadingMessage || 'Loading registers...'}
-            </Text>
-          </View>
-        ) : registers.length > 0 ? (
-          registers.map(register => (
-            <React.Fragment key={register.id}>
-              {renderRegisterCard(register)}
-            </React.Fragment>
-          ))
-        ) : (
-          <View style={styles.noRegistersContainer}>
-            <ShoppingCartIcon width={48} height={48} color="#D0C6CC" />
-            <Text style={styles.noRegistersText}>No registers found</Text>
-          </View>
-        )}
-      </ScrollView>
-
-      <Modal
-        visible={showCashModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowCashModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Opening Control</Text>
-            <Text style={styles.modalLabel}>Opening cash</Text>
-            <TextInput
-              style={styles.modalInput}
-              keyboardType="numeric"
-              value={cashInput}
-              onChangeText={setCashInput}
-              placeholder="0"
-              autoFocus
+        <ScrollView
+          style={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#875A7B']}
+              tintColor="#875A7B"
             />
-            <Text style={styles.modalLabel}>Opening note</Text>
-            <TextInput
-              style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
-              value={noteInput}
-              onChangeText={setNoteInput}
-              placeholder="Add an opening note..."
-              multiline
-            />
-            <View style={styles.modalButtonRow}>
-              <TouchableOpacity
-                style={styles.openButton}
-                onPress={handleCashModalConfirm}
-                disabled={isNaN(parseFloat(cashInput))}
-              >
-                <Text style={styles.buttonText}>Open Register</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-      {currentItems.length > 0 && savedSession.sessionId && (
-        <TouchableOpacity
-          style={styles.continueButton}
-          onPress={handleContinueSelling}
+          }
         >
-          <ShoppingCartIcon width={24} height={24} color="#fff" />
-          <Text style={styles.buttonText}>Continue Order ({currentItems.length} items)</Text>
-        </TouchableOpacity>
-      )}
-    </SafeAreaView>
+          <View style={styles.dateContainer}>
+            <View style={styles.dateLeft}>
+              <CalendarIcon width={24} height={24} color="#6B7280" />
+              <Text style={styles.dateText}>
+                {formatDate(new Date())}
+              </Text>
+            </View>
+            {lastOrderSync && (
+              <Text style={styles.syncText}>
+                Last sync: {formatSriLankanDateTime(lastOrderSync, 'time')}
+              </Text>
+            )}
+          </View>
+          <View style={styles.statsContainer}>
+            <View style={styles.statsCard}>
+              <Text style={styles.statsTitle}>Today's Orders</Text>
+              <Text style={styles.statsValue}>{stats.today.orderCount}</Text>
+              <Text style={styles.statsSubtitle}>Total Sales</Text>
+              <Text style={styles.statsAmount}>{stats.today.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+            </View>
+            <View style={styles.statsCard}>
+              <Text style={styles.statsTitle}>Monthly Orders</Text>
+              <Text style={styles.statsValue}>{stats.monthly.orderCount}</Text>
+              <Text style={styles.statsSubtitle}>Total Sales</Text>
+              <Text style={styles.statsAmount}>{stats.monthly.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+            </View>
+          </View>
+
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#875A7B" />
+              <Text style={styles.loadingText}>
+                {loadingMessage || 'Loading registers...'}
+              </Text>
+            </View>
+          ) : registers.length > 0 ? (
+            registers.map(register => (
+              <React.Fragment key={register.id}>
+                {renderRegisterCard(register)}
+              </React.Fragment>
+            ))
+          ) : (
+            <View style={styles.noRegistersContainer}>
+              <ShoppingCartIcon width={48} height={48} color="#D0C6CC" />
+              <Text style={styles.noRegistersText}>No registers found</Text>
+            </View>
+          )}
+        </ScrollView>
+
+        <Modal
+          visible={showCashModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowCashModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Opening Control</Text>
+              <Text style={styles.modalLabel}>Opening cash</Text>
+              <TextInput
+                style={styles.modalInput}
+                keyboardType="numeric"
+                value={cashInput}
+                onChangeText={setCashInput}
+                placeholder="0"
+                autoFocus
+              />
+              <Text style={styles.modalLabel}>Opening note</Text>
+              <TextInput
+                style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
+                value={noteInput}
+                onChangeText={setNoteInput}
+                placeholder="Add an opening note..."
+                multiline
+              />
+              <View style={styles.modalButtonRow}>
+                <TouchableOpacity
+                  style={styles.openButton}
+                  onPress={handleCashModalConfirm}
+                  disabled={isNaN(parseFloat(cashInput))}
+                >
+                  <Text style={styles.buttonText}>Open Register</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+        {currentItems.length > 0 && savedSession.sessionId && (
+          <TouchableOpacity
+            style={styles.continueButton}
+            onPress={handleContinueSelling}
+          >
+            <ShoppingCartIcon width={24} height={24} color="#fff" />
+            <Text style={styles.buttonText}>Continue Order ({currentItems.length} items)</Text>
+          </TouchableOpacity>
+        )}
+      </SafeAreaView>
     </OfflineWrapper>
   );
 };
@@ -1609,21 +1600,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    backgroundColor: appColors.primaryStrong,
-    paddingVertical: appSpacing.md,
+    backgroundColor: appColors.primary,
+    paddingTop: appSpacing.lg,
+    paddingBottom: appSpacing.xl,
     paddingHorizontal: appSpacing.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomLeftRadius: appRadii.xl,
     borderBottomRightRadius: appRadii.xl,
+    ...appShadows.premium,
   },
   headerLeft: {
-    width: 60,
+    width: scale(60),
     alignItems: 'flex-start',
   },
   headerRight: {
-    minWidth: 120,
+    minWidth: scale(120),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -1631,9 +1624,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: appTypography.section,
     color: appColors.surface,
-    fontWeight: '700',
+    fontWeight: '800',
     textAlign: 'center',
     flex: 1,
+    letterSpacing: 0.5,
   },
   dateContainer: {
     flexDirection: 'row',
@@ -1673,72 +1667,80 @@ const styles = StyleSheet.create({
   },
   statsContainer: {
     flexDirection: 'row',
-    padding: appSpacing.lg,
+    paddingHorizontal: appSpacing.lg,
+    paddingVertical: appSpacing.md,
     justifyContent: 'space-between',
   },
   statsCard: {
     flex: 1,
     backgroundColor: appColors.surface,
     borderRadius: appRadii.lg,
-    padding: appSpacing.lg,
-    marginHorizontal: appSpacing.xs,
+    padding: appSpacing.md,
+    marginHorizontal: appSpacing.xxs,
     borderWidth: 1,
     borderColor: appColors.border,
     ...appShadows.card,
   },
   statsTitle: {
-    fontSize: appTypography.body,
+    fontSize: appTypography.caption,
     fontWeight: '700',
-    color: appColors.text,
-    marginBottom: appSpacing.xs,
+    color: appColors.textMuted,
+    marginBottom: appSpacing.xxs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   statsValue: {
-    fontSize: 26,
+    fontSize: moderateScale(22),
     fontWeight: '800',
     color: appColors.text,
     marginBottom: appSpacing.xs,
   },
   statsSubtitle: {
     fontSize: appTypography.caption,
-    color: appColors.textMuted,
-    marginBottom: 4,
+    color: appColors.textSoft,
+    marginBottom: 2,
   },
   statsAmount: {
-    fontSize: 18,
+    fontSize: appTypography.body,
     fontWeight: '700',
     color: appColors.secondary,
   },
   registerCard: {
     backgroundColor: appColors.surface,
-    margin: appSpacing.lg,
+    marginHorizontal: appSpacing.lg,
+    marginVertical: appSpacing.sm,
     padding: appSpacing.lg,
-    borderRadius: appRadii.lg,
+    borderRadius: appRadii.xl,
     borderWidth: 1,
     borderColor: appColors.border,
-    ...appShadows.card,
+    ...appShadows.elevated,
   },
   registerInfo: {
-    marginBottom: 12,
+    marginBottom: appSpacing.md,
   },
   registerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+    alignItems: 'baseline',
+    marginBottom: appSpacing.xs,
   },
   cashierText: {
-    fontSize: appTypography.body,
+    fontSize: moderateScale(18),
+    fontWeight: '800',
     color: appColors.text,
-    marginBottom: 4,
+    flex: 1,
+    marginRight: appSpacing.sm,
   },
   balanceText: {
-    fontSize: appTypography.caption,
+    fontSize: appTypography.body,
     color: appColors.textMuted,
+    fontWeight: '500',
   },
   sessionInfo: {
     fontSize: appTypography.caption,
     color: appColors.textSoft,
-    marginTop: 4,
+    marginTop: 6,
+    letterSpacing: 0.3,
   },
   routeContainer: {
     flexDirection: 'row',

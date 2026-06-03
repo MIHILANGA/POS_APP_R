@@ -25,7 +25,7 @@ import { useAppTheme } from '../theme/ThemeProvider';
 
 const LoginScreen = () => {
   const { isDarkMode, toggleTheme, themeColors } = useAppTheme();
-  
+
   const [serverAddress, setServerAddress] = useState('');
   const [database, setDatabase] = useState('');
   const [username, setUsername] = useState('');
@@ -163,7 +163,6 @@ const LoginScreen = () => {
           const userId = data.result.uid;
           const companyId = data.result.company_id || 1;
 
-          dispatch(login(username));
           await AsyncStorage.setItem('username', username);
           await AsyncStorage.setItem('user_id', userId.toString());
           await AsyncStorage.setItem('company_id', companyId.toString());
@@ -216,6 +215,7 @@ const LoginScreen = () => {
             console.warn('⚠️ Failed to initialize customer discount service:', error);
           }
 
+          dispatch(login(username));
           saveToHistory('serverHistory', serverAddress);
           saveToHistory('usernameHistory', username);
           Keyboard.dismiss();
@@ -238,12 +238,12 @@ const LoginScreen = () => {
   };
 
   return (
-    <KeyboardAvoidingView 
+    <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -256,127 +256,127 @@ const LoginScreen = () => {
           <Text style={styles.subtitle}>Point of Sale System</Text>
         </View>
 
-      <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: themeColors.textMuted }]}>Server address</Text>
-        <View>
-          <View style={styles.inputWithIcon}>
-            <ServerIcon width={20} height={20} color={themeColors.textMuted} />
-            <TextInput
-              style={[styles.inputField, { color: '#000000' }]}
-              placeholder="Server address"
-              placeholderTextColor={themeColors.textSoft}
-              value={serverAddress}
-              onChangeText={setServerAddress}
-              onFocus={() => setShowServerDropdown(true)}
-              onBlur={() => setTimeout(() => setShowServerDropdown(false), 200)}
-            />
-          </View>
-          {showServerDropdown && serverHistory.length > 0 && (
-            <View style={styles.dropdown}>
-              {serverHistory.map((item, idx) => (
-                <TouchableOpacity key={idx} onPress={() => { setServerAddress(item); setShowServerDropdown(false); }}>
-                  <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
-                </TouchableOpacity>
-              ))}
+        <View style={styles.inputContainer}>
+          <Text style={[styles.label, { color: themeColors.textMuted }]}>Server address</Text>
+          <View>
+            <View style={styles.inputWithIcon}>
+              <ServerIcon width={20} height={20} color={themeColors.textMuted} />
+              <TextInput
+                style={[styles.inputField, { color: '#000000' }]}
+                placeholder="Server address"
+                placeholderTextColor={themeColors.textSoft}
+                value={serverAddress}
+                onChangeText={setServerAddress}
+                onFocus={() => setShowServerDropdown(true)}
+                onBlur={() => setTimeout(() => setShowServerDropdown(false), 200)}
+              />
             </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: themeColors.textMuted }]}>Database</Text>
-        <TouchableOpacity
-          style={styles.inputWithIcon}
-          onPress={fetchDatabases}
-          disabled={isLoading}
-        >
-          <DatabaseIcon width={20} height={20} color={themeColors.textMuted} />
-          <Text style={[
-            styles.databaseText, 
-            !database && styles.placeholderText,
-            { color: database ? '#000000' : themeColors.textSoft }
-          ]}>
-            {database || 'Tap to select database'}
-          </Text>
-          {isLoading ? (
-            <LoaderIcon width={20} height={20} color="#875A7B" />
-          ) : (
-            <ArrowRightIcon width={16} height={16} color={themeColors.textSoft} />
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: themeColors.textMuted }]}>Username</Text>
-        <View>
-          <View style={styles.inputWithIcon}>
-            <UserIcon width={20} height={20} color={themeColors.textMuted} />
-            <TextInput
-              style={[styles.inputField, { color: '#000000' }]}
-              placeholder="Username"
-              placeholderTextColor={themeColors.textSoft}
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              onFocus={() => setShowUsernameDropdown(true)}
-              onBlur={() => setTimeout(() => setShowUsernameDropdown(false), 200)}
-            />
+            {showServerDropdown && serverHistory.length > 0 && (
+              <View style={styles.dropdown}>
+                {serverHistory.map((item, idx) => (
+                  <TouchableOpacity key={idx} onPress={() => { setServerAddress(item); setShowServerDropdown(false); }}>
+                    <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
-          {showUsernameDropdown && usernameHistory.length > 0 && (
-            <View style={styles.dropdown}>
-              {usernameHistory.map((item, idx) => (
-                <TouchableOpacity key={idx} onPress={() => { setUsername(item); setShowUsernameDropdown(false); }}>
-                  <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
         </View>
-      </View>
 
-      <View style={styles.inputContainer}>
-        <Text style={[styles.label, { color: themeColors.textMuted }]}>Password</Text>
-        <View style={styles.inputWithIcon}>
-          <LockIcon width={20} height={20} color={themeColors.textMuted} />
-          <TextInput
-            style={[styles.inputField, { color: '#000000' }]}
-            placeholder="Password"
-            placeholderTextColor={themeColors.textSoft}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-          />
+        <View style={styles.inputContainer}>
+          <Text style={[styles.label, { color: themeColors.textMuted }]}>Database</Text>
           <TouchableOpacity
-            onPress={() => setShowPassword(!showPassword)}
-            style={styles.eyeButton}
+            style={styles.inputWithIcon}
+            onPress={fetchDatabases}
+            disabled={isLoading}
           >
-            {showPassword ? (
-              <EyeOffIcon width={20} height={20} color={themeColors.textMuted} />
+            <DatabaseIcon width={20} height={20} color={themeColors.textMuted} />
+            <Text style={[
+              styles.databaseText,
+              !database && styles.placeholderText,
+              { color: database ? '#000000' : themeColors.textSoft }
+            ]}>
+              {database || 'Tap to select database'}
+            </Text>
+            {isLoading ? (
+              <LoaderIcon width={20} height={20} color="#875A7B" />
             ) : (
-              <EyeIcon width={20} height={20} color={themeColors.textMuted} />
+              <ArrowRightIcon width={16} height={16} color={themeColors.textSoft} />
             )}
           </TouchableOpacity>
         </View>
-      </View>
 
-      <TouchableOpacity
-        style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
-        onPress={handleLogin}
-        disabled={isLoggingIn}
-      >
-        {isLoggingIn ? (
-          <>
-            <ActivityIndicator size="small" color="#fff" style={styles.loader} />
-            <Text style={styles.loginButtonText}>Logging In...</Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.loginButtonText}>Log In</Text>
-            <ArrowRightIcon width={20} height={20} color="#fff" />
-          </>
-        )}
-      </TouchableOpacity>
+        <View style={styles.inputContainer}>
+          <Text style={[styles.label, { color: themeColors.textMuted }]}>Username</Text>
+          <View>
+            <View style={styles.inputWithIcon}>
+              <UserIcon width={20} height={20} color={themeColors.textMuted} />
+              <TextInput
+                style={[styles.inputField, { color: '#000000' }]}
+                placeholder="Username"
+                placeholderTextColor={themeColors.textSoft}
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                onFocus={() => setShowUsernameDropdown(true)}
+                onBlur={() => setTimeout(() => setShowUsernameDropdown(false), 200)}
+              />
+            </View>
+            {showUsernameDropdown && usernameHistory.length > 0 && (
+              <View style={styles.dropdown}>
+                {usernameHistory.map((item, idx) => (
+                  <TouchableOpacity key={idx} onPress={() => { setUsername(item); setShowUsernameDropdown(false); }}>
+                    <Text style={[styles.dropdownItem, { color: '#000000' }]}>{item}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
+        </View>
+
+        <View style={styles.inputContainer}>
+          <Text style={[styles.label, { color: themeColors.textMuted }]}>Password</Text>
+          <View style={styles.inputWithIcon}>
+            <LockIcon width={20} height={20} color={themeColors.textMuted} />
+            <TextInput
+              style={[styles.inputField, { color: '#000000' }]}
+              placeholder="Password"
+              placeholderTextColor={themeColors.textSoft}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+            />
+            <TouchableOpacity
+              onPress={() => setShowPassword(!showPassword)}
+              style={styles.eyeButton}
+            >
+              {showPassword ? (
+                <EyeOffIcon width={20} height={20} color={themeColors.textMuted} />
+              ) : (
+                <EyeIcon width={20} height={20} color={themeColors.textMuted} />
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
+          onPress={handleLogin}
+          disabled={isLoggingIn}
+        >
+          {isLoggingIn ? (
+            <>
+              <ActivityIndicator size="small" color="#fff" style={styles.loader} />
+              <Text style={styles.loginButtonText}>Logging In...</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.loginButtonText}>Log In</Text>
+              <ArrowRightIcon width={20} height={20} color="#fff" />
+            </>
+          )}
+        </TouchableOpacity>
       </ScrollView>
 
       <Modal

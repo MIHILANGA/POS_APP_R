@@ -21,19 +21,20 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
 }) => {
   const [isGettingLocation, setIsGettingLocation] = useState(false);
 
-  const captureLocation = async () => {
+  const captureLocation = async (): Promise<void> => {
     const result = await universalLocationService.getCurrentLocationForRegistration(onProgress);
 
     if (!result.success || !result.coords || !result.googleMapsUrl) {
-      Alert.alert(
-        'Location Capture Failed',
-        result.error || 'Could not get GPS location. Please enable GPS and try again outdoors.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Retry', onPress: () => void captureLocation() },
-        ],
-      );
-      return;
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Location Capture Failed',
+          result.error || 'Could not get GPS location. Please enable GPS and try again outdoors.',
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve() },
+            { text: 'Retry', onPress: () => { captureLocation().then(resolve); } },
+          ],
+        );
+      });
     }
 
     const accuracy = result.coords.accuracy;
@@ -49,28 +50,31 @@ export const LocationButton: React.FC<LocationButtonProps> = ({
     };
 
     if (isCoarse) {
-      Alert.alert(
-        'Low GPS Accuracy',
-        `Current accuracy is ±${accuracy!.toFixed(0)} meters (recommended: ±50m or better).\n\nMove near a window or outdoors for a better fix, or use this location anyway.`,
-        [
-          { text: 'Retry', onPress: () => void captureLocation() },
-          { text: 'Use Anyway', onPress: applyLocation },
-        ],
-      );
-      return;
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Low GPS Accuracy',
+          `Current accuracy is ±${accuracy!.toFixed(0)} meters (recommended: ±50m or better).\n\nMove near a window or outdoors for a better fix, or use this location anyway.`,
+          [
+            { text: 'Retry', onPress: () => captureLocation().then(resolve) },
+            { text: 'Use Anyway', onPress: () => { applyLocation(); resolve(); } },
+          ],
+        );
+      });
     }
 
     if (result.warning) {
-      Alert.alert(
-        'Location Captured',
-        result.warning,
-        [{ text: 'OK', onPress: applyLocation }],
-      );
-      return;
+      return new Promise((resolve) => {
+        Alert.alert(
+          'Location Captured',
+          result.warning,
+          [{ text: 'OK', onPress: () => { applyLocation(); resolve(); } }],
+        );
+      });
     }
 
     applyLocation();
   };
+
 
   const handleGetLocation = async () => {
     if (isGettingLocation || disabled) {

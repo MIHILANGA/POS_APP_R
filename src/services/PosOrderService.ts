@@ -306,7 +306,8 @@ export class PosOrderService {
               line.packLotIds = item.pack_lot_ids
                 ? JSON.stringify(item.pack_lot_ids)
                 : null;
-              line.isFreeItem = item.isFreeItem || false;
+              const isFreeChild = Boolean(item.isFreeItem);
+              line.isFreeItem = isFreeChild;
               line.ruleId = item.ruleId || null;
               line.ruleDescription = item.ruleDescription || null;
               line.refundReason = item.refund_reason || null;
@@ -326,6 +327,7 @@ export class PosOrderService {
             lotName: orderLine.lotName,
             hasLot: orderLine.hasLot,
             isFreeItem: orderLine.isFreeItem,
+            isFreeItemRaw: item.isFreeItem,
             ruleId: orderLine.ruleId,
             ruleDescription: orderLine.ruleDescription,
             refundReason: orderLine.refundReason,

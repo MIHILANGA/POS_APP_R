@@ -1495,7 +1495,6 @@ export class OdooSyncService {
             line.hasLot && line.packLotIds && line.packLotIds !== '[]'
               ? this.prepareLotDataForOrder(line.packLotIds)
               : [],
-          ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
         };
 
         console.log(`📋 FINAL DEPRECATED LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -1812,7 +1811,6 @@ export class OdooSyncService {
         pack_lot_ids: packLotIds,
         tax_ids: [[6, false, []]],
         // 🔄 Always include refund fields (as false if not set) for Odoo compatibility
-        refund_reason: line.refundReason || false,
         refunded_orderline_id: line.refundedOrderlineId || false,
       };
 

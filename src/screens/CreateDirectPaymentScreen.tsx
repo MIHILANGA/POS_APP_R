@@ -135,7 +135,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                 const { NetworkService } = await import('../services/NetworkService');
                 const networkService = NetworkService.getInstance();
                 await networkService.ensureInitialized();
-                
+
                 if (networkService.getManualOfflineMode()) {
                     console.log('🔧 Manual offline mode: Payment will be created locally and synced later');
                 }
@@ -158,7 +158,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
 
             if (result.success) {
                 console.log('✅ Payment created, customer outstanding reduced in real-time');
-                
+
                 const message = result.isOffline
                     ? 'Payment created successfully (will sync when online)'
                     : 'Payment created and synced successfully';
@@ -229,9 +229,9 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
     if (isLoading) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar 
-                    barStyle="light-content" 
-                    backgroundColor="#875A7B" 
+                <StatusBar
+                    barStyle="light-content"
+                    backgroundColor="#875A7B"
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
@@ -244,12 +244,12 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar 
-                barStyle="light-content" 
-                backgroundColor="#875A7B" 
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor="#875A7B"
                 translucent={false}
             />
-            <ScrollView 
+            <ScrollView
                 style={styles.scrollView}
                 contentContainerStyle={{
                     paddingBottom: Math.max(insets.bottom, 20),
@@ -449,7 +449,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                     </View>
                 </View>
             </Modal>
-            
+
         </SafeAreaView>
     );
 };

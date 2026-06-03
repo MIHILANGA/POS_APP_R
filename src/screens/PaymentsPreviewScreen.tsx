@@ -30,6 +30,15 @@ import {
   RefreshIcon,
 } from '../components/common/SvgIcons';
 
+import {
+  appColors,
+  appRadii,
+  appShadows,
+  appSpacing,
+  appTypography,
+} from '../theme/appTheme';
+import { scale, moderateScale, verticalScale } from '../utils/responsive';
+
 interface PaymentSummary {
   paymentMethodName: string;
   paymentMethodType: string;
@@ -65,7 +74,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [paymentSummaries, setPaymentSummaries] = useState<PaymentSummary[]>([]);
+  const [directPaymentSummaries, setDirectPaymentSummaries] = useState<PaymentSummary[]>([]);
   const [totalAmount, setTotalAmount] = useState(0);
+  const [totalDirectAmount, setTotalDirectAmount] = useState(0);
   const [totalOrders, setTotalOrders] = useState(0);
   const [expandedMethods, setExpandedMethods] = useState<Set<string>>(new Set());
 
@@ -145,90 +156,16 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         totalFreeIssue,
         billCount,
         printCount,
-        // POS bill payments — already in paymentSummaries state, reuse directly
         paymentSummaries: paymentSummaries.map(ps => ({
           paymentMethodName: ps.paymentMethodName,
           totalAmount: ps.totalAmount,
           count: ps.count,
         })),
-        // Customer direct payments — separate section
-        directPaymentSummaries: await (async () => {
-          const directMap: Record<string, { totalAmount: number; count: number }> = {};
-          try {
-            const allPM = await DirectPaymentService.getAvailablePaymentMethods();
-            const pmToJournal: Record<number, string> = {};
-            for (const pm of allPM) {
-              const jId = (pm as any).journalId;
-              if (jId) {
-                const journal = await DirectPaymentService.getJournalById(jId);
-                if (journal) pmToJournal[(pm as any).odooId] = (journal as any).name;
-              }
-            }
-            const userId = await AsyncStorage.getItem('user_id');
-            const currentUserId = userId ? parseInt(userId, 10) : null;
-            const nowMs = Date.now();
-
-            // Fetch session start_at from Odoo backend
-            let sessionStartMs: number = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })();
-            try {
-              const serverAddress = await AsyncStorage.getItem('lastServerAddress');
-              const odooSessionId = await AsyncStorage.getItem('session_id');
-              const posSessionId = await AsyncStorage.getItem('pos_session_id');
-              if (serverAddress && odooSessionId && posSessionId) {
-                const resp = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', Cookie: `session_id=${odooSessionId}` },
-                  body: JSON.stringify({
-                    jsonrpc: '2.0', method: 'call',
-                    params: {
-                      model: 'pos.session', method: 'read',
-                      args: [[parseInt(posSessionId, 10)], ['start_at']],
-                      kwargs: {},
-                    },
-                    id: Date.now(),
-                  }),
-                });
-                const json = await resp.json();
-                const startAt: string | undefined = json?.result?.[0]?.start_at;
-                if (startAt) {
-                  sessionStartMs = new Date(startAt.replace(' ', 'T') + 'Z').getTime();
-                  console.log('📅 Session start_at (UTC):', startAt, '→', sessionStartMs);
-                }
-              }
-            } catch (sessionErr) {
-              console.warn('⚠️ Could not fetch session start_at, using start of today:', sessionErr);
-            }
-
-            const { default: db } = await import('../database');
-            const allCPs = await db.collections.get('customer_payments').query().fetch();
-            for (const cp of allCPs) {
-              const ts: number = (cp as any)._raw?.payment_date ?? 0;
-              const tsMs = ts > 1e10 ? ts : ts * 1000;
-              const status: string = (cp as any)._raw?.status ?? '';
-              const cpUserId: number = (cp as any)._raw?.user_id;
-              if (
-                tsMs >= sessionStartMs &&
-                tsMs <= nowMs &&
-                status !== 'cancelled' &&
-                (!currentUserId || cpUserId === currentUserId)
-              ) {
-                const pmId: number = (cp as any)._raw?.payment_method_id ?? 0;
-                const name: string = (pmId && pmToJournal[pmId])
-                  ? pmToJournal[pmId]
-                  : ((cp as any)._raw?.payment_method_name ?? 'Unknown');
-                const amount: number = (cp as any)._raw?.amount ?? 0;
-                if (!directMap[name]) directMap[name] = { totalAmount: 0, count: 0 };
-                directMap[name].totalAmount += amount;
-                directMap[name].count += 1;
-              }
-            }
-          } catch (cpErr) {
-            console.warn('⚠️ Could not load direct payments:', cpErr);
-          }
-          return Object.entries(directMap)
-            .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
-            .sort((a, b) => b.totalAmount - a.totalAmount);
-        })(),
+        directPaymentSummaries: directPaymentSummaries.map(ps => ({
+          paymentMethodName: ps.paymentMethodName,
+          totalAmount: ps.totalAmount,
+          count: ps.count,
+        })),
       });
 
       if (success) {
@@ -259,7 +196,12 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       if (isOnline) {
         try {
           console.log('🌐 Online: Fetching payments from Odoo backend...');
-          const odooPayments = await PaymentService.fetchSessionPayments(sessionId);
+          const [odooPayments, sessionStartMs] = await Promise.all([
+            PaymentService.fetchSessionPayments(sessionId),
+            DirectPaymentService.getSessionStartTime(sessionId),
+          ]);
+
+          const odooDirectPayments = await DirectPaymentService.fetchSessionDirectPaymentDetails(sessionStartMs);
 
           if (odooPayments.length > 0) {
             const paymentMap = new Map<string, PaymentSummary>();
@@ -302,9 +244,36 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
               grandTotal += amount;
             }
 
-            const summaries = Array.from(paymentMap.values()).sort(
-              (a, b) => b.totalAmount - a.totalAmount
-            );
+            // Group Direct Payments
+            const directMap = new Map<string, PaymentSummary>();
+            let directGrandTotal = 0;
+            for (const p of odooDirectPayments) {
+              const orderInfo: OrderPaymentInfo = {
+                orderReference: p.reference,
+                customerName: p.customerName,
+                orderDate: p.date,
+                amount: p.amount,
+              };
+
+              if (directMap.has(p.journalName)) {
+                const existing = directMap.get(p.journalName)!;
+                existing.totalAmount += p.amount;
+                existing.count += 1;
+                existing.orders.push(orderInfo);
+              } else {
+                directMap.set(p.journalName, {
+                  paymentMethodName: p.journalName,
+                  paymentMethodType: p.journalName.toLowerCase().includes('cash') ? 'cash' : 'bank',
+                  totalAmount: p.amount,
+                  count: 1,
+                  orders: [orderInfo],
+                });
+              }
+              directGrandTotal += p.amount;
+            }
+
+            const summaries = Array.from(paymentMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+            const directSummaries = Array.from(directMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
 
             // Cache the results for offline use
             const uniqueOrders = new Set(odooPayments.map(p => p.pos_order_id[0]));
@@ -313,7 +282,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             try {
               const cacheData = {
                 summaries,
+                directSummaries,
                 totalAmount: grandTotal,
+                totalDirectAmount: directGrandTotal,
                 totalOrders: totalOrdersCount,
                 timestamp: new Date().toISOString(),
               };
@@ -324,7 +295,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             }
 
             setPaymentSummaries(summaries);
+            setDirectPaymentSummaries(directSummaries);
             setTotalAmount(grandTotal);
+            setTotalDirectAmount(directGrandTotal);
             setTotalOrders(totalOrdersCount);
 
             console.log('✅ Payment summaries loaded from Odoo and cached:', {
@@ -349,15 +322,21 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         if (cachedDataRaw) {
           const cachedData = JSON.parse(cachedDataRaw);
           // Restore Date objects in summaries
-          cachedData.summaries.forEach((s: any) => {
-            s.orders.forEach((o: any) => {
-              o.orderDate = new Date(o.orderDate);
+          const restoreDates = (sums: any[]) => {
+            sums.forEach((s: any) => {
+              s.orders.forEach((o: any) => {
+                o.orderDate = new Date(o.orderDate);
+              });
             });
-          });
+          };
+          restoreDates(cachedData.summaries || []);
+          restoreDates(cachedData.directSummaries || []);
 
-          setPaymentSummaries(cachedData.summaries);
-          setTotalAmount(cachedData.totalAmount);
-          setTotalOrders(cachedData.totalOrders);
+          setPaymentSummaries(cachedData.summaries || []);
+          setDirectPaymentSummaries(cachedData.directSummaries || []);
+          setTotalAmount(cachedData.totalAmount || 0);
+          setTotalDirectAmount(cachedData.totalDirectAmount || 0);
+          setTotalOrders(cachedData.totalOrders || 0);
           console.log(`📱 Loaded Odoo data from local cache (fetched at: ${cachedData.timestamp})`);
           setLoading(false);
           setRefreshing(false);
@@ -367,8 +346,11 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         console.warn('⚠️ Error reading payment cache:', cacheError);
       }
 
-      // Final Fallback: Local WatermelonDB Logic (Existing Logic)
-      console.log('📱 No cache found, using local database orders...');
+      // Final Fallback: Local WatermelonDB Logic
+      console.log('📱 No cache found, using local database...');
+      const sessionStartMs = await DirectPaymentService.getSessionStartTime(sessionId);
+      const localDirectPayments = await DirectPaymentService.fetchLocalDirectPaymentDetails(sessionStartMs);
+
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const todayStart = today.getTime();
@@ -390,15 +372,6 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
 
       console.log(`📊 Found ${orders.length} orders for today's session locally`);
 
-      if (orders.length === 0) {
-        setPaymentSummaries([]);
-        setTotalAmount(0);
-        setTotalOrders(0);
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
-
       const paymentLinesCollection = database.collections.get('payment_lines');
       const allPaymentLines = await database.read(async () => {
         const lines = [];
@@ -416,7 +389,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
       let grandTotal = 0;
 
       for (const paymentLine of allPaymentLines) {
-        const paymentData = paymentLine._raw;
+        const paymentData = paymentLine._raw as any;
         const methodName = paymentData.payment_method_name || 'Unknown';
         const methodType = paymentData.payment_method_type || 'other';
         const amount = paymentData.amount || 0;
@@ -424,16 +397,16 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         if (!order) continue;
 
         const orderData = order._raw;
-        const orderReference = orderData.pos_reference || `Order-${orderData.odoo_id || orderData.sequence_number}`;
+        const orderReference = (orderData as any).pos_reference || `Order-${(orderData as any).odoo_id || (orderData as any).sequence_number}`;
         let customerName = 'Walk-in Customer';
-        if (orderData.partner_id && orderData.partner_id > 0) {
+        if ((orderData as any).partner_id && (orderData as any).partner_id > 0) {
           try {
             const customer = await database.collections
               .get('customers')
-              .query(Q.where('odoo_id', orderData.partner_id))
+              .query(Q.where('odoo_id', (orderData as any).partner_id))
               .fetch();
             if (customer.length > 0) {
-              customerName = customer[0]._raw.name || customerName;
+              customerName = (customer[0]._raw as any).name || customerName;
             }
           } catch (err) {
             console.warn('Could not fetch customer:', err);
@@ -443,7 +416,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         const orderInfo: OrderPaymentInfo = {
           orderReference,
           customerName,
-          orderDate: new Date(orderData.date_order),
+          orderDate: new Date((orderData as any).date_order),
           amount,
         };
 
@@ -465,18 +438,47 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         grandTotal += amount;
       }
 
-      const summaries = Array.from(paymentMap.values()).sort(
-        (a, b) => b.totalAmount - a.totalAmount
-      );
+      // Group Local Direct Payments
+      const directMap = new Map<string, PaymentSummary>();
+      let directGrandTotal = 0;
+      for (const p of localDirectPayments) {
+        const orderInfo: OrderPaymentInfo = {
+          orderReference: p.reference,
+          customerName: p.customerName,
+          orderDate: p.date,
+          amount: p.amount,
+        };
+
+        if (directMap.has(p.journalName)) {
+          const existing = directMap.get(p.journalName)!;
+          existing.totalAmount += p.amount;
+          existing.count += 1;
+          existing.orders.push(orderInfo);
+        } else {
+          directMap.set(p.journalName, {
+            paymentMethodName: p.journalName,
+            paymentMethodType: p.journalName.toLowerCase().includes('cash') ? 'cash' : 'bank',
+            totalAmount: p.amount,
+            count: 1,
+            orders: [orderInfo],
+          });
+        }
+        directGrandTotal += p.amount;
+      }
+
+      const summaries = Array.from(paymentMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+      const directSummaries = Array.from(directMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
 
       setPaymentSummaries(summaries);
+      setDirectPaymentSummaries(directSummaries);
       setTotalAmount(grandTotal);
+      setTotalDirectAmount(directGrandTotal);
       setTotalOrders(orders.length);
 
-      console.log('✅ Payment summaries loaded from local database:', {
-        methods: summaries.length,
-        totalAmount: grandTotal,
-        totalOrders: orders.length,
+      console.log('✅ Local payment summaries loaded:', {
+        posMethods: summaries.length,
+        directMethods: directSummaries.length,
+        totalAmount: grandTotal + directGrandTotal,
       });
     } catch (error) {
       console.error('❌ Error loading payments data:', error);
@@ -534,7 +536,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
               {getPaymentMethodIcon(item.paymentMethodType)}
             </Text>
             <View style={styles.paymentInfo}>
-              <Text style={styles.paymentMethodName}>{item.paymentMethodName}</Text>
+              <Text style={styles.paymentMethodName} numberOfLines={2} ellipsizeMode="tail">
+                {item.paymentMethodName}
+              </Text>
               <Text style={styles.paymentCount}>{item.count} transaction(s)</Text>
             </View>
           </View>
@@ -551,7 +555,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
               <View key={index} style={styles.orderItem}>
                 <View style={styles.orderInfo}>
                   <Text style={styles.orderReference}>{order.orderReference}</Text>
-                  <Text style={styles.orderCustomer}>{order.customerName}</Text>
+                  <Text style={styles.orderCustomer} numberOfLines={1} ellipsizeMode="tail">
+                    {order.customerName}
+                  </Text>
                   <Text style={styles.orderTime}>{formatTime(order.orderDate)}</Text>
                 </View>
                 <Text style={styles.orderAmount}>{formatCurrency(order.amount)}</Text>
@@ -617,8 +623,16 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         <View style={styles.summaryCard}>
           <DollarSignIcon width={28} height={28} color="#875A7B" />
           <View style={styles.summaryInfo}>
-            <Text style={styles.summaryLabel}>Total Amount</Text>
+            <Text style={styles.summaryLabel}>POS Total</Text>
             <Text style={styles.summaryValue}>{formatCurrency(totalAmount)}</Text>
+          </View>
+        </View>
+
+        <View style={styles.summaryCard}>
+          <CreditCardIcon width={28} height={28} color="#875A7B" />
+          <View style={styles.summaryInfo}>
+            <Text style={styles.summaryLabel}>Direct Total</Text>
+            <Text style={styles.summaryValue}>{formatCurrency(totalDirectAmount)}</Text>
           </View>
         </View>
 
@@ -633,17 +647,27 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         </View>
       </View>
 
-      {paymentSummaries.length === 0 ? (
+      {paymentSummaries.length === 0 && directPaymentSummaries.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>💳</Text>
           <Text style={styles.emptyText}>No payments found{'\n'}for today's session</Text>
-          <Text style={styles.emptySubtext}>Orders with payments will appear here</Text>
+          <Text style={styles.emptySubtext}>Orders or direct payments will appear here</Text>
         </View>
       ) : (
         <FlatList
-          data={paymentSummaries}
-          keyExtractor={(item) => item.paymentMethodName}
-          renderItem={renderPaymentMethod}
+          data={[
+            ...(paymentSummaries.length > 0 ? [{ type: 'header', title: 'POS Bill Payments' }] : []),
+            ...paymentSummaries.map(p => ({ ...p, type: 'payment', section: 'pos' })),
+            ...(directPaymentSummaries.length > 0 ? [{ type: 'header', title: 'Direct Customer Payments' }] : []),
+            ...directPaymentSummaries.map(p => ({ ...p, type: 'payment', section: 'direct' }))
+          ] as any[]}
+          keyExtractor={(item, index) => item.type === 'header' ? `header-${index}` : `${item.section}-${item.paymentMethodName}`}
+          renderItem={({ item }: { item: any }) => {
+            if (item.type === 'header') {
+              return <Text style={styles.sectionHeader}>{item.title}</Text>;
+            }
+            return renderPaymentMethod({ item });
+          }}
           contentContainerStyle={[
             styles.listContainer,
             {
@@ -668,7 +692,17 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: appColors.background,
+  },
+  sectionHeader: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#374151',
+    marginTop: 20,
+    marginBottom: 10,
+    marginLeft: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   header: {
     backgroundColor: '#875A7B',
@@ -743,18 +777,15 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.lg,
+    padding: appSpacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#875A7B',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
+    ...appShadows.card,
     borderWidth: 1,
-    borderColor: '#F3E8F0',
+    borderColor: appColors.border,
+    minHeight: verticalScale(90),
   },
   summaryInfo: {
     alignItems: 'center',
@@ -769,9 +800,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   summaryValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#875A7B',
+    fontSize: moderateScale(13),
+    fontWeight: '800',
+    color: appColors.primary,
+    textAlign: 'center',
   },
   listContainer: {
     padding: 20,
@@ -810,11 +842,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   paymentMethodName: {
-    fontSize: 17,
+    fontSize: moderateScale(15),
     fontWeight: '700',
     color: '#1F2937',
     marginBottom: 5,
     letterSpacing: 0.3,
+    flexShrink: 1,
   },
   paymentCount: {
     fontSize: 13,
@@ -822,16 +855,17 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   paymentHeaderRight: {
-    alignItems: 'flex-end',
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
   },
   paymentAmount: {
-    fontSize: 20,
+    fontSize: moderateScale(18),
     fontWeight: '800',
     color: '#875A7B',
     letterSpacing: 0.3,
+    minWidth: scale(100),
+    textAlign: 'right',
   },
   expandIcon: {
     fontSize: 14,

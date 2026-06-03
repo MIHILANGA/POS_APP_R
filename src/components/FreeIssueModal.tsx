@@ -105,6 +105,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
     frameTimeWarnings: 0,
   });
 
+  // Snapshot orderLines at the moment the modal opens.
+  // This prevents fetchRules from re-running (and resetting ruleGroups/selections)
+  // whenever the parent re-renders with new orderItems while the modal is open.
+  const orderLinesSnapshotRef = useRef<typeof orderLines>(orderLines);
+  const prevVisibleRef = useRef(false);
+  if (visible && !prevVisibleRef.current) {
+    // Modal just became visible – capture a fresh snapshot
+    orderLinesSnapshotRef.current = Array.isArray(orderLines) ? [...orderLines] : [];
+  }
+  prevVisibleRef.current = visible;
+
   const memoizedOrderLines = useMemo(() => {
     return Array.isArray(orderLines) ? orderLines : [];
   }, [orderLines]);
@@ -172,19 +183,36 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       const localData = await FreeIssueService.getLocalFreeIssueData();
 
       if (localData && localData.lists && localData.lists.length > 0) {
+        // 🎯 Filter by customer's allowed_assortment_id
+        const rawAssortmentId = selectedCustomer?.allowed_assortment_id;
+        const customerAssortmentId: number | null = rawAssortmentId
+          ? (Array.isArray(rawAssortmentId) ? Number(rawAssortmentId[0]) : Number(rawAssortmentId))
+          : null;
+
+        let filteredLists = localData.lists;
+        if (customerAssortmentId) {
+          filteredLists = localData.lists.filter((list: any) => Number(list.id) === customerAssortmentId);
+          console.log(`🎯 [LOCAL] Assortment filter: customer assortment ID=${customerAssortmentId}, matched ${filteredLists.length}/${localData.lists.length} lists`);
+        } else {
+          // No assortment assigned → show only the first list (default/common)
+          filteredLists = localData.lists.slice(0, 1);
+          console.log('ℹ️ [LOCAL] No allowed_assortment_id on customer - showing first list only:', filteredLists[0]?.name);
+        }
+
         console.log('✅ Found free issue data in local storage:', {
-          lists: localData.lists.length,
+          totalLists: localData.lists.length,
+          filteredLists: filteredLists.length,
           rules: localData.rules.length,
           products: localData.products.length,
-          firstListName: localData.lists[0]?.name,
-          firstRuleName: localData.rules[0]?.name,
-          firstProductName: localData.products[0]?.name,
+          firstListName: filteredLists[0]?.name,
         });
 
         React.startTransition(() => {
-          setFreeIssueLists(localData.lists);
-          if (localData.lists.length > 0) {
-            setSelectedListId(localData.lists[0].id);
+          setFreeIssueLists(filteredLists);
+          if (filteredLists.length > 0) {
+            setSelectedListId(filteredLists[0].id);
+          } else {
+            setSelectedListId(null);
           }
         });
 
@@ -231,12 +259,21 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       let allRules = [];
 
       if (listData.result && listData.result.length > 0) {
-        let filteredLists = listData.result;
+        // 🎯 Filter by customer's allowed_assortment_id
+        const rawAssortmentId = selectedCustomer?.allowed_assortment_id;
+        const customerAssortmentId: number | null = rawAssortmentId
+          ? (Array.isArray(rawAssortmentId) ? Number(rawAssortmentId[0]) : Number(rawAssortmentId))
+          : null;
 
-        console.log('📝 Showing all campaigns (assortment filtering disabled until backend field is added):', {
-          totalLists: listData.result.length,
-          availablePromotions: filteredLists.map((l: any) => l.name),
-        });
+        let filteredLists = listData.result;
+        if (customerAssortmentId) {
+          filteredLists = listData.result.filter((list: any) => Number(list.id) === customerAssortmentId);
+          console.log(`🎯 [SERVER] Assortment filter: customer ID=${customerAssortmentId}, matched ${filteredLists.length}/${listData.result.length} lists`);
+        } else {
+          // No assortment assigned → show only the first list (default/common)
+          filteredLists = listData.result.slice(0, 1);
+          console.log('ℹ️ [SERVER] No allowed_assortment_id - showing first list only:', filteredLists[0]?.name);
+        }
 
         React.startTransition(() => {
           setFreeIssueLists(filteredLists);
@@ -325,7 +362,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
       if (localData?.rules?.length > 0) {
         const orderLineProductMap = new Map<number, number>();
         const freeItemProductSet = new Set<number>();
-        const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
+        // Use the snapshot captured at modal-open time to avoid re-fetching on parent re-renders
+        const orderLinesSnapshot = orderLinesSnapshotRef.current;
 
         for (const ol of orderLinesSnapshot) {
           const productId = Number(ol.productId);
@@ -419,8 +457,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                 if (localProducts.length > 0) {
                   physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
 
-                  // ➖ Subtract items already in cart (normal + free)
-                  const cartQty = (orderLines || [])
+                  // ➖ Subtract items already in cart (normal + free) — use snapshot to be stable
+                  const cartQty = (orderLinesSnapshotRef.current || [])
                     .filter(ol => Number(ol.productId) === Number(productId))
                     .reduce((sum, ol) => sum + ol.quantity, 0);
 
@@ -508,7 +546,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         const ruleData = await ruleResponse.json();
 
         const orderLineProductMap = new Map<number, number>();
-        const orderLinesSnapshot = Array.isArray(orderLines) ? [...orderLines] : [];
+        // Use the snapshot captured at modal-open time
+        const orderLinesSnapshot = orderLinesSnapshotRef.current;
 
         for (const ol of orderLinesSnapshot) {
           if (!ol.isFreeItem) {
@@ -628,8 +667,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                   if (localProducts.length > 0) {
                     physicalQty = (localProducts[0] as any)._raw.qty_available || 0;
 
-                    // ➖ Subtract items already in cart (normal + free)
-                    const cartQty = (orderLines || [])
+                    // ➖ Subtract items already in cart (normal + free) — use snapshot to be stable
+                    const cartQty = (orderLinesSnapshotRef.current || [])
                       .filter(ol => Number(ol.productId) === Number(productId))
                       .reduce((sum, ol) => sum + ol.quantity, 0);
 
@@ -689,7 +728,10 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         console.warn(`🐌 Slow fetchRules: ${(endTime - startTime).toFixed(2)}ms`);
       }
     }
-  }, [selectedListId, visible, orderLines]);
+    // Intentionally omit orderLines – we use orderLinesSnapshotRef to avoid
+    // re-running (and resetting selections) on every parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedListId, visible]);
   useEffect(() => {
     fetchListsAndRules();
   }, [fetchListsAndRules]);
@@ -719,8 +761,8 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
           const lotId = (lot._raw as any).odoo_id || (lot._raw as any).id;
           const lotQty = (lot._raw as any).quantity || 0;
 
-          // ➖ Subtract items already in cart with this specific lot
-          const cartLotQty = (orderLines || [])
+          // ➖ Subtract items already in cart with this specific lot — use snapshot to be stable
+          const cartLotQty = (orderLinesSnapshotRef.current || [])
             .filter(ol => (ol as any).lot_id === lotId)
             .reduce((sum, ol) => sum + ol.quantity, 0);
 
@@ -1072,29 +1114,58 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
               </View>
             ) : loading ? (
               <ActivityIndicator size="large" color="#875A7B" style={styles.loader} />
+            ) : freeIssueLists.length === 0 ? (
+              <View style={styles.noItemsContainer}>
+                <GiftIcon width={40} height={40} color="#D0C6CC" />
+                <Text style={styles.noItemsText}>
+                  No free issues available for this customer.
+                </Text>
+                {selectedCustomer?.allowed_assortment_id ? (
+                  <Text style={[styles.noItemsText, { fontSize: 12, marginTop: 4, color: '#9CA3AF' }]}>
+                    Allowed Assortment: {
+                      Array.isArray(selectedCustomer.allowed_assortment_id)
+                        ? selectedCustomer.allowed_assortment_id[1]
+                        : `ID ${selectedCustomer.allowed_assortment_id}`
+                    }
+                  </Text>
+                ) : null}
+              </View>
             ) : (
               <>
-                <View style={styles.pickerContainer}>
-                  <View style={styles.labelContainer}>
-                    <GridIcon width={20} height={20} color="#6B7280" />
-                    <Text style={styles.label}>Select Free Issue List:</Text>
+                {/* Only show picker if customer has multiple lists (no assortment assigned) */}
+                {freeIssueLists.length > 1 ? (
+                  <View style={styles.pickerContainer}>
+                    <View style={styles.labelContainer}>
+                      <GridIcon width={20} height={20} color="#6B7280" />
+                      <Text style={styles.label}>Select Free Issue List:</Text>
+                    </View>
+                    <View style={styles.pickerWrapper}>
+                      <Picker
+                        selectedValue={selectedListId ?? undefined}
+                        onValueChange={handleListChange}
+                        style={styles.picker}
+                      >
+                        {freeIssueLists.map(list => (
+                          <Picker.Item
+                            key={list.id}
+                            label={list.name}
+                            value={list.id}
+                          />
+                        ))}
+                      </Picker>
+                    </View>
                   </View>
-                  <View style={styles.pickerWrapper}>
-                    <Picker
-                      selectedValue={selectedListId ?? undefined}
-                      onValueChange={handleListChange}
-                      style={styles.picker}
-                    >
-                      {freeIssueLists.map(list => (
-                        <Picker.Item
-                          key={list.id}
-                          label={list.name}
-                          value={list.id}
-                        />
-                      ))}
-                    </Picker>
+                ) : (
+                  /* Single assortment assigned - show as label, no picker needed */
+                  <View style={styles.pickerContainer}>
+                    <View style={styles.labelContainer}>
+                      <GiftIcon width={20} height={20} color="#875A7B" />
+                      <Text style={[styles.label, { color: '#875A7B', fontWeight: '600' }]}>
+                        {freeIssueLists[0]?.name}
+                      </Text>
+                    </View>
                   </View>
-                </View>
+                )}
 
                 <ScrollView style={styles.itemsContainer}>
                   {availableRuleGroups.map(group => (

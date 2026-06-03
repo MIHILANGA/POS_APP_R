@@ -47,6 +47,14 @@ import PaymentLine from '../database/models/PaymentLine';
 import CustomerPayment from '../database/models/CustomerPayment';
 import { Q } from '@nozbe/watermelondb'; // 🚀 Add Q import
 import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
+import {
+  appColors,
+  appRadii,
+  appShadows,
+  appSpacing,
+  appTypography,
+} from '../theme/appTheme';
+import { scale, moderateScale, verticalScale } from '../utils/responsive';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -935,16 +943,7 @@ const ProductScreen = ({ route, navigation }: any) => {
     loadManualOfflineState();
   }, []);
 
-  useEffect(() => {
-    console.log('🚀 Component mounted or session changed, loading data...');
-    console.log('🔍 Current state:', {
-      loadingProducts,
-      products: products.length,
-      sessionId,
-      register: register?.id,
-    });
-    loadData();
-  }, [sessionId, register?.id, loadData]);
+
   useFocusEffect(
     useCallback(() => {
       console.log('📱 ProductScreen focused - checking data freshness...');
@@ -1588,34 +1587,46 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.warn('⚠️ Could not fetch session start_at:', sessionErr);
         }
 
-        const allCustomerPayments = await database.get<CustomerPayment>('customer_payments').query().fetch();
-        const sessionDirectPayments = allCustomerPayments.filter(cp => {
-          const ts: number = (cp as any)._raw?.payment_date ?? (cp as any).paymentDate ?? 0;
-          const tsMs = ts > 1e10 ? ts : ts * 1000;
-          const status: string = (cp as any)._raw?.status ?? (cp as any).status ?? '';
-          const cpUserId: number = (cp as any)._raw?.user_id ?? (cp as any).userId;
-          return (
-            tsMs >= sessionStartMs &&
-            tsMs <= nowMs &&
-            status !== 'cancelled' &&
-            (!currentUserId || cpUserId === currentUserId)
-          );
-        });
+        // --- Fetch Direct Payments from Backend ---
+        console.log('🌐 Online: Fetching customer direct payments from Odoo backend...');
+        try {
+          directPaymentSummaries = await DirectPaymentService.fetchSessionDirectPayments(sessionStartMs);
+          console.log(`✅ Odoo direct payments fetched: ${directPaymentSummaries.length} summaries`);
+        } catch (odooDirectErr) {
+          console.warn('⚠️ Error fetching direct payments from Odoo backend:', odooDirectErr);
+          const errorMsg = odooDirectErr instanceof Error ? odooDirectErr.message : String(odooDirectErr);
+          console.warn(`⚠️ Odoo Direct Payment Fetch Failure: ${errorMsg}. Falling back to local...`);
 
-        const directMap: Record<string, { totalAmount: number; count: number }> = {};
-        for (const cp of sessionDirectPayments) {
-          const pmId: number = (cp as any)._raw?.payment_method_id ?? (cp as any).paymentMethodId ?? 0;
-          const journalName: string = (pmId && pmToJournal[pmId])
-            ? pmToJournal[pmId]
-            : ((cp as any)._raw?.payment_method_name ?? (cp as any).paymentMethodName ?? 'Unknown');
-          const amount: number = (cp as any)._raw?.amount ?? (cp as any).amount ?? 0;
-          if (!directMap[journalName]) directMap[journalName] = { totalAmount: 0, count: 0 };
-          directMap[journalName].totalAmount += amount;
-          directMap[journalName].count += 1;
+          // Local fallback for Direct payments
+          const allCustomerPayments = await database.get<CustomerPayment>('customer_payments').query().fetch();
+          const sessionDirectPayments = allCustomerPayments.filter(cp => {
+            const ts: number = (cp as any)._raw?.payment_date ?? (cp as any).paymentDate ?? 0;
+            const tsMs = ts > 1e10 ? ts : ts * 1000;
+            const status: string = (cp as any)._raw?.status ?? (cp as any).status ?? '';
+            const cpUserId: number = (cp as any)._raw?.user_id ?? (cp as any).userId;
+            return (
+              tsMs >= sessionStartMs &&
+              tsMs <= nowMs &&
+              status !== 'cancelled' &&
+              (!currentUserId || cpUserId === currentUserId)
+            );
+          });
+
+          const directMap: Record<string, { totalAmount: number; count: number }> = {};
+          for (const cp of sessionDirectPayments) {
+            const pmId: number = (cp as any)._raw?.payment_method_id ?? (cp as any).paymentMethodId ?? 0;
+            const journalName: string = (pmId && pmToJournal[pmId])
+              ? pmToJournal[pmId]
+              : ((cp as any)._raw?.payment_method_name ?? (cp as any).paymentMethodName ?? 'Unknown');
+            const amount: number = (cp as any)._raw?.amount ?? (cp as any).amount ?? 0;
+            if (!directMap[journalName]) directMap[journalName] = { totalAmount: 0, count: 0 };
+            directMap[journalName].totalAmount += amount;
+            directMap[journalName].count += 1;
+          }
+          directPaymentSummaries = Object.entries(directMap)
+            .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
+            .sort((a, b) => b.totalAmount - a.totalAmount);
         }
-        directPaymentSummaries = Object.entries(directMap)
-          .map(([name, val]) => ({ paymentMethodName: name, totalAmount: val.totalAmount, count: val.count }))
-          .sort((a, b) => b.totalAmount - a.totalAmount);
 
       } catch (payErr) {
         console.warn('⚠️ Could not fetch payment summaries:', payErr);
@@ -3856,22 +3867,22 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#FAF9FB',
+    backgroundColor: appColors.background,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#ffffff',
+    paddingHorizontal: appSpacing.lg,
+    paddingVertical: appSpacing.md,
+    backgroundColor: appColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
-    elevation: 6,
+    borderBottomColor: appColors.border,
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 12,
+    shadowRadius: 8,
     zIndex: 10,
   },
   headerLeft: {
@@ -4160,25 +4171,25 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   categoriesContainer: {
-    height: 54,
-    backgroundColor: '#fff',
+    height: verticalScale(54),
+    backgroundColor: appColors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
+    borderBottomColor: appColors.border,
   },
   categoryGrid: {
     paddingHorizontal: 8,
     alignItems: 'center',
   },
   categoryButton: {
-    height: 40,
-    paddingHorizontal: 16,
-    marginHorizontal: 4,
-    borderRadius: 20,
-    backgroundColor: '#fff',
+    height: verticalScale(40),
+    paddingHorizontal: appSpacing.md,
+    marginHorizontal: appSpacing.xxs,
+    borderRadius: appRadii.lg,
+    backgroundColor: appColors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E3DCE1',
+    borderColor: appColors.border,
   },
   categoryImage: {
     width: 24,
@@ -4191,12 +4202,13 @@ const styles = StyleSheet.create({
     borderColor: '#875A7B',
   },
   categoryText: {
-    fontSize: 14,
-    color: '#212529',
+    fontSize: moderateScale(14),
+    color: appColors.text,
+    fontWeight: '500',
   },
   selectedCategoryText: {
-    color: '#fff',
-    fontWeight: '500',
+    color: appColors.surface,
+    fontWeight: '700',
   },
   orderSummaryButton: {
     width: 40,
@@ -4311,23 +4323,26 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: 6,
-    backgroundColor: '#fff',
-    borderRadius: 16,
+    margin: appSpacing.xxs,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.lg,
     alignItems: 'center',
-    padding: 10,
-    elevation: 8,
-    maxWidth: 200,
-    minHeight: 180,
+    padding: appSpacing.sm,
+    ...appShadows.card,
+    maxWidth: scale(200),
+    minHeight: verticalScale(180),
+    borderWidth: 1,
+    borderColor: appColors.border,
   },
   productImageContainer: {
     position: 'relative',
-    width: '60%',
+    width: '70%',
     aspectRatio: 1,
-    borderRadius: 14,
+    borderRadius: appRadii.md,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: appSpacing.xs,
     alignSelf: 'center',
+    backgroundColor: '#F9FAFB',
   },
   productImage: {
     width: '100%',
@@ -4374,18 +4389,18 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   productName: {
-    fontWeight: 'bold',
+    fontWeight: '700',
     textAlign: 'center',
     marginBottom: 4,
-    fontSize: 14,
-    lineHeight: 18,
-    color: '#2F2F2F',
+    fontSize: moderateScale(14),
+    lineHeight: moderateScale(18),
+    color: appColors.text,
   },
   productPrice: {
-    color: '#875A7B',
-    marginBottom: 8,
-    fontSize: 14,
-    fontWeight: '600',
+    color: appColors.primary,
+    marginBottom: appSpacing.sm,
+    fontSize: moderateScale(14),
+    fontWeight: '800',
   },
   qtyRow: {
     flexDirection: 'row',
@@ -4434,15 +4449,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     flexDirection: 'row',
-    height: 60,
-    backgroundColor: '#fff',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
+    height: verticalScale(65),
+    backgroundColor: appColors.surface,
+    ...appShadows.elevated,
     borderTopWidth: 1,
-    borderTopColor: '#E3DCE1',
+    borderTopColor: appColors.border,
   },
   reviewButton: {
     flex: 1,

@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Q} from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 import database from '../database';
 import CustomerPayment from '../database/models/CustomerPayment';
 import PaymentRepository from '../database/repo/PaymentRepository';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
 import Customer from '../database/models/Customer';
-import {generateAppPaymentId} from '../utils/generateUUID';
+import { generateAppPaymentId } from '../utils/generateUUID';
 
 export interface POSDueOrder {
   id: number;
@@ -96,20 +96,20 @@ export class DirectPaymentService {
           if (localCustomersData) {
             const customers = JSON.parse(localCustomersData);
             const customerIndex = customers.findIndex((c: any) => c.id === customerId);
-            
+
             if (customerIndex !== -1) {
               const customer = customers[customerIndex];
               const currentOutstanding = customer.total_due || 0;
               const newOutstanding = Math.max(0, currentOutstanding - amount);
               const currentUnpaidCount = customer.unpaid_invoices_count || 0;
               const newUnpaidCount = Math.max(0, currentUnpaidCount - fullyPaidOrdersCount);
-              
+
               customers[customerIndex].total_due = newOutstanding;
               if (fullyPaidOrdersCount > 0) {
                 customers[customerIndex].unpaid_invoices_count = newUnpaidCount;
               }
               await AsyncStorage.setItem('localCustomers', JSON.stringify(customers));
-              
+
               console.log(`👤 Customer ${customerId} outstanding: ${currentOutstanding} → ${newOutstanding}, unpaid count: ${currentUnpaidCount} → ${newUnpaidCount}`);
               console.log(`✅ Updated customer outstanding in AsyncStorage: ${customer.name}`);
               customerFound = true;
@@ -161,7 +161,7 @@ export class DirectPaymentService {
       if (!serverAddress) missing.push('lastServerAddress');
       if (!session_id) missing.push('session_id');
       if (!user_id) missing.push('user_id');
-      
+
       throw new Error(`Missing required session data: ${missing.join(', ')}`);
     }
 
@@ -173,7 +173,7 @@ export class DirectPaymentService {
       console.log('🏦 Fetching user-specific journals...');
       let canUseServerCall = false;
       let sessionInfo = null;
-      
+
       try {
         sessionInfo = await this.getSessionInfo();
         canUseServerCall = true;
@@ -219,7 +219,7 @@ export class DirectPaymentService {
       });
 
       const data = await response.json();
-      
+
       if (data.error) {
         console.error('❌ Error fetching user journals:', data.error);
         return this.getLocalJournals();
@@ -292,7 +292,7 @@ export class DirectPaymentService {
         paymentDirection: pm.paymentDirection,
         journalId: pm.journalId,
       })));
-      
+
       return paymentMethods;
     } catch (error) {
       console.error('Error fetching available payment methods:', error);
@@ -329,7 +329,7 @@ export class DirectPaymentService {
 
       const response = await fetch(`${serverAddress}/web/database/list`, {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           jsonrpc: '2.0',
           method: 'call',
@@ -348,7 +348,7 @@ export class DirectPaymentService {
   static async getCustomerDueOrders(customerId: number): Promise<POSDueOrder[]> {
     try {
       console.log('📋 Fetching due orders for customer:', customerId);
-      
+
       // Try to fetch from server first
       try {
         const sessionInfo = await this.getSessionInfo();
@@ -406,7 +406,7 @@ export class DirectPaymentService {
         );
 
         console.log(`✅ Found ${filteredOrders.length} due orders from server for customer ${customerId}`);
-        
+
         // Save to local DB for offline use
         await this.saveDueOrdersToLocal(customerId, filteredOrders);
 
@@ -421,7 +421,7 @@ export class DirectPaymentService {
         }));
       } catch (networkError) {
         console.log('⚠️ Network error or offline, fetching from local DB...');
-        
+
         // Fallback to local database
         const localOrders = await database.collections
           .get('pos_due_orders')
@@ -450,12 +450,12 @@ export class DirectPaymentService {
     try {
       await database.write(async () => {
         const posDueOrdersCollection = database.collections.get('pos_due_orders');
-        
+
         // Delete existing orders for this customer
         const existingOrders = await posDueOrdersCollection
           .query(Q.where('customer_id', customerId))
           .fetch();
-        
+
         for (const order of existingOrders) {
           await order.destroyPermanently();
         }
@@ -488,7 +488,7 @@ export class DirectPaymentService {
       }
 
       console.log('📋 Fetching orders by IDs:', orderIds);
-      
+
       // Try server first
       try {
         const sessionInfo = await this.getSessionInfo();
@@ -548,7 +548,7 @@ export class DirectPaymentService {
         }));
       } catch (networkError) {
         console.log('⚠️ Network error or offline, fetching from local DB...');
-        
+
         // Fallback to local database
         const localOrders = await database.collections
           .get('pos_due_orders')
@@ -578,18 +578,18 @@ export class DirectPaymentService {
   ): Promise<DirectPaymentResult> {
     try {
       console.log('💰 Creating direct payment...', paymentData);
-      
+
       // Calculate how many orders will be FULLY paid by allocating payment across orders
       let fullyPaidOrdersCount = 0;
       if (paymentData.posDueOrderIds && paymentData.posDueOrderIds.length > 0) {
         try {
           const orders = await this.getOrdersByIds(paymentData.posDueOrderIds);
-          
+
           // Sort orders by residual amount (smallest first) to maximize fully paid count
           const sortedOrders = [...orders].sort((a, b) => a.invoice_amount_residual - b.invoice_amount_residual);
-          
+
           let remainingPayment = paymentData.amount;
-          
+
           // Allocate payment to each order in sequence
           for (const order of sortedOrders) {
             if (remainingPayment >= order.invoice_amount_residual) {
@@ -603,13 +603,13 @@ export class DirectPaymentService {
               break; // No more orders can be fully paid
             }
           }
-          
+
           console.log(`📊 Payment allocation: ${fullyPaidOrdersCount} of ${orders.length} orders will be fully paid`);
         } catch (error) {
           console.error('❌ Error calculating fully paid orders:', error);
         }
       }
-      
+
       const paymentMethod = await PaymentRepository.getPaymentMethodByOdooId(
         paymentData.paymentMethodId,
       );
@@ -825,7 +825,7 @@ export class DirectPaymentService {
           paymentData: odooPaymentData,
           response: data,
         });
-        
+
         let errorMessage = 'Odoo API error';
         if (data.error.message) {
           errorMessage = data.error.message;
@@ -834,7 +834,7 @@ export class DirectPaymentService {
         } else if (data.error.data?.arguments?.[0]) {
           errorMessage = data.error.data.arguments[0];
         }
-        
+
         throw new Error(errorMessage);
       }
 
@@ -912,7 +912,7 @@ export class DirectPaymentService {
           paymentId,
           response: data,
         });
-        
+
         let errorMessage = 'Failed to post payment';
         if (data.error.message) {
           errorMessage = data.error.message;
@@ -921,7 +921,7 @@ export class DirectPaymentService {
         } else if (data.error.data?.arguments?.[0]) {
           errorMessage = data.error.data.arguments[0];
         }
-        
+
         throw new Error(errorMessage);
       }
 
@@ -1006,6 +1006,7 @@ export class DirectPaymentService {
             checkImage: payment.checkImage || undefined,
             checkDate: payment.checkDate || undefined,
             checkNo: payment.checkNo || undefined,
+            posDueOrderIds: payment.posDueOrderIds ? JSON.parse(payment.posDueOrderIds) : undefined,
           };
 
           console.log(`🔄 Syncing payment ${payment.reference} with check data:`, {
@@ -1191,6 +1192,9 @@ export class DirectPaymentService {
                 if (odooId > 0) {
                   rec.odooId = odooId;
                 }
+                if (appPaymentId) {
+                  rec.appPaymentId = appPaymentId;
+                }
                 rec.isSynced = true;
                 rec.needsSync = false;
               });
@@ -1328,6 +1332,263 @@ export class DirectPaymentService {
       return 0;
     }
   }
+
+  /**
+   * Fetches direct payments from Odoo backend for the current session/day
+   */
+  static async fetchSessionDirectPayments(sessionStartMs: number): Promise<Array<{ paymentMethodName: string; totalAmount: number; count: number }>> {
+    try {
+      console.log('🌐 Fetching session direct payments from Odoo backend...');
+      const sessionInfo = await this.getSessionInfo();
+      const { serverAddress, session_id, user_id } = sessionInfo;
+
+      // Use UTC ISO string for create_date comparison (Odoo stores create_date in UTC)
+      // We convert the timestamp to YYYY-MM-DD HH:MM:SS format
+      const sessionStartUtc = new Date(sessionStartMs).toISOString().replace('T', ' ').substring(0, 19);
+
+      console.log(`🔍 Querying account.payment for user ${user_id} since ${sessionStartUtc} (UTC)`);
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'account.payment',
+          method: 'search_read',
+          args: [
+            [
+              ['partner_type', '=', 'customer'],
+              ['payment_type', '=', 'inbound'],
+              ['create_uid', '=', user_id],
+              ['create_date', '>=', sessionStartUtc],
+              ['state', 'not in', ['draft', 'cancel']],
+            ],
+            ['amount', 'journal_id', 'ref', 'create_uid', 'date']
+          ],
+          kwargs: { limit: 1000 },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/account.payment/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+
+      if (data.error) {
+        console.error('❌ Error fetching direct payments from server:', data.error);
+        throw new Error(data.error.message || 'Server error');
+      }
+
+      const payments = data.result || [];
+      console.log(`✅ Found ${payments.length} direct payments from Odoo backend`);
+
+      const directMap: Record<string, { totalAmount: number; count: number }> = {};
+      for (const p of payments) {
+        const journalName = Array.isArray(p.journal_id) ? p.journal_id[1] : 'Unknown Journal';
+        const amount = p.amount || 0;
+
+        if (!directMap[journalName]) {
+          directMap[journalName] = { totalAmount: 0, count: 0 };
+        }
+        directMap[journalName].totalAmount += amount;
+        directMap[journalName].count += 1;
+      }
+
+      return Object.entries(directMap)
+        .map(([name, val]) => ({
+          paymentMethodName: name,
+          totalAmount: val.totalAmount,
+          count: val.count
+        }))
+        .sort((a, b) => b.totalAmount - a.totalAmount);
+
+    } catch (error) {
+      console.error('❌ Error in fetchSessionDirectPayments:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Fetches the start_at time for a given POS session from Odoo
+   */
+  static async getSessionStartTime(posSessionId: number): Promise<number> {
+    try {
+      const serverAddress = await AsyncStorage.getItem('lastServerAddress');
+      const odooSessionId = await AsyncStorage.getItem('session_id');
+
+      if (!serverAddress || !odooSessionId) {
+        throw new Error('Missing server address or odoo session ID');
+      }
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: `session_id=${odooSessionId}` },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.session',
+            method: 'read',
+            args: [[posSessionId], ['start_at']],
+            kwargs: {},
+          },
+          id: Date.now(),
+        }),
+      });
+
+      const data = await response.json();
+      const startAt: string | undefined = data?.result?.[0]?.start_at;
+      if (startAt) {
+        return new Date(startAt.replace(' ', 'T') + 'Z').getTime();
+      }
+
+      // Default fallback: start of today
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return today.getTime();
+    } catch (error) {
+      console.warn('⚠️ Could not fetch session start_at:', error);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return today.getTime();
+    }
+  }
+
+  /**
+   * Fetches detailed direct payments from Odoo backend for the current session
+   */
+  static async fetchSessionDirectPaymentDetails(sessionStartMs: number): Promise<Array<{
+    reference: string;
+    customerName: string;
+    date: Date;
+    amount: number;
+    journalName: string;
+  }>> {
+    try {
+      const sessionInfo = await this.getSessionInfo();
+      const { serverAddress, session_id, user_id } = sessionInfo;
+
+      const sessionStartUtc = new Date(sessionStartMs).toISOString().replace('T', ' ').substring(0, 19);
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'account.payment',
+          method: 'search_read',
+          args: [
+            [
+              ['partner_type', '=', 'customer'],
+              ['payment_type', '=', 'inbound'],
+              ['create_uid', '=', user_id],
+              ['create_date', '>=', sessionStartUtc],
+              ['state', 'not in', ['draft', 'cancel']],
+            ],
+            ['amount', 'journal_id', 'ref', 'partner_id', 'date', 'create_date']
+          ],
+          kwargs: { limit: 1000 },
+        },
+        id: Date.now(),
+      };
+
+      const resp = await fetch(`${serverAddress}/web/dataset/call_kw/account.payment/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+
+      const data = await resp.json();
+      if (data.error) throw new Error(data.error.message || 'Server error');
+
+      const payments = data.result || [];
+      return payments.map((p: any) => ({
+        reference: p.ref || p.id.toString(),
+        customerName: Array.isArray(p.partner_id) ? p.partner_id[1] : 'Unknown Customer',
+        date: new Date(p.create_date + 'Z'),
+        amount: p.amount || 0,
+        journalName: Array.isArray(p.journal_id) ? p.journal_id[1] : 'Unknown Journal',
+      }));
+    } catch (error) {
+      console.error('❌ Error in fetchSessionDirectPaymentDetails:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Fetches detailed direct payments from local WatermelonDB
+   */
+  static async fetchLocalDirectPaymentDetails(sessionStartMs: number): Promise<Array<{
+    reference: string;
+    customerName: string;
+    date: Date;
+    amount: number;
+    journalName: string;
+  }>> {
+    try {
+      const { default: database } = await import('../database');
+      const userId = await AsyncStorage.getItem('user_id');
+      const currentUserId = userId ? parseInt(userId, 10) : null;
+      const nowMs = Date.now();
+
+      const allPM = await this.getAvailablePaymentMethods();
+      const pmIdToJournal: Record<number, string> = {};
+      for (const pm of allPM) {
+        const jId = (pm as any).journalId;
+        if (jId) {
+          const journal = await this.getJournalById(jId);
+          if (journal) pmIdToJournal[(pm as any).odooId] = (journal as any).name;
+        }
+      }
+
+      const allCPs = await database.collections.get('customer_payments').query().fetch();
+      const detailedPayments = [];
+
+      for (const cp of allCPs) {
+        const raw = (cp as any)._raw;
+        const ts: number = raw.payment_date ?? 0;
+        const tsMs = ts > 1e10 ? ts : ts * 1000;
+        const status: string = raw.status ?? '';
+        const cpUserId: number = raw.user_id;
+
+        if (
+          tsMs >= sessionStartMs &&
+          tsMs <= nowMs &&
+          status !== 'cancelled' &&
+          (!currentUserId || cpUserId === currentUserId)
+        ) {
+          const pmId: number = raw.payment_method_id ?? 0;
+          const journalName = (pmId && pmIdToJournal[pmId])
+            ? pmIdToJournal[pmId]
+            : (raw.payment_method_name ?? 'Unknown');
+
+          detailedPayments.push({
+            reference: raw.reference || `CP-${raw.odoo_id || cp.id}`,
+            customerName: raw.customer_name || raw.partner_name || 'Unknown Customer',
+            date: new Date(tsMs),
+            amount: raw.amount || 0,
+            journalName: journalName,
+          });
+        }
+      }
+
+      return detailedPayments.sort((a, b) => b.date.getTime() - a.date.getTime());
+    } catch (error) {
+      console.error('❌ Error in fetchLocalDirectPaymentDetails:', error);
+      return [];
+    }
+  }
 }
+
 
 export default DirectPaymentService;

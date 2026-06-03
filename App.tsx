@@ -1,9 +1,11 @@
 import React from 'react';
+import { enableScreens } from 'react-native-screens';
+enableScreens();
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { StatusBar, View, StyleSheet } from 'react-native';
 import { store } from './src/store/store';
 import { NavigationContainer } from '@react-navigation/native';
-import { createStackNavigator } from '@react-navigation/stack';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import LoadingScreen from './src/screens/LoadingScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -22,6 +24,7 @@ import PaySlipScreen from './src/screens/PaySlipScreen';
 import OrderListScreen from './src/screens/OrderListScreen';
 import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
 import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
+import SessionSelectionScreen from './src/screens/SessionSelectionScreen';
 import { OdooSyncService } from './src/services/SyncService';
 import { OfflineManager } from './src/services/OfflineManager';
 import { AppThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
@@ -122,12 +125,14 @@ export type RootStackParamList = {
   PaymentsPreview: {
     sessionId: number;
   };
+  SessionSelection: undefined;
 };
 
-const Stack = createStackNavigator<RootStackParamList>();
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const MainNavigator = () => {
   const username = useSelector((state: RootState) => state.auth.username);
+  const isVerified = useSelector((state: RootState) => state.auth.isVerified);
   const dispatch = useDispatch();
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -168,101 +173,74 @@ const MainNavigator = () => {
       screenOptions={{
         headerShown: false,
         gestureEnabled: false,
+        animation: 'slide_from_right',
       }}
     >
       {username ? (
+        /* TEMPORARILY DISABLED: Session Selection & Password Verification
+        !isVerified ? (
+          <Stack.Screen
+            name="SessionSelection"
+            component={SessionSelectionScreen}
+            options={{ gestureEnabled: false }}
+          />
+        ) : (
+        */
         <>
           <Stack.Screen
             name="Dashboard"
             component={DashboardScreen}
-            options={{
-              presentation: 'modal',
-            }}
           />
           <Stack.Screen
             name="Product"
             component={ProductScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="OrderLine"
             component={OrderLineScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="Validation"
-            component={ValidationScreen}
-            options={{
-              presentation: 'modal',
-            }}
+            component={ValidationScreen as any}
           />
           <Stack.Screen
             name="Receipt"
             component={ReceiptScreen}
             options={{
-              presentation: 'modal',
               gestureEnabled: false,
             }}
           />
           <Stack.Screen
             name="PaymentList"
             component={PaymentListScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="CreatePayment"
             component={CreatePaymentScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="PaymentValidation"
             component={PaymentValidationScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="PaymentReceipt"
             component={PaymentReceiptScreen}
-            options={{
-              presentation: 'modal',
-            }}
           />
           <Stack.Screen
             name="PaySlip"
             component={PaySlipScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="OrderList"
             component={OrderListScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
           <Stack.Screen
             name="ReprintReceipt"
             component={ReprintReceiptScreen}
-            options={{
-              presentation: 'modal',
-            }}
           />
           <Stack.Screen
             name="PaymentsPreview"
             component={PaymentsPreviewScreen}
-            options={{
-              presentation: 'card',
-            }}
           />
         </>
       ) : (

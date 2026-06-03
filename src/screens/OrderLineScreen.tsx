@@ -41,6 +41,7 @@ import CustomerDiscountService, { CustomerDiscountRule } from '../services/Custo
 import { findBestDiscountRule, hasDiscountApplied, updateOrderItemsWithDiscount, restoreOriginalPrices } from '../utils/discountUtils';
 import { debugDiscountService, testDiscountCalculation } from '../utils/discountDebug';
 import { updateProductQuantityByOdooId } from '../database/repo/ProductRepo';
+import { getProductLotsByProductId } from '../database/repo/ProductLotRepo';
 import {
   ArrowLeftIcon,
   UserIcon,
@@ -102,6 +103,8 @@ interface Customer {
   property_product_pricelist?: number;
   pricelist_name?: string;
   unpaid_invoices_count?: number;
+  allowed_assortment_id?: number | [number, string];
+  allowed_assortment_name?: string;
 }
 
 interface OrderLineScreenProps {
@@ -453,26 +456,178 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     selectedItemKeyRef.current = selectedItemKey;
   }, [selectedItemKey]);
 
-  const updateItemQuantity = useCallback((itemKey: string, newQuantity: number) => {
+  const updateItemQuantity = useCallback(async (itemKey: string, newQuantity: number) => {
     isManualEditInProgressRef.current = true;
     manuallyEditedItemsRef.current.add(itemKey);
     const currentItems = orderItemsRef.current;
-    const updatedItems = currentItems.map((prevItem, index) => {
-      const prevItemKey = getItemKey(prevItem, index);
-      if (prevItemKey === itemKey) {
-        return {
-          ...prevItem,
-          quantity: newQuantity,
-          total: newQuantity * prevItem.lst_price,
-          hasCustomerPricing: true,
-        };
-      }
-      return prevItem;
-    });
 
-    React.startTransition(() => {
-      dispatch(setCurrentItems(updatedItems));
-    });
+    // Find the target item
+    let targetItem: OrderItem | null = null;
+    let targetIndex = -1;
+    for (let i = 0; i < currentItems.length; i++) {
+      if (getItemKey(currentItems[i], i) === itemKey) {
+        targetItem = currentItems[i];
+        targetIndex = i;
+        break;
+      }
+    }
+
+    // If not lot-tracked, or is a refund/free item, just update normally
+    const isLotTracked = targetItem && targetItem.lot_id && (targetItem.tracking === 'lot' || targetItem.tracking === 'serial' || targetItem.has_lot);
+    const isRefundItem = targetItem && (targetItem.quantity < 0 || (targetItem.name && (targetItem.name.startsWith('[CASH-REFUND]') || targetItem.name.startsWith('[ITEM-REFUND]'))));
+    const isFreeItem = targetItem?.isFreeItem;
+
+    if (!targetItem || !isLotTracked || isRefundItem || isFreeItem) {
+      // Original behavior for non-lot items
+      const updatedItems = currentItems.map((prevItem, index) => {
+        const prevItemKey = getItemKey(prevItem, index);
+        if (prevItemKey === itemKey) {
+          return {
+            ...prevItem,
+            quantity: newQuantity,
+            total: newQuantity * prevItem.lst_price,
+            hasCustomerPricing: true,
+          };
+        }
+        return prevItem;
+      });
+      React.startTransition(() => {
+        dispatch(setCurrentItems(updatedItems));
+      });
+      setTimeout(() => { isManualEditInProgressRef.current = false; }, 100);
+      return;
+    }
+
+    // --- Lot-tracked item: validate against lot availability ---
+    const lotAvailable = targetItem.lot_qty_available || 0;
+
+    if (newQuantity <= lotAvailable) {
+      // Requested qty fits in the current lot - update normally
+      const updatedItems = currentItems.map((prevItem, index) => {
+        const prevItemKey = getItemKey(prevItem, index);
+        if (prevItemKey === itemKey) {
+          return {
+            ...prevItem,
+            quantity: newQuantity,
+            total: newQuantity * prevItem.lst_price,
+            pack_lot_ids: [{
+              lot_id: prevItem.lot_id!,
+              lot_name: prevItem.lot_name!,
+              quantity: newQuantity,
+            }],
+            hasCustomerPricing: true,
+          };
+        }
+        return prevItem;
+      });
+      React.startTransition(() => {
+        dispatch(setCurrentItems(updatedItems));
+      });
+      setTimeout(() => { isManualEditInProgressRef.current = false; }, 100);
+      return;
+    }
+
+    // --- Qty exceeds current lot availability: need to split across lots ---
+    try {
+      const allLots = await getProductLotsByProductId(targetItem.id);
+
+      // Get lot IDs already used in the cart for this product (excluding the current item being edited)
+      const usedLotIds = new Set<number>();
+      currentItems.forEach((item, index) => {
+        if (item.id === targetItem!.id && item.lot_id && getItemKey(item, index) !== itemKey) {
+          usedLotIds.add(item.lot_id);
+        }
+      });
+
+      // Available lots: exclude current lot AND lots already in the cart, sort by qty desc (highest first)
+      const availableOtherLots = allLots
+        .filter(lot => lot.odoo_id !== targetItem!.lot_id && !usedLotIds.has(lot.odoo_id) && lot.quantity > 0)
+        .sort((a, b) => b.quantity - a.quantity);
+
+      let overflow = newQuantity - lotAvailable;
+      const cappedQty = lotAvailable;
+
+      // Cap the current item at its lot's max
+      let updatedItems = currentItems.map((prevItem, index) => {
+        const prevItemKey = getItemKey(prevItem, index);
+        if (prevItemKey === itemKey) {
+          return {
+            ...prevItem,
+            quantity: cappedQty,
+            total: cappedQty * prevItem.lst_price,
+            pack_lot_ids: [{
+              lot_id: prevItem.lot_id!,
+              lot_name: prevItem.lot_name!,
+              quantity: cappedQty,
+            }],
+            hasCustomerPricing: true,
+          };
+        }
+        return prevItem;
+      });
+
+      // Distribute overflow across other available lots
+      const newItems: OrderItem[] = [];
+      for (const lot of availableOtherLots) {
+        if (overflow <= 0) break;
+
+        const qtyFromThisLot = Math.min(overflow, lot.quantity);
+        overflow -= qtyFromThisLot;
+
+        newItems.push({
+          ...targetItem,
+          quantity: qtyFromThisLot,
+          total: qtyFromThisLot * targetItem.lst_price,
+          lot_id: lot.odoo_id,
+          lot_name: lot.name,
+          lot_qty_available: lot.quantity,
+          has_lot: true,
+          pack_lot_ids: [{
+            lot_id: lot.odoo_id,
+            lot_name: lot.name,
+            quantity: qtyFromThisLot,
+          }],
+          hasCustomerPricing: true,
+        } as OrderItem);
+      }
+
+      if (overflow > 0) {
+        // Not enough stock across all lots
+        Alert.alert(
+          'Insufficient Stock',
+          `Only ${newQuantity - overflow} units are available across all lots for this product. The quantity has been adjusted.`
+        );
+      } else if (newItems.length > 0) {
+        Alert.alert(
+          'Quantity Split Across Lots',
+          `Lot "${targetItem.lot_name}" only has ${lotAvailable} units. The remaining ${newQuantity - cappedQty} units have been auto-assigned from other available lots.`
+        );
+      }
+
+      updatedItems = [...updatedItems, ...newItems];
+
+      React.startTransition(() => {
+        dispatch(setCurrentItems(updatedItems));
+      });
+    } catch (error) {
+      console.error('❌ Error in lot-aware quantity update:', error);
+      // Fallback: just update the quantity as-is (original behavior)
+      const updatedItems = currentItems.map((prevItem, index) => {
+        const prevItemKey = getItemKey(prevItem, index);
+        if (prevItemKey === itemKey) {
+          return {
+            ...prevItem,
+            quantity: newQuantity,
+            total: newQuantity * prevItem.lst_price,
+            hasCustomerPricing: true,
+          };
+        }
+        return prevItem;
+      });
+      React.startTransition(() => {
+        dispatch(setCurrentItems(updatedItems));
+      });
+    }
 
     setTimeout(() => {
       isManualEditInProgressRef.current = false;
@@ -1039,20 +1194,47 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         productMap.set(productId, {
           id: productId,
           qty_available: product._raw.qty_available || 0,
+          tracking: product._raw.tracking || 'none',
         });
       });
 
-      const lotMap = new Map();
-      requiredLots.forEach((lot: any) => {
-        const productId = lot._raw.product_id;
-        const quantity = lot._raw.quantity || 0;
+      // --- New: Lot Assignment and Lot-Specific Stock Validation ---
+      const lotUsageMap = new Map<number, number>(); // lot_id -> total_quantity_in_cart
 
-        if (!lotMap.has(productId)) {
-          lotMap.set(productId, 0);
+      for (const item of itemsToValidate) {
+        const product = productMap.get(item.id);
+        const isLotTracked = product && (product.tracking === 'lot' || product.tracking === 'serial');
+
+        if (isLotTracked) {
+          if (!item.lot_id || !item.lot_name) {
+            errors.push(`"${item.name}" relies on lot/serial tracking but has no lot assigned. Please re-add this item.`);
+          } else {
+            // Track how much of this specific lot is being used across all order lines
+            const currentUsage = lotUsageMap.get(item.lot_id) || 0;
+            lotUsageMap.set(item.lot_id, currentUsage + item.quantity);
+          }
         }
-        lotMap.set(productId, lotMap.get(productId) + quantity);
-      });
+      }
 
+      // Check each specific lot's availability
+      for (const [lotId, totalUsed] of lotUsageMap) {
+        const matchingLot = requiredLots.find(l => (l._raw as any).odoo_id === lotId);
+        if (!matchingLot) {
+          errors.push(`Lot details for ID ${lotId} not found in database.`);
+          continue;
+        }
+
+        const lotName = (matchingLot._raw as any).name;
+        const lotStock = (matchingLot._raw as any).quantity || 0;
+
+        if (totalUsed > lotStock) {
+          errors.push(
+            `Lot "${lotName}": Need ${totalUsed.toFixed(2)}, Available ${lotStock.toFixed(2)} in stock.`
+          );
+        }
+      }
+
+      // --- Original Aggregate Stock Check (as fallback/additional safety) ---
       const productSummary = new Map();
       itemsToValidate.forEach((item) => {
         if (productSummary.has(item.id)) {
@@ -1068,18 +1250,22 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           });
         }
       });
+
       for (const [productId, summary] of productSummary) {
         const product = productMap.get(productId);
         if (!product) {
           errors.push(`Product "${summary.productName}" not found`);
           continue;
         }
-        const availableQty = lotMap.get(productId) || product.qty_available;
 
-        if (summary.totalQuantity > availableQty) {
-          errors.push(
-            `"${summary.productName}": Need ${summary.totalQuantity}, Available ${availableQty}`
-          );
+        // Only run aggregate check if not already covered by lot-specific check for this product
+        if (product.tracking === 'none') {
+          const availableQty = product.qty_available;
+          if (summary.totalQuantity > availableQty) {
+            errors.push(
+              `"${summary.productName}": Need ${summary.totalQuantity}, Available ${availableQty}`
+            );
+          }
         }
       }
 

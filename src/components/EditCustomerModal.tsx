@@ -48,7 +48,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
   const [_gettingLocation, _setGettingLocation] = useState(false);
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
-  
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const gpsLoadingTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -64,7 +64,16 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
     clearGpsLoadingTimeouts();
     setShowGPSLoading(false);
     setGpsLoadingMessage('');
+    console.log('🛰️ GPS Loading stopped and Request ID cleared');
   };
+
+  const stopGpsUIOnly = () => {
+    clearGpsLoadingTimeouts();
+    setShowGPSLoading(false);
+    setGpsLoadingMessage('');
+    console.log('🛰️ GPS UI closed (Request ID preserved)');
+  };
+
 
   useEffect(() => {
     if (showGPSLoading) {
@@ -108,7 +117,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
       setCity(customer.city_custom || customer.city || '');
       setGoogleLocation(customer.google_location || '');
       setCustomerType(customer.is_company ? 'company' : 'individual');
-      
+
       // Handle shop photo if available
       if (customer.shop_front_photo && customer.shop_front_photo !== 'STORED_SEPARATELY') {
         setShopPhoto(customer.shop_front_photo);
@@ -197,7 +206,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
         if (asset.base64) {
           const imageSizeKB = (asset.base64.length * 3) / 4 / 1024;
           console.log(`📷 Image captured - Size: ${imageSizeKB.toFixed(1)}KB`);
-          
+
           if (imageSizeKB > 500) {
             Alert.alert(
               'Image Too Large',
@@ -206,11 +215,11 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
             );
             return;
           }
-          
+
           setShopPhoto(asset.base64);
           shopPhotoRef.current = asset.base64 || null;
           setShopPhotoFilename(asset.fileName || `shop_photo_${Date.now()}.jpg`);
-          
+
           Alert.alert(
             'Photo Captured',
             `Shop photo captured successfully! (${imageSizeKB.toFixed(1)}KB)`,
@@ -277,19 +286,19 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
 
     setLoading(true);
     console.log(`🏗️ EditCustomerModal - Starting customer update process for ID ${customer.id}...`);
-    
+
     try {
       const updatedData: Partial<Customer> = {};
-      
+
       // Compare each field and only add if changed to perform a partial update
       if (name.trim() !== (customer.name || '')) updatedData.name = name.trim();
       if (phone.trim() !== (customer.phone || '')) updatedData.phone = phone.trim();
       if (mobile.trim() !== (customer.mobile || '')) updatedData.mobile = mobile.trim();
       if (email.trim() !== (customer.email || '')) updatedData.email = email.trim();
-      
+
       const isCompany = customerType === 'company';
       if (isCompany !== !!customer.is_company) updatedData.is_company = isCompany;
-      
+
       if (addressCode.trim() !== (customer.address_code || '')) updatedData.address_code = addressCode.trim();
       if (street.trim() !== (customer.street_custom || customer.street || '')) updatedData.street_custom = street.trim();
       if (villageName.trim() !== (customer.village_name || '')) updatedData.village_name = villageName.trim();
@@ -298,8 +307,8 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
 
       // If photo was changed, handle it
       if (shopPhoto && shopPhoto !== customer.shop_front_photo && shopPhoto !== 'STORED_SEPARATELY') {
-          updatedData.shop_front_photo = shopPhoto;
-          updatedData.shop_front_photo_filename = shopPhotoFilename || undefined;
+        updatedData.shop_front_photo = shopPhoto;
+        updatedData.shop_front_photo_filename = shopPhotoFilename || undefined;
       }
 
       if (Object.keys(updatedData).length === 0) {
@@ -310,7 +319,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
 
       console.log('🏗️ EditCustomerModal - Detected changes:', Object.keys(updatedData));
       const result = await CustomerService.updateCustomer(customer.id, updatedData);
-      
+
       if (result) {
         console.log('✅ EditCustomerModal - Customer updated successfully');
         onCustomerUpdated(result);
@@ -318,14 +327,14 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
       } else {
         throw new Error('Failed to update customer');
       }
-      
+
     } catch (error) {
       console.error('❌ EditCustomerModal - Error updating customer:', error);
       let errorMessage = 'Failed to update customer';
       if (error instanceof Error) {
         errorMessage = error.message;
       }
-      
+
       Alert.alert(
         'Update Failed',
         errorMessage,
@@ -430,7 +439,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
                     Individual
                   </Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity
                   style={[
                     styles.typeButton,
@@ -570,25 +579,19 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
                   editable={false}
                 />
                 <LocationButton
-                  onLocationCaptured={(googleMapsUrl, latitude, longitude) => {
-                    if (gpsLocationRequestIdRef.current === 0) {
-                      return;
-                    }
-
+                  onLocationCaptured={(googleMapsUrl) => {
                     setGoogleLocation(googleMapsUrl);
-                    console.log('📍 Location captured for customer registration:', {
-                      latitude,
-                      longitude,
-                      url: googleMapsUrl,
-                    });
+                    stopGpsLoading();
+                    console.log('✅ Location applied to form');
                   }}
+
                   onLocationStart={() => {
-                    setGoogleLocation('');
-                    clearGpsLoadingTimeouts();
-                    gpsLocationRequestIdRef.current = Date.now();
-                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
+                    const requestId = Date.now();
+                    gpsLocationRequestIdRef.current = requestId;
                     setShowGPSLoading(true);
-                    const requestId = gpsLocationRequestIdRef.current;
+                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
+                    console.log(`📍 GPS Request started: ${requestId}`);
+
                     gpsLoadingTimeoutsRef.current = [
                       setTimeout(() => {
                         if (gpsLocationRequestIdRef.current === requestId) {
@@ -603,8 +606,9 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
                     ];
                   }}
                   onLocationEnd={() => {
-                    stopGpsLoading();
+                    stopGpsUIOnly();
                   }}
+
                   style={styles.locationButton}
                 />
               </View>
@@ -666,12 +670,12 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
 
             {sessionRouteId && (
               <View style={styles.infoGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.infoLabel}>Route Assignment</Text>
-              </View>
-              <Text style={styles.infoText}>
-                This customer will be assigned to Route {sessionRouteId}
-              </Text>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.infoLabel}>Route Assignment</Text>
+                </View>
+                <Text style={styles.infoText}>
+                  This customer will be assigned to Route {sessionRouteId}
+                </Text>
               </View>
             )}
           </ScrollView>
@@ -679,7 +683,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
           {showGPSLoading && (
             <View style={styles.gpsLoadingOverlay}>
               <View style={styles.gpsLoadingModal}>
-                <Animated.View 
+                <Animated.View
                   style={[
                     styles.gpsIconContainer,
                     {
@@ -692,20 +696,20 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
                 >
                   <Text style={styles.gpsIcon}>📡</Text>
                 </Animated.View>
-                
+
                 <Text style={styles.gpsLoadingText}>
                   Capturing Customer Location
                 </Text>
-                
+
                 <Text style={styles.gpsLoadingSubtext}>
                   {gpsLoadingMessage}
                   {'\n'}📡 A-GPS: GPS + WiFi + Cell Towers
                   {'\n'}Please wait 8-15 seconds...
                 </Text>
-                
-                <ActivityIndicator 
-                  size="large" 
-                  color="#875A7B" 
+
+                <ActivityIndicator
+                  size="large"
+                  color="#875A7B"
                   style={styles.gpsSpinner}
                 />
               </View>

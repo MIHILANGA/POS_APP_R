@@ -1,5 +1,6 @@
 import { DefaultTheme, Theme } from '@react-navigation/native';
 import { Platform } from 'react-native';
+import { scale, verticalScale, moderateScale } from '../utils/responsive';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -23,35 +24,40 @@ export type ThemeColors = {
   shadow: string;
   overlay: string;
   overlaySoft: string;
+  // Premium touches
+  cardGradient: [string, string];
+  primaryGradient: [string, string];
 };
 
 export const lightColors: ThemeColors = {
-  background: '#F7F5F8',
+  background: '#F8F7FA',
   surface: '#FFFFFF',
-  surfaceMuted: '#FAF9FB',
-  surfaceElevated: '#F3EEF2',
+  surfaceMuted: '#FBFBFE',
+  surfaceElevated: '#F4F2F7',
   primary: '#875A7B',
   primaryStrong: '#6E4B62',
   secondary: '#7C7BAD',
   accent: '#A04E8B',
   success: '#4F9D69',
-  warning: '#D69E2E',
+  warning: '#E29E2E',
   danger: '#C0394A',
-  text: '#2F2F2F',
-  textMuted: '#6B7280',
-  textSoft: '#9CA3AF',
-  border: '#E3DCE1',
-  borderStrong: '#D0C6CC',
-  shadow: '#000000',
-  overlay: 'rgba(32, 18, 28, 0.55)',
-  overlaySoft: 'rgba(32, 18, 28, 0.08)',
+  text: '#1C161D',
+  textMuted: '#64748B',
+  textSoft: '#94A3B8',
+  border: '#E2E8F0',
+  borderStrong: '#CBD5E1',
+  shadow: '#0F172A',
+  overlay: 'rgba(32, 18, 28, 0.45)',
+  overlaySoft: 'rgba(32, 18, 28, 0.05)',
+  cardGradient: ['#FFFFFF', '#F8FAFC'],
+  primaryGradient: ['#875A7B', '#A04E8B'],
 };
 
 export const darkColors: ThemeColors = {
-  background: '#1A1520',
-  surface: '#241D2B',
-  surfaceMuted: '#2D2435',
-  surfaceElevated: '#352B3F',
+  background: '#0F0B15',
+  surface: '#1A1621',
+  surfaceMuted: '#221D2B',
+  surfaceElevated: '#2B2436',
   primary: '#C39AB8',
   primaryStrong: '#A97A9B',
   secondary: '#B0A2D1',
@@ -59,14 +65,16 @@ export const darkColors: ThemeColors = {
   success: '#7EC59A',
   warning: '#E2C07D',
   danger: '#E18A99',
-  text: '#F5EEF3',
-  textMuted: '#CDBDC7',
-  textSoft: '#A893A2',
-  border: '#4A3E55',
-  borderStrong: '#5B4A67',
+  text: '#F8FAFC',
+  textMuted: '#94A3B8',
+  textSoft: '#64748B',
+  border: '#334155',
+  borderStrong: '#475569',
   shadow: '#000000',
-  overlay: 'rgba(4, 2, 8, 0.72)',
-  overlaySoft: 'rgba(10, 6, 14, 0.35)',
+  overlay: 'rgba(0, 0, 0, 0.65)',
+  overlaySoft: 'rgba(0, 0, 0, 0.25)',
+  cardGradient: ['#1A1621', '#221D2B'],
+  primaryGradient: ['#C39AB8', '#D9A4CB'],
 };
 
 export const getThemeColors = (mode: ThemeMode): ThemeColors => (
@@ -76,57 +84,71 @@ export const getThemeColors = (mode: ThemeMode): ThemeColors => (
 export const appColors = lightColors;
 
 export const appSpacing = {
-  xxs: 4,
-  xs: 8,
-  sm: 12,
-  md: 16,
-  lg: 24,
-  xl: 32,
-  xxl: 40,
+  xxs: scale(4),
+  xs: scale(8),
+  sm: scale(12),
+  md: scale(16),
+  lg: scale(24),
+  xl: scale(32),
+  xxl: scale(40),
 };
 
 export const appRadii = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
-  round: 999,
+  sm: scale(8),
+  md: scale(12),
+  lg: scale(16),
+  xl: scale(24),
+  round: 9999,
 };
 
 export const appTypography = {
-  title: 32,
-  heading: 24,
-  section: 18,
-  body: 16,
-  label: 13,
-  caption: 12,
+  title: moderateScale(28),
+  heading: moderateScale(22),
+  section: moderateScale(18),
+  body: moderateScale(15),
+  label: moderateScale(13),
+  caption: moderateScale(11),
 };
 
 export const appShadows = {
+  soft: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
   card: Platform.select({
     ios: {
-      shadowColor: appColors.shadow,
+      shadowColor: '#000',
       shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.08,
-      shadowRadius: 18,
+      shadowOpacity: 0.06,
+      shadowRadius: 16,
     },
     android: {
-      elevation: 4,
+      elevation: 3,
     },
     default: {},
   }),
   elevated: Platform.select({
     ios: {
-      shadowColor: appColors.shadow,
-      shadowOffset: { width: 0, height: 16 },
-      shadowOpacity: 0.12,
-      shadowRadius: 28,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: 0.1,
+      shadowRadius: 24,
     },
     android: {
-      elevation: 10,
+      elevation: 6,
     },
     default: {},
   }),
+  premium: {
+    shadowColor: '#875A7B',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 8,
+  },
 };
 
 export const createNavigationTheme = (colors: ThemeColors): Theme => ({

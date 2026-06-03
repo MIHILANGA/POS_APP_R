@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_pos_management" model="ir.module.category">
+        <field name="name">POS App Management</field>
+        <field name="description">Category for POS App related management groups.</field>
+        <field name="sequence">10</field>
+    </record>
+
+    <record id="group_pos_app_password_manager" model="res.groups">
+        <field name="name">POS App Password Manager</field>
+        <field name="category_id" ref="module_category_pos_management"/>
+        <field name="comment">Users in this group can change the POS App User Password.</field>
+    </record>
+</odoo>

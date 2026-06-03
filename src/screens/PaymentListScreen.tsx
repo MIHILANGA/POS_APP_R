@@ -30,6 +30,15 @@ import {
   PrintIcon,
 } from '../components/common/SvgIcons';
 
+import {
+  appColors,
+  appRadii,
+  appShadows,
+  appSpacing,
+  appTypography,
+} from '../theme/appTheme';
+import { scale, moderateScale, verticalScale } from '../utils/responsive';
+
 interface PaymentListScreenProps {
   navigation: any;
 }
@@ -73,12 +82,12 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 
       const userPayments = currentUserId
         ? allPayments
-            .filter(p => (p as any)._raw?.user_id === currentUserId || (p as any).userId === currentUserId)
-            .sort((a, b) => {
-              const dateA = (a as any)._raw?.payment_date ?? (a as any).paymentDate ?? 0;
-              const dateB = (b as any)._raw?.payment_date ?? (b as any).paymentDate ?? 0;
-              return dateB - dateA;
-            })
+          .filter(p => (p as any)._raw?.user_id === currentUserId || (p as any).userId === currentUserId)
+          .sort((a, b) => {
+            const dateA = (a as any)._raw?.payment_date ?? (a as any).paymentDate ?? 0;
+            const dateB = (b as any)._raw?.payment_date ?? (b as any).paymentDate ?? 0;
+            return dateB - dateA;
+          })
         : allPayments;
 
       console.log(`📋 Loaded ${userPayments.length} payments for user ${currentUserId} (total in DB: ${allPayments.length})`);
@@ -101,7 +110,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         const { NetworkService } = await import('../services/NetworkService');
         const networkService = NetworkService.getInstance();
         await networkService.ensureInitialized();
-        
+
         if (networkService.getManualOfflineMode()) {
           console.log('🔧 Manual offline mode active - blocking payment sync');
           Alert.alert(
@@ -280,7 +289,9 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         .sort(([, a], [, b]) => b - a)
         .map(([method, total]) => (
           <View key={method} style={styles.summaryRow}>
-            <Text style={styles.summaryMethodName}>{method}</Text>
+            <Text style={styles.summaryMethodName} numberOfLines={2} ellipsizeMode="tail">
+              {method}
+            </Text>
             <Text style={styles.summaryAmount}>
               LKR {total.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </Text>
@@ -326,7 +337,9 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
         <View style={styles.cardBody}>
           <View style={styles.customerInfo}>
             <PersonIcon width={16} height={16} color="#6B7280" />
-            <Text style={styles.customerName}>{formattedPayment.customerName}</Text>
+            <Text style={styles.customerName} numberOfLines={2} ellipsizeMode="tail">
+              {formattedPayment.customerName}
+            </Text>
           </View>
 
           <View style={styles.amountInfo}>
@@ -489,7 +502,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
             </View>
             {/* Weekday headers */}
             <View style={styles.weekdayHeader}>
-              {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
                 <View key={d} style={styles.weekdayCell}>
                   <Text style={styles.weekdayText}>{d}</Text>
                 </View>
@@ -502,8 +515,8 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
                 const month = calendarMonth.getMonth();
                 const firstDay = new Date(year, month, 1).getDay();
                 const daysInMonth = new Date(year, month + 1, 0).getDate();
-                const today = new Date(); today.setHours(0,0,0,0);
-                const cells: JSX.Element[] = [];
+                const today = new Date(); today.setHours(0, 0, 0, 0);
+                const cells: any[] = [];
                 for (let i = 0; i < firstDay; i++) {
                   cells.push(<View key={`e${i}`} style={styles.calendarCell} />);
                 }
@@ -523,7 +536,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
                       ]}
                       onPress={() => {
                         if (isFuture) return;
-                        cellDate.setHours(0,0,0,0);
+                        cellDate.setHours(0, 0, 0, 0);
                         setFilterDate(cellDate);
                         setShowDateFilterModal(false);
                       }}
@@ -599,18 +612,14 @@ const styles = StyleSheet.create({
     padding: 5,
   },
   listContainer: {
-    padding: 15,
+    padding: appSpacing.md,
   },
   paymentCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    marginBottom: 10,
-    padding: 15,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.14,
-    shadowRadius: 2,
+    backgroundColor: appColors.surface,
+    borderRadius: appRadii.lg,
+    marginBottom: appSpacing.sm,
+    padding: appSpacing.md,
+    ...appShadows.card,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -655,30 +664,36 @@ const styles = StyleSheet.create({
   cardBody: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
+    alignItems: 'flex-start',
+    marginBottom: appSpacing.sm,
   },
   customerInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    flex: 1.5,
+    marginRight: appSpacing.sm,
   },
   customerName: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginLeft: 5,
+    fontSize: moderateScale(14),
+    color: appColors.text,
+    marginLeft: appSpacing.xxs,
+    fontWeight: '600',
+    flexShrink: 1,
   },
   amountInfo: {
     alignItems: 'flex-end',
+    flex: 1,
   },
   amount: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2F2F2F',
+    fontSize: moderateScale(15),
+    fontWeight: '800',
+    color: appColors.text,
+    textAlign: 'right',
   },
   paymentMethod: {
-    fontSize: 12,
-    color: '#6B7280',
+    fontSize: appTypography.caption,
+    color: appColors.textMuted,
+    fontWeight: '500',
   },
   cardFooter: {
     flexDirection: 'row',
@@ -944,10 +959,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   summaryMethodName: {
-    fontSize: 14,
+    fontSize: moderateScale(12),
     color: '#6B7280',
     fontWeight: '500',
-    flex: 1,
+    flex: 2,
+    marginRight: 8,
   },
   summaryAmount: {
     fontSize: 14,
@@ -961,9 +977,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   summaryTotalAmount: {
-    fontSize: 16,
+    fontSize: moderateScale(16),
     color: '#875A7B',
     fontWeight: 'bold',
+    minWidth: scale(80),
+    textAlign: 'right',
   },
   fab: {
     position: 'absolute',

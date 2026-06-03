@@ -49,7 +49,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
   const [_gettingLocation, _setGettingLocation] = useState(false);
   const [showGPSLoading, setShowGPSLoading] = useState(false);
   const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
-  
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const gpsLoadingTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -65,7 +65,16 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
     clearGpsLoadingTimeouts();
     setShowGPSLoading(false);
     setGpsLoadingMessage('');
+    console.log('🛰️ GPS Loading stopped and Request ID cleared');
   };
+
+  const stopGpsUIOnly = () => {
+    clearGpsLoadingTimeouts();
+    setShowGPSLoading(false);
+    setGpsLoadingMessage('');
+    console.log('🛰️ GPS UI closed (Request ID preserved)');
+  };
+
 
   useEffect(() => {
     if (showGPSLoading) {
@@ -173,7 +182,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
         if (asset.base64) {
           const imageSizeKB = (asset.base64.length * 3) / 4 / 1024;
           console.log(`📷 Image captured - Size: ${imageSizeKB.toFixed(1)}KB`);
-          
+
           if (imageSizeKB > 500) {
             Alert.alert(
               'Image Too Large',
@@ -182,11 +191,11 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
             );
             return;
           }
-          
+
           setShopPhoto(asset.base64);
           shopPhotoRef.current = asset.base64 || null;
           setShopPhotoFilename(asset.fileName || `shop_photo_${Date.now()}.jpg`);
-          
+
           Alert.alert(
             'Photo Captured',
             `Shop photo captured successfully! (${imageSizeKB.toFixed(1)}KB)`,
@@ -282,7 +291,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
 
     setLoading(true);
     console.log('🏗️ CreateCustomerModal - Starting customer creation process...');
-    
+
     try {
       // ONLINE DUPLICATE CHECK (Aggressive layer)
       const serverAddress = await AsyncStorage.getItem('lastServerAddress');
@@ -360,18 +369,18 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
         hasStreet: !!newCustomer.street,
       });
       await onCustomerCreated(newCustomer);
-      
+
       console.log('✅ CreateCustomerModal - Customer creation completed successfully');
-      
+
       handleClose();
-      
+
     } catch (error) {
       console.error('❌ CreateCustomerModal - Error creating customer:', error);
       let errorMessage = 'Failed to create customer';
       if (error instanceof Error) {
         errorMessage = error.message;
       }
-      
+
       Alert.alert(
         'Customer Creation Failed',
         errorMessage + '\n\nPlease check your internet connection and try again.',
@@ -423,353 +432,354 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
       <NetworkGuard enabled={visible}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-              <Text style={styles.closeButtonText}>←</Text>
-            </TouchableOpacity>
-            <Text style={styles.title}>Create Customer</Text>
-            <TouchableOpacity
-              style={[
-                styles.saveButton,
-                loading && styles.saveButtonDisabled,
-              ]}
-              onPress={handleSubmit}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <>
-                  <Text style={styles.saveButtonText}>Save</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
-            <View style={styles.noticeContainer}>
-              <Text style={styles.noticeText}>
-                Fields marked with * are required. Location and Shop Photo are mandatory for customer registration.
-              </Text>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Customer Name *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={name}
-                onChangeText={setName}
-                placeholder={customerType === 'company' ? 'Company name' : 'Customer name'}
-                autoFocus
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Customer Type *</Text>
-              </View>
-              <View style={styles.typeSelectionContainer}>
-                <TouchableOpacity
-                  style={[
-                    styles.typeButton,
-                    customerType === 'individual' && styles.typeButtonActive,
-                  ]}
-                  onPress={() => setCustomerType('individual')}
-                >
-                  <Text style={[
-                    styles.typeButtonText,
-                    customerType === 'individual' && styles.typeButtonTextActive,
-                  ]}>
-                    Individual
-                  </Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity
-                  style={[
-                    styles.typeButton,
-                    customerType === 'company' && styles.typeButtonActive,
-                  ]}
-                  onPress={() => setCustomerType('company')}
-                >
-                  <Text style={[
-                    styles.typeButtonText,
-                    customerType === 'company' && styles.typeButtonTextActive,
-                  ]}>
-                    Company
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Address Information</Text>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Address Code *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={addressCode}
-                onChangeText={setAddressCode}
-                placeholder="Address code"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Street *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={street}
-                onChangeText={setStreet}
-                placeholder="Street address"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Village Name *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={villageName}
-                onChangeText={setVillageName}
-                placeholder="Village name"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>City *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={city}
-                onChangeText={setCity}
-                placeholder="City name"
-              />
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Contact Information</Text>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Phone Number 1 *</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="Primary phone number"
-                keyboardType="phone-pad"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Phone Number 2</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={mobile}
-                onChangeText={setMobile}
-                placeholder="Secondary phone number"
-                keyboardType="phone-pad"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Email</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Email address"
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Additional Information</Text>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Google Location *</Text>
-                <Text style={styles.requiredIndicator}>(Required - Must be accurate)</Text>
-              </View>
-              <Text style={styles.locationWarning}>
-                ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing coordinates.\n\n📡 Using A-GPS (GPS + WiFi + Cell towers) for high accuracy positioning.
-              </Text>
-              <View style={styles.locationContainer}>
-                <TextInput
-                  style={[
-                    styles.input,
-                    styles.locationInput,
-                    !googleLocation.trim() && styles.requiredField,
-                  ]}
-                  value={googleLocation}
-                  onChangeText={setGoogleLocation}
-                  placeholder="Tap GPS button to get accurate location"
-                  placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#9CA3AF'}
-                  autoCapitalize="none"
-                  editable={false}
-                />
-                <LocationButton
-                  onLocationCaptured={(googleMapsUrl, latitude, longitude) => {
-                    if (gpsLocationRequestIdRef.current === 0) {
-                      return;
-                    }
-
-                    setGoogleLocation(googleMapsUrl);
-                    stopGpsLoading();
-                  }}
-                  onLocationStart={() => {
-                    const requestId = Date.now();
-                    gpsLocationRequestIdRef.current = requestId;
-                    setShowGPSLoading(true);
-                    setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
-                    
-                    const t1 = setTimeout(() => {
-                      if (gpsLocationRequestIdRef.current === requestId) {
-                        setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
-                      }
-                    }, 1000);
-                    
-                    const t2 = setTimeout(() => {
-                      if (gpsLocationRequestIdRef.current === requestId) {
-                        setGpsLoadingMessage('📍 Getting High Accuracy Position...');
-                      }
-                    }, 3000);
-                    
-                    gpsLoadingTimeoutsRef.current = [t1, t2];
-                  }}
-                  onLocationEnd={() => {
-                    stopGpsLoading();
-                  }}
-                  onProgress={(accuracy) => {
-                    setGpsLoadingMessage(`🛰️ Accuracy: ±${accuracy.toFixed(0)}m\n(Target: ±50m or better)`);
-                  }}
-                  disabled={loading}
-                  style={styles.locationBtn}
-                />
-              </View>
-              {googleLocation && (
-                <View style={styles.locationSuccessContainer}>
-                  <Text style={styles.locationHint}>
-                    ✅ Location captured successfully
-                  </Text>
-                  <Text style={styles.locationCoords}>
-                    {googleLocation}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.recaptureButton}
-                    onPress={() => {
-                      setGoogleLocation('');
-                      console.log('📍 Location cleared - ready for recapture');
-                    }}
-                  >
-                    <Text style={styles.recaptureButtonText}>📍 Recapture Location</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.label}>Shop Front Photo *</Text>
-                <Text style={styles.requiredIndicator}>(Required)</Text>
-              </View>
+            <View style={styles.header}>
+              <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
+                <Text style={styles.closeButtonText}>←</Text>
+              </TouchableOpacity>
+              <Text style={styles.title}>Create Customer</Text>
               <TouchableOpacity
                 style={[
-                  styles.photoButton,
-                  !shopPhoto && styles.requiredPhotoButton,
+                  styles.saveButton,
+                  loading && styles.saveButtonDisabled,
                 ]}
-                onPress={handleTakePhoto}
+                onPress={handleSubmit}
+                disabled={loading}
               >
-                <Text style={styles.photoButtonText}>
-                  {shopPhoto ? 'Change Photo' : 'Take Shop Photo'}
-                </Text>
+                {loading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <>
+                    <Text style={styles.saveButtonText}>Save</Text>
+                  </>
+                )}
               </TouchableOpacity>
-              {shopPhoto && (
-                <View style={styles.photoPreview}>
-                  <Image
-                    source={{ uri: `data:image/jpeg;base64,${shopPhoto}` }}
-                    style={styles.previewImage}
-                  />
-                  <TouchableOpacity
-                    style={styles.removePhotoButton}
-                    onPress={() => {
-                      setShopPhoto(null);
-                      setShopPhotoFilename('');
-                    }}
-                  >
-                    <Text style={styles.deleteButtonText}>×</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </View>
 
-            {sessionRouteId && (
-              <View style={styles.infoGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.infoLabel}>Route Assignment</Text>
+            <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
+              <View style={styles.noticeContainer}>
+                <Text style={styles.noticeText}>
+                  Fields marked with * are required. Location and Shop Photo are mandatory for customer registration.
+                </Text>
               </View>
-              <Text style={styles.infoText}>
-                This customer will be assigned to Route {sessionRouteId}
-              </Text>
-              </View>
-            )}
-          </ScrollView>
 
-          {showGPSLoading && (
-            <View style={styles.gpsLoadingOverlay}>
-              <View style={styles.gpsLoadingModal}>
-                <Animated.View 
-                  style={[
-                    styles.gpsIconContainer,
-                    {
-                      transform: [
-                        { scale: pulseAnim },
-                        { rotate: spin },
-                      ],
-                    },
-                  ]}
-                >
-                  <Text style={styles.gpsIcon}>📡</Text>
-                </Animated.View>
-                
-                <Text style={styles.gpsLoadingText}>
-                  Capturing Customer Location
-                </Text>
-                
-                <Text style={styles.gpsLoadingSubtext}>
-                  {gpsLoadingMessage}
-                  {'\n'}📡 A-GPS: GPS + WiFi + Cell Towers
-                  {'\n'}Please wait 8-15 seconds...
-                </Text>
-                
-                <ActivityIndicator 
-                  size="large" 
-                  color="#875A7B" 
-                  style={styles.gpsSpinner}
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Customer Name *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder={customerType === 'company' ? 'Company name' : 'Customer name'}
+                  autoFocus
                 />
               </View>
-            </View>
-          )}
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Customer Type *</Text>
+                </View>
+                <View style={styles.typeSelectionContainer}>
+                  <TouchableOpacity
+                    style={[
+                      styles.typeButton,
+                      customerType === 'individual' && styles.typeButtonActive,
+                    ]}
+                    onPress={() => setCustomerType('individual')}
+                  >
+                    <Text style={[
+                      styles.typeButtonText,
+                      customerType === 'individual' && styles.typeButtonTextActive,
+                    ]}>
+                      Individual
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.typeButton,
+                      customerType === 'company' && styles.typeButtonActive,
+                    ]}
+                    onPress={() => setCustomerType('company')}
+                  >
+                    <Text style={[
+                      styles.typeButtonText,
+                      customerType === 'company' && styles.typeButtonTextActive,
+                    ]}>
+                      Company
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Address Information</Text>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Address Code *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={addressCode}
+                  onChangeText={setAddressCode}
+                  placeholder="Address code"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Street *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={street}
+                  onChangeText={setStreet}
+                  placeholder="Street address"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Village Name *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={villageName}
+                  onChangeText={setVillageName}
+                  placeholder="Village name"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>City *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={city}
+                  onChangeText={setCity}
+                  placeholder="City name"
+                />
+              </View>
+
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Contact Information</Text>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Phone Number 1 *</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={phone}
+                  onChangeText={setPhone}
+                  placeholder="Primary phone number"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Phone Number 2</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={mobile}
+                  onChangeText={setMobile}
+                  placeholder="Secondary phone number"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Email</Text>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="Email address"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Additional Information</Text>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Google Location *</Text>
+                  <Text style={styles.requiredIndicator}>(Required - Must be accurate)</Text>
+                </View>
+                <Text style={styles.locationWarning}>
+                  ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing coordinates.\n\n📡 Using A-GPS (GPS + WiFi + Cell towers) for high accuracy positioning.
+                </Text>
+                <View style={styles.locationContainer}>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      styles.locationInput,
+                      !googleLocation.trim() && styles.requiredField,
+                    ]}
+                    value={googleLocation}
+                    onChangeText={setGoogleLocation}
+                    placeholder="Tap GPS button to get accurate location"
+                    placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#9CA3AF'}
+                    autoCapitalize="none"
+                    editable={false}
+                  />
+                  <LocationButton
+                    onLocationCaptured={(googleMapsUrl) => {
+                      setGoogleLocation(googleMapsUrl);
+                      stopGpsLoading();
+                      console.log('✅ Location applied to form');
+                    }}
+
+                    onLocationStart={() => {
+                      const requestId = Date.now();
+                      gpsLocationRequestIdRef.current = requestId;
+                      setShowGPSLoading(true);
+                      setGpsLoadingMessage('🛰️ Acquiring A-GPS Signal...');
+                      console.log(`📍 GPS Request started: ${requestId}`);
+
+
+                      const t1 = setTimeout(() => {
+                        if (gpsLocationRequestIdRef.current === requestId) {
+                          setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...');
+                        }
+                      }, 1000);
+
+                      const t2 = setTimeout(() => {
+                        if (gpsLocationRequestIdRef.current === requestId) {
+                          setGpsLoadingMessage('📍 Getting High Accuracy Position...');
+                        }
+                      }, 3000);
+
+                      gpsLoadingTimeoutsRef.current = [t1, t2];
+                    }}
+                    onLocationEnd={() => {
+                      stopGpsUIOnly();
+                    }}
+
+                    onProgress={(accuracy) => {
+                      setGpsLoadingMessage(`🛰️ Accuracy: ±${accuracy.toFixed(0)}m\n(Target: ±50m or better)`);
+                    }}
+                    disabled={loading}
+                    style={styles.locationButton}
+                  />
+                </View>
+                {googleLocation && (
+                  <View style={styles.locationSuccessContainer}>
+                    <Text style={styles.locationHint}>
+                      ✅ Location captured successfully
+                    </Text>
+                    <Text style={styles.locationCoords}>
+                      {googleLocation}
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.recaptureButton}
+                      onPress={() => {
+                        setGoogleLocation('');
+                        console.log('📍 Location cleared - ready for recapture');
+                      }}
+                    >
+                      <Text style={styles.recaptureButtonText}>📍 Recapture Location</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={styles.labelContainer}>
+                  <Text style={styles.label}>Shop Front Photo *</Text>
+                  <Text style={styles.requiredIndicator}>(Required)</Text>
+                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.photoButton,
+                    !shopPhoto && styles.requiredPhotoButton,
+                  ]}
+                  onPress={handleTakePhoto}
+                >
+                  <Text style={styles.photoButtonText}>
+                    {shopPhoto ? 'Change Photo' : 'Take Shop Photo'}
+                  </Text>
+                </TouchableOpacity>
+                {shopPhoto && (
+                  <View style={styles.photoPreview}>
+                    <Image
+                      source={{ uri: `data:image/jpeg;base64,${shopPhoto}` }}
+                      style={styles.previewImage}
+                    />
+                    <TouchableOpacity
+                      style={styles.removePhotoButton}
+                      onPress={() => {
+                        setShopPhoto(null);
+                        setShopPhotoFilename('');
+                      }}
+                    >
+                      <Text style={styles.deleteButtonText}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              {sessionRouteId && (
+                <View style={styles.infoGroup}>
+                  <View style={styles.labelContainer}>
+                    <Text style={styles.infoLabel}>Route Assignment</Text>
+                  </View>
+                  <Text style={styles.infoText}>
+                    This customer will be assigned to Route {sessionRouteId}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            {showGPSLoading && (
+              <View style={styles.gpsLoadingOverlay}>
+                <View style={styles.gpsLoadingModal}>
+                  <Animated.View
+                    style={[
+                      styles.gpsIconContainer,
+                      {
+                        transform: [
+                          { scale: pulseAnim },
+                          { rotate: spin },
+                        ],
+                      },
+                    ]}
+                  >
+                    <Text style={styles.gpsIcon}>📡</Text>
+                  </Animated.View>
+
+                  <Text style={styles.gpsLoadingText}>
+                    Capturing Customer Location
+                  </Text>
+
+                  <Text style={styles.gpsLoadingSubtext}>
+                    {gpsLoadingMessage}
+                    {'\n'}📡 A-GPS: GPS + WiFi + Cell Towers
+                    {'\n'}Please wait 8-15 seconds...
+                  </Text>
+
+                  <ActivityIndicator
+                    size="large"
+                    color="#875A7B"
+                    style={styles.gpsSpinner}
+                  />
+                </View>
+              </View>
+            )}
+          </View>
         </View>
-      </View>
-    </NetworkGuard>
-  </Modal>
+      </NetworkGuard>
+    </Modal>
   );
 };
 

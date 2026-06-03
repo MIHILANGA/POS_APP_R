@@ -116,10 +116,16 @@ export const selectOrderTotals = createSelector(
   }
 );
 
-export const selectOrderMetadata = (state: RootState) => ({
-  appOrderId: state.order.appOrderId,
-  posReference: state.order.posReference,
-});
+export const selectOrderMetadata = createSelector(
+  [
+    (state: RootState) => state.order.appOrderId,
+    (state: RootState) => state.order.posReference,
+  ],
+  (appOrderId, posReference) => ({
+    appOrderId,
+    posReference,
+  })
+);
 
 export const orderSlice = createSlice({
   name: 'order',
