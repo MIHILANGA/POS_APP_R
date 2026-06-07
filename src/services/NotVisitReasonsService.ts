@@ -26,7 +26,7 @@ class NotVisitReasonsService {
   private readonly RETRY_ATTEMPTS = 3;
   private readonly RETRY_DELAY = 2000;
 
-  private constructor() {}
+  private constructor() { }
 
   public static getInstance(): NotVisitReasonsService {
     if (!NotVisitReasonsService.instance) {
@@ -38,12 +38,12 @@ class NotVisitReasonsService {
   async getNotVisitingReasons(): Promise<NotVisitingReason[]> {
     const now = Date.now();
     console.log('📋 NotVisitReasonsService: Getting not visiting reasons...');
-    console.log('📊 Current state:', { 
-      reasonsCount: this.reasons.length, 
-      lastSync: this.lastSync, 
-      cacheAge: now - this.lastSync 
+    console.log('📊 Current state:', {
+      reasonsCount: this.reasons.length,
+      lastSync: this.lastSync,
+      cacheAge: now - this.lastSync
     });
-    
+
     if (this.reasons.length === 0) {
       console.log('💾 Loading from cache...');
       await this.loadFromCache();
@@ -74,7 +74,7 @@ class NotVisitReasonsService {
     try {
       const cachedReasons = await AsyncStorage.getItem('not_visiting_reasons');
       const lastSyncTime = await AsyncStorage.getItem('not_visiting_reasons_sync');
-      
+
       if (cachedReasons) {
         this.reasons = JSON.parse(cachedReasons);
         this.lastSync = lastSyncTime ? parseInt(lastSyncTime) : 0;
@@ -140,7 +140,7 @@ class NotVisitReasonsService {
       console.log('📥 Response status:', response.status);
       const data = await response.json();
       console.log('📥 Response data:', JSON.stringify(data, null, 2));
-      
+
       if (data.error) {
         console.error('❌ Server returned error:', data.error);
         throw new Error(data.error.data?.message || 'Failed to fetch reasons from server');
@@ -150,7 +150,7 @@ class NotVisitReasonsService {
         console.log('✅ Received reasons from server:', data.result.length, 'items');
         this.reasons = data.result;
         this.lastSync = Date.now();
-        
+
         await AsyncStorage.setItem('not_visiting_reasons', JSON.stringify(this.reasons));
         await AsyncStorage.setItem('not_visiting_reasons_sync', this.lastSync.toString());
         console.log('💾 Cached reasons successfully');
@@ -178,7 +178,7 @@ class NotVisitReasonsService {
       console.log('📝 Submitting not visit reason:', notVisitData);
       await this.storeForSession(notVisitData);
       console.log('💾 Stored not visit reason in session storage (for customer blocking)');
-      
+
       const localId = await this.storeForLaterSync(notVisitData);
       console.log('💾 Stored not visit reason in sync queue with ID:', localId);
 
@@ -199,10 +199,10 @@ class NotVisitReasonsService {
         }
       }
 
-      const message = isConnected 
-        ? 'Server error - saved locally for sync' 
+      const message = isConnected
+        ? 'Server error - saved locally for sync'
         : 'Offline - saved locally for sync';
-      
+
       return { success: true, isOffline: true, message };
 
     } catch (error) {
@@ -221,7 +221,7 @@ class NotVisitReasonsService {
           ...data,
           created_at: new Date().toISOString(),
         });
-        
+
         await AsyncStorage.setItem('session_not_visit_reasons', JSON.stringify(sessionReasons));
         console.log('💾 Added to session not visit reasons:', data.customer_id);
       }
@@ -235,7 +235,7 @@ class NotVisitReasonsService {
     for (let attempt = 1; attempt <= this.RETRY_ATTEMPTS; attempt++) {
       try {
         console.log(`📡 Submission attempt ${attempt}/${this.RETRY_ATTEMPTS}`);
-        
+
         const { serverAddress, session_id } = await this.getSessionInfo();
 
         const payload = {
@@ -266,13 +266,13 @@ class NotVisitReasonsService {
           });
 
           clearTimeout(timeoutId);
-          
+
           if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
           }
 
           const data = await response.json();
-          
+
           if (data.error) {
             throw new Error(data.error.data?.message || 'Server returned error');
           }
@@ -291,7 +291,7 @@ class NotVisitReasonsService {
       } catch (error) {
         lastError = error as Error;
         console.log(`❌ Attempt ${attempt} failed:`, error);
-        
+
         if (attempt < this.RETRY_ATTEMPTS) {
           console.log(`⏳ Waiting ${this.RETRY_DELAY}ms before retry...`);
           await new Promise(resolve => setTimeout(resolve, this.RETRY_DELAY));
@@ -300,12 +300,12 @@ class NotVisitReasonsService {
     }
 
     throw lastError || new Error('All submission attempts failed');
-  } 
+  }
   private async storeForLaterSync(data: CustomerNotVisitReason): Promise<number> {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       const pendingReasons: any[] = existingData ? JSON.parse(existingData) : [];
-      
+
       const localId = Date.now();
       const pendingEntry = {
         ...data,
@@ -325,7 +325,7 @@ class NotVisitReasonsService {
         reason_id: pendingEntry.reason_id,
         created_at: pendingEntry.created_at
       });
-      
+
       return localId;
     } catch (error) {
       console.error('❌ Error storing not visit reason locally:', error);
@@ -337,16 +337,16 @@ class NotVisitReasonsService {
     try {
       const existingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       if (!existingData) return;
-      
+
       const pendingReasons: any[] = JSON.parse(existingData);
       const filteredReasons = pendingReasons.filter(entry => entry.id !== localId);
-      
+
       if (filteredReasons.length > 0) {
         await AsyncStorage.setItem('pending_not_visit_reasons', JSON.stringify(filteredReasons));
       } else {
         await AsyncStorage.removeItem('pending_not_visit_reasons');
       }
-      
+
       console.log(`🗑️ Removed local entry ${localId} from storage`);
     } catch (error) {
       console.error('❌ Error removing from local storage:', error);
@@ -357,7 +357,7 @@ class NotVisitReasonsService {
     try {
       const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       if (!pendingData) return 0;
-      
+
       const pendingReasons = JSON.parse(pendingData);
       return Array.isArray(pendingReasons) ? pendingReasons.length : 0;
     } catch (error) {
@@ -377,7 +377,7 @@ class NotVisitReasonsService {
       if (!pendingData) {
         return { count: 0, failedCount: 0 };
       }
-      
+
       const pendingReasons = JSON.parse(pendingData);
       if (!Array.isArray(pendingReasons) || pendingReasons.length === 0) {
         return { count: 0, failedCount: 0 };
@@ -410,40 +410,40 @@ class NotVisitReasonsService {
     }
   }
 
-  async syncPendingNotVisitReasons(): Promise<{ 
-    syncedCount: number; 
-    failedCount: number; 
-    totalCount: number; 
-    message: string; 
+  async syncPendingNotVisitReasons(): Promise<{
+    syncedCount: number;
+    failedCount: number;
+    totalCount: number;
+    message: string;
   }> {
     console.log('🔄 Starting sync of pending not visit reasons...');
-    
+
     try {
       const isConnected = await this.isOnline();
       if (!isConnected) {
         console.log('📴 No internet connection, skipping sync');
-        return { 
-          syncedCount: 0, 
-          failedCount: 0, 
-          totalCount: 0, 
-          message: 'No internet connection' 
+        return {
+          syncedCount: 0,
+          failedCount: 0,
+          totalCount: 0,
+          message: 'No internet connection'
         };
       }
 
       const pendingData = await AsyncStorage.getItem('pending_not_visit_reasons');
       if (!pendingData) {
         console.log('✅ No pending not visit reasons to sync');
-        return { 
-          syncedCount: 0, 
-          failedCount: 0, 
-          totalCount: 0, 
-          message: 'No pending data' 
+        return {
+          syncedCount: 0,
+          failedCount: 0,
+          totalCount: 0,
+          message: 'No pending data'
         };
       }
 
       const pendingReasons: any[] = JSON.parse(pendingData);
       console.log(`📋 Found ${pendingReasons.length} pending not visit reasons to sync`);
-      
+
       let syncedCount = 0;
       const failedReasons: any[] = [];
       const { serverAddress, session_id } = await this.getSessionInfo();
@@ -455,7 +455,7 @@ class NotVisitReasonsService {
           reason.last_sync_attempt = new Date().toISOString();
           reason.status = 'syncing';
           const { id, created_at, sync_attempts, last_sync_attempt, status, ...reasonData } = reason;
-          
+
           const payload = {
             jsonrpc: '2.0',
             method: 'call',
@@ -490,7 +490,7 @@ class NotVisitReasonsService {
             }
 
             const data = await response.json();
-            
+
             if (data.error) {
               throw new Error(data.error.data?.message || 'Server returned error');
             }
@@ -511,7 +511,7 @@ class NotVisitReasonsService {
           console.error(`❌ Failed to sync reason ${reason.id}:`, error);
           reason.status = 'failed';
           reason.last_error = (error as Error).message;
-          
+
           if (reason.sync_attempts < 5) {
             failedReasons.push(reason);
           } else {
@@ -531,20 +531,20 @@ class NotVisitReasonsService {
       const message = `Synced ${syncedCount}/${pendingReasons.length} not visit reasons`;
       console.log(`✅ Sync completed: ${message}`);
 
-      return { 
-        syncedCount, 
-        failedCount: failedReasons.length, 
-        totalCount: pendingReasons.length, 
-        message 
+      return {
+        syncedCount,
+        failedCount: failedReasons.length,
+        totalCount: pendingReasons.length,
+        message
       };
 
     } catch (error) {
       console.error('❌ Error syncing pending not visit reasons:', error);
-      return { 
-        syncedCount: 0, 
-        failedCount: 0, 
-        totalCount: 0, 
-        message: `Sync error: ${(error as Error).message}` 
+      return {
+        syncedCount: 0,
+        failedCount: 0,
+        totalCount: 0,
+        message: `Sync error: ${(error as Error).message}`
       };
     }
   }
@@ -558,8 +558,18 @@ class NotVisitReasonsService {
       ]);
       this.reasons = [];
       this.lastSync = 0;
+      console.log('✅ Not visit reasons cache cleared');
     } catch (error) {
       console.error('Error clearing cache:', error);
+    }
+  }
+
+  async clearBlockedCustomersForSession(sessionId?: number): Promise<void> {
+    try {
+      console.log('🧹 Clearing session not visit reasons (customer blocking)');
+      await AsyncStorage.removeItem('session_not_visit_reasons');
+    } catch (error) {
+      console.error('❌ Error clearing session not visit reasons:', error);
     }
   }
 }

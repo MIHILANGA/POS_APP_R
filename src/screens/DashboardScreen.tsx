@@ -1499,7 +1499,7 @@ const DashboardScreen = ({ navigation }: any) => {
             </View>
             {lastOrderSync && (
               <Text style={styles.syncText}>
-                Last sync: {formatSriLankanDateTime(lastOrderSync, 'time')}
+                Last sync: {lastOrderSync ? formatSriLankanDateTime(lastOrderSync) : 'Never'}
               </Text>
             )}
           </View>
@@ -1539,44 +1539,46 @@ const DashboardScreen = ({ navigation }: any) => {
           )}
         </ScrollView>
 
-        <Modal
-          visible={showCashModal}
-          transparent={true}
-          animationType="slide"
-          onRequestClose={() => setShowCashModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Opening Control</Text>
-              <Text style={styles.modalLabel}>Opening cash</Text>
-              <TextInput
-                style={styles.modalInput}
-                keyboardType="numeric"
-                value={cashInput}
-                onChangeText={setCashInput}
-                placeholder="0"
-                autoFocus
-              />
-              <Text style={styles.modalLabel}>Opening note</Text>
-              <TextInput
-                style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
-                value={noteInput}
-                onChangeText={setNoteInput}
-                placeholder="Add an opening note..."
-                multiline
-              />
-              <View style={styles.modalButtonRow}>
-                <TouchableOpacity
-                  style={styles.openButton}
-                  onPress={handleCashModalConfirm}
-                  disabled={isNaN(parseFloat(cashInput))}
-                >
-                  <Text style={styles.buttonText}>Open Register</Text>
-                </TouchableOpacity>
+        {showCashModal && (
+          <Modal
+            visible={showCashModal}
+            transparent={true}
+            animationType="slide"
+            onRequestClose={() => setShowCashModal(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <Text style={styles.modalTitle}>Opening Control</Text>
+                <Text style={styles.modalLabel}>Opening cash</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  keyboardType="numeric"
+                  value={cashInput}
+                  onChangeText={setCashInput}
+                  placeholder="0"
+                  autoFocus
+                />
+                <Text style={styles.modalLabel}>Opening note</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 100, textAlignVertical: 'top' }]}
+                  value={noteInput}
+                  onChangeText={setNoteInput}
+                  placeholder="Add an opening note..."
+                  multiline
+                />
+                <View style={styles.modalButtonRow}>
+                  <TouchableOpacity
+                    style={styles.openButton}
+                    onPress={handleCashModalConfirm}
+                    disabled={isNaN(parseFloat(cashInput))}
+                  >
+                    <Text style={styles.buttonText}>Open Register</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        </Modal>
+          </Modal>
+        )}
         {currentItems.length > 0 && savedSession.sessionId && (
           <TouchableOpacity
             style={styles.continueButton}

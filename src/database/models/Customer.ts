@@ -4,7 +4,7 @@ import { field } from '@nozbe/watermelondb/decorators';
 export default class Customer extends Model {
     static table = 'customers';
 
-    @field('odoo_id') odoo_id? : number;
+    @field('odoo_id') odoo_id?: number;
     @field('name') name?: string;
     @field('street') street?: string;
     @field('street2') street2?: string;
@@ -17,8 +17,8 @@ export default class Customer extends Model {
     @field('unpaid_invoices_count') unpaid_invoices_count?: number;
     @field('route_id') route_id?: number;
     @field('is_company') is_company?: boolean;
-    @field('discount_limit') discount_limit? : number;
-    @field('discount_precentage') discount_precentage? : number;
+    @field('discount_limit') discount_limit?: number;
+    @field('discount_precentage') discount_precentage?: number;
     @field('property_product_pricelist') propertyProductPricelist?: number;
     @field('pricelist_name') pricelistName?: string;
     @field('customer_code') customer_code?: string;
@@ -29,4 +29,5 @@ export default class Customer extends Model {
     @field('google_location') google_location?: string;
     @field('shop_front_photo') shop_front_photo?: string;
     @field('shop_front_photo_filename') shop_front_photo_filename?: string;
+    @field('category_id') category_id?: string;
 }

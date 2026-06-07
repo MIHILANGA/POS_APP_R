@@ -14,6 +14,7 @@ export interface LocationResult {
   error?: string;
   googleMapsUrl?: string;
   warning?: string;
+  errorCode?: number;
 }
 
 type CaptureMode = 'registration' | 'validation';
@@ -25,11 +26,11 @@ class UniversalLocationService {
   private isGettingLocation = false;
   private activeWatchIds: number[] = [];
   private captureSessionId = 0;
-  private readonly targetAccuracyMeters = 15;
-  private readonly acceptableAccuracyMeters = 50;
-  private readonly maximumInitialCoarseAccuracy = 25; // 🎯 Added for forced high-accuracy satellite warmup
-  private readonly registrationWaitMs = 90000;
-  private readonly validationWaitMs = 25000;
+  private readonly targetAccuracyMeters = 25;
+  private readonly acceptableAccuracyMeters = 60;
+  private readonly maximumInitialCoarseAccuracy = 40; // 🎯 Allow slightly coarser initial picks to speed up
+  private readonly registrationWaitMs = 20000; // Max 20s
+  private readonly validationWaitMs = 12000; // Max 12s
   private activeCapture: Promise<LocationResult> | null = null;
   private readonly gpsWarmupMs = 4000;
 
@@ -157,7 +158,7 @@ class UniversalLocationService {
     this.activeWatchIds = [];
   }
 
-  private getFixTimestampMs(position: { timestamp?: number; coords?: { timestamp?: number } }): number | null {
+  private getFixTimestampMs(position: any): number | null {
     const raw = position.timestamp ?? position.coords?.timestamp;
     if (raw == null) {
       return null;
@@ -171,7 +172,7 @@ class UniversalLocationService {
 
   /** True only if the fix is recent and was produced after this capture started. */
   private isFreshFix(
-    position: { timestamp?: number; coords?: { timestamp?: number } },
+    position: any,
     captureStartedAt: number,
   ): boolean {
     const fixTime = this.getFixTimestampMs(position);
@@ -179,7 +180,7 @@ class UniversalLocationService {
       return true;
     }
     const ageMs = Date.now() - fixTime;
-    
+
     // Support clock drift/skew up to 30 seconds:
     const producedThisSession = fixTime >= captureStartedAt - 30000;
     return Math.abs(ageMs) <= 30000 && producedThisSession;
@@ -219,35 +220,22 @@ class UniversalLocationService {
           return { success: false, error: 'Location capture was cancelled' };
         }
 
-        console.log('📡 Stage 1: Attempting high-accuracy Fused Location Provider...');
+        console.log('📡 Stage 1: Attempting fast Fused Location Provider lock...');
         let highAccuracyResult = await this.tryGetLocationWithConfig(
           {
             ...this.freshLocationOptionsBase,
             forceLocationManager: false,
-            timeout: 10000, // 10s quick lock attempt
+            timeout: 3000, // 3s quick lock attempt
           },
           true,
           captureStartedAt,
         );
 
-        if (!highAccuracyResult.success && (highAccuracyResult as any).errorCode !== 1) {
-          console.warn('⚠️ Fused Location Provider failed or timed out. Falling back to native GPS Location Manager...');
-          highAccuracyResult = await this.tryGetLocationWithConfig(
-            {
-              ...this.freshLocationOptionsBase,
-              forceLocationManager: true,
-              timeout: 15000,
-            },
-            true,
-            captureStartedAt,
-          );
-        }
-
         if (highAccuracyResult.success) {
           return highAccuracyResult;
         }
 
-        console.log('📍 No fresh high-accuracy fix yet, waiting for new GPS updates...');
+        console.log('📍 No immediate fresh fix, switching directly to dual-channel high-speed GPS tracking...');
         return await this.tryWatchPosition(maxWaitMs, captureStartedAt, sessionId, onProgress);
       } catch (error) {
         console.error('📍 Location service error:', error);
@@ -298,7 +286,7 @@ class UniversalLocationService {
 
       watchIdFused = Geolocation.watchPosition(
         onWarmupPosition,
-        () => {},
+        () => { },
         {
           ...this.freshLocationOptionsBase,
           forceLocationManager: false,
@@ -310,7 +298,7 @@ class UniversalLocationService {
 
       watchIdManager = Geolocation.watchPosition(
         onWarmupPosition,
-        () => {},
+        () => { },
         {
           ...this.freshLocationOptionsBase,
           forceLocationManager: true,
@@ -418,7 +406,7 @@ class UniversalLocationService {
         }
         resolved = true;
         clearTimeout(timeout);
-        
+
         if (watchIdFused !== null) {
           Geolocation.clearWatch(watchIdFused);
           this.activeWatchIds = this.activeWatchIds.filter(id => id !== watchIdFused);

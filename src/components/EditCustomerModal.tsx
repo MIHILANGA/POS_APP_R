@@ -266,6 +266,7 @@ const EditCustomerModal = ({ visible, onClose, onCustomerUpdated, customer }: Ed
       { value: city.trim(), name: 'City' },
       { value: phone.trim(), name: 'Phone Number' },
       { value: googleLocation.trim(), name: 'Location (GPS)' },
+      { value: shopPhoto, name: 'Shop Front Photo' },
     ];
 
     const missingFields = requiredFields.filter(field => !field.value).map(field => field.name);

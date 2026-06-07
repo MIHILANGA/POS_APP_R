@@ -30,6 +30,8 @@ export interface Customer {
   allowed_assortment_name?: string;
   property_product_pricelist?: number;
   pricelist_name?: string;
+  category_id?: any;
+  write_date?: string;
   customer_code?: string;
   address_code?: string;
   street_custom?: string;
@@ -56,6 +58,7 @@ interface PendingCustomer extends Omit<Customer, 'id'> {
   status: 'pending' | 'syncing' | 'error' | 'synced';
   error?: string;
   createdAt: string;
+  synced_at?: string;
   odooId?: number;
 }
 
@@ -333,6 +336,18 @@ class CustomerService {
     let hydratedCustomerData: Omit<Customer, 'id'> = customerData;
 
     try {
+      // Automatically assign "Customers" tag
+      try {
+        const tagId = await this.getCustomersTagId();
+        if (tagId) {
+          console.log(`🏷️ CustomerService - Automatically assigning tag ID ${tagId} to new customer`);
+          // Odoo M2M format: [[6, 0, [ids]]]
+          hydratedCustomerData.category_id = [[6, 0, [tagId]]];
+        }
+      } catch (tagError) {
+        console.warn('⚠️ CustomerService - Failed to assign default tag:', tagError);
+      }
+
       hydratedCustomerData = await this.hydrateCustomerPhotoData(customerData as Record<string, any>) as Omit<Customer, 'id'>;
 
       const validation = validateOdooCompatibility(hydratedCustomerData);
@@ -634,10 +649,10 @@ class CustomerService {
                 console.warn('⚠️ CustomerService - Could not persist recovered customer:', saveError);
               }
 
-              if (pendingCustomerDraft?.tempId) {
+              if (pendingCustomerDraft && pendingCustomerDraft.tempId) {
                 const pendingCustomers = await this.getPendingCustomers();
                 const idx = pendingCustomers.findIndex(
-                  c => c.client_id === pendingCustomerDraft.client_id || c.tempId === pendingCustomerDraft.tempId,
+                  c => c.client_id === pendingCustomerDraft!.client_id || c.tempId === pendingCustomerDraft!.tempId,
                 );
                 if (idx >= 0) {
                   pendingCustomers[idx] = {
@@ -1426,6 +1441,177 @@ class CustomerService {
     } catch (error) {
       console.error('❌ Error syncing customer outstanding balances:', error);
       throw error;
+    }
+  }
+
+  async getCustomersTagId(): Promise<number | null> {
+    try {
+      const cachedId = await AsyncStorage.getItem('customers_tag_id');
+      if (cachedId) return parseInt(cachedId, 10);
+
+      const isConnected = (await NetInfo.fetch()).isConnected;
+      if (!isConnected) return null;
+
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner.category',
+          method: 'search_read',
+          args: [[['name', '=', 'Customers']]],
+          kwargs: {
+            fields: ['id'],
+            limit: 1,
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner.category/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+      if (data.result && data.result[0]) {
+        const id = data.result[0].id;
+        await AsyncStorage.setItem('customers_tag_id', id.toString());
+        console.log(`✅ CustomerService - Found and cached Customers tag ID: ${id}`);
+        return id;
+      }
+
+      // Try singular if plural fails
+      payload.params.args = [[['name', '=', 'Customer']]];
+      const response2 = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner.category/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data2 = await response2.json();
+      if (data2.result && data2.result[0]) {
+        const id = data2.result[0].id;
+        await AsyncStorage.setItem('customers_tag_id', id.toString());
+        console.log(`✅ CustomerService - Found and cached Customer tag ID: ${id}`);
+        return id;
+      }
+
+    } catch (error) {
+      console.warn('⚠️ CustomerService - Failed to fetch Customers tag ID:', error);
+    }
+    return null;
+  }
+
+  async syncTags(): Promise<void> {
+    try {
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'res.partner.category',
+          method: 'search_read',
+          args: [[]],
+          kwargs: {
+            fields: ['id', 'name'],
+          },
+        },
+        id: new Date().getTime(),
+      };
+
+      const response = await fetch(`${serverAddress}/web/dataset/call_kw/res.partner.category/search_read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      if (data.error) {
+        console.error('❌ Odoo Error syncing tags:', data.error);
+        return;
+      }
+
+      if (data.result) {
+        await AsyncStorage.setItem('customer_tags', JSON.stringify(data.result));
+        console.log(`✅ CustomerService - Synced ${data.result.length} tags from Odoo`);
+      } else {
+        console.warn('⚠️ CustomerService - No result field in Odoo tag sync response:', data);
+      }
+    } catch (error) {
+      console.error('❌ CustomerService - Error syncing tags:', error);
+    }
+  }
+
+  async getTagMap(): Promise<{ [id: number]: string }> {
+    try {
+      const tagsJson = await AsyncStorage.getItem('customer_tags');
+      if (!tagsJson) return {};
+      const tags = JSON.parse(tagsJson);
+      const map: { [id: number]: string } = {};
+      tags.forEach((t: any) => {
+        map[t.id] = t.name;
+      });
+      return map;
+    } catch (error) {
+      console.error('❌ CustomerService - Error getting tag map:', error);
+      return {};
+    }
+  }
+
+  /**
+   * Robustly checks if a customer has the "Hotels" tag.
+   * Handles both immediate Odoo payloads (arrays) and local DB storage (JSON strings).
+   */
+  async isHotel(customer: any): Promise<boolean> {
+    try {
+      if (!customer || !customer.category_id) return false;
+
+      let tags: any[] = [];
+      if (typeof customer.category_id === 'string') {
+        try {
+          tags = JSON.parse(customer.category_id);
+        } catch (e) {
+          console.warn('⚠️ CustomerService - Failed to parse category_id string:', customer.category_id);
+          return false;
+        }
+      } else if (Array.isArray(customer.category_id)) {
+        tags = customer.category_id;
+      }
+
+      if (!Array.isArray(tags)) return false;
+
+      // 1. Check if name is already present in the tag object (Odoo sometimes returns [[id, name], ...])
+      const hasHotelName = tags.some(tag => {
+        const tagName = Array.isArray(tag) ? tag[1] : (typeof tag === 'object' ? tag.name : null);
+        return tagName?.toLowerCase().includes('hotel');
+      });
+      if (hasHotelName) return true;
+
+      // 2. Fallback to tagMap lookup
+      const tagMap = await this.getTagMap();
+      return tags.some(tag => {
+        const tagId = Array.isArray(tag) ? tag[0] : (typeof tag === 'object' ? tag.id : tag);
+        const nameFromMap = tagMap[tagId];
+        return nameFromMap?.toLowerCase().includes('hotel');
+      });
+
+    } catch (error) {
+      console.error('❌ CustomerService - Error checking isHotel:', error);
+      return false;
     }
   }
 }

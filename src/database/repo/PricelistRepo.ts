@@ -1,7 +1,7 @@
 import database from '../index';
 import Pricelist from '../models/Pricelist';
 import PricelistItem from '../models/PricelistItem';
-import {Q} from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 
 export const getAllPricelists = async (): Promise<Pricelist[]> => {
   const pricelistsCollection =
@@ -54,9 +54,22 @@ export const getAllPricelistItems = async (): Promise<PricelistItem[]> => {
 
 export const getPricelistItemsForProduct = async (
   productId: number,
+  productTmplId?: number,
 ): Promise<PricelistItem[]> => {
   const pricelistItemsCollection =
     database.collections.get<PricelistItem>('pricelist_items');
+
+  if (productTmplId) {
+    return await pricelistItemsCollection
+      .query(
+        Q.or(
+          Q.where('product_id', productId),
+          Q.where('product_tmpl_id', productTmplId)
+        )
+      )
+      .fetch();
+  }
+
   return await pricelistItemsCollection
     .query(Q.where('product_id', productId))
     .fetch();
@@ -110,12 +123,12 @@ export const replaceAllPricelistItems = async (
 
     const productsCollection = database.collections.get('products');
     const allProducts = await productsCollection.query().fetch();
-    
+
     const templateToProductMap = new Map();
     for (const product of allProducts) {
       const productData = product as any;
       let productTemplateId = null;
-      
+
       try {
         if (productData.product_tmpl_id) {
           const parsed = JSON.parse(productData.product_tmpl_id);
@@ -124,7 +137,7 @@ export const replaceAllPricelistItems = async (
       } catch (parseError) {
         productTemplateId = productData.product_tmpl_id;
       }
-      
+
       if (productTemplateId) {
         templateToProductMap.set(productTemplateId, productData.odoo_id);
       }
@@ -137,40 +150,41 @@ export const replaceAllPricelistItems = async (
 
     const BATCH_SIZE = 50;
     const batches = [];
-    
+
     for (let i = 0; i < uniqueItems.length; i += BATCH_SIZE) {
       batches.push(uniqueItems.slice(i, i + BATCH_SIZE));
     }
 
     console.log(`📦 Processing ${uniqueItems.length} items in ${batches.length} batches`);
     const resolvedItems: any[] = [];
-    
+
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       const batch = batches[batchIndex];
       const batchResolved = batch.map(itemData => {
-        let resolvedProductId = null;
+        const odooId = itemData.odoo_id || itemData.id;
+        const pricelistId = Array.isArray(itemData.pricelist_id)
+          ? itemData.pricelist_id[0]
+          : itemData.pricelist_id;
 
+        let resolvedProductId = null;
         if (itemData.product_id) {
           resolvedProductId = Array.isArray(itemData.product_id)
             ? itemData.product_id[0]
             : itemData.product_id;
-        } else if (itemData.product_tmpl_id) {
-          const templateId = Array.isArray(itemData.product_tmpl_id)
+        }
+
+        let resolvedTmplId = null;
+        if (itemData.product_tmpl_id) {
+          resolvedTmplId = Array.isArray(itemData.product_tmpl_id)
             ? itemData.product_tmpl_id[0]
             : itemData.product_tmpl_id;
-
-          resolvedProductId = templateToProductMap.get(templateId) || null;
         }
 
         return {
-          odooId: itemData.odoo_id || itemData.id,
-          pricelistId: Array.isArray(itemData.pricelist_id) 
-            ? itemData.pricelist_id[0] 
-            : itemData.pricelist_id,
+          odooId,
+          pricelistId,
           displayAppliedOn: itemData.display_applied_on || '',
-          productTmplId: Array.isArray(itemData.product_tmpl_id)
-            ? itemData.product_tmpl_id[0]
-            : itemData.product_tmpl_id,
+          productTmplId: resolvedTmplId,
           productId: resolvedProductId,
           minQuantity: itemData.min_quantity || 1,
           computePrice: itemData.compute_price || 'fixed',
@@ -182,10 +196,6 @@ export const replaceAllPricelistItems = async (
       if (batchIndex % 10 === 0 || batchIndex === batches.length - 1) {
         console.log(`📈 Processed batch ${batchIndex + 1}/${batches.length}`);
       }
-
-      if (batch.length >= 25 && batchIndex < batches.length - 1) {
-        await new Promise(resolve => setTimeout(resolve, 10));
-      }
     }
 
     await database.write(async () => {
@@ -194,10 +204,10 @@ export const replaceAllPricelistItems = async (
 
       const existingItems = await pricelistItemsCollection.query().fetch();
       console.log('🗑️ Clearing existing items:', existingItems.length);
-      
+
       const deleteOperations = existingItems.map(item => item.prepareMarkAsDeleted());
 
-      const createOperations = resolvedItems.map(itemData => 
+      const createOperations = resolvedItems.map(itemData =>
         pricelistItemsCollection.prepareCreate((item: any) => {
           item.odooId = itemData.odooId;
           item.pricelistId = itemData.pricelistId;
@@ -212,11 +222,11 @@ export const replaceAllPricelistItems = async (
 
       const ALL_OPERATIONS = [...deleteOperations, ...createOperations];
       const BATCH_EXECUTION_SIZE = 100;
-      
+
       for (let i = 0; i < ALL_OPERATIONS.length; i += BATCH_EXECUTION_SIZE) {
         const chunk = ALL_OPERATIONS.slice(i, i + BATCH_EXECUTION_SIZE);
         await database.batch(chunk);
-        
+
         if (ALL_OPERATIONS.length > 500 && i + BATCH_EXECUTION_SIZE < ALL_OPERATIONS.length) {
           await new Promise(resolve => setTimeout(resolve, 5));
         }

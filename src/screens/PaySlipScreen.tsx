@@ -25,6 +25,7 @@ import RNPrint from 'react-native-print';
 import { CompanyService } from '../services/CompanyService';
 import DirectPaymentService from '../services/DirectPaymentService';
 import bluetoothPrinterService, { BluetoothPrinter, PrinterStatus } from '../services/BluetoothPrinterService';
+import CustomerService from '../services/CustomerService';
 
 type Props = StackScreenProps<RootStackParamList, 'PaySlip'>;
 
@@ -44,6 +45,7 @@ interface PaySlipData {
         amount_total: number;
         invoice_amount_residual: number;
     }>;
+    customerOutstanding?: number;
 }
 
 const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
@@ -92,7 +94,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             }
 
             // Fetch POS order details if they exist
-            let paidOrders: Array<{id: number; pos_reference: string; amount_total: number; invoice_amount_residual: number}> = [];
+            let paidOrders: Array<{ id: number; pos_reference: string; amount_total: number; invoice_amount_residual: number }> = [];
             if (payment.posDueOrderIds) {
                 try {
                     const orderIds = JSON.parse(payment.posDueOrderIds) as number[];
@@ -107,6 +109,17 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
             }
 
+            let customerOutstanding = 0;
+            try {
+                const { customers } = await CustomerService.loadLocalData();
+                const customer = customers.find((c: any) => c.id === payment.customerId);
+                if (customer) {
+                    customerOutstanding = customer.total_due || 0;
+                }
+            } catch (err) {
+                console.error("error loading customer for outstanding: ", err);
+            }
+
             setPaymentData({
                 paymentId: payment.id,
                 reference: payment.reference,
@@ -118,6 +131,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 paymentDate: payment.paymentDate,
                 memo: payment.description || '',
                 paidOrders,
+                customerOutstanding,
             });
         } catch (error) {
             console.error('Error loading payment data:', error);
@@ -136,12 +150,12 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         };
         loadData();
     }, [loadPaymentData]);
-    
+
     const loadPrinterStatus = async () => {
         try {
             const status = await bluetoothPrinterService.getPrinterStatus();
             setPrinterStatus(status);
-            
+
             if (!status.isConnected) {
                 await bluetoothPrinterService.autoConnect();
                 const newStatus = await bluetoothPrinterService.getPrinterStatus();
@@ -151,7 +165,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             console.error('❌ Error loading printer status:', error);
         }
     };
-    
+
     const handleScanPrinters = async () => {
         setScanningPrinters(true);
         try {
@@ -167,7 +181,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             setScanningPrinters(false);
         }
     };
-    
+
     const handleConnectPrinter = async (printer: BluetoothPrinter) => {
         setConnectingPrinter(true);
         try {
@@ -184,7 +198,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             setConnectingPrinter(false);
         }
     };
-    
+
     const handleDisconnectPrinter = async () => {
         try {
             await bluetoothPrinterService.disconnectPrinter();
@@ -195,7 +209,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             console.error('❌ Error disconnecting printer:', error);
         }
     };
-    
+
     const handleTestPrint = async () => {
         try {
             await bluetoothPrinterService.testPrint();
@@ -337,9 +351,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
           <div class="receipt">
             ${companyData?.logo ? `<img src="data:image/png;base64,${companyData.logo}" class="company-logo" alt="Company Logo" />` : ''}
             <div class="company-name">${companyData?.name || 'Your Company Name'}</div>
-            ${companyData?.address && companyData.address.length > 0 
-              ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="company-address">${line.trim()}</div>`).join('')
-              : '<div class="company-address">Your Company Address</div>'}
+            ${companyData?.address && companyData.address.length > 0
+                ? companyData.address.filter(line => line && line.trim()).map(line => `<div class="company-address">${line.trim()}</div>`).join('')
+                : '<div class="company-address">Your Company Address</div>'}
             ${companyData?.phone ? `<div class="company-details">Tel: ${companyData.phone}</div>` : '<div class="company-details">Tel: 071 107 3600</div>'}
             ${companyData?.email ? `<div class="company-details">${companyData.email}</div>` : '<div class="company-details">info@company.com</div>'}
             
@@ -384,20 +398,20 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
               <div class="divider"></div>
               <div class="amount-label">Paid Orders (${paymentData.paidOrders.length})</div>
               ${paymentData.paidOrders.map(order => {
-                const isPartial = order.invoice_amount_residual > 0;
-                return `
+                    const isPartial = order.invoice_amount_residual > 0;
+                    return `
                 <div class="info-row" style="margin-top: 8px; padding: 6px; background: #f9f9f9; border-radius: 4px;">
                   <span class="info-label" style="display: flex; flex-direction: column;">
                     <span style="font-weight: bold;">${order.pos_reference}</span>
-                    ${isPartial 
-                      ? `<span style="color: #ff9800; font-size: 11px; margin-top: 2px;">Partial - Balance: ${companyData?.currencySymbol || 'LKR'} ${order.invoice_amount_residual.toFixed(2)}</span>`
-                      : `<span style="color: #4F9D69; font-size: 11px; margin-top: 2px;">Fully Paid</span>`
-                    }
+                    ${isPartial
+                            ? `<span style="color: #ff9800; font-size: 11px; margin-top: 2px;">Partial - Balance: ${companyData?.currencySymbol || 'LKR'} ${order.invoice_amount_residual.toFixed(2)}</span>`
+                            : `<span style="color: #4F9D69; font-size: 11px; margin-top: 2px;">Fully Paid</span>`
+                        }
                   </span>
                   <span class="info-value">${companyData?.currencySymbol || 'LKR'} ${order.amount_total.toFixed(2)}</span>
                 </div>
               `;
-              }).join('')}
+                }).join('')}
             ` : ''}
             
             <div class="divider"></div>
@@ -459,7 +473,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 return;
             }
             console.log('🖨️ Printing pay slip to Bluetooth printer...');
-            
+
             // Build items array - if orders exist, show them, otherwise show summary
             const items = [];
             if (paymentData.paidOrders && paymentData.paidOrders.length > 0) {
@@ -489,7 +503,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                     lot_name: paymentData.journalName || undefined,
                 });
             }
-            
+
             const receiptData = {
                 companyName: companyData?.name || 'Company Name',
                 companyAddress: companyData?.address?.join(', '),
@@ -501,6 +515,8 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 cashierName: paymentData.userName,
                 cashierPhone: undefined,
                 customerName: paymentData.customerName,
+                customerBalance: paymentData.customerOutstanding !== undefined ? paymentData.customerOutstanding : undefined,
+                invoiceOutstanding: (paymentData.paidOrders && paymentData.paidOrders.length > 0) ? paymentData.paidOrders.reduce((sum, order) => sum + order.invoice_amount_residual, 0) : undefined,
                 items,
                 subtotal: paymentData.amount,
                 total: paymentData.amount,
@@ -512,7 +528,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             };
 
             const success = await bluetoothPrinterService.printReceipt(receiptData);
-            
+
             if (success) {
                 Alert.alert('Print Successful', 'Pay slip printed successfully');
             }
@@ -544,9 +560,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     if (loading) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar 
-                    barStyle="light-content" 
-                    backgroundColor="#875A7B" 
+                <StatusBar
+                    barStyle="light-content"
+                    backgroundColor="#875A7B"
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
@@ -560,9 +576,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!paymentData) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar 
-                    barStyle="light-content" 
-                    backgroundColor="#875A7B" 
+                <StatusBar
+                    barStyle="light-content"
+                    backgroundColor="#875A7B"
                     translucent={false}
                 />
                 <View style={styles.errorContainer}>
@@ -577,9 +593,9 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar 
-                barStyle="light-content" 
-                backgroundColor="#875A7B" 
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor="#875A7B"
                 translucent={false}
             />
             <View style={[styles.header, {
@@ -590,8 +606,8 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Pay Slip</Text>
                 <View style={styles.headerRightButtons}>
-                    <TouchableOpacity 
-                        style={[styles.headerButton, styles.printerButton]} 
+                    <TouchableOpacity
+                        style={[styles.headerButton, styles.printerButton]}
                         onPress={() => setShowPrinterModal(true)}
                     >
                         <PrintIcon width={24} height={24} color="#fff" />
@@ -605,7 +621,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                 </View>
             </View>
 
-            <ScrollView 
+            <ScrollView
                 style={styles.scrollView}
                 contentContainerStyle={{
                     paddingBottom: Math.max(insets.bottom, 20),
@@ -694,7 +710,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                                     const isPartial = order.invoice_amount_residual > 0;
                                     return (
                                         <View key={index} style={styles.orderItem}>
-                                            <View style={{flex: 1}}>
+                                            <View style={{ flex: 1 }}>
                                                 <Text style={styles.orderItemLabel}>{order.pos_reference}</Text>
                                                 {isPartial && (
                                                     <Text style={styles.partialLabel}>
@@ -747,7 +763,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                         {printing ? 'Printing...' : 'Print (HTML)'}
                     </Text>
                 </TouchableOpacity>
-                
+
                 <TouchableOpacity
                     style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
                     onPress={handleBluetoothPrint}
@@ -763,7 +779,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                     </Text>
                 </TouchableOpacity>
             </View>
-            
+
             {showPrinterModal && (
                 <View style={styles.printerModalOverlay}>
                     <View style={styles.printerModal}>
@@ -773,7 +789,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                                 <Text style={styles.closeModalButton}>×</Text>
                             </TouchableOpacity>
                         </View>
-                        
+
                         <View style={styles.printerStatusSection}>
                             <Text style={styles.sectionTitle}>Printer Status</Text>
                             {printerStatus.isConnected ? (
@@ -797,8 +813,8 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                         <View style={styles.availablePrintersSection}>
                             <View style={styles.sectionHeader}>
                                 <Text style={styles.sectionTitle}>Available Printers</Text>
-                                <TouchableOpacity 
-                                    style={styles.scanButton} 
+                                <TouchableOpacity
+                                    style={styles.scanButton}
                                     onPress={handleScanPrinters}
                                     disabled={scanningPrinters}
                                 >
@@ -830,7 +846,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
                                 )}
                             </ScrollView>
                         </View>
-                        
+
                         <View style={styles.instructionsSection}>
                             <Text style={styles.instructionsTitle}>Instructions:</Text>
                             <Text style={styles.instructionsText}>

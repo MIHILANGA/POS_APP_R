@@ -79,8 +79,8 @@ const LotNumberModal: React.FC<LotNumberModalProps> = ({
               <TextInput
                 style={styles.input}
                 value={quantity}
-                onChangeText={setQuantity}
-                keyboardType="numeric"
+                onChangeText={(text) => setQuantity(text.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
                 placeholder="Enter quantity"
                 autoFocus={true}
               />

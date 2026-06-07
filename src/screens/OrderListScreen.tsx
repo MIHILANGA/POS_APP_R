@@ -12,6 +12,8 @@ import {
     Alert,
     StatusBar,
     Platform,
+    Modal,
+    ScrollView,
 } from 'react-native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +31,8 @@ import {
     RefreshIcon,
     UserIcon,
     SyncIcon,
+    CalendarIcon,
+    CloseIcon,
 } from '../components/common/SvgIcons';
 
 type Props = StackScreenProps<RootStackParamList, 'OrderList'>;
@@ -86,8 +90,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
     const [syncingOrderIds, setSyncingOrderIds] = useState<Set<string>>(new Set());
+    const [showSummaryModal, setShowSummaryModal] = useState(false);
     const debouncedSearchQuery = useDebounce(searchQuery, 300);
-    
+
     const handleFilterTypeChange = useCallback((type: 'all' | 'today' | 'week' | 'month') => {
         setFilterType(type);
     }, []);
@@ -122,7 +127,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             console.log('📋 Loading unsynced orders from local database...');
             const { Q } = await import('@nozbe/watermelondb');
             const unsyncedOrders: POSOrder[] = await database.read(async () => {
-                const unsyncedOrdersQuery = configId 
+                const unsyncedOrdersQuery = configId
                     ? await database.collections.get<Order>('orders')
                         .query(
                             Q.where('config_id', configId),
@@ -141,50 +146,50 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         const parsedId = parseInt(order.id, 10);
                         orderId = isNaN(parsedId) ? 0 : parsedId;
                     }
-                    
+
                     return {
-                    id: orderId,
-                    name: order.posReference,
-                    pos_reference: order.posReference,
-                    app_order_id: order.appOrderId,
-                    partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
-                    session_id: [order.sessionId, `Session ${order.sessionId}`],
-                    config_id: [order.configId, `Config ${order.configId}`],
-                    user_id: [order.userId, order.cashierName],
-                    create_uid: [order.userId, order.cashierName],
-                    amount_total: order.amountTotal,
-                    amount_tax: order.amountTax || 0,
-                    amount_paid: order.amountPaid || 0,
-                    amount_return: order.amountReturn || 0,
-                    state: order.isSynced ? 'paid' : 'draft',
-                    date_order: order.dateOrder.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ''),
-                    sequence_number: order.sequenceNumber,
-                    note: order.note,
-                    lines: [],
-                    statement_ids: [],
-                    _isUnsynced: true,
-                    _needsSync: order.needsSync,
-                    _watermelonId: order.id,
-                    _localOdooId: order.odooId || 0,
-                    _canSync: order.needsSync && (!order.odooId || order.odooId === 0),
-                } as POSOrder & {
-                    _isUnsynced?: boolean;
-                    _needsSync?: boolean;
-                    _watermelonId?: string;
-                    _localOdooId?: number;
-                    _canSync?: boolean;
-                };
+                        id: orderId,
+                        name: order.posReference,
+                        pos_reference: order.posReference,
+                        app_order_id: order.appOrderId,
+                        partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
+                        session_id: [order.sessionId, `Session ${order.sessionId}`],
+                        config_id: [order.configId, `Config ${order.configId}`],
+                        user_id: [order.userId, order.cashierName],
+                        create_uid: [order.userId, order.cashierName],
+                        amount_total: order.amountTotal,
+                        amount_tax: order.amountTax || 0,
+                        amount_paid: order.amountPaid || 0,
+                        amount_return: order.amountReturn || 0,
+                        state: order.isSynced ? 'paid' : 'draft',
+                        date_order: order.dateOrder.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ''),
+                        sequence_number: order.sequenceNumber,
+                        note: order.note,
+                        lines: [],
+                        statement_ids: [],
+                        _isUnsynced: true,
+                        _needsSync: order.needsSync,
+                        _watermelonId: order.id,
+                        _localOdooId: order.odooId || 0,
+                        _canSync: order.needsSync && (!order.odooId || order.odooId === 0),
+                    } as POSOrder & {
+                        _isUnsynced?: boolean;
+                        _needsSync?: boolean;
+                        _watermelonId?: string;
+                        _localOdooId?: number;
+                        _canSync?: boolean;
+                    };
                 });
             });
 
             console.log(`✅ Loaded ${unsyncedOrders.length} unsynced orders from local database`);
             const allOrders = [...syncedOrders];
             unsyncedOrders.forEach(unsyncedOrder => {
-                const existsInSynced = syncedOrders.some(syncedOrder => 
+                const existsInSynced = syncedOrders.some(syncedOrder =>
                     syncedOrder.pos_reference === unsyncedOrder.pos_reference ||
                     (unsyncedOrder.id && syncedOrder.id === unsyncedOrder.id)
                 );
-                
+
                 if (!existsInSynced) {
                     allOrders.push(unsyncedOrder);
                 }
@@ -215,6 +220,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     }, [loadOrders]);
 
     const onRefresh = async () => {
+        console.log('🔄 Triggering explicit refresh to fetch unfiltered orders...');
         setRefreshing(true);
         try {
             await OrderService.getInstance().syncWithServer();
@@ -233,7 +239,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         const nowUtcMs = now.getTime();
         const nowSlMs = nowUtcMs + SL_OFFSET;
         const nowSl = new Date(nowSlMs);
-        
+
         const todayStartSl = new Date(Date.UTC(
             nowSl.getUTCFullYear(),
             nowSl.getUTCMonth(),
@@ -299,19 +305,19 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     else if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
                         dateStr = dateStr + 'Z';
                     }
-                    
+
                     const orderDate = new Date(dateStr);
                     const orderDateMs = orderDate.getTime();
-                    
+
                     if (isNaN(orderDateMs)) {
                         console.warn(`Invalid date for order ${order.pos_reference}: ${order.date_order}`);
                         return true;
                     }
-                    
+
                     switch (filterType) {
                         case 'today':
-                            return orderDateMs >= dateBoundaries.todayStart.getTime() && 
-                                   orderDateMs <= dateBoundaries.todayEnd.getTime();
+                            return orderDateMs >= dateBoundaries.todayStart.getTime() &&
+                                orderDateMs <= dateBoundaries.todayEnd.getTime();
                         case 'week':
                             return orderDateMs >= dateBoundaries.weekStart.getTime();
                         case 'month':
@@ -338,6 +344,44 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         return filteredOrders.reduce((sum, order) => sum + order.amount_total, 0);
     }, [filteredOrders]);
 
+    const monthWiseSummary = useMemo(() => {
+        const summary: Record<string, { count: number, total: number, dateValue: number }> = {};
+        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+        orders.forEach(order => {
+            try {
+                let dateStr = order.date_order;
+                if (dateStr.includes(' ') && !dateStr.includes('T')) {
+                    dateStr = dateStr.replace(' ', 'T') + 'Z';
+                } else if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
+                    dateStr = dateStr + 'Z';
+                }
+                const orderDate = new Date(dateStr);
+                if (isNaN(orderDate.getTime())) return;
+
+                const monthYear = `${months[orderDate.getMonth()]} ${orderDate.getFullYear()}`;
+
+                if (!summary[monthYear]) {
+                    summary[monthYear] = { count: 0, total: 0, dateValue: orderDate.getFullYear() * 100 + orderDate.getMonth() };
+                }
+                summary[monthYear].count += 1;
+                summary[monthYear].total += order.amount_total;
+            } catch (error) {
+                // Ignore parsing errors
+            }
+        });
+
+        // Sort by date descending (newest month first)
+        return Object.entries(summary)
+            .map(([monthYear, data]) => ({
+                monthYear,
+                count: data.count,
+                total: data.total,
+                dateValue: data.dateValue
+            }))
+            .sort((a, b) => b.dateValue - a.dateValue);
+    }, [orders]);
+
     const handleOrderPress = useCallback((order: POSOrder) => {
         navigation.navigate('ReprintReceipt', {
             order,
@@ -346,7 +390,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
     const handleSyncOrder = useCallback(async (order: POSOrder) => {
         const orderKey = order.pos_reference || order.id?.toString() || 'unknown';
-        
+
         if (syncingOrderIds.has(orderKey)) {
             return;
         }
@@ -354,7 +398,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             const { NetworkService } = require('../services/NetworkService');
             const networkService = NetworkService.getInstance();
             await networkService.ensureInitialized();
-            
+
             if (networkService.getManualOfflineMode()) {
                 Alert.alert(
                     'Offline Mode Active',
@@ -369,7 +413,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
         try {
             setSyncingOrderIds(prev => new Set(prev).add(orderKey));
-            
+
             console.log(`🔄 Starting sync for order: ${order.pos_reference}`);
             const orderIdToSync = (order as any)._watermelonId || order.id?.toString();
             if (!orderIdToSync || orderIdToSync === 'NaN' || orderIdToSync === '0') {
@@ -391,9 +435,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 await loadOrders();
                 return;
             }
-            
+
             const result = await OdooSyncService.syncSingleOrder(orderIdToSync);
-            
+
             if (result.success) {
                 Alert.alert(
                     'Sync Successful',
@@ -430,7 +474,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {
         const isUnsynced = (item as any)._isUnsynced;
         const canSync = (item as any)._canSync ?? isUnsynced;
-        
+
         return (
             <TouchableOpacity
                 style={[
@@ -524,9 +568,9 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar 
-                barStyle="dark-content" 
-                backgroundColor="#fff" 
+            <StatusBar
+                barStyle="dark-content"
+                backgroundColor="#fff"
                 translucent={false}
             />
             <View style={[styles.header, {
@@ -600,9 +644,18 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         {filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found
                         {debouncedSearchQuery ? ` for "${debouncedSearchQuery}"` : ''}
                     </Text>
-                    <Text style={styles.totalAmountText}>
-                        LKR {totalAmount.toFixed(2)}
-                    </Text>
+                    <View style={styles.summaryRightSection}>
+                        <Text style={styles.totalAmountText}>
+                            LKR {totalAmount.toFixed(2)}
+                        </Text>
+                        <TouchableOpacity
+                            style={styles.summaryPopupButton}
+                            onPress={() => setShowSummaryModal(true)}
+                        >
+                            <CalendarIcon width={16} height={16} color="#875A7B" />
+                            <Text style={styles.summaryPopupButtonText}>Summary</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </View>
 
@@ -648,6 +701,46 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     getItemLayout={undefined}
                 />
             )}
+
+            <Modal
+                visible={showSummaryModal}
+                transparent={true}
+                animationType="slide"
+                onRequestClose={() => setShowSummaryModal(false)}
+            >
+                <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setShowSummaryModal(false)}
+                >
+                    <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>Month-wise Summary</Text>
+                            <TouchableOpacity onPress={() => setShowSummaryModal(false)}>
+                                <CloseIcon height={24} width={24} color="#6B7280" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView style={styles.modalBody}>
+                            {monthWiseSummary.length === 0 ? (
+                                <Text style={styles.noDataText}>No orders available</Text>
+                            ) : (
+                                monthWiseSummary.map((item, index) => (
+                                    <View key={index} style={styles.summaryItemRow}>
+                                        <View style={styles.summaryItemLeft}>
+                                            <Text style={styles.summaryMonthText}>{item.monthYear}</Text>
+                                            <Text style={styles.summaryCountText}>{item.count} orders</Text>
+                                        </View>
+                                        <Text style={styles.summaryItemTotal}>
+                                            LKR {item.total.toFixed(2)}
+                                        </Text>
+                                    </View>
+                                ))
+                            )}
+                        </ScrollView>
+                    </View>
+                </TouchableOpacity>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -762,10 +855,98 @@ const styles = StyleSheet.create({
         color: '#6c757d',
         flex: 1,
     },
+    summaryRightSection: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    summaryPopupButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#FAF9FB',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        marginLeft: 10,
+        borderWidth: 1,
+        borderColor: '#E3DCE1',
+    },
+    summaryPopupButtonText: {
+        fontSize: 12,
+        color: '#875A7B',
+        fontWeight: 'bold',
+        marginLeft: 4,
+    },
     totalAmountText: {
         fontSize: 14,
+        color: '#875A7B',
+        fontWeight: 'bold',
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalContent: {
+        width: '85%',
+        maxHeight: '70%',
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        overflow: 'hidden',
+        elevation: 5,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3.84,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#E3DCE1',
+        backgroundColor: '#FAF9FB',
+    },
+    modalTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#212529',
+    },
+    modalBody: {
+        padding: 16,
+    },
+    noDataText: {
+        textAlign: 'center',
+        fontSize: 16,
         color: '#6c757d',
-        fontWeight: '500',
+        padding: 20,
+    },
+    summaryItemRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f1f1f1',
+    },
+    summaryItemLeft: {
+        flex: 1,
+    },
+    summaryMonthText: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#212529',
+        marginBottom: 4,
+    },
+    summaryCountText: {
+        fontSize: 13,
+        color: '#6c757d',
+    },
+    summaryItemTotal: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#875A7B',
     },
     loadingContainer: {
         flex: 1,

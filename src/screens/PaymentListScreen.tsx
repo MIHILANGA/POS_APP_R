@@ -472,97 +472,99 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
       )}
 
       {/* Calendar date picker modal */}
-      <Modal
-        visible={showDateFilterModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowDateFilterModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.calendarContainer}>
-            {/* Month navigation */}
-            <View style={styles.monthNavigation}>
-              <TouchableOpacity style={styles.monthButton} onPress={() => {
-                const m = new Date(calendarMonth);
-                m.setMonth(m.getMonth() - 1);
-                setCalendarMonth(m);
-              }}>
-                <Text style={styles.monthButtonText}>{'<'}</Text>
+      {showDateFilterModal && (
+        <Modal
+          visible={showDateFilterModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowDateFilterModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.calendarContainer}>
+              {/* Month navigation */}
+              <View style={styles.monthNavigation}>
+                <TouchableOpacity style={styles.monthButton} onPress={() => {
+                  const m = new Date(calendarMonth);
+                  m.setMonth(m.getMonth() - 1);
+                  setCalendarMonth(m);
+                }}>
+                  <Text style={styles.monthButtonText}>{'<'}</Text>
+                </TouchableOpacity>
+                <Text style={styles.monthTitle}>
+                  {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                </Text>
+                <TouchableOpacity style={styles.monthButton} onPress={() => {
+                  const m = new Date(calendarMonth);
+                  m.setMonth(m.getMonth() + 1);
+                  setCalendarMonth(m);
+                }}>
+                  <Text style={styles.monthButtonText}>{'>'}</Text>
+                </TouchableOpacity>
+              </View>
+              {/* Weekday headers */}
+              <View style={styles.weekdayHeader}>
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
+                  <View key={d} style={styles.weekdayCell}>
+                    <Text style={styles.weekdayText}>{d}</Text>
+                  </View>
+                ))}
+              </View>
+              {/* Calendar grid */}
+              <View style={styles.calendarGrid}>
+                {(() => {
+                  const year = calendarMonth.getFullYear();
+                  const month = calendarMonth.getMonth();
+                  const firstDay = new Date(year, month, 1).getDay();
+                  const daysInMonth = new Date(year, month + 1, 0).getDate();
+                  const today = new Date(); today.setHours(0, 0, 0, 0);
+                  const cells: any[] = [];
+                  for (let i = 0; i < firstDay; i++) {
+                    cells.push(<View key={`e${i}`} style={styles.calendarCell} />);
+                  }
+                  for (let d = 1; d <= daysInMonth; d++) {
+                    const cellDate = new Date(year, month, d);
+                    const isSel = cellDate.getTime() === filterDate.getTime();
+                    const isTod = cellDate.getTime() === today.getTime();
+                    const isFuture = cellDate > today;
+                    cells.push(
+                      <TouchableOpacity
+                        key={d}
+                        style={[
+                          styles.calendarCell,
+                          isSel && styles.selectedCell,
+                          !isSel && isTod && styles.todayCell,
+                          isFuture && styles.pastCell,
+                        ]}
+                        onPress={() => {
+                          if (isFuture) return;
+                          cellDate.setHours(0, 0, 0, 0);
+                          setFilterDate(cellDate);
+                          setShowDateFilterModal(false);
+                        }}
+                        disabled={isFuture}
+                      >
+                        <Text style={[
+                          styles.calendarDayText,
+                          isSel && styles.selectedDayText,
+                          isTod && !isSel && styles.todayDayText,
+                          isFuture && styles.pastDayText,
+                        ]}>{d}</Text>
+                      </TouchableOpacity>
+                    );
+                  }
+                  return cells;
+                })()}
+              </View>
+              <TouchableOpacity
+                style={styles.calendarCloseBtn}
+                onPress={() => setShowDateFilterModal(false)}
+              >
+                <Text style={styles.calendarCloseBtnText}>Cancel</Text>
               </TouchableOpacity>
-              <Text style={styles.monthTitle}>
-                {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-              </Text>
-              <TouchableOpacity style={styles.monthButton} onPress={() => {
-                const m = new Date(calendarMonth);
-                m.setMonth(m.getMonth() + 1);
-                setCalendarMonth(m);
-              }}>
-                <Text style={styles.monthButtonText}>{'>'}</Text>
-              </TouchableOpacity>
             </View>
-            {/* Weekday headers */}
-            <View style={styles.weekdayHeader}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-                <View key={d} style={styles.weekdayCell}>
-                  <Text style={styles.weekdayText}>{d}</Text>
-                </View>
-              ))}
-            </View>
-            {/* Calendar grid */}
-            <View style={styles.calendarGrid}>
-              {(() => {
-                const year = calendarMonth.getFullYear();
-                const month = calendarMonth.getMonth();
-                const firstDay = new Date(year, month, 1).getDay();
-                const daysInMonth = new Date(year, month + 1, 0).getDate();
-                const today = new Date(); today.setHours(0, 0, 0, 0);
-                const cells: any[] = [];
-                for (let i = 0; i < firstDay; i++) {
-                  cells.push(<View key={`e${i}`} style={styles.calendarCell} />);
-                }
-                for (let d = 1; d <= daysInMonth; d++) {
-                  const cellDate = new Date(year, month, d);
-                  const isSel = cellDate.getTime() === filterDate.getTime();
-                  const isTod = cellDate.getTime() === today.getTime();
-                  const isFuture = cellDate > today;
-                  cells.push(
-                    <TouchableOpacity
-                      key={d}
-                      style={[
-                        styles.calendarCell,
-                        isSel && styles.selectedCell,
-                        !isSel && isTod && styles.todayCell,
-                        isFuture && styles.pastCell,
-                      ]}
-                      onPress={() => {
-                        if (isFuture) return;
-                        cellDate.setHours(0, 0, 0, 0);
-                        setFilterDate(cellDate);
-                        setShowDateFilterModal(false);
-                      }}
-                      disabled={isFuture}
-                    >
-                      <Text style={[
-                        styles.calendarDayText,
-                        isSel && styles.selectedDayText,
-                        isTod && !isSel && styles.todayDayText,
-                        isFuture && styles.pastDayText,
-                      ]}>{d}</Text>
-                    </TouchableOpacity>
-                  );
-                }
-                return cells;
-              })()}
-            </View>
-            <TouchableOpacity
-              style={styles.calendarCloseBtn}
-              onPress={() => setShowDateFilterModal(false)}
-            >
-              <Text style={styles.calendarCloseBtnText}>Cancel</Text>
-            </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
       <TouchableOpacity
         style={styles.fab}
         onPress={() => navigation.navigate('PaymentValidation')}

@@ -13,6 +13,7 @@ export interface POSAppConfigCustomerFields {
   is_company?: boolean;
   route_id?: number | [number, string];
   allowed_assortment_id?: number | [number, string];
+  category_id?: any;
   property_product_pricelist?: number | [number, string];
   customer_code?: string;
   address_code?: string;
@@ -51,7 +52,7 @@ export const validatePOSAppConfigFields = (customerData: any): string[] => {
 
 export const transformPartialCustomerDataForOdoo = (customerData: Partial<any>): Partial<POSAppConfigCustomerFields> => {
   const transformed: any = {};
-  
+
   if (customerData.name !== undefined) transformed.name = customerData.name.trim();
   if (customerData.phone !== undefined) transformed.phone = customerData.phone.trim() || false;
   if (customerData.mobile !== undefined) transformed.mobile = customerData.mobile.trim() || false;
@@ -63,6 +64,7 @@ export const transformPartialCustomerDataForOdoo = (customerData: Partial<any>):
   if (customerData.customer_rank !== undefined) transformed.customer_rank = customerData.customer_rank;
   if (customerData.route_id !== undefined) transformed.route_id = customerData.route_id || false;
   if (customerData.allowed_assortment_id !== undefined) transformed.allowed_assortment_id = customerData.allowed_assortment_id || false;
+  if (customerData.category_id !== undefined) transformed.category_id = customerData.category_id || false;
   if (customerData.property_product_pricelist !== undefined) transformed.property_product_pricelist = customerData.property_product_pricelist || false;
   if (customerData.customer_code !== undefined) transformed.customer_code = customerData.customer_code.trim() || false;
   if (customerData.address_code !== undefined) transformed.address_code = customerData.address_code.trim() || false;
@@ -70,13 +72,13 @@ export const transformPartialCustomerDataForOdoo = (customerData: Partial<any>):
   if (customerData.village_name !== undefined) transformed.village_name = customerData.village_name.trim() || false;
   if (customerData.city_custom !== undefined) transformed.city_custom = customerData.city_custom.trim() || false;
   if (customerData.google_location !== undefined) transformed.google_location = customerData.google_location.trim() || false;
-  
+
   if (customerData.shop_front_photo !== undefined) {
     transformed.image_1920 = customerData.shop_front_photo || false;
   } else if (customerData.image_1920 !== undefined) {
     transformed.image_1920 = customerData.image_1920 || false;
   }
-  
+
   if (customerData.shop_front_photo_filename !== undefined) transformed.shop_front_photo_filename = customerData.shop_front_photo_filename.trim() || false;
   if (customerData.discount_precentage !== undefined) transformed.discount_precentage = customerData.discount_precentage || 0;
 
@@ -96,6 +98,7 @@ export const transformCustomerDataForOdoo = (customerData: any): POSAppConfigCus
     customer_rank: customerData.customer_rank || 1,
     route_id: customerData.route_id || false,
     allowed_assortment_id: customerData.allowed_assortment_id || false,
+    category_id: customerData.category_id || false,
     property_product_pricelist: customerData.property_product_pricelist || false,
     customer_code: customerData.customer_code?.trim() || false,
     address_code: customerData.address_code?.trim() || false,
@@ -143,6 +146,7 @@ export const getPOSAppConfigCustomFields = (): string[] => {
     'shop_front_photo',
     'shop_front_photo_filename',
     'discount_precentage',
+    'category_id',
     'sales_discount_line_ids',
   ];
 };

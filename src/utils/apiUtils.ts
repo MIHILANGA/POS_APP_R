@@ -13,7 +13,6 @@ export const createSearchPayload = (config_id: number, startDate: string, endDat
       fields: ORDER_FIELDS,
       domain: [
         ['config_id', '=', config_id],
-        ['state', 'in', ['paid', 'done', 'invoiced']],
         ['date_order', '>=', startDate],
         ['date_order', '<=', endDate],
       ],

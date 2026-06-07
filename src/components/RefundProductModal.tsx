@@ -504,8 +504,8 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
             <TextInput
               style={styles.quantityInput}
               value={tempQuantity}
-              onChangeText={setTempQuantity}
-              keyboardType="numeric"
+              onChangeText={(text) => setTempQuantity(text.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
               placeholder="Enter quantity"
               autoFocus
             />

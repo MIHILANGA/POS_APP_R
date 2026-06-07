@@ -54,6 +54,7 @@ const CustomerListModal = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedCustomerForEdit, setSelectedCustomerForEdit] = useState<Customer | null>(null);
+  const [tagMap, setTagMap] = useState<{ [id: number]: string }>({});
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -166,13 +167,6 @@ const CustomerListModal = ({
     }
   }, []);
 
-  useEffect(() => {
-    if (visible) {
-      loadData();
-      loadNotVisitReasons();
-      dataLoadedRef.current = true;
-    }
-  }, [visible, loadData, loadNotVisitReasons]);
 
   const handleSearchPress = useCallback(() => {
     setSearchQuery(searchInput);
@@ -236,11 +230,15 @@ const CustomerListModal = ({
 
     return () => unsubscribe();
   }, [isOnline, loading, syncWithServer]);
-  const loadData = useCallback(async () => {
-    if (loading) {
+
+  const isLoadingRef = useRef(false);
+
+  const loadData = useCallback(async (isRefreshing = false) => {
+    if (isLoadingRef.current) {
       return;
     }
 
+    isLoadingRef.current = true;
     setLoading(true);
     try {
       await CustomerService.checkAndRepairLocalData();
@@ -276,8 +274,43 @@ const CustomerListModal = ({
       }
     } finally {
       setLoading(false);
+      isLoadingRef.current = false;
     }
-  }, [loading]);
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      loadData();
+      loadNotVisitReasons();
+      dataLoadedRef.current = true;
+    }
+  }, [visible, loadData, loadNotVisitReasons]);
+
+  useEffect(() => {
+    const fetchTags = async () => {
+      // Load from cache first to show names quickly
+      const cachedMap = await CustomerService.getTagMap();
+      if (Object.keys(cachedMap).length > 0) {
+        setTagMap(cachedMap);
+        console.log('✅ CustomerListModal - Loaded cached tags:', Object.keys(cachedMap).length);
+      }
+
+      // Refresh tags from server if online
+      if (isOnline) {
+        try {
+          await CustomerService.syncTags();
+          const freshMap = await CustomerService.getTagMap();
+          setTagMap(freshMap);
+          console.log('✅ CustomerListModal - Updated tags from server');
+        } catch (syncError) {
+          console.warn('⚠️ CustomerListModal - Background tag sync failed:', syncError);
+        }
+      }
+    };
+    fetchTags();
+  }, [isOnline]);
+
+
 
   const handleCustomerCreated = useCallback(async (newCustomer: Omit<Customer, 'id'>) => {
     console.log('🏗️ CustomerListModal - Starting customer creation process...');
@@ -398,11 +431,17 @@ const CustomerListModal = ({
       }
 
       if (!skipUnpaidOrderCheck) {
+        // Updated logic: 7 for "Hotels" tag, 2 for others
+        const isHotel = await CustomerService.isHotel(customer);
+        const limit = isHotel ? 7 : 2;
         const unpaidOrdersCount = customer.unpaid_invoices_count ?? 0;
-        if (unpaidOrdersCount >= 2) {
+
+        if (unpaidOrdersCount >= limit) {
           Alert.alert(
             'Customer Blocked',
-            `Cannot bill this customer because they have ${unpaidOrdersCount} unpaid order${unpaidOrdersCount !== 1 ? 's' : ''}.\n\nPlease collect payment or clear the unpaid orders first.`,
+            `Cannot bill this customer because they have ${unpaidOrdersCount} unpaid order${unpaidOrdersCount !== 1 ? 's' : ''}.\n\n` +
+            (isHotel ? `Hotels are allowed up to 7 unpaid orders.` : `Limit is 2 unpaid orders.`) +
+            ` Please collect payment or clear the unpaid orders first.`,
             [{ text: 'OK' }]
           );
           return;
@@ -575,6 +614,19 @@ const CustomerListModal = ({
               <Text style={styles.customerType}>
                 {item.is_company ? '🏢 Company' : '👤 Individual'}
               </Text>
+            )}
+            {item.category_id && Array.isArray(item.category_id) && item.category_id.length > 0 && (
+              <View style={styles.tagContainer}>
+                {item.category_id.map((tag: any, index: number) => {
+                  const tagId = Array.isArray(tag) ? tag[0] : tag;
+                  const tagName = Array.isArray(tag) ? tag[1] : (tagMap[tagId] || `Tag ${tagId}`);
+                  return (
+                    <View key={index} style={styles.tagChip}>
+                      <Text style={styles.tagText}>{tagName}</Text>
+                    </View>
+                  );
+                })}
+              </View>
             )}
           </View>
           <View style={styles.headerActions}>
@@ -1009,6 +1061,25 @@ const styles = StyleSheet.create({
   pricelistName: {
     fontSize: 14,
     color: '#e67e22',
+    fontWeight: '500',
+  },
+  tagContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 4,
+    gap: 4,
+  },
+  tagChip: {
+    backgroundColor: '#875A7B20', // Light Odoo purple
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#875A7B',
+  },
+  tagText: {
+    fontSize: 11,
+    color: '#875A7B',
     fontWeight: '500',
   },
   outstandingContainer: {

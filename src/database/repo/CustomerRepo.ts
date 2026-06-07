@@ -27,6 +27,7 @@ export const createCustomer = async (data: {
   google_location?: string;
   shop_front_photo?: string;
   shop_front_photo_filename?: string;
+  category_id?: any;
 }) => {
   return database.action(async () => {
     return customersCollection.create(customer => {
@@ -53,6 +54,7 @@ export const createCustomer = async (data: {
       customer.google_location = data.google_location;
       customer.shop_front_photo = data.shop_front_photo;
       customer.shop_front_photo_filename = data.shop_front_photo_filename;
+      customer.category_id = data.category_id ? JSON.stringify(data.category_id) : '[]';
     });
   });
 };
@@ -86,6 +88,7 @@ export const replaceAllCustomers = async (customers: any[]) => {
         cust.google_location = data.google_location || '';
         cust.shop_front_photo = data.shop_front_photo || '';
         cust.shop_front_photo_filename = data.shop_front_photo_filename || '';
+        cust.category_id = data.category_id ? JSON.stringify(data.category_id) : '[]';
       })
     );
 

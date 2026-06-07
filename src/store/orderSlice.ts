@@ -132,37 +132,22 @@ export const orderSlice = createSlice({
   initialState,
   reducers: {
     setCurrentItems: (state, action: PayloadAction<OrderItem[]>) => {
-      console.log('🚀 Redux setCurrentItems called with:', action.payload.map(item => ({
-        id: item.id,
-        name: item.name,
-        quantity: item.quantity,
-        lst_price: item.lst_price,
-        total: item.total
-      })));
 
       state.currentItems = action.payload;
-      const itemsToSave = action.payload.map(item => ({
-        ...item,
-        lot_id: item.lot_id || null,
-        lot_name: item.lot_name || null,
-        lot_qty_available: item.lot_qty_available || null,
-        pack_lot_ids: item.pack_lot_ids || [],
-      }));
+      const itemsToSave = action.payload.map(item => {
+        const { image_128, ...itemWithoutImage } = item;
+        return {
+          ...itemWithoutImage,
+          lot_id: item.lot_id || null,
+          lot_name: item.lot_name || null,
+          lot_qty_available: item.lot_qty_available || null,
+          pack_lot_ids: item.pack_lot_ids || [],
+        };
+      });
 
       setTimeout(() => {
         AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave))
           .then(() => {
-            console.log(
-              '💾 Saved to AsyncStorage with lot info:',
-              itemsToSave.map(item => ({
-                id: item.id,
-                name: item.name,
-                quantity: item.quantity,
-                lot_id: item.lot_id,
-                lot_name: item.lot_name,
-                pack_lot_ids: item.pack_lot_ids?.length || 0,
-              }))
-            );
           })
           .catch(error => {
             console.error('❌ Failed to save to AsyncStorage:', error);
@@ -200,9 +185,13 @@ export const orderSlice = createSlice({
             : [],
         };
 
+        const itemsToSave = state.currentItems.map(item => {
+          const { image_128, ...rest } = item as any;
+          return rest;
+        });
         AsyncStorage.setItem(
           'currentOrderItems',
-          JSON.stringify(state.currentItems),
+          JSON.stringify(itemsToSave),
         );
       }
     },

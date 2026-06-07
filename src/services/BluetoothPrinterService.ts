@@ -163,7 +163,7 @@ class BluetoothPrinterService {
 
       return new Promise((resolve, reject) => {
         const subscription = DeviceEventEmitter.addListener(
-          BluetoothManager.EVENT_DEVICE_ALREADY_PAIRED,
+          (BluetoothManager as any).EVENT_DEVICE_ALREADY_PAIRED,
           (rsp: any) => {
             try {
               console.log('📱 Paired devices event received:', rsp);
@@ -334,6 +334,8 @@ class BluetoothPrinterService {
     customerAddress?: string;
     previousOutstanding?: number;
     todayOutstanding?: number;
+    customerBalance?: number;
+    invoiceOutstanding?: number;
     items: Array<{
       name: string;
       quantity: number;
@@ -634,7 +636,32 @@ class BluetoothPrinterService {
         }
       }
 
-      if (receiptData.todayOutstanding !== undefined && receiptData.todayOutstanding !== null) {
+      if (receiptData.customerBalance !== undefined && receiptData.customerBalance !== null) {
+        await BluetoothEscposPrinter.printText('  Outstanding Details\n', {});
+
+        if (receiptData.invoiceOutstanding !== undefined && receiptData.invoiceOutstanding !== null) {
+          await BluetoothEscposPrinter.printColumn(
+            [32, 16],
+            [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
+            ['  Invoice Outstanding', `Rs. ${receiptData.invoiceOutstanding.toFixed(2)}`],
+            {}
+          );
+          await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
+        }
+
+        await BluetoothEscposPrinter.printText('OUTSTANDING ', {
+          fonttype: 1,
+          widthtimes: 1,
+          heigthtimes: 1,
+        });
+        await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.RIGHT);
+        await BluetoothEscposPrinter.printText(`Rs. ${receiptData.customerBalance.toFixed(2)}\n`, {
+          fonttype: 1,
+          widthtimes: 1,
+          heigthtimes: 1,
+        });
+        await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
+      } else if (receiptData.todayOutstanding !== undefined && receiptData.todayOutstanding !== null) {
         await BluetoothEscposPrinter.printText('  Outstanding Details\n', {});
 
         await BluetoothEscposPrinter.printColumn(
@@ -654,15 +681,23 @@ class BluetoothPrinterService {
 
         const totalOutstanding = receiptData.todayOutstanding + previousAmount;
         await BluetoothEscposPrinter.printText('  ----------------------------------------------\n', {});
-        await BluetoothEscposPrinter.printColumn(
-          [32, 16],
-          [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
-          ['  Total Outstanding', `Rs. ${totalOutstanding.toFixed(2)}`],
-          {}
-        );
+
+        await BluetoothEscposPrinter.printText('OUTSTANDING ', {
+          fonttype: 1,
+          widthtimes: 1,
+          heigthtimes: 1,
+        });
+        await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.RIGHT);
+        await BluetoothEscposPrinter.printText(`Rs. ${totalOutstanding.toFixed(2)}\n`, {
+          fonttype: 1,
+          widthtimes: 1,
+          heigthtimes: 1,
+        });
+        await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
       }
 
       await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
+      await BluetoothEscposPrinter.printText('\n', {});
       await BluetoothEscposPrinter.printText('Thank You!\n', {});
       await BluetoothEscposPrinter.printText('Software Solutions by CygnusOne\n', {});
       await BluetoothEscposPrinter.printText('www.cygnusonesl.com | 0755105531\n', {});
@@ -954,6 +989,92 @@ class BluetoothPrinterService {
       console.error('❌ Error printing stock report:', error);
       this._isConnected = false;
       Alert.alert('Print Error', `Failed to print stock report. Please check printer connection.\n\nError: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  async printAdvancedStockReport(data: {
+    products: import('./ProductReportService').AdvancedStockReportData[],
+    salesRepName: string,
+    printCount?: number
+  }): Promise<boolean> {
+    try {
+      console.log('🖨️ Printing advanced stock report...');
+      if (!this._isConnected) {
+        throw new Error('Printer is not connected.');
+      }
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString();
+      const timeStr = now.toLocaleTimeString();
+      const sep = '-'.repeat(48);
+
+      await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
+      await BluetoothEscposPrinter.printText(`ADVANCED STOCK DIFFERENCE REPORT\n`, { fonttype: 1 });
+      await BluetoothEscposPrinter.printText(`${sep}\n`, {});
+      await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
+      await BluetoothEscposPrinter.printText(`Sales Rep: ${data.salesRepName}\n`, {});
+      await BluetoothEscposPrinter.printText(`Print Date: ${dateStr} ${timeStr}\n`, {});
+      await BluetoothEscposPrinter.printText(`${sep}\n`, {});
+
+      const totalDiff = data.products.reduce((acc, p) => acc + p.difference_qty, 0);
+      const totalDiffValue = data.products.reduce((acc, p) => acc + p.difference_value, 0);
+
+      // Summary
+      await BluetoothEscposPrinter.printColumn(
+        [24, 24],
+        [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
+        ['Total Products:', `${data.products.length}`],
+        {}
+      );
+      await BluetoothEscposPrinter.printColumn(
+        [24, 24],
+        [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
+        ['Total Difference:', `${totalDiff}`],
+        {}
+      );
+      await BluetoothEscposPrinter.printColumn(
+        [24, 24],
+        [BluetoothEscposPrinter.ALIGN.LEFT, BluetoothEscposPrinter.ALIGN.RIGHT],
+        ['Total Diff Value:', `${totalDiffValue.toFixed(2)}`],
+        {}
+      );
+      await BluetoothEscposPrinter.printText(`${sep}\n`, {});
+
+      for (let i = 0; i < data.products.length; i++) {
+        const p = data.products[i];
+        const maxName = 46;
+        const productLabel = `(${i + 1}) ${p.name}`;
+        const nameLine = productLabel.length > maxName ? productLabel.substring(0, maxName - 3) + '...' : productLabel;
+
+        await BluetoothEscposPrinter.printText(`${nameLine}\n`, {});
+
+        await BluetoothEscposPrinter.printText(`  LOAD:${String(p.loading_qty).padStart(4)} | BAL:${String(p.balance_stock).padStart(4)} | UNLOAD:${String(p.unloading_qty).padStart(4)}\n`, {});
+        await BluetoothEscposPrinter.printText(`  SALE:${String(p.sales_qty).padStart(4)} | FRE:${String(p.free_issue_qty).padStart(4)} | RET(G):${String(p.finish_good_qty).padStart(4)}\n`, {});
+
+        if (p.expired_qty > 0 || p.transport_damage_qty > 0 || p.production_damage_qty > 0 || p.other_damage_qty > 0) {
+          await BluetoothEscposPrinter.printText(`  RET-EXP:${String(p.expired_qty).padStart(3)} | TD:${String(p.transport_damage_qty).padStart(3)} | PD:${String(p.production_damage_qty).padStart(3)} | OTH:${String(p.other_damage_qty).padStart(3)}\n`, {});
+        }
+
+        await BluetoothEscposPrinter.printText(`  DIFF:${String(p.difference_qty).padStart(4)} | VAL: ${p.difference_value.toFixed(2)}\n`, {});
+        await BluetoothEscposPrinter.printText(`${sep}\n`, {});
+      }
+
+      // ---- Footer ----
+      await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
+      await BluetoothEscposPrinter.printText(
+        `PRINT COUNT : ${String(data.printCount || 1).padStart(2, '0')}\n`,
+        { fonttype: 1 }
+      );
+      await BluetoothEscposPrinter.printText(`${sep}\n`, {});
+      await BluetoothEscposPrinter.printText('\n\n\n', {});
+      await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
+
+      console.log('✅ Advanced Stock report printed successfully');
+      return true;
+    } catch (error) {
+      console.error('❌ Error printing advanced stock report:', error);
+      this._isConnected = false;
       return false;
     }
   }

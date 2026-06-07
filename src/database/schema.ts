@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 38,
+  version: 39,
   tables: [
     tableSchema({
       name: 'journals',
@@ -50,6 +50,7 @@ export default appSchema({
         { name: 'google_location', type: 'string', isOptional: true },
         { name: 'shop_front_photo', type: 'string', isOptional: true },
         { name: 'shop_front_photo_filename', type: 'string', isOptional: true },
+        { name: 'category_id', type: 'string', isOptional: true },
       ],
     }),
     tableSchema({

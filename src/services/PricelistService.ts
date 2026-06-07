@@ -43,14 +43,14 @@ class PricelistService {
   }> {
     if (this.isSyncing) {
       console.log('⚠️ Pricelist sync already in progress, skipping...');
-      return {pricelists: [], pricelistItems: []};
+      return { pricelists: [], pricelistItems: [] };
     }
 
     this.isSyncing = true;
     console.log('📋 Starting optimized pricelist sync...');
 
     let memoryOptimizer: any = null;
-    
+
     try {
       const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
       memoryOptimizer = MemoryOptimizer.getInstance();
@@ -91,7 +91,7 @@ class PricelistService {
       await AsyncStorage.setItem('pricelist_last_sync', new Date().toISOString());
 
       console.log('🎉 Optimized pricelist sync completed successfully');
-      return {pricelists, pricelistItems};
+      return { pricelists, pricelistItems };
 
     } catch (error) {
       console.error('❌ Critical error in fetchAndStorePricelists:', {
@@ -108,14 +108,14 @@ class PricelistService {
       throw error;
     } finally {
       this.isSyncing = false;
-      
+
       if (memoryOptimizer) {
         memoryOptimizer.cleanup();
       }
     }
   }
 
-  private async validateServerConnection(serverAddress: string, sessionId: string): Promise<{success: boolean; error?: string}> {
+  private async validateServerConnection(serverAddress: string, sessionId: string): Promise<{ success: boolean; error?: string }> {
     try {
       const testPayload = {
         jsonrpc: '2.0',
@@ -137,7 +137,7 @@ class PricelistService {
           },
           body: JSON.stringify(testPayload),
         }),
-        new Promise<never>((_, reject) => 
+        new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('Connection timeout')), 10000)
         ),
       ]);
@@ -148,9 +148,9 @@ class PricelistService {
 
       return { success: true };
     } catch (error) {
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Connection failed' 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Connection failed'
       };
     }
   }
@@ -177,7 +177,7 @@ class PricelistService {
         };
 
         console.log(`🔄 Fetching pricelists (attempt ${attempt}/${maxRetries})...`);
-        
+
         const response = await Promise.race([
           fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist/search_read`, {
             method: 'POST',
@@ -187,7 +187,7 @@ class PricelistService {
             },
             body: JSON.stringify(payload),
           }),
-          new Promise<never>((_, reject) => 
+          new Promise<never>((_, reject) =>
             setTimeout(() => reject(new Error('Request timeout')), 30000)
           ),
         ]);
@@ -207,7 +207,7 @@ class PricelistService {
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
         console.warn(`⚠️ Pricelist fetch attempt ${attempt} failed:`, lastError.message);
-        
+
         if (attempt < maxRetries) {
           const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
           await new Promise(resolve => setTimeout(resolve, delay));
@@ -249,7 +249,7 @@ class PricelistService {
         };
 
         console.log(`🔄 Fetching pricelist items (attempt ${attempt}/${maxRetries})...`);
-        
+
         const response = await Promise.race([
           fetch(`${serverAddress}/web/dataset/call_kw/product.pricelist.item/search_read`, {
             method: 'POST',
@@ -259,7 +259,7 @@ class PricelistService {
             },
             body: JSON.stringify(payload),
           }),
-          new Promise<never>((_, reject) => 
+          new Promise<never>((_, reject) =>
             setTimeout(() => reject(new Error('Request timeout')), 60000)
           ),
         ]);
@@ -286,7 +286,7 @@ class PricelistService {
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
         console.warn(`⚠️ Pricelist items fetch attempt ${attempt} failed:`, lastError.message);
-        
+
         if (attempt < maxRetries) {
           const delay = Math.min(2000 * Math.pow(2, attempt - 1), 10000);
           await new Promise(resolve => setTimeout(resolve, delay));
@@ -318,7 +318,7 @@ class PricelistService {
       warnings.push('No pricelist items found');
     }
 
-    const invalidItems = pricelistItems.filter(item => 
+    const invalidItems = pricelistItems.filter(item =>
       !item.id || !item.pricelist_id || !item.compute_price
     );
     if (invalidItems.length > 0) {
@@ -326,7 +326,7 @@ class PricelistService {
     }
     const pricelistIds = new Set(pricelists.map(p => p.id));
     const referencedPricelistIds = new Set(
-      pricelistItems.map(item => 
+      pricelistItems.map(item =>
         Array.isArray(item.pricelist_id) ? item.pricelist_id[0] : item.pricelist_id
       )
     );
@@ -355,12 +355,12 @@ class PricelistService {
 
     } catch (error) {
       console.error('❌ Error storing data:', error);
-      
+
       try {
         console.log('🔄 Attempting partial data recovery...');
         await replaceAllPricelists(pricelists);
         console.log('✅ Pricelists recovered successfully');
-        
+
         if (pricelistItems.length > 100) {
           console.log('⚠️ Large dataset detected, clearing items and retrying...');
           await this.clearPricelistItems();
@@ -369,7 +369,7 @@ class PricelistService {
         } else {
           throw error;
         }
-        
+
       } catch (recoveryError) {
         console.error('❌ Data recovery failed:', recoveryError);
         throw error;
@@ -400,7 +400,7 @@ class PricelistService {
         stack: error instanceof Error ? error.stack : undefined,
       }));
       await AsyncStorage.setItem('pricelist_sync_status', 'failed');
-      
+
       console.log('📝 Sync failure logged for debugging');
     } catch (logError) {
       console.error('❌ Failed to log sync error:', logError);
@@ -426,7 +426,7 @@ class PricelistService {
     return await getPricelistStats();
   }
   async getCustomersByPricelist(pricelistId: number) {
-    const {getCustomersByPricelist} = await import(
+    const { getCustomersByPricelist } = await import(
       '../database/repo/PricelistRepo'
     );
     return await getCustomersByPricelist(pricelistId);
@@ -450,58 +450,39 @@ class PricelistService {
     pricelistId: number,
     quantity: number = 1,
     basePrice: number,
+    productTmplId?: number,
   ): Promise<number> {
     try {
-      console.log(`📊 calculateProductPrice called for product: ${productId}, pricelistId: ${pricelistId}, qty: ${quantity}, basePrice: ${basePrice}`);
-      const productItems = await getPricelistItemsForProduct(productId);
-      console.log(`📊 Found ${productItems.length} total rules in DB for product ${productId}:`, productItems.map(item => ({
-        id: item.odooId,
-        pricelistId: item.pricelistId,
-        computePrice: item.computePrice,
-        fixedPrice: item.fixedPrice,
-        minQuantity: item.minQuantity
-      })));
+      const productItems = await getPricelistItemsForProduct(productId, productTmplId);
 
       const relevantItems = productItems.filter(
         item => item.pricelistId === pricelistId,
       );
-      console.log(`📊 Found ${relevantItems.length} relevant rules matching pricelistId ${pricelistId}:`, relevantItems.map(item => ({
-        id: item.odooId,
-        computePrice: item.computePrice,
-        fixedPrice: item.fixedPrice,
-        minQuantity: item.minQuantity
-      })));
 
       if (relevantItems.length === 0) {
-        console.log(`📊 No matching rules found for pricelistId ${pricelistId}. Returning basePrice: ${basePrice}`);
-        return basePrice; 
+        return basePrice;
       }
 
-      // Sort relevant items by minQuantity descending, so higher minimum quantity rules (bulk discount) apply first!
       relevantItems.sort((a, b) => (b.minQuantity || 0) - (a.minQuantity || 0));
 
       for (const item of relevantItems) {
         if (item.minQuantity && quantity < item.minQuantity) {
-          console.log(`📊 Skipping rule ${item.odooId} because quantity ${quantity} is less than minQuantity ${item.minQuantity}`);
           continue;
         }
-        let calculatedPrice = basePrice;
 
+        let calculatedPrice = basePrice;
         switch (item.computePrice) {
           case 'fixed':
-            calculatedPrice = item.fixedPrice || basePrice;
+            calculatedPrice = item.fixedPrice !== undefined ? item.fixedPrice : basePrice;
             break;
-
           default:
-            calculatedPrice = item.fixedPrice || basePrice;
+            calculatedPrice = item.fixedPrice !== undefined ? item.fixedPrice : basePrice;
             break;
         }
 
-        console.log(`📊 Rule matched! Rule ID: ${item.odooId}, price calculated: ${calculatedPrice}`);
         return Math.max(0, calculatedPrice);
       }
 
-      console.log(`📊 No matching quantity threshold met. Returning basePrice: ${basePrice}`);
       return basePrice;
     } catch (error) {
       console.error('Error calculating product price:', error);

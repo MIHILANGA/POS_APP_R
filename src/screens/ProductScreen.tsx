@@ -1336,6 +1336,13 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handleBluetoothStockReport = async () => {
+    const printKey = `has_printed_basic_report_${sessionId}`;
+    const hasPrinted = await AsyncStorage.getItem(printKey);
+    if (hasPrinted === 'true') {
+      Alert.alert('Limit Exceeded', 'You have already printed the Stock Report for this session. It can only be printed once per session.');
+      return;
+    }
+
     setDownloadingReport(true);
     try {
       console.log('🖨️ Bluetooth stock report button pressed');
@@ -1662,6 +1669,7 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('✅ Print result:', success);
 
       if (success) {
+        await AsyncStorage.setItem(`has_printed_basic_report_${sessionId}`, 'true');
         Alert.alert('Success', 'Stock report printed successfully via Bluetooth!');
       }
     } catch (error) {
@@ -1673,6 +1681,62 @@ const ProductScreen = ({ route, navigation }: any) => {
       Alert.alert('Print Error', `Failed to print stock report via Bluetooth.\n\nError: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       console.log('🏁 Setting downloadingReport to false');
+      setDownloadingReport(false);
+    }
+  };
+
+  const handleAdvancedBluetoothStockReport = async () => {
+    const printKey = `has_printed_advanced_report_${sessionId}`;
+    const hasPrinted = await AsyncStorage.getItem(printKey);
+    if (hasPrinted === 'true') {
+      Alert.alert('Limit Exceeded', 'You have already printed the Advanced Report for this session. It can only be printed once per session.');
+      return;
+    }
+
+    setDownloadingReport(true);
+    try {
+      console.log('🖨️ Advanced Bluetooth stock report button pressed');
+
+      const status = await bluetoothPrinterService.getPrinterStatus();
+      if (!status.isConnected) {
+        Alert.alert('Printer Not Connected', 'Please connect to a Bluetooth printer first.\n\nTap the Printer icon to connect.', [{ text: 'OK' }]);
+        setDownloadingReport(false);
+        return;
+      }
+
+      console.log('📡 Fetching advanced report data from Odoo...');
+      const ProductReportService = (await import('../services/ProductReportService')).default;
+      const reportService = ProductReportService.getInstance();
+
+      const advancedData = await (reportService as any).fetchAdvancedStockReportData();
+
+      if (!advancedData || advancedData.length === 0) {
+        Alert.alert('No Data', 'No data found for the advanced stock report.');
+        setDownloadingReport(false);
+        return;
+      }
+
+      const salesRepName = await AsyncStorage.getItem('username') || 'Sales Representative';
+
+      let printCountStr = await AsyncStorage.getItem(`advanced_print_count_${sessionId}`);
+      let currentPrintCount = printCountStr ? parseInt(printCountStr, 10) : 0;
+      currentPrintCount += 1;
+      await AsyncStorage.setItem(`advanced_print_count_${sessionId}`, currentPrintCount.toString());
+
+      const success = await bluetoothPrinterService.printAdvancedStockReport({
+        products: advancedData,
+        salesRepName,
+        printCount: currentPrintCount
+      });
+
+      if (success) {
+        await AsyncStorage.setItem(`has_printed_advanced_report_${sessionId}`, 'true');
+        Alert.alert('Success', 'Advanced stock report printed successfully via Bluetooth!');
+      }
+    } catch (error) {
+      console.error('❌ Error printing advanced stock report:', error);
+      Alert.alert('Print Error', `Failed to print advanced report.\n\nError: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
       setDownloadingReport(false);
     }
   };
@@ -2046,10 +2110,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     const isAvailable = (item.qty_available || 0) > 0;
     const isSelected = quantity > 0;
 
-    if (item.tracking && item.tracking !== 'none' && item.qty_available !== (item as any).original_qty_available) {
-      console.log(`📦 Product "${item.name}": Lot Total=${item.qty_available}, Original=${(item as any).original_qty_available || 0}`);
-    }
-
     const handleCardPress = useCallback(() => {
       if (isAvailable) {
         handleProductPress(item);
@@ -2157,6 +2217,36 @@ const ProductScreen = ({ route, navigation }: any) => {
     const itemQuantity = quantities[item.id] || 0;
     return <ProductCard item={item} quantity={itemQuantity} />;
   }, [quantities]);
+
+  const ReviewItem = React.memo(({ item, index, onRemove }: { item: any; index: number; onRemove: (idx: number, id: number) => void }) => (
+    <View style={styles.orderItem}>
+      <View style={styles.productInfoContainer}>
+        <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
+        {item.lot_name && (
+          <Text style={styles.lotInfoText}>
+            Lot: {item.lot_name}
+          </Text>
+        )}
+        <Text style={styles.inlineQuantityText}>
+          Quantity: {item.quantity}
+        </Text>
+      </View>
+
+      <View style={styles.removeButtonContainer}>
+        <TouchableOpacity
+          onPress={() => onRemove(index, item.id)}
+          style={styles.removeItemButton}
+          activeOpacity={0.7}
+        >
+          <TrashIcon width={16} height={16} color="#fff" strokeWidth={2} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  ));
+
+  const renderReviewItem = useCallback(({ item, index }: { item: any; index: number }) => (
+    <ReviewItem item={item} index={index} onRemove={handleRemoveItem} />
+  ), [handleRemoveItem]);
 
   const keyExtractor = useCallback((item: OdooProduct) => item.id.toString(), []);
 
@@ -2312,13 +2402,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
   const handleQuantityInputChange = useCallback((value: string) => {
-    const sanitizedValue = value.replace(/[^0-9.]/g, '');
-
-    const parts = sanitizedValue.split('.');
-    let finalValue = parts[0];
-    if (parts.length > 1) {
-      finalValue += '.' + parts.slice(1).join('');
-    }
+    // Only allow whole numbers (digits)
+    const finalValue = value.replace(/[^0-9]/g, '');
     setQuantityInput(finalValue);
 
     if (validationTimeout) {
@@ -2979,10 +3064,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                     styles.quantityInput,
                     quantityError ? styles.quantityInputError : null,
                   ]}
-                  keyboardType="decimal-pad"
+                  keyboardType="number-pad"
                   value={quantityInput}
                   onChangeText={handleQuantityInputChange}
-                  placeholder="Enter quantity (e.g., 1.5)"
+                  placeholder="Enter quantity"
                   autoFocus={availableLots.length === 0}
                 />
 
@@ -3045,59 +3130,41 @@ const ProductScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
 
-        <Modal
-          visible={showReviewModal}
-          transparent={true}
-          animationType="slide"
-          onRequestClose={() => setShowReviewModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.reviewModalContent}>
-              <Text style={styles.modalTitle}>Order Review</Text>
-              <FlatList
-                data={currentItems}
-                keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
-                renderItem={({ item, index }) => (
-                  <View style={styles.orderItem}>
-                    <View style={styles.productInfoContainer}>
-                      <Text style={styles.orderItemName} numberOfLines={2}>{item.name}</Text>
-                      {item.lot_name && (
-                        <Text style={styles.lotInfoText}>
-                          Lot: {item.lot_name}
-                        </Text>
-                      )}
-                      <Text style={styles.inlineQuantityText}>
-                        Quantity: {item.quantity}
-                      </Text>
-                    </View>
-
-                    <View style={styles.removeButtonContainer}>
-                      <TouchableOpacity
-                        onPress={() => handleRemoveItem(index, item.id)}
-                        style={styles.removeItemButton}
-                        activeOpacity={0.7}
-                      >
-                        <TrashIcon width={16} height={16} color="#fff" strokeWidth={2} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-              />
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Total:</Text>
-                <Text style={styles.totalAmount}>
-                  {currentItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)} Rs
-                </Text>
+        {showReviewModal && (
+          <Modal
+            visible={showReviewModal}
+            transparent={true}
+            animationType="slide"
+            onRequestClose={() => setShowReviewModal(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={styles.reviewModalContent}>
+                <Text style={styles.modalTitle}>Order Review</Text>
+                <FlatList
+                  data={currentItems}
+                  keyExtractor={(item, index) => `${item.id}_${item.lot_id || 'no_lot'}_${index}`}
+                  renderItem={renderReviewItem}
+                  initialNumToRender={10}
+                  maxToRenderPerBatch={10}
+                  windowSize={5}
+                  removeClippedSubviews={Platform.OS === 'android'}
+                />
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Total:</Text>
+                  <Text style={styles.totalAmount}>
+                    {currentItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)} Rs
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.closeButton}
+                  onPress={() => setShowReviewModal(false)}
+                >
+                  <Text style={styles.closeButtonText}>Close</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => setShowReviewModal(false)}
-              >
-                <Text style={styles.closeButtonText}>Close</Text>
-              </TouchableOpacity>
             </View>
-          </View>
-        </Modal>
+          </Modal>
+        )}
 
         <Modal
           visible={showCloseModal}
@@ -3140,7 +3207,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 multiline
               />
 
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 style={[styles.reportButton, { marginBottom: 12 }]}
                 onPress={handleDownloadReport}
                 disabled={downloadingReport || closing}
@@ -3148,7 +3215,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 <Text style={styles.reportButtonText}>
                   {downloadingReport ? 'Generating PDF...' : 'Download Stock Report (PDF)'}
                 </Text>
-              </TouchableOpacity>
+              </TouchableOpacity> */}
 
               <TouchableOpacity
                 style={[styles.reportButton, { backgroundColor: '#2196f3', marginBottom: 12 }]}
@@ -3157,6 +3224,16 @@ const ProductScreen = ({ route, navigation }: any) => {
               >
                 <Text style={styles.reportButtonText}>
                   {downloadingReport ? 'Printing...' : 'Print Stock Report (Bluetooth)'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.reportButton, { backgroundColor: '#9C27B0', marginBottom: 12 }]}
+                onPress={handleAdvancedBluetoothStockReport}
+                disabled={downloadingReport || closing}
+              >
+                <Text style={styles.reportButtonText}>
+                  {downloadingReport ? 'Printing...' : 'Print Advanced Report (Bluetooth)'}
                 </Text>
               </TouchableOpacity>
 
@@ -3189,21 +3266,14 @@ const ProductScreen = ({ route, navigation }: any) => {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { alignItems: 'stretch', padding: 0 }]}>
               {pendingNotVisitCount > 0 && (
-                <View style={{
-                  backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA',
-                  padding: 12,
-                  borderBottomWidth: 1,
-                  borderBottomColor: '#E3DCE1',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
-                  <Text style={{
-                    fontSize: 14,
-                    color: isOnline ? '#856404' : '#721C24',
-                    textAlign: 'center',
-                    fontWeight: '500',
-                  }}>
+                <View style={[
+                  styles.pendingNotVisitWarning,
+                  { backgroundColor: isOnline ? '#FFF3CD' : '#F8D7DA' }
+                ]}>
+                  <Text style={[
+                    styles.pendingNotVisitText,
+                    { color: isOnline ? '#856404' : '#721C24' }
+                  ]}>
                     📋 {pendingNotVisitCount} pending not visit reason{pendingNotVisitCount !== 1 ? 's' : ''}
                     {isOnline ? ' (will sync automatically)' : ' (waiting for connection)'}
                   </Text>
@@ -3283,24 +3353,21 @@ const ProductScreen = ({ route, navigation }: any) => {
 
 
               <TouchableOpacity
-                style={{
-                  padding: 20,
-                  borderBottomWidth: 1,
-                  borderBottomColor: '#E3DCE1',
-                  backgroundColor: isOnline ? 'transparent' : '#F7F5F8',
-                }}
+                style={[
+                  styles.syncButton,
+                  !isOnline && styles.syncButtonDisabled
+                ]}
                 onPress={() => {
                   setShowActionModal(false);
                   syncWithServer();
                 }}
                 disabled={!isOnline}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{
-                    fontSize: 18,
-                    color: isOnline ? '#875A7B' : '#D0C6CC',
-                    textAlign: 'center',
-                  }}>
+                <View style={styles.syncButtonContent}>
+                  <Text style={[
+                    styles.syncButtonText,
+                    !isOnline && styles.syncButtonTextDisabled
+                  ]}>
                     Sync Data {!isOnline && '(Offline)'}
                   </Text>
                 </View>
@@ -3327,9 +3394,9 @@ const ProductScreen = ({ route, navigation }: any) => {
               <Text style={styles.modalTitle}>Sales Targets & Achievement</Text>
 
               {loadingTargets ? (
-                <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+                <View style={styles.loadingTargetsContainer}>
                   <ActivityIndicator size="large" color="#875A7B" />
-                  <Text style={{ marginTop: 12, color: '#6B7280' }}>Loading targets...</Text>
+                  <Text style={styles.loadingTargetsText}>Loading targets...</Text>
                 </View>
               ) : targetsError ? (
                 <View style={{ alignItems: 'center', paddingVertical: 20 }}>
@@ -5048,6 +5115,48 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#1565c0',
     lineHeight: 20,
+  },
+  pendingNotVisitWarning: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E3DCE1',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingNotVisitText: {
+    fontSize: 14,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  syncButton: {
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E3DCE1',
+  },
+  syncButtonDisabled: {
+    backgroundColor: '#F7F5F8',
+  },
+  syncButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncButtonText: {
+    fontSize: 18,
+    color: '#875A7B',
+    textAlign: 'center',
+  },
+  syncButtonTextDisabled: {
+    color: '#D0C6CC',
+  },
+  loadingTargetsContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  loadingTargetsText: {
+    marginTop: 12,
+    color: '#6B7280',
   },
 });
 

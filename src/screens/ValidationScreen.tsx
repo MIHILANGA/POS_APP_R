@@ -895,15 +895,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         console.log('📦 No positive quantity items to update in inventory');
       }
 
-      console.log('🔍 DEBUG: All items before lot filtering:', items.map(item => ({
-        id: item.id,
-        name: item.name,
-        quantity: item.quantity,
-        has_lot: item.has_lot,
-        lot_id: item.lot_id,
-        lot_name: item.lot_name,
-        lot_qty_available: item.lot_qty_available,
-      })));
+
 
       console.log('🔍 DEBUG: Detailed item structure analysis:');
       items.forEach((item, index) => {
@@ -954,11 +946,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       if (lotUpdates.length > 0) {
         console.log('📦 Updating lot quantities for', lotUpdates.length, 'lots (positive quantities only)...');
-        console.log('📦 Lot update details:', lotUpdates.map(update => ({
-          lotId: update.lotId,
-          productId: update.productId,
-          quantity: update.quantity,
-        })));
+
 
         try {
           await ProductUpdateService.updateLotQuantities(lotUpdates);

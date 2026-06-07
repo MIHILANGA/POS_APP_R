@@ -381,7 +381,8 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
                 style={styles.quantityInput}
                 value={selectedQty.toString()}
                 onChangeText={(text) => {
-                  const qty = parseInt(text, 10) || 0;
+                  const filteredText = text.replace(/[^0-9]/g, '');
+                  const qty = parseInt(filteredText, 10) || 0;
                   if (qty >= 0 && qty <= adjustedQty) {
                     const newSelectedItems = new Map(selectedItems);
                     if (qty === 0) {
@@ -392,7 +393,7 @@ const FreeItemSelectionModal: React.FC<FreeItemSelectionModalProps> = ({
                     setSelectedItems(newSelectedItems);
                   }
                 }}
-                keyboardType="numeric"
+                keyboardType="number-pad"
                 maxLength={3}
               />
             ) : (
@@ -1041,8 +1042,8 @@ const QuantitySelectionModal = React.memo(({
             <TextInput
               style={styles.quantityInput}
               value={currentQuantity}
-              onChangeText={onQuantityChange}
-              keyboardType="numeric"
+              onChangeText={(text) => onQuantityChange(text.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
               placeholder={`Enter quantity (1-${maxQuantity})`}
               maxLength={3}
               autoFocus

@@ -1417,8 +1417,8 @@ const QuantitySelectionModal = React.memo(({
             <TextInput
               style={styles.quantityInput}
               value={currentQuantity}
-              onChangeText={onQuantityChange}
-              keyboardType="numeric"
+              onChangeText={(text) => onQuantityChange(text.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
               placeholder={`Enter quantity (1-${maxQuantity})`}
               maxLength={3}
             />

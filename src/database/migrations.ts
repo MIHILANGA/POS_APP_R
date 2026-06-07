@@ -270,5 +270,16 @@ export default schemaMigrations({
         }),
       ],
     },
+    {
+      toVersion: 39,
+      steps: [
+        addColumns({
+          table: 'customers',
+          columns: [
+            { name: 'category_id', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
   ],
 });

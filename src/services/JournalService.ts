@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Q} from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 import database from '../database';
 import Journal from '../database/models/Journal';
 import PaymentMethod from '../database/models/PaymentMethod';
@@ -78,16 +78,16 @@ export class JournalService {
       await database.write(async () => {
         const existingJournals = await database.collections.get<Journal>('journals').query().fetch();
         console.log(`🗑️ Clearing ${existingJournals.length} existing journals from database`);
-        
+
         if (existingJournals.length > 0) {
           await database.batch(...existingJournals.map(journal => journal.prepareDestroyPermanently()));
         }
 
         const journalRecords = [];
-        
+
         for (let i = 0; i < journals.length; i++) {
           const journal = journals[i];
-          
+
           try {
             console.log(`� Processing journal ${i + 1}/${journals.length}: ${journal.name}`);
             const safeJournal = {
@@ -101,9 +101,9 @@ export class JournalService {
               active: journal.active !== false,
               is_allow_for_app: journal.is_allow_for_app || false
             };
-            
+
             console.log(`💾 Safe journal object:`, safeJournal);
-            
+
             const journalRecord = database.collections.get<Journal>('journals').prepareCreate(record => {
               record.odooId = safeJournal.id;
               record.name = safeJournal.name;
@@ -111,7 +111,7 @@ export class JournalService {
               record.type = safeJournal.type;
               record.sequence = safeJournal.sequence;
               record.isPosJournal = true;
-              
+
               if (safeJournal.currency_id && safeJournal.currency_id !== false && Array.isArray(safeJournal.currency_id)) {
                 record.currencyId = safeJournal.currency_id[0];
                 record.currencyName = safeJournal.currency_id[1];
@@ -119,22 +119,22 @@ export class JournalService {
                 record.currencyId = undefined;
                 record.currencyName = undefined;
               }
-              
+
               record.currencySymbol = undefined;
-              
+
               if (safeJournal.company_id && Array.isArray(safeJournal.company_id)) {
                 record.companyId = safeJournal.company_id[0];
               } else {
                 record.companyId = 1;
               }
-              
+
               record.isActive = safeJournal.active;
               record.isAllowForApp = safeJournal.is_allow_for_app;
             });
-            
+
             journalRecords.push(journalRecord);
             console.log(`✅ Successfully prepared journal record: ${safeJournal.name}`);
-            
+
           } catch (journalError) {
             console.error(`❌ Error processing journal ${i}: ${journal.name}`, journalError);
           }
@@ -151,7 +151,7 @@ export class JournalService {
 
       console.log('✅ Journal sync completed successfully');
       return journals;
-      
+
     } catch (error) {
       console.error('❌ Error in fetchAndStoreJournals:', error);
       throw error;
@@ -190,19 +190,19 @@ export class JournalService {
       await database.write(async () => {
         const existingMethods = await database.collections.get<PaymentMethod>('payment_methods').query().fetch();
         console.log(`🗑️ Clearing ${existingMethods.length} existing payment methods from database`);
-        
+
         if (existingMethods.length > 0) {
           await database.batch(...existingMethods.map(method => method.prepareDestroyPermanently()));
         }
 
         const methodRecords = [];
-        
+
         for (let i = 0; i < paymentMethods.length; i++) {
           const method = paymentMethods[i];
-          
+
           try {
             console.log(`💳 Processing payment method ${i + 1}/${paymentMethods.length}: ${method.name}`);
-            
+
             const methodRecord = database.collections.get<PaymentMethod>('payment_methods').prepareCreate(record => {
               record.odooId = method.id;
               record.name = method.name || `Payment Method ${i + 1}`;
@@ -216,10 +216,10 @@ export class JournalService {
               record.journalId = method.journal_id ? method.journal_id[0] : 0;
               record.paymentDirection = 'inbound';
             });
-            
+
             methodRecords.push(methodRecord);
             console.log(`✅ Successfully prepared payment method record: ${method.name}`);
-            
+
           } catch (methodError) {
             console.error(`❌ Error processing payment method ${i}: ${method.name}`, methodError);
           }
@@ -248,13 +248,13 @@ export class JournalService {
 
       const journals = await this.fetchAndStoreJournals();
       console.log(`📊 Synced ${journals.length} journals with is_allow_for_app=true`);
-      
+
       const paymentMethods = await this.fetchAndStorePaymentMethods();
       console.log(`💳 Synced ${paymentMethods.length} INBOUND payment methods for app-allowed journals`);
 
       const storedJournals = await database.collections.get<Journal>('journals').query().fetch();
       console.log(`💾 Verification: ${storedJournals.length} journals stored in local database`);
-      
+
       const allowedJournals = storedJournals.filter(j => j.isAllowForApp === true);
       console.log(`✅ Verification: ${allowedJournals.length} journals with isAllowForApp=true stored locally`);
 
@@ -262,7 +262,7 @@ export class JournalService {
       console.log(`💾 Verification: ${storedPaymentMethods.length} payment methods stored in local database`);
 
       console.log('✅ Payment data sync completed successfully');
-      
+
       return {
         journalsSynced: journals.length,
         journalsStored: storedJournals.length,
@@ -355,11 +355,11 @@ export class JournalService {
   static async checkLocalJournals() {
     try {
       console.log('🔍 Checking journals stored in local database...');
-      
+
       const localJournals = await database.collections.get<Journal>('journals').query().fetch();
-      
+
       console.log(`🔍 Found ${localJournals.length} journals in local database:`);
-      
+
       const journalData = localJournals.map(j => ({
         id: j.odooId,
         name: j.name,
@@ -368,11 +368,11 @@ export class JournalService {
         isAllowForApp: j.isAllowForApp,
         isPosJournal: j.isPosJournal
       }));
-      
+
       console.log('🔍 Local journal details:', journalData);
       const allowedCount = journalData.filter(j => j.isAllowForApp === true).length;
       console.log(`🔍 Local journals with isAllowForApp=true: ${allowedCount}`);
-      
+
       return {
         count: localJournals.length,
         allowedCount: allowedCount,
@@ -387,11 +387,11 @@ export class JournalService {
   static async checkLocalPaymentMethods() {
     try {
       console.log('🔍 Checking payment methods stored in local database...');
-      
+
       const localPaymentMethods = await database.collections.get<PaymentMethod>('payment_methods').query().fetch();
-      
+
       console.log(`🔍 Found ${localPaymentMethods.length} payment methods in local database:`);
-      
+
       const paymentMethodData = localPaymentMethods.map(pm => ({
         id: pm.odooId,
         name: pm.name,
@@ -399,9 +399,9 @@ export class JournalService {
         journalId: pm.journalId,
         isActive: pm.isActive
       }));
-      
+
       console.log('🔍 Local payment method details:', paymentMethodData);
-      
+
       return {
         count: localPaymentMethods.length,
         paymentMethods: paymentMethodData
@@ -456,13 +456,13 @@ export class JournalService {
       throw error;
     }
   }
-  
+
   static async debugLocalJournals() {
     try {
       console.log('🐛 LOCAL DEBUG: Checking journals stored in local database...');
 
       const localJournals = await database.collections.get<Journal>('journals').query().fetch();
-      
+
       console.log(`🐛 LOCAL DEBUG: Found ${localJournals.length} journals in local database`);
       console.log('🐛 LOCAL DEBUG: Local journals:', localJournals.map((j: any) => ({
         id: j._raw.odoo_id,
@@ -483,6 +483,26 @@ export class JournalService {
     } catch (error) {
       console.error('🐛 LOCAL DEBUG: Error checking local journals:', error);
       throw error;
+    }
+  }
+
+  static async clearPaymentData(): Promise<void> {
+    try {
+      console.log('🧹 Clearing local payment data cache (journals and methods)');
+      await database.write(async () => {
+        const journals = await database.get<Journal>('journals').query().fetch();
+        const methods = await database.get<PaymentMethod>('payment_methods').query().fetch();
+
+        if (journals.length > 0 || methods.length > 0) {
+          await database.batch(
+            ...journals.map(j => j.prepareDestroyPermanently()),
+            ...methods.map(m => m.prepareDestroyPermanently())
+          );
+        }
+      });
+      console.log('✅ Payment data cleared successfully');
+    } catch (error) {
+      console.error('❌ Error clearing payment data:', error);
     }
   }
 }

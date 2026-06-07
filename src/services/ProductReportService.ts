@@ -22,6 +22,28 @@ interface ProductReportResult {
   error?: string;
 }
 
+export interface AdvancedStockReportData {
+  id: number;
+  name: string;
+  default_code: string;
+  barcode: string;
+  loading_qty: number;
+  sales_qty: number;
+  free_issue_qty: number;
+  balance_stock: number;
+  refund_non_reusable: number;
+  unloading_qty: number;
+  difference_qty: number;
+  difference_value: number;
+  finish_good_qty: number;
+  expired_qty: number;
+  transport_damage_qty: number;
+  production_damage_qty: number;
+  other_damage_qty: number;
+  unit_price: number;
+  customers: { partner_name: string; qty: number }[];
+}
+
 class ProductReportService {
   private static instance: ProductReportService;
 
@@ -479,6 +501,248 @@ class ProductReportService {
       throw error;
     }
   }
+
+  async fetchAdvancedStockReportData(): Promise<AdvancedStockReportData[]> {
+    try {
+      console.log('📊 Fetching advanced Richi Stock Report from Odoo...');
+      const { serverAddress, session_id } = await this.getSessionInfo();
+      const posSessionId = await AsyncStorage.getItem('pos_session_id');
+
+      if (!posSessionId) {
+        throw new Error('No current POS session ID found');
+      }
+
+      // 1. Fetch Session Details (start_at, stop_at, config_id)
+      const sessionPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.session',
+          method: 'read',
+          args: [[Number(posSessionId)], ['start_at', 'stop_at', 'config_id', 'state']],
+          kwargs: {},
+        },
+        id: Date.now(),
+      };
+
+      const sessionRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` },
+        body: JSON.stringify(sessionPayload),
+      });
+      const sessionData = await sessionRes.json();
+      const sessionObj = sessionData.result?.[0];
+      if (!sessionObj) throw new Error('Could not fetch session details from Odoo');
+
+      const configId = sessionObj.config_id?.[0];
+      const startAtStr = sessionObj.start_at; // UTC
+      // If stop_at is null, use current UTC time
+      const stopAtStr = sessionObj.stop_at || new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+      // Function to add/subtract hours directly from UTC string
+      const shiftHours = (dateStr: string, hours: number) => {
+        const d = new Date(dateStr.replace(' ', 'T') + 'Z');
+        d.setHours(d.getHours() + hours);
+        return d.toISOString().replace('T', ' ').substring(0, 19);
+      };
+
+      const loadingStartStr = shiftHours(startAtStr, -18);
+      const loadingEndStr = stopAtStr;
+      const unloadingStartStr = startAtStr;
+      const unloadingEndStr = shiftHours(stopAtStr, 18);
+
+      // 2. Fetch pos.config picking location
+      let posLocationId = await this.fetchSessionLocationId();
+
+      // 3. Fetch POS Order Lines for this session/config
+      const posLinesPayload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'pos.order.line',
+          method: 'search_read',
+          args: [
+            [['order_id.config_id', '=', configId], ['order_id.date_order', '>=', startAtStr], ['order_id.date_order', '<', stopAtStr]],
+            ['product_id', 'qty', 'price_unit', 'refund_reason', 'order_id']
+          ],
+          kwargs: { limit: 10000 },
+        },
+        id: Date.now(),
+      };
+
+      const posLinesRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order.line/search_read`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(posLinesPayload)
+      });
+      const posLinesData = await posLinesRes.json();
+      const posLines = posLinesData.result || [];
+
+      // Extrapolate list of involved order_ids to fetch their partners
+      const orderIds = Array.from(new Set(posLines.map((l: any) => l.order_id[0])));
+      let ordersMap: any = {};
+      if (orderIds.length > 0) {
+        const ordersPayload = {
+          jsonrpc: '2.0', method: 'call',
+          params: { model: 'pos.order', method: 'search_read', args: [[['id', 'in', orderIds]], ['id', 'partner_id']], kwargs: {} }, id: Date.now(),
+        };
+        const ordersRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.order/search_read`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(ordersPayload)
+        });
+        const ordersData = await ordersRes.json();
+        for (let order of ordersData.result || []) {
+          ordersMap[order.id] = order;
+        }
+      }
+
+      // 4. Fetch Pickings (loading & unloading)
+      const pickingDomainLoading = [
+        ['picking_type_code', '=', 'internal'], ['state', '=', 'done'],
+        ['location_dest_id', '=', posLocationId], ['location_id', '!=', posLocationId],
+        ['date_done', '>=', loadingStartStr], ['date_done', '<', loadingEndStr]
+      ];
+      const pickingsPayload = {
+        jsonrpc: '2.0', method: 'call',
+        params: { model: 'stock.picking', method: 'search_read', args: [pickingDomainLoading, ['id']], kwargs: {} }, id: Date.now(),
+      };
+      const pRes1 = await fetch(`${serverAddress}/web/dataset/call_kw/stock.picking/search_read`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(pickingsPayload)
+      });
+      const loadingPickings = (await pRes1.json()).result || [];
+      const loadingPickingIds = loadingPickings.map((p: any) => p.id);
+
+      const pickingDomainUnloading = [
+        ['picking_type_code', '=', 'internal'], ['state', '=', 'done'],
+        ['location_id', '=', posLocationId], ['location_dest_id', '!=', posLocationId],
+        ['date_done', '>=', unloadingStartStr], ['date_done', '<', unloadingEndStr]
+      ];
+      const pickingsPayloadUnloading = {
+        jsonrpc: '2.0', method: 'call',
+        params: { model: 'stock.picking', method: 'search_read', args: [pickingDomainUnloading, ['id']], kwargs: {} }, id: Date.now(),
+      };
+      const pRes2 = await fetch(`${serverAddress}/web/dataset/call_kw/stock.picking/search_read`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(pickingsPayloadUnloading)
+      });
+      const unloadingPickings = (await pRes2.json()).result || [];
+      const unloadingPickingIds = unloadingPickings.map((p: any) => p.id);
+
+      // Now fetch stock.move.line for these pickings
+      let loadMoves: any[] = [];
+      if (loadingPickingIds.length > 0) {
+        const mlPayload = { jsonrpc: '2.0', method: 'call', params: { model: 'stock.move.line', method: 'search_read', args: [[['picking_id', 'in', loadingPickingIds]], ['product_id', 'quantity']], kwargs: {} }, id: Date.now() };
+        const res = await fetch(`${serverAddress}/web/dataset/call_kw/stock.move.line/search_read`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(mlPayload) });
+        loadMoves = (await res.json()).result || [];
+      }
+      let unloadMoves: any[] = [];
+      if (unloadingPickingIds.length > 0) {
+        const mlPayload = { jsonrpc: '2.0', method: 'call', params: { model: 'stock.move.line', method: 'search_read', args: [[['picking_id', 'in', unloadingPickingIds]], ['product_id', 'quantity']], kwargs: {} }, id: Date.now() };
+        const res = await fetch(`${serverAddress}/web/dataset/call_kw/stock.move.line/search_read`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `session_id=${session_id}` }, body: JSON.stringify(mlPayload) });
+        unloadMoves = (await res.json()).result || [];
+      }
+
+      // 5. Aggregate logic exactly like pos_stock_summary_report.py
+      const aggregatedData: Record<number, AdvancedStockReportData> = {};
+      const allProductIdsSet = new Set<number>();
+      for (const l of posLines) allProductIdsSet.add(l.product_id?.[0]);
+      for (const m of loadMoves) allProductIdsSet.add(m.product_id?.[0]);
+      for (const m of unloadMoves) allProductIdsSet.add(m.product_id?.[0]);
+
+      // Use local products to resolve names efficiently
+      const localProducts = await this.getMobileAppProducts();
+      const lpMap: any = {};
+      for (const p of localProducts) lpMap[p.id] = p;
+
+      for (const pid of allProductIdsSet) {
+        if (!pid) continue;
+        const pLines = posLines.filter((l: any) => l.product_id?.[0] === pid);
+        const pLoadMoves = loadMoves.filter((m: any) => m.product_id?.[0] === pid);
+        const pUnloadMoves = unloadMoves.filter((m: any) => m.product_id?.[0] === pid);
+
+        let unit_price = 0.0;
+        const pricedLines = pLines.filter((l: any) => (l.price_unit || 0) !== 0 && l.qty > 0);
+        if (pricedLines.length > 0) {
+          unit_price = pricedLines[0].price_unit;
+        } else if (lpMap[pid]) {
+          unit_price = lpMap[pid].lst_price || 0.0;
+        }
+
+        const loading_qty = pLoadMoves.reduce((acc, m) => acc + (m.quantity || 0), 0);
+        const unloading_qty = pUnloadMoves.reduce((acc, m) => acc + (m.quantity || 0), 0);
+
+        let sales_qty = 0;
+        let free_issue_qty = 0;
+        let finish_good_qty = 0;
+        let expired_qty = 0;
+        let transport_damage_qty = 0;
+        let production_damage_qty = 0;
+        let other_damage_qty = 0;
+        let refund_non_reusable = 0;
+
+        for (const l of pLines) {
+          const qty = l.qty || 0;
+          const price = l.price_unit || 0;
+          const reason = (l.refund_reason || '').toLowerCase();
+
+          if (price === 0 && qty > 0) {
+            free_issue_qty += qty;
+          } else if (qty > 0) {
+            sales_qty += qty;
+          } else if (qty < 0) {
+            const absQty = Math.abs(qty);
+            if (reason.includes('finish') || reason.includes('good')) {
+              finish_good_qty += absQty;
+            } else {
+              refund_non_reusable += absQty;
+              if (reason.includes('expired')) expired_qty += absQty;
+              else if (reason.includes('transport')) transport_damage_qty += absQty;
+              else if (reason.includes('production')) production_damage_qty += absQty;
+              else other_damage_qty += absQty;
+            }
+          }
+        }
+
+        const balance_stock = loading_qty - (sales_qty + free_issue_qty) + finish_good_qty;
+        const difference_qty = balance_stock - unloading_qty;
+        const difference_value = difference_qty * unit_price;
+
+        aggregatedData[pid] = {
+          id: pid,
+          name: lpMap[pid]?.name || `Product ${pid}`,
+          default_code: lpMap[pid]?.default_code || '',
+          barcode: lpMap[pid]?.barcode || '',
+          loading_qty,
+          sales_qty,
+          free_issue_qty,
+          balance_stock,
+          refund_non_reusable,
+          unloading_qty,
+          difference_qty,
+          difference_value,
+          finish_good_qty,
+          expired_qty,
+          transport_damage_qty,
+          production_damage_qty,
+          other_damage_qty,
+          unit_price,
+          customers: []
+        };
+      }
+
+      // Convert to array
+      const reportArray = Object.values(aggregatedData);
+
+      // Filter out products with 0 movement
+      const finalReport = reportArray.filter(r =>
+        r.loading_qty !== 0 || r.sales_qty !== 0 || r.free_issue_qty !== 0 || r.unloading_qty !== 0 || r.refund_non_reusable !== 0 || r.finish_good_qty !== 0
+      );
+
+      console.log(`✅ Fetched Advanced Stock Report with ${finalReport.length} active products.`);
+      return finalReport;
+
+    } catch (error) {
+      console.error('❌ Error fetching advanced stock report data:', error);
+      throw error;
+    }
+  }
+
 
   private async generateHTMLReport(data: ProductReportData[]): Promise<string> {
     const now = new Date();

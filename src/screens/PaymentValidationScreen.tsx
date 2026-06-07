@@ -97,17 +97,13 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
   const loadInitialData = async () => {
     setIsLoading(true);
     try {
-      console.log('🔄 PaymentValidationScreen - Loading initial data...');
       let customersData: any[] = [];
       let journalsData: any[] = [];
       try {
-        console.log('👥 Loading customers...');
         const { customers: localCustomers } = await CustomerService.loadLocalData();
         customersData = localCustomers;
-        console.log(`✅ Loaded ${customersData.length} customers from local database`);
         CustomerService.fetchCustomers().then(serverCustomers => {
           if (serverCustomers.length > 0) {
-            console.log(`📡 Updated with ${serverCustomers.length} customers from server`);
             setCustomers(serverCustomers);
           }
         }).catch(err => {
@@ -118,9 +114,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         customersData = [];
       }
       try {
-        console.log('🏦 Loading journals...');
         journalsData = await DirectPaymentService.getAvailableJournals();
-        console.log(`✅ Loaded ${journalsData.length} journals`);
       } catch (journalError) {
         console.warn('⚠️ Error loading journals:', journalError);
         journalsData = [];
@@ -128,11 +122,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
       setCustomers(customersData);
       setJournals(journalsData);
-
-      console.log('📊 Initial data loaded:', {
-        customers: customersData.length,
-        journals: journalsData.length,
-      });
 
       // Check connectivity and warn user if offline
       const networkService = NetworkService.getInstance();
@@ -193,8 +182,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       const methods = await DirectPaymentService.getPaymentMethodsForJournal(journalId);
       setPaymentMethods(methods);
       setSelectedPaymentMethod(null);
-
-      console.log(`💳 Loaded payment methods for journal ${journalId}:`, methods.length);
     } catch (error) {
       console.error('Error loading payment methods:', error);
       setPaymentMethods([]);
@@ -424,14 +411,10 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       />
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, 20),
-        }}
+        contentContainerStyle={styles.scrollContent}
       >
         {/* Header */}
-        <View style={[styles.header, {
-          paddingTop: Math.max(insets.top, 15),
-        }]}>
+        <View style={styles.headerContainer}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => navigation.goBack()}
@@ -711,163 +694,169 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         }}
       />
 
-      <Modal
-        visible={showJournalModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowJournalModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Journal</Text>
-              <TouchableOpacity onPress={() => setShowJournalModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
-            </View>
+      {showJournalModal && (
+        <Modal
+          visible={showJournalModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowJournalModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContainer}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Select Journal</Text>
+                <TouchableOpacity onPress={() => setShowJournalModal(false)}>
+                  <Text style={styles.modalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
 
-            <FlatList
-              data={journals}
-              keyExtractor={(item) => item.id}
-              renderItem={renderJournalItem}
-              style={styles.modalList}
-            />
+              <FlatList
+                data={journals}
+                keyExtractor={(item) => item.id}
+                renderItem={renderJournalItem}
+                style={styles.modalList}
+              />
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
 
-      <Modal
-        visible={showPaymentMethodModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowPaymentMethodModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Payment Method</Text>
-              <TouchableOpacity onPress={() => setShowPaymentMethodModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
+      {showPaymentMethodModal && (
+        <Modal
+          visible={showPaymentMethodModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowPaymentMethodModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContainer}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Select Payment Method</Text>
+                <TouchableOpacity onPress={() => setShowPaymentMethodModal(false)}>
+                  <Text style={styles.modalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <FlatList
+                data={paymentMethods}
+                keyExtractor={(item) => item.id}
+                renderItem={renderPaymentMethodItem}
+                style={styles.modalList}
+              />
             </View>
-
-            <FlatList
-              data={paymentMethods}
-              keyExtractor={(item) => item.id}
-              renderItem={renderPaymentMethodItem}
-              style={styles.modalList}
-            />
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
 
-      <Modal
-        visible={showDatePickerModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowDatePickerModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.calendarContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Select Check Date</Text>
-              <TouchableOpacity onPress={() => setShowDatePickerModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
-            </View>
+      {showDatePickerModal && (
+        <Modal
+          visible={showDatePickerModal}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setShowDatePickerModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.calendarContainer}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Select Check Date</Text>
+                <TouchableOpacity onPress={() => setShowDatePickerModal(false)}>
+                  <Text style={styles.modalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
 
-            <View style={styles.monthNavigation}>
-              <TouchableOpacity
-                style={styles.monthButton}
-                onPress={() => setCurrentMonth(subMonths(currentMonth, 1))}
-              >
-                <Text style={styles.monthButtonText}>‹</Text>
-              </TouchableOpacity>
-              <Text style={styles.monthTitle}>{format(currentMonth, 'MMMM yyyy')}</Text>
-              <TouchableOpacity
-                style={styles.monthButton}
-                onPress={() => setCurrentMonth(addMonths(currentMonth, 1))}
-              >
-                <Text style={styles.monthButtonText}>›</Text>
-              </TouchableOpacity>
-            </View>
+              <View style={styles.monthNavigation}>
+                <TouchableOpacity
+                  style={styles.monthButton}
+                  onPress={() => setCurrentMonth(subMonths(currentMonth, 1))}
+                >
+                  <Text style={styles.monthButtonText}>‹</Text>
+                </TouchableOpacity>
+                <Text style={styles.monthTitle}>{format(currentMonth, 'MMMM yyyy')}</Text>
+                <TouchableOpacity
+                  style={styles.monthButton}
+                  onPress={() => setCurrentMonth(addMonths(currentMonth, 1))}
+                >
+                  <Text style={styles.monthButtonText}>›</Text>
+                </TouchableOpacity>
+              </View>
 
-            <View style={styles.weekdayHeader}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                <View key={day} style={styles.weekdayCell}>
-                  <Text style={styles.weekdayText}>{day}</Text>
-                </View>
-              ))}
-            </View>
+              <View style={styles.weekdayHeader}>
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                  <View key={day} style={styles.weekdayCell}>
+                    <Text style={styles.weekdayText}>{day}</Text>
+                  </View>
+                ))}
+              </View>
 
-            <View style={styles.calendarGrid}>
-              {(() => {
-                const monthStart = startOfMonth(currentMonth);
-                const monthEnd = endOfMonth(currentMonth);
-                const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
-                const startDayOfWeek = getDay(monthStart);
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
+              <View style={styles.calendarGrid}>
+                {(() => {
+                  const monthStart = startOfMonth(currentMonth);
+                  const monthEnd = endOfMonth(currentMonth);
+                  const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
+                  const startDayOfWeek = getDay(monthStart);
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
 
-                const calendarDays = Array(startDayOfWeek).fill(null).concat(daysInMonth);
+                  const calendarDays = Array(startDayOfWeek).fill(null).concat(daysInMonth);
 
-                return calendarDays.map((date, index) => {
-                  if (!date) {
-                    return <View key={`empty-${index}`} style={styles.calendarCell} />;
-                  }
+                  return calendarDays.map((date, index) => {
+                    if (!date) {
+                      return <View key={`empty-${index}`} style={styles.calendarCell} />;
+                    }
 
-                  const isSelected = selectedDate && isSameDay(date, selectedDate);
-                  const isToday = isSameDay(date, today);
-                  const validation = validateCheckDate(date);
-                  const isValid = validation.isValid;
-                  const isPast = date < today;
-                  const isCurrentMonth = isSameMonth(date, currentMonth);
+                    const isSelected = selectedDate && isSameDay(date, selectedDate);
+                    const isToday = isSameDay(date, today);
+                    const validation = validateCheckDate(date);
+                    const isValid = validation.isValid;
+                    const isPast = date < today;
+                    const isCurrentMonth = isSameMonth(date, currentMonth);
 
-                  return (
-                    <TouchableOpacity
-                      key={index}
-                      style={[
-                        styles.calendarCell,
-                        isSelected && styles.selectedCell,
-                        isToday && !isSelected && styles.todayCell,
-                        isPast && styles.pastCell,
-                        !isValid && !isPast && styles.invalidCell,
-                      ]}
-                      onPress={() => {
-                        setSelectedDate(date);
-                        setShowDatePickerModal(false);
-                      }}
-                      disabled={!isCurrentMonth}
-                    >
-                      <Text
+                    return (
+                      <TouchableOpacity
+                        key={index}
                         style={[
-                          styles.calendarDayText,
-                          isSelected && styles.selectedDayText,
-                          isToday && !isSelected && styles.todayDayText,
-                          isPast && styles.pastDayText,
-                          !isValid && !isPast && styles.invalidDayText,
-                          !isCurrentMonth && styles.otherMonthText,
+                          styles.calendarCell,
+                          isSelected && styles.selectedCell,
+                          isToday && !isSelected && styles.todayCell,
+                          isPast && styles.pastCell,
+                          !isValid && !isPast && styles.invalidCell,
                         ]}
+                        onPress={() => {
+                          setSelectedDate(date);
+                          setShowDatePickerModal(false);
+                        }}
+                        disabled={!isCurrentMonth}
                       >
-                        {format(date, 'd')}
-                      </Text>
-                      {isToday && !isSelected && (
-                        <View style={styles.todayDot} />
-                      )}
-                    </TouchableOpacity>
-                  );
-                });
-              })()}
-            </View>
+                        <Text
+                          style={[
+                            styles.calendarDayText,
+                            isSelected && styles.selectedDayText,
+                            isToday && !isSelected && styles.todayDayText,
+                            isPast && styles.pastDayText,
+                            !isValid && !isPast && styles.invalidDayText,
+                            !isCurrentMonth && styles.otherMonthText,
+                          ]}
+                        >
+                          {format(date, 'd')}
+                        </Text>
+                        {isToday && !isSelected && (
+                          <View style={styles.todayDot} />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  });
+                })()}
+              </View>
 
-            <View style={styles.calendarFooter}>
-              <Text style={styles.calendarHint}>
-                💡 Select a date from today up to 60 days in the future
-              </Text>
+              <View style={styles.calendarFooter}>
+                <Text style={styles.calendarHint}>
+                  💡 Select a date from today up to 60 days in the future
+                </Text>
+              </View>
             </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 };
@@ -1412,6 +1401,18 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#875A7B',
     fontWeight: 'bold',
+  },
+  scrollContent: {
+    paddingBottom: 20, // Simplified, using insets at container level if needed or keeping static
+  },
+  headerContainer: {
+    backgroundColor: '#875A7B',
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    paddingTop: 15, // Simplified
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 });
 
