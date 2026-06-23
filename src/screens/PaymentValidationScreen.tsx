@@ -257,6 +257,16 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
         Alert.alert('Invalid Check Date', validation.message || 'Please select a valid check date');
         return;
       }
+
+      if (!checkNo || !checkNo.trim()) {
+        Alert.alert('Error', 'Please enter a check number');
+        return;
+      }
+
+      if (!imageUri || !imageUri.trim()) {
+        Alert.alert('Error', 'Please capture or select a payment image');
+        return;
+      }
     }
 
     setIsCreating(true);
@@ -590,7 +600,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
           {isChequeJournal() && (
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Check Number</Text>
+              <Text style={styles.label}>Check Number *</Text>
               <View style={styles.inputContainer}>
                 <TextInput
                   style={styles.textInput}
@@ -620,7 +630,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Payment Image (Optional)</Text>
+            <Text style={styles.label}>Payment Image {isChequeJournal() ? '*' : '(Optional)'}</Text>
             <Text style={styles.helpText}>Image will be optimized to reduce file size</Text>
             {imageUri ? (
               <View style={styles.imageContainer}>

@@ -607,6 +607,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         >
           <RefreshIcon width={20} height={20} color="#fff" />
         </TouchableOpacity>
+        {/*
         <TouchableOpacity
           style={[styles.printButton, isPrinting && styles.printButtonDisabled]}
           onPress={handlePrintStockReport}
@@ -617,6 +618,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             : <PrintIcon width={20} height={20} color="#fff" />}
           <Text style={styles.printButtonText}>{isPrinting ? 'Printing...' : 'Print'}</Text>
         </TouchableOpacity>
+        */}
       </View>
 
       <View style={styles.summaryContainer}>

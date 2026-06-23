@@ -757,6 +757,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
             Alert.alert('Cheque Details Required', 'Please select a cheque date for the cheque payment.');
             return;
           }
+          if (!details?.chequeImage) {
+            Alert.alert('Cheque Details Required', 'Please capture or select a cheque image for the cheque payment.');
+            return;
+          }
         }
       }
     }
@@ -1275,7 +1279,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
             {/* Cheque Image */}
             <View style={styles.chequeInputGroup}>
-              <Text style={styles.chequeLabel}>Cheque Image (Optional)</Text>
+              <Text style={styles.chequeLabel}>Cheque Image</Text>
               {details.chequeImageUri ? (
                 <View style={styles.chequeImageContainer}>
                   <Image source={{ uri: details.chequeImageUri }} style={styles.chequeImagePreview} />

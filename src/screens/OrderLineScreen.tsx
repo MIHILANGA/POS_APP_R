@@ -2064,6 +2064,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             </Text>
           </TouchableOpacity>
 
+          {/*
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -2082,6 +2083,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {manualDiscountAmount > 0 ? `${manualDiscountPercentage.toFixed(0)}%` : ''}
             </Text>
           </TouchableOpacity>
+          */}
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -2221,6 +2223,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                       </Text>
                     </TouchableOpacity>
                     */}
+                      {/*
                       <TouchableOpacity
                         style={[
                           styles.modeButton,
@@ -2241,6 +2244,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                           Price
                         </Text>
                       </TouchableOpacity>
+                      */}
                     </>
                   );
                 })()}

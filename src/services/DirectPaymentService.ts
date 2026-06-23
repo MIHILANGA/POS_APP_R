@@ -748,6 +748,40 @@ export class DirectPaymentService {
         throw new Error('Server address or session ID not found');
       }
 
+      // 🔍 Check if cheque_nb or x_studio_cheque_date fields exist in Odoo's account.payment model via fields_get (bypasses access restrictions)
+      const existingFields = new Set<string>();
+      try {
+        const fieldsResponse = await fetch(`${serverAddress}/web/dataset/call_kw`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: `session_id=${sessionId}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model: 'account.payment',
+              method: 'fields_get',
+              args: [['cheque_nb', 'x_studio_cheque_date'], ['type']],
+              kwargs: {},
+            },
+            id: new Date().getTime(),
+          }),
+        });
+        const fieldsData = await fieldsResponse.json();
+        if (fieldsData.result) {
+          Object.keys(fieldsData.result).forEach((fieldName) => {
+            existingFields.add(fieldName);
+          });
+          console.log('🔍 Checked Odoo account.payment fields via fields_get. Found:', Array.from(existingFields));
+        } else if (fieldsData.error) {
+          console.warn('⚠️ Odoo returned error for fields_get:', fieldsData.error);
+        }
+      } catch (e) {
+        console.warn('⚠️ Failed to call fields_get on account.payment:', e);
+      }
+
       console.log('🔄 Starting payment sync to Odoo:', {
         reference: payment.reference,
         customerId: paymentData.customerId,
@@ -770,6 +804,13 @@ export class DirectPaymentService {
         check_no: paymentData.checkNo || false,
         check_date: paymentData.checkDate || false,
       };
+
+      if (existingFields.has('cheque_nb')) {
+        odooPaymentData.cheque_nb = paymentData.checkNo || false;
+      }
+      if (existingFields.has('x_studio_cheque_date')) {
+        odooPaymentData.x_studio_cheque_date = paymentData.checkDate || false;
+      }
 
       // Only include pos_due_order_ids if there are actual order IDs to link
       if (paymentData.posDueOrderIds && paymentData.posDueOrderIds.length > 0) {

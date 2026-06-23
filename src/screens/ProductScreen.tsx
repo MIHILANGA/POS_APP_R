@@ -75,6 +75,29 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [basicPrintCount, setBasicPrintCount] = useState<number>(0);
+  const [advancedPrintCount, setAdvancedPrintCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (showCloseModal) {
+      const loadCounts = async () => {
+        try {
+          const basicKey = `stock_report_print_count_${sessionId}`;
+          const advancedKey = `advanced_print_count_${sessionId}`;
+          const [basicVal, advancedVal] = await Promise.all([
+            AsyncStorage.getItem(basicKey),
+            AsyncStorage.getItem(advancedKey),
+          ]);
+          setBasicPrintCount(basicVal ? parseInt(basicVal, 10) : 0);
+          setAdvancedPrintCount(advancedVal ? parseInt(advancedVal, 10) : 0);
+        } catch (e) {
+          console.warn('Failed to load print counts:', e);
+        }
+      };
+      loadCounts();
+    }
+  }, [showCloseModal, sessionId]);
+
   const [cashCount, setCashCount] = useState('0');
   const [closeNote, setCloseNote] = useState('');
   const [closing, setClosing] = useState(false);
@@ -1336,10 +1359,10 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handleBluetoothStockReport = async () => {
-    const printKey = `has_printed_basic_report_${sessionId}`;
-    const hasPrinted = await AsyncStorage.getItem(printKey);
-    if (hasPrinted === 'true') {
-      Alert.alert('Limit Exceeded', 'You have already printed the Stock Report for this session. It can only be printed once per session.');
+    const printCountKey = `stock_report_print_count_${sessionId}`;
+    const currentCount = parseInt(await AsyncStorage.getItem(printCountKey) || '0', 10);
+    if (currentCount >= 5) {
+      Alert.alert('Limit Exceeded', 'You have already printed the Stock Report 5 times for this session.');
       return;
     }
 
@@ -1669,7 +1692,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       console.log('✅ Print result:', success);
 
       if (success) {
-        await AsyncStorage.setItem(`has_printed_basic_report_${sessionId}`, 'true');
+        setBasicPrintCount(printCount);
+        if (printCount >= 5) {
+          await AsyncStorage.setItem(`has_printed_basic_report_${sessionId}`, 'true');
+        }
         Alert.alert('Success', 'Stock report printed successfully via Bluetooth!');
       }
     } catch (error) {
@@ -1686,10 +1712,10 @@ const ProductScreen = ({ route, navigation }: any) => {
   };
 
   const handleAdvancedBluetoothStockReport = async () => {
-    const printKey = `has_printed_advanced_report_${sessionId}`;
-    const hasPrinted = await AsyncStorage.getItem(printKey);
-    if (hasPrinted === 'true') {
-      Alert.alert('Limit Exceeded', 'You have already printed the Advanced Report for this session. It can only be printed once per session.');
+    const printCountKey = `advanced_print_count_${sessionId}`;
+    const currentCount = parseInt(await AsyncStorage.getItem(printCountKey) || '0', 10);
+    if (currentCount >= 5) {
+      Alert.alert('Limit Exceeded', 'You have already printed the Advanced Report 5 times for this session.');
       return;
     }
 
@@ -1730,7 +1756,10 @@ const ProductScreen = ({ route, navigation }: any) => {
       });
 
       if (success) {
-        await AsyncStorage.setItem(`has_printed_advanced_report_${sessionId}`, 'true');
+        setAdvancedPrintCount(currentPrintCount);
+        if (currentPrintCount >= 5) {
+          await AsyncStorage.setItem(`has_printed_advanced_report_${sessionId}`, 'true');
+        }
         Alert.alert('Success', 'Advanced stock report printed successfully via Bluetooth!');
       }
     } catch (error) {
@@ -3223,7 +3252,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 disabled={downloadingReport || closing}
               >
                 <Text style={styles.reportButtonText}>
-                  {downloadingReport ? 'Printing...' : 'Print Stock Report (Bluetooth)'}
+                  {downloadingReport ? 'Printing...' : `Print Stock Report (Bluetooth) (Print Count: ${basicPrintCount}/5)`}
                 </Text>
               </TouchableOpacity>
 
@@ -3233,7 +3262,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                 disabled={downloadingReport || closing}
               >
                 <Text style={styles.reportButtonText}>
-                  {downloadingReport ? 'Printing...' : 'Print Advanced Report (Bluetooth)'}
+                  {downloadingReport ? 'Printing...' : `Print Advanced Report (Bluetooth) (Print Count: ${advancedPrintCount}/5)`}
                 </Text>
               </TouchableOpacity>
 
@@ -3354,8 +3383,8 @@ const ProductScreen = ({ route, navigation }: any) => {
 
               <TouchableOpacity
                 style={[
-                  styles.syncButton,
-                  !isOnline && styles.syncButtonDisabled
+                  styles.modalSyncButton,
+                  !isOnline && styles.modalSyncButtonDisabled
                 ]}
                 onPress={() => {
                   setShowActionModal(false);
@@ -3363,10 +3392,10 @@ const ProductScreen = ({ route, navigation }: any) => {
                 }}
                 disabled={!isOnline}
               >
-                <View style={styles.syncButtonContent}>
+                <View style={styles.modalSyncButtonContent}>
                   <Text style={[
-                    styles.syncButtonText,
-                    !isOnline && styles.syncButtonTextDisabled
+                    styles.modalSyncButtonText,
+                    !isOnline && styles.modalSyncButtonTextDisabled
                   ]}>
                     Sync Data {!isOnline && '(Offline)'}
                   </Text>
@@ -5129,25 +5158,25 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '500',
   },
-  syncButton: {
+  modalSyncButton: {
     padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#E3DCE1',
   },
-  syncButtonDisabled: {
+  modalSyncButtonDisabled: {
     backgroundColor: '#F7F5F8',
   },
-  syncButtonContent: {
+  modalSyncButtonContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  syncButtonText: {
+  modalSyncButtonText: {
     fontSize: 18,
     color: '#875A7B',
     textAlign: 'center',
   },
-  syncButtonTextDisabled: {
+  modalSyncButtonTextDisabled: {
     color: '#D0C6CC',
   },
   loadingTargetsContainer: {

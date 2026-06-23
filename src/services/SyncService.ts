@@ -1812,6 +1812,7 @@ export class OdooSyncService {
         tax_ids: [[6, false, []]],
         // 🔄 Always include refund fields (as false if not set) for Odoo compatibility
         refunded_orderline_id: line.refundedOrderlineId || false,
+        refund_reason: line.refundReason || false,
       };
 
       console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
