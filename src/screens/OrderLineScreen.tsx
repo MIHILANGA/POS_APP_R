@@ -158,6 +158,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [manualDiscountAmount, setManualDiscountAmount] = useState<number>(0);
   const [customerDiscountRules, setCustomerDiscountRules] = useState<CustomerDiscountRule[]>([]);
   const [discountCalculating, setDiscountCalculating] = useState(false);
+  const [freeIssueRules, setFreeIssueRules] = useState<any[]>([]);
   const pendingUpdatesRef = useRef<{ [key: string]: any }>({});
   const discountCalculatingRef = useRef(false);
   const lastDiscountCalculationRef = useRef<{ customerId: number, total: number } | null>(null);
@@ -166,6 +167,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const lastCustomerIdRef = useRef<number | null>(null);
   const manuallyEditedItemsRef = useRef<Set<string>>(new Set());
   const isManualEditInProgressRef = useRef(false);
+  const isUpdatingFreeItemsRef = useRef(false);
   const calculateCustomerPrice = useCallback(async (productId: number, basePrice: number, quantity: number = 1, productTmplId?: number): Promise<number> => {
     try {
       const pricelistId = selectedCustomer?.property_product_pricelist || (selectedCustomer as any)?.property_product_pricelist;
@@ -312,6 +314,88 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   useEffect(() => {
     loadSavedData();
   }, []);
+
+  useEffect(() => {
+    const loadRules = async () => {
+      try {
+        const localRules = await FreeIssueService.getLocalFreeIssueRules();
+        setFreeIssueRules(localRules || []);
+      } catch (error) {
+        console.error('Error loading free issue rules:', error);
+      }
+    };
+    loadRules();
+  }, []);
+
+  useEffect(() => {
+    if (isUpdatingFreeItemsRef.current || freeIssueRules.length === 0 || orderItems.length === 0) {
+      return;
+    }
+
+    const freeItemsInCart = orderItems.filter(item => item.isFreeItem && item.ruleId);
+    if (freeItemsInCart.length === 0) {
+      return;
+    }
+
+    // Group free items in cart by ruleId
+    const freeItemsByRule = new Map<number, typeof freeItemsInCart>();
+    freeItemsInCart.forEach(item => {
+      const rId = item.ruleId!;
+      if (!freeItemsByRule.has(rId)) {
+        freeItemsByRule.set(rId, []);
+      }
+      freeItemsByRule.get(rId)!.push(item);
+    });
+
+    let itemsToRemove: string[] = [];
+
+    for (const [rId, cartFreeLines] of freeItemsByRule.entries()) {
+      const rule = freeIssueRules.find(r => r.id === rId);
+      if (!rule) {
+        cartFreeLines.forEach(item => {
+          itemsToRemove.push(getItemKey(item, orderItems.indexOf(item)));
+        });
+        continue;
+      }
+
+      // Calculate total purchased quantity of qualifying products for this rule
+      const qualifyingProductIds = new Set(rule.product_ids || []);
+      const purchasedQty = orderItems
+        .filter(item => !item.isFreeItem && qualifyingProductIds.has(item.id))
+        .reduce((sum, item) => sum + (item.quantity || 0), 0);
+
+      const timesSatisfied = Math.floor(purchasedQty / (rule.quantity || 1));
+      const maxFreeQty = timesSatisfied * (rule.free_quantity || 0);
+
+      const actualFreeQty = cartFreeLines.reduce((sum, item) => sum + (item.quantity || 0), 0);
+
+      if (timesSatisfied <= 0 || actualFreeQty > maxFreeQty) {
+        console.log(`⚠️ Free issue validation failed for rule ${rId}: purchasedQty=${purchasedQty}, ruleQty=${rule.quantity}, timesSatisfied=${timesSatisfied}, actualFreeQty=${actualFreeQty}, maxFreeQty=${maxFreeQty}. Removing free items.`);
+        cartFreeLines.forEach(item => {
+          const idx = orderItems.findIndex(oi => oi === item);
+          if (idx >= 0) {
+            itemsToRemove.push(getItemKey(item, idx));
+          }
+        });
+      }
+    }
+
+    if (itemsToRemove.length > 0) {
+      isUpdatingFreeItemsRef.current = true;
+      const updatedItems = orderItems.filter((item, index) => !itemsToRemove.includes(getItemKey(item, index)));
+
+      Alert.alert(
+        'නොමිලේ ලැබුණු භාණ්ඩ ඉවත් කරන ලදී / Free Items Removed',
+        'ප්‍රමාණවත් තරම් qualifying භාණ්ඩ නොමැති බැවින් නොමිලේ ලැබුණු භාණ්ඩ ඉවත් කරන ලදී.\n\nFree issue items were removed because qualifying quantities are no longer sufficient.'
+      );
+
+      dispatch(setCurrentItems(updatedItems));
+
+      setTimeout(() => {
+        isUpdatingFreeItemsRef.current = false;
+      }, 300);
+    }
+  }, [orderItems, freeIssueRules, dispatch, getItemKey]);
 
   // Detect refund order from route params
   useEffect(() => {
@@ -703,6 +787,25 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   }, [inputMode, updateItemQuantity, updateItemPrice, getItemKey]);
 
   const handleKeyPress = useCallback((key: string) => {
+    // Block editing if selected item is a free item
+    if (selectedItemKeyRef.current) {
+      const currentItems = orderItemsRef.current;
+      const memoizedItems = currentItems.map((item, index) => ({
+        ...item,
+        itemKey: getItemKey(item, index),
+      }));
+      const selectedItemIndex = memoizedItems.findIndex((item) =>
+        item.itemKey === selectedItemKeyRef.current
+      );
+      if (selectedItemIndex >= 0 && memoizedItems[selectedItemIndex].isFreeItem) {
+        Alert.alert(
+          'අවවාදයයි / Warning',
+          'නොමිලේ ලැබෙන අයිතම සංස්කරණය කළ නොහැක.\n\nFree issue items cannot be edited.'
+        );
+        return;
+      }
+    }
+
     // Disable decimal point in quantity mode
     if (key === '.' && inputMode === 'qty') {
       return;

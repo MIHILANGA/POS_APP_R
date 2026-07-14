@@ -1029,9 +1029,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           id: item.id,
           name: item.name,
           quantity: item.quantity,
-          price: item.price,
-          lst_price: item.price,
+          price: item.lst_price,
+          lst_price: item.lst_price,
           total: item.total,
+          isFreeItem: item.isFreeItem || false,
           // 💰 Prefer line-level discount over order-level discount (for refund inems)
           discount: discountInfo?.discountPercentage || 0,
           taxIds: '[]',
@@ -1169,6 +1170,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
               lot_name: item.lot_name,
               has_lot: item.has_lot,
               pack_lot_ids: item.pack_lot_ids,
+              isFreeItem: item.isFreeItem,
             })),
             paymentDetails: paymentData.map(payment => ({
               methodId: payment.methodId,
