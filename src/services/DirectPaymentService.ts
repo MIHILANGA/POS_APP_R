@@ -1160,6 +1160,7 @@ export class DirectPaymentService {
               fields: [
                 'id', 'name', 'app_payment_id', 'partner_id', 'amount', 'date',
                 'state', 'payment_method_line_id', 'journal_id', 'memo',
+                'check_no', 'check_date', 'check_image', 'ref',
               ],
               limit: 200,
               order: 'date desc',
@@ -1225,7 +1226,9 @@ export class DirectPaymentService {
             const raw = (existing as any)._raw;
             const needsUpdate =
               raw.status !== status ||
-              (raw.odoo_id !== odooId && odooId > 0);
+              (raw.odoo_id !== odooId && odooId > 0) ||
+              (!raw.check_date && sp.check_date) ||
+              (!raw.check_no && (sp.check_no || sp.ref));
 
             if (needsUpdate) {
               await existing.update((rec: any) => {
@@ -1235,6 +1238,15 @@ export class DirectPaymentService {
                 }
                 if (appPaymentId) {
                   rec.appPaymentId = appPaymentId;
+                }
+                if (sp.check_no || sp.ref) {
+                  rec.checkNo = sp.check_no || sp.ref;
+                }
+                if (sp.check_date) {
+                  rec.checkDate = sp.check_date;
+                }
+                if (sp.check_image) {
+                  rec.checkImage = sp.check_image;
                 }
                 rec.isSynced = true;
                 rec.needsSync = false;
@@ -1260,9 +1272,9 @@ export class DirectPaymentService {
               rec.paymentMethodName = paymentMethodName;
               rec.paymentDate = paymentDate;
               rec.description = sp.memo || '';
-              rec.checkImage = '';
-              rec.checkDate = '';
-              rec.checkNo = '';
+              rec.checkImage = sp.check_image || '';
+              rec.checkDate = sp.check_date || '';
+              rec.checkNo = sp.check_no || sp.ref || '';
               rec.posDueOrderIds = '';
               rec.status = status;
               rec.userId = userId;

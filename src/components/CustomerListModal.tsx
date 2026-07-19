@@ -27,6 +27,7 @@ interface CustomerListModalProps {
   onClose: () => void;
   onSelectCustomer: (customer: Customer) => void;
   skipUnpaidOrderCheck?: boolean;
+  skipLocationCheck?: boolean;
   isUpdateMode?: boolean;
 }
 
@@ -35,6 +36,7 @@ const CustomerListModal = ({
   onClose,
   onSelectCustomer,
   skipUnpaidOrderCheck = false,
+  skipLocationCheck = false,
   isUpdateMode = false
 }: CustomerListModalProps) => {
   const [searchInput, setSearchInput] = useState('');
@@ -446,6 +448,12 @@ const CustomerListModal = ({
           );
           return;
         }
+      }
+
+      if (skipLocationCheck) {
+        console.log('📍 Skipping location check for customer selection');
+        onSelectCustomer(customer);
+        return;
       }
 
       // GEO LOCATION CHECKING

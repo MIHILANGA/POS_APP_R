@@ -39,6 +39,8 @@ import {
 } from '../components/common/SvgIcons';
 import CustomerNotVisitModal from '../components/CustomerNotVisitModal';
 import CustomerListModal from '../components/CustomerListModal';
+import CustomerOutstandingModal from '../components/CustomerOutstandingModal';
+import ChequePaymentsModal from '../components/ChequePaymentsModal';
 import database from '../database';
 import Product from '../database/models/Product';
 import Order from '../database/models/Order';
@@ -132,6 +134,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [showCustomerListModalForUpdate, setShowCustomerListModalForUpdate] = useState(false);
+  const [showCustomerOutstandingModal, setShowCustomerOutstandingModal] = useState(false);
+  const [showChequePaymentsModal, setShowChequePaymentsModal] = useState(false);
   const [pendingNotVisitCount, setPendingNotVisitCount] = useState(0);
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -3374,6 +3378,26 @@ const ProductScreen = ({ route, navigation }: any) => {
                 style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
                 onPress={() => {
                   setShowActionModal(false);
+                  setShowCustomerOutstandingModal(true);
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Customer Outstanding</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
+                  navigation.navigate('ChequePayments');
+                }}
+              >
+                <Text style={{ fontSize: 18, color: '#875A7B', textAlign: 'center' }}>Cheque Payments</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#E3DCE1' }}
+                onPress={() => {
+                  setShowActionModal(false);
                   setShowCustomerListModalForUpdate(true);
                 }}
               >
@@ -3807,6 +3831,11 @@ const ProductScreen = ({ route, navigation }: any) => {
           onSelectCustomer={() => {
             setShowCustomerListModalForUpdate(false);
           }}
+        />
+
+        <CustomerOutstandingModal
+          visible={showCustomerOutstandingModal}
+          onClose={() => setShowCustomerOutstandingModal(false)}
         />
 
         {autoSyncToast && (

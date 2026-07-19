@@ -24,6 +24,7 @@ import PaySlipScreen from './src/screens/PaySlipScreen';
 import OrderListScreen from './src/screens/OrderListScreen';
 import ReprintReceiptScreen from './src/screens/ReprintReceiptScreen';
 import PaymentsPreviewScreen from './src/screens/PaymentsPreviewScreen';
+import { ChequePaymentsScreen } from './src/screens/ChequePaymentsScreen';
 import SessionSelectionScreen from './src/screens/SessionSelectionScreen';
 import { OdooSyncService } from './src/services/SyncService';
 import { OfflineManager } from './src/services/OfflineManager';
@@ -125,6 +126,7 @@ export type RootStackParamList = {
   PaymentsPreview: {
     sessionId: number;
   };
+  ChequePayments: undefined;
   SessionSelection: undefined;
 };
 
@@ -241,6 +243,10 @@ const MainNavigator = () => {
           <Stack.Screen
             name="PaymentsPreview"
             component={PaymentsPreviewScreen}
+          />
+          <Stack.Screen
+            name="ChequePayments"
+            component={ChequePaymentsScreen}
           />
         </>
       ) : (

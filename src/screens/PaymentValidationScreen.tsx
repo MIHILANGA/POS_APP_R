@@ -45,17 +45,19 @@ interface PaymentValidationScreenProps {
   route?: {
     params?: {
       paymentId?: string;
+      customer?: any;
     };
   };
 }
 
 export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = ({
   navigation,
+  route,
 }) => {
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
-  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(route?.params?.customer || null);
   const [selectedJournal, setSelectedJournal] = useState<Journal | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null);
   const [imageUri, setImageUri] = useState<string>('');
@@ -212,19 +214,17 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       const diffTime = dateToCheck.getTime() - currentDate.getTime();
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-      if (diffDays < 0) {
-        return { isValid: false, message: 'Check date cannot be in the past' };
-      }
-
-      if (diffDays > 60) {
-        return { isValid: false, message: `Check date is ${diffDays} days from today. Maximum allowed is 60 days` };
+      if (diffDays > 30) {
+        return { isValid: false, message: `Check date is ${diffDays} days from today. Maximum allowed is 30 days` };
       }
 
       return { isValid: true };
     } catch (error) {
       return { isValid: false, message: 'Invalid date format' };
     }
-  }; const handleCreatePayment = async () => {
+  };
+
+  const handleCreatePayment = async () => {
     // Validation
     if (!selectedCustomer) {
       Alert.alert('Error', 'Please select a customer');
@@ -577,7 +577,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
           {isChequeJournal() && (
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Check Date *</Text>
-              <Text style={styles.helpText}>Select a date from today up to 60 days in the future</Text>
+              <Text style={styles.helpText}>Select a check date (previous dates allowed, up to 30 days in future)</Text>
               <TouchableOpacity
                 style={styles.selector}
                 onPress={() => setShowDatePickerModal(true)}
@@ -818,7 +818,6 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                     const isToday = isSameDay(date, today);
                     const validation = validateCheckDate(date);
                     const isValid = validation.isValid;
-                    const isPast = date < today;
                     const isCurrentMonth = isSameMonth(date, currentMonth);
 
                     return (
@@ -828,8 +827,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                           styles.calendarCell,
                           isSelected && styles.selectedCell,
                           isToday && !isSelected && styles.todayCell,
-                          isPast && styles.pastCell,
-                          !isValid && !isPast && styles.invalidCell,
+                          !isValid && styles.invalidCell,
                         ]}
                         onPress={() => {
                           setSelectedDate(date);
@@ -842,8 +840,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                             styles.calendarDayText,
                             isSelected && styles.selectedDayText,
                             isToday && !isSelected && styles.todayDayText,
-                            isPast && styles.pastDayText,
-                            !isValid && !isPast && styles.invalidDayText,
+                            !isValid && styles.invalidDayText,
                             !isCurrentMonth && styles.otherMonthText,
                           ]}
                         >
@@ -860,7 +857,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 
               <View style={styles.calendarFooter}>
                 <Text style={styles.calendarHint}>
-                  💡 Select a date from today up to 60 days in the future
+                  💡 Select a check date (previous dates allowed, up to 30 days in future)
                 </Text>
               </View>
             </View>
