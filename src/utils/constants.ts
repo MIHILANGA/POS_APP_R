@@ -37,4 +37,8 @@ export const ORDER_FIELDS = [
   'pos_reference',
   'app_order_id',
   'lines',
+  'account_move',
+  'invoice_payment_state',
+  'invoice_amount_residual',
 ] as const;
+

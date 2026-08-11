@@ -68,7 +68,7 @@ interface FreeIssueModalProps {
   visible: boolean;
   onClose: () => void;
   onApplyFreeItems: (items: FreeIssueItem[], replaceExisting?: boolean) => void;
-  orderLines: { productId: number; quantity: number; isFreeItem?: boolean; ruleId?: number }[];
+  orderLines: { productId: number; quantity: number; isFreeItem?: boolean; isPromoFreeIssue?: boolean; isRefundFreeItem?: boolean; ruleId?: number; name?: string; refundReason?: string }[];
   selectedCustomer: any | null;
 }
 
@@ -131,7 +131,7 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
     const freeItemProductMap = new Map<number, number>();
     for (const ol of memoizedOrderLines) {
-      if (ol.isFreeItem) {
+      if ((ol.isPromoFreeIssue || ol.ruleId) && !ol.isRefundFreeItem && !(ol as any).name?.includes('[FREE-REFUND]')) {
         const productId = Number(ol.productId);
         freeItemProductMap.set(productId, (freeItemProductMap.get(productId) || 0) + ol.quantity);
       }
@@ -368,9 +368,17 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
         for (const ol of orderLinesSnapshot) {
           const productId = Number(ol.productId);
           if (ol.isFreeItem) {
-            freeItemProductSet.add(productId);
+            if (ol.ruleId && !(ol as any).name?.includes('[FREE-REFUND]')) {
+              freeItemProductSet.add(productId);
+            }
           } else {
-            orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+            const isRefundLine =
+              (ol.quantity && ol.quantity < 0) ||
+              !!(ol as any).refundReason ||
+              ((ol as any).name && ((ol as any).name.includes('[REFUND]') || (ol as any).name.startsWith('REFUND')));
+            if (!isRefundLine && ol.quantity > 0) {
+              orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+            }
           }
         }
         const rulesForList = localData.rules.filter((rule: any) => {
@@ -459,7 +467,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
                   // ➖ Subtract items already in cart (normal + free) — use snapshot to be stable
                   const cartQty = (orderLinesSnapshotRef.current || [])
-                    .filter(ol => Number(ol.productId) === Number(productId))
+                    .filter(ol => {
+                      if (Number(ol.productId) !== Number(productId)) return false;
+                      const isRefundLine =
+                        (ol.quantity && ol.quantity < 0) ||
+                        ol.isRefundFreeItem ||
+                        (ol.name && (ol.name.includes('[ITEM-REFUND]') || ol.name.includes('[FREE-REFUND]') || ol.name.includes('[CASH-REFUND]')));
+                      return !isRefundLine;
+                    })
                     .reduce((sum, ol) => sum + ol.quantity, 0);
 
                   console.log(`🔍 [LOCAL] Stock Subtraction for ${product.name} (ID: ${productId}): Physical: ${physicalQty}, Cart: ${cartQty}`);
@@ -551,8 +566,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
 
         for (const ol of orderLinesSnapshot) {
           if (!ol.isFreeItem) {
-            const productId = Number(ol.productId);
-            orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+            const isRefundLine =
+              (ol.quantity && ol.quantity < 0) ||
+              !!(ol as any).refundReason ||
+              ((ol as any).name && ((ol as any).name.includes('[REFUND]') || (ol as any).name.startsWith('REFUND')));
+            if (!isRefundLine && ol.quantity > 0) {
+              const productId = Number(ol.productId);
+              orderLineProductMap.set(productId, (orderLineProductMap.get(productId) || 0) + ol.quantity);
+            }
           }
         }
 
@@ -1181,7 +1202,14 @@ const FreeIssueModal = ({ visible, onClose, onApplyFreeItems, orderLines, select
                           const isSelected = selectedQty > 0;
                           const totalSelectedInModal = Object.values(groupSelections).reduce((sum, qty) => sum + qty, 0);
                           const freeItemsFromThisRule = orderLines.filter(ol => {
-                            if (!ol.isFreeItem) {
+                            if (!ol.isFreeItem && !ol.isPromoFreeIssue) {
+                              return false;
+                            }
+                            const isRefundFreeItem =
+                              ol.isRefundFreeItem ||
+                              (ol.name && ol.name.includes('[FREE-REFUND]')) ||
+                              !ol.ruleId;
+                            if (isRefundFreeItem) {
                               return false;
                             }
                             const productIds = group.products.map(p => p.id);

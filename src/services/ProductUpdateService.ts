@@ -231,30 +231,8 @@ export class ProductUpdateService {
   }
 
   static async debugDatabaseContent(): Promise<void> {
-    try {
-      const products = await database.get<Product>('products').query().fetch();
-      const lots = await database.get<ProductLot>('product_lots').query().fetch();
-
-      console.log(`🔍 Database Debug Info:`);
-      console.log(`📦 Total products: ${products.length}`);
-      console.log(`📦 Total lots: ${lots.length}`);
-
-      if (products.length > 0) {
-        console.log(`📦 Sample products:`);
-        products.slice(0, 3).forEach(product => {
-          console.log(`  - Product: ID=${product.id}, OdooID=${product.odoo_id}, Name=${product.name}, Qty=${product.qty_available}`);
-        });
-      }
-
-      if (lots.length > 0) {
-        console.log(`� Sample lots:`);
-        lots.slice(0, 3).forEach(lot => {
-          console.log(`  - Lot: ID=${lot.id}, OdooID=${lot.odoo_id}, Name=${lot.name}, ProductID=${lot.product_id}, Qty=${lot.quantity}`);
-        });
-      }
-    } catch (error) {
-      console.error('❌ Error debugging database content:', error);
-    }
+    // Disabled for performance to prevent memory leaks and JS thread lag
+    return;
   }
 
   static async updateLotQuantities(

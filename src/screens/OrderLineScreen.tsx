@@ -94,6 +94,9 @@ interface OrderItem {
   ruleId?: number;
   ruleDescription?: string;
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
+  refundGroupId?: string;
+  isPromoFreeIssue?: boolean;
+  isRefundFreeItem?: boolean;
 }
 
 interface Customer {
@@ -327,12 +330,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     loadRules();
   }, []);
 
+  const getItemKey = useCallback((item: OrderItem, index: number) => {
+    if (item.lot_id) {
+      return `${item.id}-lot-${item.lot_id}-${index}`;
+    }
+    return `${item.id}-nolot-${index}`;
+  }, []);
+
   useEffect(() => {
     if (isUpdatingFreeItemsRef.current || freeIssueRules.length === 0 || orderItems.length === 0) {
       return;
     }
 
-    const freeItemsInCart = orderItems.filter(item => item.isFreeItem && item.ruleId);
+    // Filter ONLY promotional company free issue items (ignore refund free items completely!)
+    const freeItemsInCart = orderItems.filter(item => (item.isPromoFreeIssue || item.ruleId) && !item.isRefundFreeItem && !item.name?.includes('[FREE-REFUND]'));
     if (freeItemsInCart.length === 0) {
       return;
     }
@@ -361,7 +372,15 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       // Calculate total purchased quantity of qualifying products for this rule
       const qualifyingProductIds = new Set(rule.product_ids || []);
       const purchasedQty = orderItems
-        .filter(item => !item.isFreeItem && qualifyingProductIds.has(item.id))
+        .filter(item => {
+          const isRefundLine =
+            (item.quantity && item.quantity < 0) ||
+            !!item.refundReason ||
+            item.isRefundFreeItem ||
+            (item.name && (item.name.includes('[REFUND]') || item.name.startsWith('REFUND')));
+          const isFree = item.isFreeItem || item.isPromoFreeIssue;
+          return !isFree && !isRefundLine && qualifyingProductIds.has(item.id);
+        })
         .reduce((sum, item) => sum + (item.quantity || 0), 0);
 
       const timesSatisfied = Math.floor(purchasedQty / (rule.quantity || 1));
@@ -421,15 +440,44 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       }
 
       // Load customer if present
-      if (refundOrderFromRoute.partner_id && Array.isArray(refundOrderFromRoute.partner_id)) {
-        const customerId = refundOrderFromRoute.partner_id[0];
-        const customerName = refundOrderFromRoute.partner_id[1];
-        const customer = {
-          id: customerId,
-          name: customerName,
-        } as Customer;
-        setSelectedCustomer(customer);
-        console.log('✅ Customer loaded for refund:', customerName, 'ID:', customerId);
+      const rawPartner = refundOrderFromRoute.partner_id || refundOrderFromRoute.partnerId;
+      if (rawPartner) {
+        let customerId: number | null = null;
+        let customerName: string = '';
+
+        if (Array.isArray(rawPartner)) {
+          customerId = typeof rawPartner[0] === 'number' ? rawPartner[0] : parseInt(rawPartner[0], 10);
+          customerName = rawPartner[1] || '';
+        } else if (typeof rawPartner === 'number') {
+          customerId = rawPartner;
+        } else if (typeof rawPartner === 'string' && !isNaN(parseInt(rawPartner, 10))) {
+          customerId = parseInt(rawPartner, 10);
+        }
+
+        if (customerId && !isNaN(customerId)) {
+          database.get<Customer>('customers').find(customerId.toString()).then(c => {
+            if (c) {
+              setSelectedCustomer({
+                id: c.odooId || customerId,
+                name: c.name,
+                address: c.street || '',
+                total_due: c.totalDue || 0,
+              } as Customer);
+              console.log('✅ Customer loaded from DB for refund:', c.name, 'ID:', customerId);
+            } else {
+              setSelectedCustomer({
+                id: customerId,
+                name: customerName || `Customer ${customerId}`,
+              } as Customer);
+              console.log('✅ Customer set for refund (fallback):', customerName || customerId, 'ID:', customerId);
+            }
+          }).catch(() => {
+            setSelectedCustomer({
+              id: customerId,
+              name: customerName || `Customer ${customerId}`,
+            } as Customer);
+          });
+        }
       }
 
       // Open refund modal after delay
@@ -534,12 +582,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     }
   }, [selectedCustomer?.id, selectedCustomer?.property_product_pricelist, (selectedCustomer as any)?.property_product_pricelist, orderItems, dispatch, applyCustomerPricing]);
 
-  const getItemKey = useCallback((item: OrderItem, index: number) => {
-    if (item.lot_id) {
-      return `${item.id}-lot-${item.lot_id}-${index}`;
-    }
-    return `${item.id}-nolot-${index}`;
-  }, []);
+
 
   const orderItemsRef = useRef(orderItems);
   const selectedItemKeyRef = useRef(selectedItemKey);
@@ -570,10 +613,81 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
     // If not lot-tracked, or is a refund/free item, just update normally
     const isLotTracked = targetItem && targetItem.lot_id && (targetItem.tracking === 'lot' || targetItem.tracking === 'serial' || targetItem.has_lot);
-    const isRefundItem = targetItem && (targetItem.quantity < 0 || (targetItem.name && (targetItem.name.startsWith('[CASH-REFUND]') || targetItem.name.startsWith('[ITEM-REFUND]'))));
     const isFreeItem = targetItem?.isFreeItem;
+    const isRefundItem = targetItem && (targetItem.quantity < 0 || (targetItem.name && (targetItem.name.startsWith('[CASH-REFUND]') || targetItem.name.startsWith('[ITEM-REFUND]'))));
+    const isRefundFreeItem = targetItem && (targetItem.isRefundFreeItem || (targetItem.isFreeItem && targetItem.name?.startsWith('[FREE-REFUND]')));
 
-    if (!targetItem || !isLotTracked || isRefundItem || isFreeItem) {
+    // --- Handling Refund Items (Main Refund or Refund Free Exchange) ---
+    if (isRefundItem || isRefundFreeItem) {
+      const groupId = targetItem!.refundGroupId;
+
+      if (!groupId) {
+        const updatedItems = newQuantity === 0
+          ? currentItems.filter((_, index) => index !== targetIndex)
+          : currentItems.map((prevItem, index) => {
+              if (index === targetIndex) {
+                return {
+                  ...prevItem,
+                  quantity: newQuantity,
+                  total: newQuantity * prevItem.lst_price,
+                  hasCustomerPricing: true,
+                };
+              }
+              return prevItem;
+            });
+
+        dispatch(setCurrentItems(updatedItems));
+        if (newQuantity === 0) setSelectedItemKey(null);
+        setTimeout(() => { isManualEditInProgressRef.current = false; }, 100);
+        return;
+      }
+
+      if (newQuantity === 0) {
+        // If quantity is 0, remove target item and all linked refund items with exact same refundGroupId
+        const updatedItems = currentItems.filter(item => item.refundGroupId !== groupId);
+        dispatch(setCurrentItems(updatedItems));
+        setSelectedItemKey(null);
+        setInputValue('');
+        setTimeout(() => { isManualEditInProgressRef.current = false; }, 100);
+        return;
+      }
+
+      // Scaling quantity for refund item and its linked items sharing exact refundGroupId
+      const oldQtyAbs = Math.abs(targetItem!.quantity);
+      const newQtyAbs = Math.abs(newQuantity);
+      const ratio = oldQtyAbs > 0 ? newQtyAbs / oldQtyAbs : 1;
+
+      const updatedItems = currentItems.map((prevItem) => {
+        if (prevItem.refundGroupId === groupId) {
+          const isPrevRefundMain = prevItem.quantity < 0 || prevItem.name?.startsWith('[ITEM-REFUND]') || prevItem.name?.startsWith('[CASH-REFUND]');
+          const linkedOldQtyAbs = Math.abs(prevItem.quantity);
+          const linkedNewQtyAbs = Math.max(1, Math.round(linkedOldQtyAbs * ratio));
+          const unitPrice = prevItem.lst_price || 0;
+          const discountMultiplier = linkedOldQtyAbs > 0 && prevItem.total !== 0
+            ? Math.abs(prevItem.total) / (linkedOldQtyAbs * unitPrice)
+            : 1;
+
+          const signedQty = isPrevRefundMain ? -linkedNewQtyAbs : linkedNewQtyAbs;
+          const newTotal = isPrevRefundMain
+            ? -(linkedNewQtyAbs * unitPrice * discountMultiplier)
+            : (linkedNewQtyAbs * unitPrice * discountMultiplier);
+
+          return {
+            ...prevItem,
+            quantity: signedQty,
+            total: newTotal,
+            hasCustomerPricing: true,
+          };
+        }
+        return prevItem;
+      });
+
+      dispatch(setCurrentItems(updatedItems));
+      setTimeout(() => { isManualEditInProgressRef.current = false; }, 100);
+      return;
+    }
+
+    if (!targetItem || !isLotTracked || isFreeItem) {
       // Original behavior for non-lot items
       const updatedItems = currentItems.map((prevItem, index) => {
         const prevItemKey = getItemKey(prevItem, index);
@@ -1056,7 +1170,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       if (replaceExisting) {
         const newRuleIds = new Set(freeItems.map(item => item.ruleId).filter(id => id !== undefined));
         const filteredItems = currentItems.filter(item =>
-          !item.isFreeItem || !newRuleIds.has(item.ruleId || -1)
+          item.isRefundFreeItem || item.name?.includes('[FREE-REFUND]') || !item.isPromoFreeIssue || !newRuleIds.has(item.ruleId || -1)
         );
 
         const newOrderItems = freeItems.map(newFreeItem => ({
@@ -1064,6 +1178,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           lst_price: 0,
           total: 0,
           isFreeItem: true,
+          isPromoFreeIssue: true,
+          isRefundFreeItem: false,
           ruleId: newFreeItem.ruleId,
           ruleDescription: newFreeItem.ruleDescription,
         } as OrderItem));
@@ -1075,8 +1191,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       } else {
         const itemsMap = new Map();
         currentItems.forEach((item, index) => {
-          const key = `${item.id}_${item.ruleId}_${item.lot_id}`;
-          itemsMap.set(key, { item, index });
+          if ((item.isPromoFreeIssue || item.ruleId) && !item.isRefundFreeItem && !item.name?.includes('[FREE-REFUND]')) {
+            const key = `${item.id}_${item.ruleId}_${item.lot_id}`;
+            itemsMap.set(key, { item, index });
+          }
         });
 
         const updatedItems = [...currentItems];
@@ -1085,7 +1203,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           const itemKey = `${newFreeItem.id}_${newFreeItem.ruleId}_${newFreeItem.lot_id || 'null'}`;
           const existing = itemsMap.get(itemKey);
 
-          if (existing && existing.item.isFreeItem) {
+          if (existing && (existing.item.isPromoFreeIssue || existing.item.ruleId)) {
             updatedItems[existing.index] = {
               ...existing.item,
               quantity: existing.item.quantity + newFreeItem.quantity,
@@ -1097,6 +1215,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               lst_price: 0,
               total: 0,
               isFreeItem: true,
+              isPromoFreeIssue: true,
+              isRefundFreeItem: false,
               ruleId: newFreeItem.ruleId,
               ruleDescription: newFreeItem.ruleDescription,
             };
@@ -1152,6 +1272,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       price: item.lst_price,
       unit_price: item.lst_price,
       priceUnit: item.lst_price,
+      isFreeItem: item.isFreeItem || false,
+      refundReason: item.refundReason || null,
     }));
 
     console.log('🔍 Items with lot info for payment:', itemsForPayment.map(item => ({
@@ -1202,7 +1324,22 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       );
 
       if (selectedItemIndex >= 0) {
-        const updatedItems = orderItems.filter((item, index) => index !== selectedItemIndex);
+        const itemToRemove = orderItems[selectedItemIndex];
+        if (!itemToRemove) return;
+
+        const groupId = itemToRemove.refundGroupId;
+        const isRefundMain = itemToRemove.quantity < 0 ||
+          (itemToRemove.name && (itemToRemove.name.startsWith('[ITEM-REFUND]') || itemToRemove.name.startsWith('[CASH-REFUND]')));
+        const isRefundFree = itemToRemove.isRefundFreeItem || (itemToRemove.isFreeItem && itemToRemove.name?.startsWith('[FREE-REFUND]'));
+
+        let updatedItems: OrderItem[] = [];
+
+        if ((isRefundMain || isRefundFree) && groupId) {
+          updatedItems = orderItems.filter(item => item.refundGroupId !== groupId);
+        } else {
+          updatedItems = orderItems.filter((_, index) => index !== selectedItemIndex);
+        }
+
         dispatch(setCurrentItems(updatedItems));
         setSelectedItemKey(null);
         setInputValue('');
@@ -1702,6 +1839,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       const discountMultiplier = appliedCustomerDiscount > 0 ? (100 - appliedCustomerDiscount) / 100 : 1;
       const totalAfterDiscount = quantity * refundPrice * discountMultiplier;
 
+      const refundGroupId = `REFUND-${Date.now()}-${product.odoo_id}`;
+
       const refundItem: OrderItem = {
         id: product.odoo_id,
         name: refundType === 'cash' ? `[CASH-REFUND] ${product.name}` : `[ITEM-REFUND] ${product.name}`,
@@ -1718,6 +1857,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           quantity: quantity,
         }] : undefined,
         refundReason: refundReason,
+        refundGroupId: refundGroupId,
       };
 
       console.log('🔄 Created refund item:', {
@@ -1762,6 +1902,8 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             total: freeItemValue,
             image_128: freeProduct.image_128,
             isFreeItem: true,
+            isPromoFreeIssue: false,
+            isRefundFreeItem: true,
             ruleDescription: `Item Refund Exchange for ${product.name}`,
             lot_id: freeLotId || null,
             lot_name: freeLotName || null,
@@ -1773,6 +1915,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             }] : undefined,
             has_lot: !!freeLotId,
             tracking: freeProduct.tracking || 'none',
+            refundGroupId: refundGroupId,
           };
 
           updatedItems.push(freeItem);
@@ -2287,7 +2430,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
                   return (
                     <>
-                      <TouchableOpacity
+                      {/* <TouchableOpacity
                         style={[
                           styles.modeButton,
                           inputMode === 'qty' && styles.activeModeButton,
@@ -2303,7 +2446,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
                         ]}>
                           Qty
                         </Text>
-                      </TouchableOpacity>
+                      </TouchableOpacity> */}
                       {/*
                     <TouchableOpacity
                       style={[
@@ -2407,8 +2550,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             productId: item.id,
             quantity: item.quantity,
             isFreeItem: item.isFreeItem || false,
+            isPromoFreeIssue: item.isPromoFreeIssue || false,
+            isRefundFreeItem: item.isRefundFreeItem || false,
             ruleId: item.ruleId,
             lot_id: item.lot_id,
+            name: item.name,
+            refundReason: item.refundReason,
           }))}
           selectedCustomer={selectedCustomer}
         />

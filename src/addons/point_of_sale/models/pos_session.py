@@ -40,7 +40,7 @@ class PosSession(models.Model):
         default=lambda self: self.env.uid,
         ondelete='restrict')
     currency_id = fields.Many2one('res.currency', related='config_id.currency_id', string="Currency", readonly=False)
-    start_at = fields.Datetime(string='Opening Date', readonly=True)
+    start_at = fields.Datetime(string='Opening Date', readonly=True, default=fields.Datetime.now)
     stop_at = fields.Datetime(string='Closing Date', readonly=True, copy=False)
 
     state = fields.Selection(
@@ -344,6 +344,7 @@ class PosSession(models.Model):
             vals.update({
                 'config_id': config_id,
                 'update_stock_at_closing': update_stock_at_closing,
+                'start_at': vals.get('start_at') or fields.Datetime.now(),
             })
 
         if self.env.user.has_group('point_of_sale.group_pos_user'):
@@ -372,6 +373,10 @@ class PosSession(models.Model):
         return self.env['ir.sequence'].next_by_code(code)
 
     def action_pos_session_open(self):
+        # ensure start_at is set for all sessions being opened
+        for session in self:
+            if not session.start_at:
+                session.start_at = fields.Datetime.now()
         # we only open sessions that haven't already been opened
         for session in self.filtered(lambda session: session.state == 'opening_control'):
             values = {}

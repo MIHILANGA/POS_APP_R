@@ -50,18 +50,89 @@ export class NetworkService {
     };
   }
 
+  private async enrichInvoicePaymentStates(orders: POSOrder[], serverAddress: string, session_id: string): Promise<POSOrder[]> {
+    if (!orders || orders.length === 0) return orders;
+
+    const ordersMissingInvState = orders.filter(order => {
+      const isInvoiced = order.state === 'invoiced' || !!order.account_move;
+      const isMissingInvState = !order.invoice_payment_state;
+      return isInvoiced && isMissingInvState && !!order.account_move;
+    });
+
+    if (ordersMissingInvState.length === 0) return orders;
+
+    try {
+      const moveIdToOrderMap = new Map<number, POSOrder[]>();
+      ordersMissingInvState.forEach(order => {
+        let moveId: number | null = null;
+        if (typeof order.account_move === 'number') {
+          moveId = order.account_move;
+        } else if (Array.isArray(order.account_move) && typeof order.account_move[0] === 'number') {
+          moveId = order.account_move[0];
+        }
+        if (moveId) {
+          const list = moveIdToOrderMap.get(moveId) || [];
+          list.push(order);
+          moveIdToOrderMap.set(moveId, list);
+        }
+      });
+
+      const moveIds = Array.from(moveIdToOrderMap.keys());
+      if (moveIds.length === 0) return orders;
+
+      const payload = {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          model: 'account.move',
+          method: 'read',
+          args: [moveIds, ['id', 'payment_state', 'amount_residual']],
+          kwargs: {},
+        },
+        id: new Date().getTime(),
+      };
+
+      const movesResult = await makeApiRequest(
+        serverAddress,
+        '/web/dataset/call_kw/account.move/read',
+        payload,
+        session_id,
+      );
+
+      if (Array.isArray(movesResult)) {
+        movesResult.forEach((move: any) => {
+          const matchedOrders = moveIdToOrderMap.get(move.id);
+          if (matchedOrders) {
+            matchedOrders.forEach(o => {
+              o.invoice_payment_state = move.payment_state;
+              if (typeof move.amount_residual === 'number') {
+                o.invoice_amount_residual = move.amount_residual;
+              }
+            });
+          }
+        });
+      }
+    } catch (error) {
+      console.warn('⚠️ Could not enrich invoice payment states from account.move:', error);
+    }
+
+    return orders;
+  }
+
   async fetchOrders(startDate: string, endDate: string): Promise<POSOrder[]> {
     const {serverAddress, session_id, config_id} = await this.getSessionInfo();
     const payload = createSearchPayload(config_id, startDate, endDate);
 
-    return (
-      makeApiRequest(
+    const orders: POSOrder[] = (
+      await makeApiRequest(
         serverAddress,
         API_ENDPOINTS.SEARCH_ORDERS,
         payload,
         session_id,
-      ) || []
-    );
+      )
+    ) || [];
+
+    return this.enrichInvoicePaymentStates(orders, serverAddress, session_id);
   }
 
   async fetchConfigOrders(configId: number): Promise<POSOrder[]> {
@@ -79,14 +150,16 @@ export class NetworkService {
 
     const payload = createSearchPayload(configId, startDate, endDate);
 
-    return (
-      makeApiRequest(
+    const orders: POSOrder[] = (
+      await makeApiRequest(
         serverAddress,
         API_ENDPOINTS.SEARCH_ORDERS,
         payload,
         session_id,
-      ) || []
-    );
+      )
+    ) || [];
+
+    return this.enrichInvoicePaymentStates(orders, serverAddress, session_id);
   }
 
   async syncOrders(orders: POSOrder[]): Promise<void> {

@@ -17,6 +17,9 @@ export interface POSOrder {
   pos_reference?: string;
   lines?: any[];
   day_outstanding?: number;
+  account_move?: [number, string] | number | false;
+  invoice_payment_state?: string | false;
+  invoice_amount_residual?: number;
 }
 
 export interface POSStats {

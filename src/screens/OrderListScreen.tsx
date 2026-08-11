@@ -23,6 +23,8 @@ import { POSOrder } from '../@types/pos';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import database from '../database';
 import Order from '../database/models/Order';
+import OrderLine from '../database/models/OrderLine';
+import Customer from '../database/models/Customer';
 import { OdooSyncService } from '../services/SyncService';
 import {
     SearchIcon,
@@ -82,12 +84,48 @@ const FilterButton = React.memo(({
     </TouchableOpacity>
 ));
 
+type StatusFilterType = 'all' | 'paid' | 'inv_paid' | 'inv_partial' | 'inv_not_paid' | 'inv_in_payment' | 'draft';
+
+const StatusFilterButton = React.memo(({
+    type,
+    label,
+    activeType,
+    badgeColor,
+    onPress,
+}: {
+    type: StatusFilterType;
+    label: string;
+    activeType: StatusFilterType;
+    badgeColor?: string;
+    onPress: (type: StatusFilterType) => void;
+}) => {
+    const isActive = activeType === type;
+    return (
+        <TouchableOpacity
+            style={[
+                styles.statusFilterChip,
+                isActive && { backgroundColor: badgeColor || '#875A7B', borderColor: badgeColor || '#875A7B' },
+            ]}
+            onPress={() => onPress(type)}
+            activeOpacity={0.7}
+        >
+            <Text style={[
+                styles.statusFilterChipText,
+                isActive && styles.activeStatusFilterChipText,
+            ]}>
+                {label}
+            </Text>
+        </TouchableOpacity>
+    );
+});
+
 const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const [orders, setOrders] = useState<POSOrder[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState<'all' | 'today' | 'week' | 'month'>('all');
+    const [statusFilter, setStatusFilter] = useState<StatusFilterType>('all');
     const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
     const [syncingOrderIds, setSyncingOrderIds] = useState<Set<string>>(new Set());
     const [showSummaryModal, setShowSummaryModal] = useState(false);
@@ -95,6 +133,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
 
     const handleFilterTypeChange = useCallback((type: 'all' | 'today' | 'week' | 'month') => {
         setFilterType(type);
+    }, []);
+
+    const handleStatusFilterChange = useCallback((status: StatusFilterType) => {
+        setStatusFilter(status);
     }, []);
 
     const insets = useSafeAreaInsets();
@@ -127,6 +169,18 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             console.log('📋 Loading unsynced orders from local database...');
             const { Q } = await import('@nozbe/watermelondb');
             const unsyncedOrders: POSOrder[] = await database.read(async () => {
+                const customerCollection = database.collections.get<Customer>('customers');
+                const allCustomers = await customerCollection.query().fetch();
+                const customerNameMap = new Map<number | string, string>();
+                allCustomers.forEach((c: Customer) => {
+                    if (c.odooId) {
+                        customerNameMap.set(c.odooId, c.name);
+                    }
+                    if (c.id) {
+                        customerNameMap.set(c.id, c.name);
+                    }
+                });
+
                 const unsyncedOrdersQuery = configId
                     ? await database.collections.get<Order>('orders')
                         .query(
@@ -138,7 +192,8 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         .query(Q.where('is_synced', false))
                         .fetch();
 
-                return unsyncedOrdersQuery.map((order: Order) => {
+                const orderLinesCollection = database.collections.get<OrderLine>('order_lines');
+                return Promise.all(unsyncedOrdersQuery.map(async (order: Order) => {
                     let orderId = 0;
                     if (order.odooId) {
                         orderId = order.odooId;
@@ -147,12 +202,42 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         orderId = isNaN(parsedId) ? 0 : parsedId;
                     }
 
+                    let customerName: string | null = null;
+                    if (order.partnerId) {
+                        customerName = customerNameMap.get(order.partnerId) || null;
+                    }
+                    if (!customerName && order.note) {
+                        const noteMatch = order.note.match(/Customer:\s*([^,\n]+)/);
+                        if (noteMatch && noteMatch[1]) {
+                            customerName = noteMatch[1].trim();
+                        }
+                    }
+                    if (!customerName && order.partnerId) {
+                        customerName = `Customer ${order.partnerId}`;
+                    }
+
+                    const localOrderLines = await orderLinesCollection.query(Q.where('order_id', order.id)).fetch();
+
+                    const mappedLines = localOrderLines.map((line: OrderLine) => ({
+                        id: line.odooId || line.id,
+                        product_id: [line.productId, line.fullProductName || line.productName],
+                        full_product_name: line.fullProductName || line.productName,
+                        qty: line.qty,
+                        price_unit: line.priceUnit,
+                        price_subtotal: line.priceSubtotal,
+                        price_subtotal_incl: line.priceSubtotalIncl,
+                        discount: line.discount,
+                        pack_lot_ids: line.packLotIds ? (typeof line.packLotIds === 'string' ? JSON.parse(line.packLotIds) : line.packLotIds) : [],
+                        isFreeItem: line.isFreeItem || false,
+                        refund_reason: line.refundReason,
+                    }));
+
                     return {
                         id: orderId,
                         name: order.posReference,
                         pos_reference: order.posReference,
                         app_order_id: order.appOrderId,
-                        partner_id: order.partnerId ? [order.partnerId, `Customer ${order.partnerId}`] : null,
+                        partner_id: order.partnerId ? [order.partnerId, customerName || `Customer ${order.partnerId}`] : null,
                         session_id: [order.sessionId, `Session ${order.sessionId}`],
                         config_id: [order.configId, `Config ${order.configId}`],
                         user_id: [order.userId, order.cashierName],
@@ -165,7 +250,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         date_order: order.dateOrder.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ''),
                         sequence_number: order.sequenceNumber,
                         note: order.note,
-                        lines: [],
+                        lines: mappedLines,
                         statement_ids: [],
                         _isUnsynced: true,
                         _needsSync: order.needsSync,
@@ -179,7 +264,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         _localOdooId?: number;
                         _canSync?: boolean;
                     };
-                });
+                }));
             });
 
             console.log(`✅ Loaded ${unsyncedOrders.length} unsynced orders from local database`);
@@ -289,6 +374,21 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
         if (order.amount_total.toString().includes(query)) {
             return true;
         }
+        if (order.account_move) {
+            if (Array.isArray(order.account_move) && order.account_move[1]?.toLowerCase().includes(query)) {
+                return true;
+            }
+            if (typeof order.account_move === 'string' && (order.account_move as string).toLowerCase().includes(query)) {
+                return true;
+            }
+        }
+        if (order.invoice_payment_state && String(order.invoice_payment_state).toLowerCase().includes(query)) {
+            return true;
+        }
+        const statusInfo = getOrderStatusInfo(order, (order as any)._isUnsynced);
+        if (statusInfo.label.toLowerCase().includes(query)) {
+            return true;
+        }
 
         return false;
     }, []);
@@ -332,13 +432,39 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
             });
         }
 
+        if (statusFilter !== 'all') {
+            filtered = filtered.filter(order => {
+                const isUnsynced = (order as any)._isUnsynced;
+                const statusInfo = getOrderStatusInfo(order, isUnsynced);
+                const label = statusInfo.label;
+                const invState = order.invoice_payment_state ? String(order.invoice_payment_state).toLowerCase() : '';
+
+                switch (statusFilter) {
+                    case 'paid':
+                        return label.includes('PAID') || order.state === 'paid' || order.state === 'done';
+                    case 'inv_paid':
+                        return label === 'INVOICED (PAID)' || (order.state === 'invoiced' && invState === 'paid');
+                    case 'inv_partial':
+                        return label === 'INVOICED (PARTIAL)' || (order.state === 'invoiced' && (invState === 'partial' || invState === 'partially_paid'));
+                    case 'inv_not_paid':
+                        return label === 'INVOICED (UNPAID)' || (order.state === 'invoiced' && invState === 'not_paid');
+                    case 'inv_in_payment':
+                        return label === 'INVOICED (IN PAYMENT)' || (order.state === 'invoiced' && invState === 'in_payment');
+                    case 'draft':
+                        return isUnsynced || order.state === 'draft' || label === 'DRAFT' || label === 'UNSYNCED';
+                    default:
+                        return true;
+                }
+            });
+        }
+
         if (debouncedSearchQuery.trim()) {
             const query = debouncedSearchQuery.toLowerCase().trim();
             filtered = filtered.filter(order => searchInOrder(order, query));
         }
 
         return filtered;
-    }, [orders, debouncedSearchQuery, filterType, dateBoundaries, searchInOrder]);
+    }, [orders, debouncedSearchQuery, filterType, statusFilter, dateBoundaries, searchInOrder]);
 
     const totalAmount = useMemo(() => {
         return filteredOrders.reduce((sum, order) => sum + order.amount_total, 0);
@@ -474,6 +600,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     const renderOrderItem = useCallback(({ item }: { item: POSOrder }) => {
         const isUnsynced = (item as any)._isUnsynced;
         const canSync = (item as any)._canSync ?? isUnsynced;
+        const statusInfo = getOrderStatusInfo(item, isUnsynced);
 
         return (
             <TouchableOpacity
@@ -505,10 +632,10 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         <Text style={styles.amountText}>LKR {item.amount_total.toFixed(2)}</Text>
                         <View style={[
                             styles.statusBadge,
-                            { backgroundColor: getStatusColor(item.state) },
+                            { backgroundColor: statusInfo.color },
                         ]}>
                             <Text style={styles.statusText}>
-                                {isUnsynced ? 'UNSYNCED' : item.state.toUpperCase()}
+                                {statusInfo.label}
                             </Text>
                         </View>
                     </View>
@@ -526,6 +653,13 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         <View style={styles.detailRow}>
                             <UserIcon width={16} height={16} color="#6B7280" />
                             <Text style={styles.detailText}>Cashier: {(item.create_uid || item.user_id)[1]}</Text>
+                        </View>
+                    )}
+
+                    {item.account_move && Array.isArray(item.account_move) && item.account_move[1] && (
+                        <View style={styles.detailRow}>
+                            <ReceiptIcon width={16} height={16} color="#875A7B" />
+                            <Text style={styles.detailText}>Invoice: {item.account_move[1]}</Text>
                         </View>
                     )}
 
@@ -638,6 +772,60 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 />
             </View>
 
+            <View style={styles.statusFilterContainer}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusFilterScrollContent}>
+                    <StatusFilterButton
+                        type="all"
+                        label="All Statuses"
+                        activeType={statusFilter}
+                        badgeColor="#875A7B"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="paid"
+                        label="Paid"
+                        activeType={statusFilter}
+                        badgeColor="#4F9D69"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="inv_paid"
+                        label="Invoiced (Paid)"
+                        activeType={statusFilter}
+                        badgeColor="#2E7D32"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="inv_partial"
+                        label="Invoiced (Partial)"
+                        activeType={statusFilter}
+                        badgeColor="#D97706"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="inv_not_paid"
+                        label="Invoiced (Unpaid)"
+                        activeType={statusFilter}
+                        badgeColor="#DC2626"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="inv_in_payment"
+                        label="Invoiced (In Payment)"
+                        activeType={statusFilter}
+                        badgeColor="#0288D1"
+                        onPress={handleStatusFilterChange}
+                    />
+                    <StatusFilterButton
+                        type="draft"
+                        label="Draft / Offline"
+                        activeType={statusFilter}
+                        badgeColor="#6c757d"
+                        onPress={handleStatusFilterChange}
+                    />
+                </ScrollView>
+            </View>
+
             <View style={styles.summaryContainer}>
                 <View style={styles.summaryRow}>
                     <Text style={styles.summaryText}>
@@ -745,6 +933,44 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     );
 };
 
+const getOrderStatusInfo = (order: POSOrder, isUnsynced?: boolean): { label: string; color: string } => {
+    if (isUnsynced) {
+        return { label: 'UNSYNCED', color: '#6c757d' };
+    }
+
+    const state = (order.state || '').toLowerCase();
+    const invState = order.invoice_payment_state ? String(order.invoice_payment_state).toLowerCase() : null;
+
+    if (state === 'invoiced' || order.account_move) {
+        if (invState === 'paid') {
+            return { label: 'INVOICED (PAID)', color: '#2E7D32' };
+        } else if (invState === 'in_payment') {
+            return { label: 'INVOICED (IN PAYMENT)', color: '#0288D1' };
+        } else if (invState === 'partial' || invState === 'partially_paid') {
+            return { label: 'INVOICED (PARTIAL)', color: '#D97706' };
+        } else if (invState === 'not_paid') {
+            return { label: 'INVOICED (UNPAID)', color: '#DC2626' };
+        } else if (invState === 'reversed') {
+            return { label: 'INVOICED (REVERSED)', color: '#6B7280' };
+        } else {
+            return { label: 'INVOICED', color: '#875A7B' };
+        }
+    }
+
+    switch (state) {
+        case 'paid':
+            return { label: 'PAID', color: '#4F9D69' };
+        case 'done':
+            return { label: 'POSTED', color: '#4F9D69' };
+        case 'draft':
+            return { label: 'DRAFT', color: '#6c757d' };
+        case 'cancel':
+            return { label: 'CANCELLED', color: '#C0394A' };
+        default:
+            return { label: state.toUpperCase() || 'UNKNOWN', color: '#875A7B' };
+    }
+};
+
 const getStatusColor = (status: string): string => {
     switch (status.toLowerCase()) {
         case 'paid':
@@ -839,6 +1065,33 @@ const styles = StyleSheet.create({
     },
     activeFilterButtonText: {
         color: '#fff',
+    },
+    statusFilterContainer: {
+        backgroundColor: '#fff',
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: '#E3DCE1',
+    },
+    statusFilterScrollContent: {
+        paddingHorizontal: 16,
+    },
+    statusFilterChip: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        marginRight: 8,
+        borderRadius: 20,
+        backgroundColor: '#FAF9FB',
+        borderWidth: 1,
+        borderColor: '#E3DCE1',
+    },
+    statusFilterChipText: {
+        fontSize: 13,
+        color: '#4B5563',
+        fontWeight: '500',
+    },
+    activeStatusFilterChipText: {
+        color: '#fff',
+        fontWeight: '600',
     },
     summaryContainer: {
         paddingHorizontal: 16,

@@ -32,6 +32,7 @@ import Journal from '../database/models/Journal';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 import ImagePickerModal from '../components/ImagePickerModal';
+import MemoryOptimizer from '../utils/MemoryOptimizer';
 import {
   DollarSignIcon,
   CreditCardIcon,
@@ -869,7 +870,6 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
       console.log('💰 Credit amount to add to outstanding:', creditAmount);
       console.log('📦 Starting inventory updates...');
-      console.log('🔍 IMMEDIATE DEBUG: Raw items array:', JSON.stringify(items, null, 2));
 
       const inventoryItems = items
         .filter(item => item.quantity > 0)
@@ -881,61 +881,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           has_lot: item.has_lot || false,
         }));
 
-      console.log(`📦 Processing inventory updates for ${inventoryItems.length} items (filtered out ${items.length - inventoryItems.length} negative quantity items)`);
-
-      const skippedItems = items.filter(item => item.quantity <= 0);
-      if (skippedItems.length > 0) {
-        console.log('⚠️ Skipping inventory updates for returned/damaged items:', skippedItems.map(item => ({
-          name: item.name,
-          quantity: item.quantity,
-          reason: 'Negative quantity - likely returned for damage/expiration',
-        })));
-      }
-
-
       if (inventoryItems.length > 0) {
         await ProductUpdateService.updateInventoryBatch(inventoryItems);
-      } else {
-        console.log('📦 No positive quantity items to update in inventory');
       }
-
-
-
-      console.log('🔍 DEBUG: Detailed item structure analysis:');
-      items.forEach((item, index) => {
-        console.log(`🔍 Item ${index + 1}:`, {
-          id: item.id,
-          name: item.name,
-          quantity: item.quantity,
-          has_lot: item.has_lot,
-          lot_id: item.lot_id,
-          lot_id_type: typeof item.lot_id,
-          lot_name: item.lot_name,
-          lot_qty_available: item.lot_qty_available,
-        });
-      });
-
-      await ProductUpdateService.debugDatabaseContent();
-
-      console.log('🔍 CRITICAL DEBUG: About to filter items for lot updates');
-      console.log('🔍 Total items to check:', items.length);
-
-      items.forEach((item, index) => {
-        const hasLot = item.has_lot;
-        const hasLotId = !!item.lot_id;
-        const hasPositiveQty = item.quantity > 0;
-        const isEligible = hasLot && hasLotId && hasPositiveQty;
-
-        console.log(`🔍 Item ${index + 1} eligibility check:`, {
-          name: item.name,
-          has_lot: hasLot,
-          lot_id: item.lot_id,
-          hasLotId: hasLotId,
-          quantity: item.quantity,
-          hasPositiveQty: hasPositiveQty,
-          isEligibleForLotUpdate: isEligible
-        });
-      });
 
       const lotUpdates = items
         .filter(item => item.has_lot && item.lot_id && item.quantity > 0)
@@ -1114,6 +1062,12 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
         dispatch(clearOrder());
         console.log('🧹 Order cleared from Redux state');
+
+        try {
+          MemoryOptimizer.getInstance().cleanup();
+        } catch (memErr) {
+          console.warn('⚠️ Memory cleanup error:', memErr);
+        }
 
         try {
           await AsyncStorage.removeItem('orderLineData');

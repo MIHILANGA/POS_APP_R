@@ -456,7 +456,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     console.warn('❌ Could not fetch from server, checking WatermelonDB first:', serverError);
 
                     try {
-                        const dbOrderData = await OrderRepository.getOrderByOdooId(order.id);
+                        let dbOrderData = null;
+                        if (order.id && typeof order.id === 'number' && order.id > 0) {
+                            dbOrderData = await OrderRepository.getOrderByOdooId(order.id);
+                        }
+                        if (!dbOrderData && order._watermelonId) {
+                            dbOrderData = await OrderRepository.getOrderWithDetails(order._watermelonId);
+                        }
+                        if (!dbOrderData && (order.pos_reference || order.name)) {
+                            dbOrderData = await OrderRepository.getOrderByReference(order.pos_reference || order.name);
+                        }
+
                         if (dbOrderData) {
                             console.log('📱 Found order data in WatermelonDB');
 
@@ -884,12 +894,17 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             // Transform order lines to the format expected by RefundProductModal
             const transformedOrderLines = rawOrderLines.map((line: any) => {
                 const productId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
-                const productName = Array.isArray(line.product_id) ? line.product_id[1] : line.full_product_name;
+                let productName = Array.isArray(line.product_id) ? line.product_id[1] : (line.full_product_name || line.product_name);
+
+                if (!productName && line.name && !line.name.startsWith('Order ')) {
+                    productName = line.name;
+                }
 
                 return {
                     odoo_id: line.id,
                     product_id: productId,
-                    product_name: productName || line.full_product_name || 'Unknown Product',
+                    product_name: productName || line.full_product_name || 'Returned Product',
+                    full_product_name: line.full_product_name || productName,
                     qty: line.qty || 0,
                     price_unit: line.price_unit || 0,
                     price_subtotal: line.price_subtotal || 0,

@@ -46,19 +46,27 @@ export class JournalService {
       console.log('🏦 Fetching journals from Odoo...');
 
       const companyId = await AsyncStorage.getItem('company_id');
+      const userId = await AsyncStorage.getItem('user_id');
       if (!companyId) {
         throw new Error('Company ID not found');
       }
-      console.log('🔍 Attempting to fetch journals with is_allow_for_app=true...');
+
+      const journalDomain: any[] = [
+        ['company_id', '=', parseInt(companyId, 10)],
+        ['type', 'in', ['cash', 'bank']],
+        ['is_allow_for_app', '=', true],
+      ];
+
+      if (userId) {
+        journalDomain.push(['allowed_users', 'in', [parseInt(userId, 10)]]);
+      }
+
+      console.log('🔍 Fetching journals for user with domain:', journalDomain);
       let journals = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.journal',
         method: 'search_read',
         args: [
-          [
-            ['company_id', '=', parseInt(companyId, 10)],
-            ['type', 'in', ['cash', 'bank']],
-            ['is_allow_for_app', '=', true],
-          ],
+          journalDomain,
           [
             'id', 'name', 'code', 'type', 'sequence',
             'currency_id', 'company_id', 'active', 'is_allow_for_app',
@@ -68,11 +76,11 @@ export class JournalService {
       });
 
       console.log(`📄 Raw response from Odoo:`, journals);
-      console.log(`� Found ${journals.length} journals with is_allow_for_app=true`);
+      console.log(`🔍 Found ${journals.length} journals with is_allow_for_app=true and user allowed`);
 
       if (journals.length === 0) {
-        console.warn('⚠️ No journals found with is_allow_for_app=true');
-        console.warn('⚠️ Please check your Odoo journals and enable "Allow for POS App" for required journals');
+        console.warn('⚠️ No journals found for this user with is_allow_for_app=true');
+        console.warn('⚠️ Please check your Odoo journals and ensure user is in "Allowed Users" and "Allow for POS App" is enabled');
       }
 
       await database.write(async () => {
@@ -163,20 +171,27 @@ export class JournalService {
       console.log('💳 Fetching payment methods from Odoo account.payment.method.line...');
 
       const companyId = await AsyncStorage.getItem('company_id');
+      const userId = await AsyncStorage.getItem('user_id');
       if (!companyId) {
         throw new Error('Company ID not found');
+      }
+
+      const methodDomain: any[] = [
+        ['journal_id.company_id', '=', parseInt(companyId, 10)],
+        ['journal_id.type', 'in', ['cash', 'bank']],
+        ['journal_id.is_allow_for_app', '=', true],
+        ['payment_method_id.payment_type', '=', 'inbound'],
+      ];
+
+      if (userId) {
+        methodDomain.push(['journal_id.allowed_users', 'in', [parseInt(userId, 10)]]);
       }
 
       const paymentMethods = await this.makeOdooRequest('/web/dataset/call_kw', {
         model: 'account.payment.method.line',
         method: 'search_read',
         args: [
-          [
-            ['journal_id.company_id', '=', parseInt(companyId, 10)],
-            ['journal_id.type', 'in', ['cash', 'bank']],
-            ['journal_id.is_allow_for_app', '=', true],
-            ['payment_method_id.payment_type', '=', 'inbound'],
-          ],
+          methodDomain,
           [
             'id', 'name', 'code', 'payment_type', 'journal_id',
             'payment_method_id', 'sequence',
@@ -185,7 +200,7 @@ export class JournalService {
         kwargs: {},
       });
 
-      console.log(`💳 Found ${paymentMethods.length} INBOUND payment method lines for app-allowed journals`);
+      console.log(`💳 Found ${paymentMethods.length} INBOUND payment method lines for app-allowed journals (user filtered)`);
 
       await database.write(async () => {
         const existingMethods = await database.collections.get<PaymentMethod>('payment_methods').query().fetch();

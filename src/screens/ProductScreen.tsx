@@ -2416,7 +2416,8 @@ const ProductScreen = ({ route, navigation }: any) => {
   */
 
   const [quantityError, setQuantityError] = useState('');
-  const validateQuantity = (inputQty: string, selectedLotData: any) => {
+
+  const validateQuantity = useCallback((inputQty: string, selectedLotData: any) => {
     const qty = parseFloat(inputQty) || 0;
 
     if (qty <= 0) {
@@ -2424,14 +2425,40 @@ const ProductScreen = ({ route, navigation }: any) => {
       return false;
     }
 
-    if (selectedLotData && qty > selectedLotData.quantity) {
-      setQuantityError(`Maximum available quantity for this lot is ${selectedLotData.quantity}`);
-      return false;
+    if (selectedProduct) {
+      const targetLotId = selectedLotData?.id || null;
+      const alreadyInCart = currentItems
+        .filter(item => item.id === selectedProduct.id && (targetLotId ? item.lot_id === targetLotId : !item.lot_id))
+        .reduce((sum, item) => sum + (item.quantity || 0), 0);
+
+      if (selectedLotData) {
+        const totalLotQty = selectedLotData.quantity || 0;
+        const maxAvailableForLot = Math.max(0, totalLotQty - alreadyInCart);
+        if (qty > maxAvailableForLot) {
+          if (alreadyInCart > 0) {
+            setQuantityError(`Maximum additional quantity for this lot is ${maxAvailableForLot} (${alreadyInCart} already in cart)`);
+          } else {
+            setQuantityError(`Maximum available quantity for this lot is ${totalLotQty}`);
+          }
+          return false;
+        }
+      } else {
+        const totalProductQty = selectedProduct.qty_available || 0;
+        const maxAvailableProduct = Math.max(0, totalProductQty - alreadyInCart);
+        if (qty > maxAvailableProduct) {
+          if (alreadyInCart > 0) {
+            setQuantityError(`Maximum additional quantity is ${maxAvailableProduct} (${alreadyInCart} already in cart)`);
+          } else {
+            setQuantityError(`Maximum available quantity is ${totalProductQty}`);
+          }
+          return false;
+        }
+      }
     }
 
     setQuantityError('');
     return true;
-  };
+  }, [selectedProduct, currentItems]);
 
   const [validationTimeout, setValidationTimeout] = useState<NodeJS.Timeout | null>(null);
   const handleQuantityInputChange = useCallback((value: string) => {
@@ -2447,19 +2474,12 @@ const ProductScreen = ({ route, navigation }: any) => {
       if (availableLots.length > 0 && selectedLot) {
         validateQuantity(finalValue, selectedLot);
       } else if (availableLots.length === 0) {
-        const qty = parseFloat(finalValue) || 0;
-        if (qty > (selectedProduct?.qty_available || 0)) {
-          setQuantityError(`Maximum available quantity is ${selectedProduct?.qty_available || 0}`);
-        } else if (qty <= 0 && finalValue.length > 0) {
-          setQuantityError('Quantity must be greater than 0');
-        } else {
-          setQuantityError('');
-        }
+        validateQuantity(finalValue, null);
       }
     }, 150);
 
     setValidationTimeout(newTimeout);
-  }, [availableLots.length, selectedLot, selectedProduct?.qty_available, validationTimeout]);
+  }, [availableLots.length, selectedLot, validateQuantity, validationTimeout]);
 
   useEffect(() => {
     return () => {
@@ -2477,12 +2497,29 @@ const ProductScreen = ({ route, navigation }: any) => {
         validateQuantity(quantityInput, lot);
       }
     }, 0);
-  }, [quantityInput]);
+  }, [quantityInput, validateQuantity]);
 
   const isConfirmDisabled = useMemo(() => {
     const qty = parseFloat(quantityInput) || 0;
-    return !quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError;
-  }, [quantityInput, availableLots.length, selectedLot, quantityError]);
+    if (!quantityInput || qty <= 0 || (availableLots.length > 0 && !selectedLot) || !!quantityError) {
+      return true;
+    }
+    if (selectedProduct) {
+      const targetLotId = selectedLot?.id || null;
+      const alreadyInCart = currentItems
+        .filter(item => item.id === selectedProduct.id && (targetLotId ? item.lot_id === targetLotId : !item.lot_id))
+        .reduce((sum, item) => sum + (item.quantity || 0), 0);
+
+      if (selectedLot) {
+        const maxAvailable = Math.max(0, (selectedLot.quantity || 0) - alreadyInCart);
+        if (qty > maxAvailable) return true;
+      } else if (availableLots.length === 0) {
+        const maxAvailable = Math.max(0, (selectedProduct.qty_available || 0) - alreadyInCart);
+        if (qty > maxAvailable) return true;
+      }
+    }
+    return false;
+  }, [quantityInput, availableLots.length, selectedLot, quantityError, selectedProduct, currentItems]);
 
   const handleQuantityConfirm = useCallback(() => {
     if (!selectedProduct || !quantityInput || isConfirmDisabled) {
@@ -2504,7 +2541,6 @@ const ProductScreen = ({ route, navigation }: any) => {
     }));
 
     const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
-    const newTotal = productToProcess.lst_price * quantityToProcess;
     const existingItemIndex = currentItems.findIndex(item =>
       lotToProcess
         ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
@@ -2513,15 +2549,25 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     if (existingItemIndex !== -1) {
       const updatedItems = [...currentItems];
+      const existingItem = updatedItems[existingItemIndex];
+      const combinedQuantity = (existingItem.quantity || 0) + quantityToProcess;
+      const combinedTotal = existingItem.lst_price * combinedQuantity;
+
       updatedItems[existingItemIndex] = {
-        ...updatedItems[existingItemIndex],
-        quantity: quantityToProcess,
-        total: newTotal,
+        ...existingItem,
+        quantity: combinedQuantity,
+        total: combinedTotal,
         has_lot: hasLotTracking,
+        pack_lot_ids: lotToProcess ? [{
+          lot_id: lotToProcess.id,
+          lot_name: lotToProcess.name,
+          quantity: combinedQuantity,
+        }] : [],
       } as OrderItem;
 
       dispatch(setCurrentItems(updatedItems));
     } else {
+      const newTotal = productToProcess.lst_price * quantityToProcess;
       const newOrderItem = {
         ...productToProcess,
         quantity: quantityToProcess,
@@ -3035,43 +3081,50 @@ const ProductScreen = ({ route, navigation }: any) => {
                   {showLotDropdown && (
                     <View style={styles.dropdownContent}>
                       <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
-                        {availableLots.map((lot, index) => (
-                          <TouchableOpacity
-                            key={lot.id}
-                            style={[
-                              styles.dropdownItem,
-                              selectedLot?.id === lot.id && styles.selectedDropdownItem,
-                              index === availableLots.length - 1 && { borderBottomWidth: 0 },
-                            ]}
-                            onPress={() => handleLotSelection(lot)}
-                          >
-                            <View style={styles.lotItemContent}>
-                              <Text style={[
-                                styles.lotName,
-                                selectedLot?.id === lot.id && styles.selectedLotText,
-                              ]}>
-                                {lot.name}
-                              </Text>
-                              <Text style={[
-                                styles.lotQuantity,
-                                selectedLot?.id === lot.id && styles.selectedLotText,
-                              ]}>
-                                Available: {lot.quantity}
-                              </Text>
-                              {lot.expiration_date && (
+                        {availableLots.map((lot, index) => {
+                          const lotCartQty = currentItems
+                            .filter(item => item.id === selectedProduct?.id && item.lot_id === lot.id)
+                            .reduce((sum, item) => sum + (item.quantity || 0), 0);
+                          const remainingLotAvailable = Math.max(0, (lot.quantity || 0) - lotCartQty);
+
+                          return (
+                            <TouchableOpacity
+                              key={lot.id}
+                              style={[
+                                styles.dropdownItem,
+                                selectedLot?.id === lot.id && styles.selectedDropdownItem,
+                                index === availableLots.length - 1 && { borderBottomWidth: 0 },
+                              ]}
+                              onPress={() => handleLotSelection(lot)}
+                            >
+                              <View style={styles.lotItemContent}>
                                 <Text style={[
-                                  styles.lotExpiry,
+                                  styles.lotName,
                                   selectedLot?.id === lot.id && styles.selectedLotText,
                                 ]}>
-                                  Exp: {new Date(lot.expiration_date).toLocaleDateString()}
+                                  {lot.name}
                                 </Text>
+                                <Text style={[
+                                  styles.lotQuantity,
+                                  selectedLot?.id === lot.id && styles.selectedLotText,
+                                ]}>
+                                  Available: {remainingLotAvailable} {lotCartQty > 0 ? `(${lotCartQty} in cart)` : ''}
+                                </Text>
+                                {lot.expiration_date && (
+                                  <Text style={[
+                                    styles.lotExpiry,
+                                    selectedLot?.id === lot.id && styles.selectedLotText,
+                                  ]}>
+                                    Exp: {new Date(lot.expiration_date).toLocaleDateString()}
+                                  </Text>
+                                )}
+                              </View>
+                              {selectedLot?.id === lot.id && (
+                                <CheckIcon width={20} height={20} color="#875A7B" />
                               )}
-                            </View>
-                            {selectedLot?.id === lot.id && (
-                              <CheckIcon width={20} height={20} color="#875A7B" />
-                            )}
-                          </TouchableOpacity>
-                        ))}
+                            </TouchableOpacity>
+                          );
+                        })}
                       </ScrollView>
                     </View>
                   )}
@@ -3081,16 +3134,30 @@ const ProductScreen = ({ route, navigation }: any) => {
               <View style={{ width: '100%' }}>
                 <Text style={[styles.lotSerialLabel, { marginTop: 0 }]}>Quantity:</Text>
 
-                {selectedLot && (
-                  <Text style={styles.availableQtyInfo}>
-                    Available in selected lot: {selectedLot.quantity}
-                  </Text>
-                )}
-                {!selectedLot && availableLots.length === 0 && selectedProduct && (
-                  <Text style={styles.availableQtyInfo}>
-                    Total available: {selectedProduct.qty_available || 0}
-                  </Text>
-                )}
+                {selectedLot && (() => {
+                  const lotCartQty = currentItems
+                    .filter(item => item.id === selectedProduct?.id && item.lot_id === selectedLot.id)
+                    .reduce((sum, item) => sum + (item.quantity || 0), 0);
+                  const remainingLotAvailable = Math.max(0, (selectedLot.quantity || 0) - lotCartQty);
+
+                  return (
+                    <Text style={styles.availableQtyInfo}>
+                      Available in selected lot: {remainingLotAvailable} {lotCartQty > 0 ? `(${lotCartQty} already in cart)` : ''}
+                    </Text>
+                  );
+                })()}
+                {!selectedLot && availableLots.length === 0 && selectedProduct && (() => {
+                  const productCartQty = currentItems
+                    .filter(item => item.id === selectedProduct.id && !item.lot_id)
+                    .reduce((sum, item) => sum + (item.quantity || 0), 0);
+                  const remainingProductAvailable = Math.max(0, (selectedProduct.qty_available || 0) - productCartQty);
+
+                  return (
+                    <Text style={styles.availableQtyInfo}>
+                      Total available: {remainingProductAvailable} {productCartQty > 0 ? `(${productCartQty} already in cart)` : ''}
+                    </Text>
+                  );
+                })()}
 
                 <TextInput
                   style={[

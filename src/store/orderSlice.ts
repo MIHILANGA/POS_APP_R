@@ -25,6 +25,8 @@ export interface OrderItem {
   available_in_pos?: boolean;
   image_128?: string;
   isFreeItem?: boolean;
+  isPromoFreeIssue?: boolean;
+  isRefundFreeItem?: boolean;
   lot_id?: number | null;
   lot_name?: string | null;
   lot_qty_available?: number | null;
@@ -38,6 +40,7 @@ export interface OrderItem {
   ruleDescription?: string;
 
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
+  refundGroupId?: string;
   has_lot?: boolean;
 }
 

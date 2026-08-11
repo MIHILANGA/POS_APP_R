@@ -266,19 +266,21 @@ export class OdooSyncService {
       console.log(`📦 Processing ${syncableOrders.length} ready orders in ${orderBatches.length} batches of ${batchSize}`);
 
       for (const [batchIndex, orderBatch] of orderBatches.entries()) {
-        console.log(`🔄 Processing batch ${batchIndex + 1}/${orderBatches.length}`);
-        const batchPromises = orderBatch.map(async (order) => {
+        console.log(`🔄 Processing batch ${batchIndex + 1}/${orderBatches.length} sequentially...`);
+        for (const order of orderBatch) {
           try {
             if (!order || !order.id || typeof order.id !== 'string') {
               console.error(`❌ Invalid order ID: ${order?.id}, skipping order ${order?.posReference || 'unknown'}`);
-              return { success: false, skipped: true, error: 'Invalid order ID' };
+              results.failed++;
+              results.errors.push(`Order ${order?.posReference || 'unknown'}: Invalid order ID`);
+              continue;
             }
 
-            console.log(`🔄 Syncing order: ${order.posReference} (ID: ${order.id})`);
+            console.log(`🔄 Syncing order sequentially: ${order.posReference} (ID: ${order.id})`);
 
             if (await this.isOrderBeingSynced(order.id)) {
               console.log(`⚠️ Order ${order.posReference} is already being synced, skipping...`);
-              return { success: false, skipped: true, error: 'Already being synced' };
+              continue;
             }
             await this.markOrderSyncInProgress(order.id, true);
 
@@ -290,7 +292,7 @@ export class OdooSyncService {
               if (requestAge < this.IN_FLIGHT_REQUEST_TIMEOUT) {
                 console.log(`🚫 NETWORK SWITCH PROTECTION: Order ${order.posReference} already has in-flight request (age: ${requestAge}ms), preventing duplicate`);
                 await this.markOrderSyncInProgress(order.id, false);
-                return { success: false, skipped: true, error: 'In-flight request exists' };
+                continue;
               } else {
                 console.log(`⚠️ Cleaning up stale in-flight request for ${order.posReference}`);
                 try {
@@ -320,7 +322,12 @@ export class OdooSyncService {
             this.inFlightSyncRequests.delete(requestKey);
             console.log(`🧹 Cleaned up in-flight request for ${order.posReference}`);
 
-            return syncResult;
+            if (syncResult && syncResult.success) {
+              results.success++;
+            } else if (syncResult && !syncResult.skipped) {
+              results.failed++;
+              results.errors.push(syncResult.error || `Order ${order.posReference} failed`);
+            }
           } catch (error) {
             console.error(`❌ Error syncing order ${order.posReference}:`, error);
 
@@ -337,31 +344,10 @@ export class OdooSyncService {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
             const formattedError = `Order ${order.posReference}: ${errorMessage}`;
 
-            return {
-              success: false,
-              error: formattedError,
-              orderReference: order.posReference,
-            };
-          }
-        });
-
-        const batchResults = await Promise.allSettled(batchPromises);
-
-        batchResults.forEach((result, index) => {
-          if (result.status === 'fulfilled') {
-            const orderResult = result.value;
-            if (orderResult.success) {
-              results.success++;
-            } else if (!orderResult.skipped) {
-              results.failed++;
-              results.errors.push(orderResult.error || 'Unknown error');
-            }
-          } else {
             results.failed++;
-            const order = orderBatch[index];
-            results.errors.push(`Order ${order.posReference}: ${result.reason}`);
+            results.errors.push(formattedError);
           }
-        });
+        }
 
         if (batchIndex < orderBatches.length - 1) {
           await new Promise(resolve => setTimeout(resolve, 1000));
@@ -1778,27 +1764,20 @@ export class OdooSyncService {
         }
       }
 
-      let finalPriceUnit = line.isFreeItem ? 0 : line.priceUnit;
-      let finalPriceSubtotal = line.isFreeItem ? 0 : line.priceSubtotal;
-      let finalPriceSubtotalIncl = line.isFreeItem ? 0 : line.priceSubtotalIncl;
+      let finalPriceUnit = Math.abs(line.priceUnit || 0);
+      let finalPriceSubtotal = finalQty * finalPriceUnit;
+      let finalPriceSubtotalIncl = finalPriceSubtotal;
 
-      if (isRefundLine && !line.isFreeItem) {
-        finalPriceUnit = Math.abs(finalPriceUnit);
-        finalPriceSubtotal = finalQty * finalPriceUnit;
-        finalPriceSubtotalIncl = finalPriceSubtotal;
+      console.log(`🔄 Line pricing calculated for product ${line.productId}:`, {
+        originalQty: line.qty,
+        finalQty,
+        originalPriceUnit: line.priceUnit,
+        finalPriceUnit,
+        finalPriceSubtotal,
+        calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
+      });
 
-        console.log(`🔄 REFUND pricing calculated:`, {
-          originalQty: line.qty,
-          finalQty,
-          originalPriceUnit: line.priceUnit,
-          finalPriceUnit,
-          originalPriceSubtotal: line.priceSubtotal,
-          finalPriceSubtotal,
-          calculation: `${finalQty} * ${finalPriceUnit} = ${finalPriceSubtotal}`,
-        });
-      }
-
-      const lineData = {
+      const lineData: any = {
         id: false,
         product_id: safeInteger(line.productId),
         qty: safeQuantity(finalQty, 3),
@@ -1810,9 +1789,9 @@ export class OdooSyncService {
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`,
         pack_lot_ids: packLotIds,
         tax_ids: [[6, false, []]],
-        // 🔄 Always include refund fields (as false if not set) for Odoo compatibility
-        refunded_orderline_id: line.refundedOrderlineId || false,
-        refund_reason: line.refundReason || false,
+        // 🔄 Only include refund fields if set
+        ...(line.refundedOrderlineId ? { refunded_orderline_id: line.refundedOrderlineId } : {}),
+        ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
       };
 
       console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -1891,13 +1870,13 @@ export class OdooSyncService {
 
       ...(order.fiscalPositionId ? { fiscal_position_id: safeInteger(order.fiscalPositionId) } : {}),
 
-      // 🔄 Always include refunded_order_id (as false if not set) for Odoo compatibility
-      refunded_order_id: order.refundedOrderId || false,
+      // 🔄 Always include refunded_order_id (as false if not a valid numeric Odoo ID) for Odoo compatibility
+      refunded_order_id: (order.refundedOrderId && !isNaN(Number(order.refundedOrderId)) && Number(order.refundedOrderId) > 0) ? Number(order.refundedOrderId) : false,
 
       state: 'paid',
 
-      // Invoice whenever a customer (partnerId) is set, regardless of amount sign
-      // This ensures refund-only orders (negative total) also create an invoice/credit note
+      // Invoice whenever a customer (partnerId) is set
+      // Since both refund (-66) and exchange (+66) lines carry matching prices, Odoo generates the Customer Invoice successfully with 0.00 Rs margin
       to_invoice: order.partnerId ? true : false,
 
       lines: lines,

@@ -134,53 +134,60 @@ const RefundProductModal: React.FC<RefundProductModalProps> = ({
         // Get all products to match with order lines
         const allProducts = await getAllProducts();
 
-        // Create a map of odoo_id to product for quick lookup
-        const productMap = new Map(
-          allProducts
-            .filter(p => p.odoo_id)
-            .map(p => [p.odoo_id, p])
-        );
+        // Create lookup maps by numeric odoo_id and string id for quick lookup
+        const productMapByOdooId = new Map<number, any>();
+        const productMapById = new Map<string, any>();
+        allProducts.forEach(p => {
+          if (p.odoo_id) productMapByOdooId.set(Number(p.odoo_id), p);
+          if (p.id) productMapById.set(String(p.id), p);
+        });
 
         // Map order lines to product objects
         const productList = selectedOrder.orderLines
           .map((line: any) => {
-            const product = productMap.get(line.product_id);
+            const rawProductId = Array.isArray(line.product_id) ? line.product_id[0] : line.product_id;
+            const numericProductId = typeof rawProductId === 'number' ? rawProductId : parseInt(rawProductId, 10);
+            const lineProductName = Array.isArray(line.product_id)
+              ? line.product_id[1]
+              : (line.product_name || line.full_product_name || (line.name && !line.name.startsWith('Order ') ? line.name : 'Unknown Product'));
+
+            const product = (!isNaN(numericProductId) ? productMapByOdooId.get(numericProductId) : null) ||
+                            productMapById.get(String(rawProductId));
+
+            const actualDiscount = line.discount ?? line.lineDiscountPercentage ?? null;
+
             if (product) {
-              console.log('🔍 Mapping order line to product:', {
+              console.log('🔍 Mapping order line to matched product:', {
                 lineProductId: line.product_id,
-                lineOdooId: line.odoo_id,
+                matchedProduct: product.name,
                 lineQty: line.qty,
                 linePriceUnit: line.price_unit,
-                lineDiscount: line.discount,
-                productName: product.name,
               });
-
-              const actualDiscount = line.discount ?? line.lineDiscountPercentage ?? null;
-              console.log('🔥 Captured discount for', line.product_name || 'product', ':', actualDiscount);
-
-              return {
-                id: product.id,
-                odoo_id: product.odoo_id!,
-                name: product.name || line.product_name || 'Unknown Product',
-                display_name: product.display_name || product.name || line.product_name || 'Unknown Product',
-                lst_price: line.price_unit || product.lst_price || 0,
-                image_128: product.image_128 || undefined,
-                tracking: product.tracking || 'none',
-                qty_available: line.qty || product.qty_available || 0,
-                categ_id: product.categ_id,
-                originalQty: line.qty,
-                originalPrice: line.originalPrice || line.price_unit,
-                orderLineOdooId: line.odoo_id,
-                originalDiscount: actualDiscount,
-              };
             } else {
-              console.warn('⚠️ Product not found in local database:', {
+              console.log('⚠️ Product not found in local DB, creating fallback product from line:', {
                 lineProductId: line.product_id,
-                lineProductName: line.product_name,
-                lineOdooId: line.odoo_id,
+                lineProductName: lineProductName,
               });
             }
-            return null;
+
+            const finalOdooId = product?.odoo_id || (!isNaN(numericProductId) ? numericProductId : 0);
+            const finalName = product?.name || lineProductName || 'Returned Product';
+
+            return {
+              id: product?.id || `temp_${finalOdooId || Date.now()}`,
+              odoo_id: finalOdooId,
+              name: finalName,
+              display_name: product?.display_name || finalName,
+              lst_price: line.price_unit || product?.lst_price || 0,
+              image_128: product?.image_128 || undefined,
+              tracking: product?.tracking || 'none',
+              qty_available: line.qty || product?.qty_available || 0,
+              categ_id: product?.categ_id,
+              originalQty: line.qty,
+              originalPrice: line.originalPrice || line.price_unit,
+              orderLineOdooId: line.odoo_id,
+              originalDiscount: actualDiscount,
+            };
           })
           .filter((p: Product | null): p is Product => p !== null);
 
