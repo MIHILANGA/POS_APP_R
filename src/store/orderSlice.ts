@@ -40,6 +40,7 @@ export interface OrderItem {
   ruleDescription?: string;
 
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
+  refundType?: 'cash' | 'item';
   refundGroupId?: string;
   has_lot?: boolean;
 }

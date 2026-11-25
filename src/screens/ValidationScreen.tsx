@@ -33,6 +33,7 @@ import database from '../database';
 import { Q } from '@nozbe/watermelondb';
 import ImagePickerModal from '../components/ImagePickerModal';
 import MemoryOptimizer from '../utils/MemoryOptimizer';
+import { validateCustomerLocation, showLocationValidationAlert } from '../utils/LocationValidator';
 import {
   DollarSignIcon,
   CreditCardIcon,
@@ -811,6 +812,29 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
         console.log('🚫 handlePaymentComplete called while already processing - blocking duplicate');
         return;
       }
+
+      // 📍 Location verification safeguard before completing payment
+      if (customer) {
+        let customerLoc = (customer as any)?.google_location || (customer as any)?.googleLocation;
+        if (!customerLoc && customer.id) {
+          try {
+            const dbCustomer = await database.get<any>('customers').find(customer.id.toString());
+            customerLoc = dbCustomer?.googleLocation || dbCustomer?.google_location;
+          } catch (e) {
+            console.warn('⚠️ Could not fetch customer from DB in ValidationScreen:', e);
+          }
+        }
+        if (customerLoc) {
+          console.log('📍 ValidationScreen - Checking location before completing payment for:', customer.name);
+          const locValidation = await validateCustomerLocation(customerLoc, 50);
+          if (!locValidation.isValid) {
+            console.warn('❌ Payment completion blocked - outside customer location');
+            showLocationValidationAlert(locValidation, customer.name);
+            return;
+          }
+        }
+      }
+
       console.log('💳 Starting payment validation with inventory updates...');
 
       if (discountInfo) {
@@ -991,6 +1015,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           tracking: item.tracking || 'none',
           pack_lot_ids: item.pack_lot_ids || [],
           refund_reason: item.refundReason || null,
+          refund_type: item.refundType || (item.name?.includes('[CASH-REFUND]') ? 'cash' : (item.name?.includes('[ITEM-REFUND]') ? 'item' : null)),
         })),
         paymentDetails: paymentData,
         totalAmount: totalAmount,

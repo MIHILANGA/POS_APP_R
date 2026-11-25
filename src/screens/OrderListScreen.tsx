@@ -230,6 +230,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         pack_lot_ids: line.packLotIds ? (typeof line.packLotIds === 'string' ? JSON.parse(line.packLotIds) : line.packLotIds) : [],
                         isFreeItem: line.isFreeItem || false,
                         refund_reason: line.refundReason,
+                        refund_type: line.refundType,
                     }));
 
                     return {

@@ -1,13 +1,15 @@
 {
   "name": "newapp",
-  "version": "7.6.0",
+  "version": "8.3.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "bundle:android": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res",
+    "build:apk": "npm run bundle:android && cd android && gradlew assembleRelease"
   },
   "dependencies": {
     "@bam.tech/react-native-image-resizer": "^3.0.11",

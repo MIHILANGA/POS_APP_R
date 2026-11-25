@@ -33,6 +33,8 @@ import { JournalService } from '../services/JournalService';
 import { appColors, appRadii, appShadows, appSpacing, appTypography } from '../theme/appTheme';
 import { scale, moderateScale } from '../utils/responsive';
 import { useAppTheme } from '../theme/ThemeProvider';
+import AppUpdateService, { AppUpdateInfo } from '../services/AppUpdateService';
+import MobileFeatureConfigService from '../services/MobileFeatureConfigService';
 
 interface POSSession {
   id: number;
@@ -97,8 +99,15 @@ const DashboardScreen = ({ navigation }: any) => {
   const [lastOrderSync, setLastOrderSync] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState<string>('');
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadProgressText, setDownloadProgressText] = useState('');
+  const [downloadedApkPath, setDownloadedApkPath] = useState<string | null>(null);
 
   const autoNavigationAttempted = useRef(false);
+  const hasCheckedUpdateRef = useRef(false);
   const currentItems = useSelector(selectCurrentItems);
   const savedSession = useSelector(selectSessionInfo);
 
@@ -371,6 +380,11 @@ const DashboardScreen = ({ navigation }: any) => {
       let cashControl = register.cash_control;
 
       await AsyncStorage.setItem('config_id', register.id.toString());
+      try {
+        await MobileFeatureConfigService.fetchAndStoreConfig(register.id);
+      } catch (cfgErr) {
+        console.log('MobileFeatureConfigService fetch error:', cfgErr);
+      }
 
       if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
@@ -797,10 +811,66 @@ const DashboardScreen = ({ navigation }: any) => {
     findActiveRegister();
   }, [registers]);
 
+  const checkForUpdates = React.useCallback(async () => {
+    try {
+      const info = await AppUpdateService.checkForUpdate();
+      if (info.hasUpdate && info.apkUrl) {
+        setUpdateInfo(info);
+        setShowUpdateModal(true);
+      }
+    } catch (e) {
+      console.log('Update check error (non-blocking):', e);
+    }
+  }, []);
+
+  const handleStartDownload = async () => {
+    if (!updateInfo?.apkUrl) return;
+    setIsDownloadingUpdate(true);
+    setDownloadProgress(0);
+    setDownloadProgressText('Connecting...');
+    setDownloadedApkPath(null);
+
+    const result = await AppUpdateService.downloadAndInstall(
+      updateInfo.apkUrl,
+      (percent, writtenMb, totalMb) => {
+        setDownloadProgress(percent);
+        setDownloadProgressText(`${writtenMb} MB / ${totalMb} MB (${percent}%)`);
+      }
+    );
+
+    setIsDownloadingUpdate(false);
+    if (result.success && result.filePath) {
+      setDownloadedApkPath(result.filePath);
+      setDownloadProgress(100);
+      setDownloadProgressText('Download Complete!');
+    } else {
+      Alert.alert(
+        'In-App Download Failed',
+        'Could not complete in-app download. Open in browser instead?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Browser', onPress: () => AppUpdateService.openDownloadUrl(updateInfo.apkUrl!) },
+        ]
+      );
+    }
+  };
+
+  const handleInstallDownloadedApk = async () => {
+    if (downloadedApkPath) {
+      await AppUpdateService.installLocalApk(downloadedApkPath);
+    } else if (updateInfo?.apkUrl) {
+      await handleStartDownload();
+    }
+  };
+
   useFocusEffect(
     React.useCallback(() => {
       onRefresh();
-    }, [onRefresh])
+      if (!hasCheckedUpdateRef.current) {
+        hasCheckedUpdateRef.current = true;
+        checkForUpdates();
+      }
+    }, [onRefresh, checkForUpdates])
   );
 
   useEffect(() => {
@@ -1323,6 +1393,11 @@ const DashboardScreen = ({ navigation }: any) => {
 
                       await AsyncStorage.setItem('pos_session_id', register.current_session_id[0].toString());
                       await AsyncStorage.setItem('config_id', register.id.toString());
+                      try {
+                        await MobileFeatureConfigService.fetchAndStoreConfig(register.id);
+                      } catch (cfgErr) {
+                        console.log('MobileFeatureConfigService fetch error:', cfgErr);
+                      }
                       if (register.session_route_id && Array.isArray(register.session_route_id) && register.session_route_id.length > 0) {
                         await AsyncStorage.setItem('session_route_id', register.session_route_id[0].toString());
                         console.log('? Stored session_route_id for continuing session:', register.session_route_id[0]);
@@ -1574,6 +1649,120 @@ const DashboardScreen = ({ navigation }: any) => {
                   >
                     <Text style={styles.buttonText}>Open Register</Text>
                   </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
+        )}
+
+        {showUpdateModal && updateInfo && (
+          <Modal
+            visible={showUpdateModal}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => {
+              if (!updateInfo.isMandatory && !isDownloadingUpdate) {
+                setShowUpdateModal(false);
+              }
+            }}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxWidth: 400, padding: 24, borderRadius: 20 }]}>
+                {/* Header */}
+                <View style={{ alignItems: 'center', marginBottom: 14 }}>
+                  <Text style={{ fontSize: 34, marginBottom: 6 }}>🚀</Text>
+                  <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#111827', textAlign: 'center' }}>
+                    {updateInfo.isMandatory ? 'Mandatory Update Required' : 'New Update Available'}
+                  </Text>
+                  <View style={{ backgroundColor: '#EDE9FE', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginTop: 6 }}>
+                    <Text style={{ color: '#7C3AED', fontWeight: 'bold', fontSize: 13 }}>
+                      Version {updateInfo.latestVersion} (Current: v{updateInfo.currentVersion})
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Release Notes */}
+                {updateInfo.releaseNotes ? (
+                  <View style={{ backgroundColor: '#F9FAFB', borderRadius: 12, padding: 12, marginBottom: 14, maxHeight: 110 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#4B5563', marginBottom: 4 }}>What's New:</Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 80 }}>
+                      <Text style={{ fontSize: 12, color: '#6B7280', lineHeight: 18 }}>
+                        {updateInfo.releaseNotes.replace(/<[^>]*>?/gm, '').trim()}
+                      </Text>
+                    </ScrollView>
+                  </View>
+                ) : null}
+
+                {/* Progress Bar when Downloading */}
+                {isDownloadingUpdate && (
+                  <View style={{ marginBottom: 16, width: '100%' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151' }}>Downloading update...</Text>
+                      <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#7C3AED' }}>{downloadProgress}%</Text>
+                    </View>
+                    <View style={{ height: 10, backgroundColor: '#E5E7EB', borderRadius: 5, overflow: 'hidden' }}>
+                      <View style={{ height: '100%', width: `${downloadProgress}%`, backgroundColor: '#7C3AED', borderRadius: 5 }} />
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#9CA3AF', textAlign: 'center', marginTop: 6 }}>
+                      {downloadProgressText}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Downloaded Success state */}
+                {downloadedApkPath && !isDownloadingUpdate && (
+                  <View style={{ backgroundColor: '#ECFDF5', borderRadius: 12, padding: 12, marginBottom: 14, alignItems: 'center' }}>
+                    <Text style={{ color: '#059669', fontWeight: 'bold', fontSize: 14 }}>✅ Update Downloaded!</Text>
+                    <Text style={{ color: '#047857', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
+                      Tap Install Now to start installation.
+                    </Text>
+                  </View>
+                )}
+
+                {/* Action Buttons */}
+                <View style={{ width: '100%' }}>
+                  {downloadedApkPath ? (
+                    <TouchableOpacity
+                      style={{ backgroundColor: '#059669', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 8 }}
+                      onPress={handleInstallDownloadedApk}
+                    >
+                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>📦 Install Now</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={[
+                        { backgroundColor: '#7C3AED', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 8 },
+                        isDownloadingUpdate && { opacity: 0.6 }
+                      ]}
+                      onPress={handleStartDownload}
+                      disabled={isDownloadingUpdate}
+                    >
+                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>
+                        {isDownloadingUpdate ? 'Downloading...' : '⬇️ Download & Install'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {/* Browser fallback link */}
+                  <TouchableOpacity
+                    style={{ paddingVertical: 6, alignItems: 'center' }}
+                    onPress={() => AppUpdateService.openDownloadUrl(updateInfo.apkUrl!)}
+                    disabled={isDownloadingUpdate}
+                  >
+                    <Text style={{ color: '#6B7280', fontSize: 12, textDecorationLine: 'underline' }}>
+                      Or download directly in Browser ↗
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Later button (only if not mandatory and not currently downloading) */}
+                  {!updateInfo.isMandatory && !isDownloadingUpdate && (
+                    <TouchableOpacity
+                      style={{ paddingVertical: 8, alignItems: 'center', marginTop: 4 }}
+                      onPress={() => setShowUpdateModal(false)}
+                    >
+                      <Text style={{ color: '#9CA3AF', fontSize: 14 }}>Later</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             </View>

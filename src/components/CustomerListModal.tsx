@@ -21,6 +21,7 @@ import { OdooSyncService } from '../services/SyncService';
 import NetInfo from '@react-native-community/netinfo';
 import { UserIcon, SearchIcon, GridIcon, ArrowLeftIcon } from './common/SvgIcons';
 import { validateCustomerLocation, showLocationValidationAlert } from '../utils/LocationValidator';
+import MobileFeatureConfigService, { DEFAULT_FEATURE_CONFIG, MobileFeatureConfig } from '../services/MobileFeatureConfigService';
 
 interface CustomerListModalProps {
   visible: boolean;
@@ -57,6 +58,17 @@ const CustomerListModal = ({
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedCustomerForEdit, setSelectedCustomerForEdit] = useState<Customer | null>(null);
   const [tagMap, setTagMap] = useState<{ [id: number]: string }>({});
+  const [featureConfig, setFeatureConfig] = useState<MobileFeatureConfig>(DEFAULT_FEATURE_CONFIG);
+
+  useEffect(() => {
+    if (visible) {
+      MobileFeatureConfigService.getConfig().then(cfg => {
+        setFeatureConfig(cfg);
+      }).catch(err => {
+        console.warn('⚠️ CustomerListModal - Failed to load feature config:', err);
+      });
+    }
+  }, [visible]);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -450,19 +462,22 @@ const CustomerListModal = ({
         }
       }
 
-      if (skipLocationCheck) {
+      const shouldCheckLocation = featureConfig.app_check_customer_selection_geolocation;
+      if (!shouldCheckLocation || skipLocationCheck) {
         console.log('📍 Skipping location check for customer selection');
         onSelectCustomer(customer);
         return;
       }
 
       // GEO LOCATION CHECKING
+      const maxDistance = featureConfig.app_max_customer_distance_meters || 50;
+
       console.log('📍 Validating customer location before selection:', customer.name);
       setGpsLoadingMessage('🛰️ Acquiring A-GPS satellites...');
       setShowGPSLoading(true);
       setTimeout(() => { setGpsLoadingMessage('📡 Connecting GPS + WiFi + Cell Towers...'); }, 2000);
       setTimeout(() => { setGpsLoadingMessage('📍 Calculating accurate distance...'); }, 5000);
-      const validation = await validateCustomerLocation(customer.google_location, 50);
+      const validation = await validateCustomerLocation(customer.google_location, maxDistance);
       setShowGPSLoading(false);
       if (validation.isValid) {
         const modeText = validation.isOffline ? 'offline (GPS only)' : 'online';
@@ -638,6 +653,7 @@ const CustomerListModal = ({
             )}
           </View>
           <View style={styles.headerActions}>
+            {/* Customer Update disabled as requested - Uncomment to re-enable
             {isUpdateMode && (
               <TouchableOpacity
                 style={styles.editButton}
@@ -649,6 +665,7 @@ const CustomerListModal = ({
                 <Icon name="edit" size={20} color="#875A7B" />
               </TouchableOpacity>
             )}
+            */}
             <View style={styles.badgeContainer}>
               {isPending && (
                 <View style={styles.pendingBadge}>
@@ -764,12 +781,14 @@ const CustomerListModal = ({
                 <Text style={styles.title}>Customers ({customerCount})</Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={styles.createButton}
-              onPress={() => setShowCreateModal(true)}
-            >
-              <Text style={styles.createButtonText}>Create</Text>
-            </TouchableOpacity>
+            {featureConfig.app_allow_create_customer && (
+              <TouchableOpacity
+                style={styles.createButton}
+                onPress={() => setShowCreateModal(true)}
+              >
+                <Text style={styles.createButtonText}>Create</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <View style={styles.searchContainer}>

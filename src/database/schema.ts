@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export default appSchema({
-  version: 39,
+  version: 40,
   tables: [
     tableSchema({
       name: 'journals',
@@ -159,6 +159,7 @@ export default appSchema({
         { name: 'rule_id', type: 'number', isOptional: true },
         { name: 'rule_description', type: 'string', isOptional: true },
         { name: 'refund_reason', type: 'string', isOptional: true },
+        { name: 'refund_type', type: 'string', isOptional: true },
         { name: 'refunded_orderline_id', type: 'number', isOptional: true, isIndexed: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },

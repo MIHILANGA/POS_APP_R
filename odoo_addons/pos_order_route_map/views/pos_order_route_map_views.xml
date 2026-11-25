@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="pos_order_route_map_view_form" model="ir.ui.view">
+        <field name="name">pos.order.route.map.view.form</field>
+        <field name="model">pos.order.route.map</field>
+        <field name="arch" type="xml">
+            <form string="POS Orders Route Map" class="o_form_nosheet d-flex flex-column h-100 p-0 m-0" style="overflow: hidden !important;">
+                <style>
+                    /* Prevent outer page scrolling completely */
+                    .o_content:has(.pos_dashboard_root) {
+                        overflow: hidden !important;
+                        padding: 0 !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        height: 100% !important;
+                    }
+                    .pos_dashboard_root {
+                        width: 100% !important;
+                        height: calc(100vh - 165px) !important;
+                        min-height: 520px !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        overflow: hidden !important;
+                    }
+                    .pos_dashboard_map_wrapper {
+                        width: 100% !important;
+                        height: 100% !important;
+                        flex: 1 1 auto !important;
+                        position: relative !important;
+                        overflow: hidden !important;
+                    }
+                    .pos_dashboard_map_wrapper .o_field_html,
+                    .pos_dashboard_map_wrapper .o_field_html &gt; div,
+                    .pos_dashboard_map_wrapper iframe {
+                        width: 100% !important;
+                        height: 100% !important;
+                        min-height: 100% !important;
+                        display: block !important;
+                        border: none !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                    }
+                </style>
+                <div class="pos_dashboard_root">
+                    <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom bg-view shadow-sm flex-shrink-0" style="min-height: 48px; border-color: rgba(148, 163, 184, 0.2) !important;">
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <div class="d-flex align-items-center gap-2 me-2">
+                                <span class="fs-4 text-primary align-middle"><i class="oi oi-pin-map"/></span>
+                                <h3 class="m-0 fw-bold" style="font-size: 1.1rem; letter-spacing: -0.3px;">POS Route Dashboard</h3>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 border-start ps-3" style="border-color: rgba(148, 163, 184, 0.3) !important;">
+                                <span class="text-muted small fw-semibold">Rep / POS Config:</span>
+                                <field name="pos_config_id" options="{'no_create': True, 'no_open': True}" class="m-0 border-0 fw-bold text-primary" style="outline: none;"/>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 border-start ps-3" style="border-color: rgba(148, 163, 184, 0.3) !important;">
+                                <span class="text-muted small fw-semibold">Date:</span>
+                                <field name="date" class="m-0 border-0 fw-bold text-primary" style="outline: none;"/>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 border-start ps-3" style="border-color: rgba(148, 163, 184, 0.3) !important;">
+                                <span class="text-muted small fw-semibold">Assigned Route:</span>
+                                <field name="route_name" readonly="1" class="m-0 border-0 fw-bold text-success" style="outline: none;"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pos_dashboard_map_wrapper">
+                        <field name="map_html" widget="html" nolabel="1" class="w-100 h-100 m-0 p-0 border-0"/>
+                    </div>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="pos_order_route_map_action" model="ir.actions.act_window">
+        <field name="name">POS Orders Route Map</field>
+        <field name="res_model">pos.order.route.map</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+
+    <menuitem
+        id="pos_order_route_map_menu"
+        name="POS Order Route Map"
+        action="pos_order_route_map_action"
+        parent="pos_app_config.session_control_menu"
+        sequence="15"/>
+</odoo>

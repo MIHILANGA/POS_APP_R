@@ -1,0 +1,2 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_pos_app_version_user,pos.app.version.user,model_pos_app_version,base.group_user,1,1,1,1

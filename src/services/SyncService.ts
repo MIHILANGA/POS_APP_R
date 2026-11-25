@@ -1792,6 +1792,15 @@ export class OdooSyncService {
         // 🔄 Only include refund fields if set
         ...(line.refundedOrderlineId ? { refunded_orderline_id: line.refundedOrderlineId } : {}),
         ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
+        ...((() => {
+          let rType = line.refundType;
+          if (!rType && (line.productName || line.fullProductName)) {
+            const n = line.fullProductName || line.productName;
+            if (n.includes('[CASH-REFUND]')) rType = 'cash';
+            else if (n.includes('[ITEM-REFUND]')) rType = 'item';
+          }
+          return rType ? { refund_type: rType } : {};
+        })()),
       };
 
       console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -1915,6 +1924,7 @@ export class OdooSyncService {
           product_name: line[2].full_product_name,
           qty: line[2].qty,
           refund_reason: line[2].refund_reason,
+          refund_type: line[2].refund_type,
           refunded_orderline_id: line[2].refunded_orderline_id,
         })),
         free_items: lines.filter((line: any) => line[2].qty > 0).map((line: any) => ({

@@ -281,5 +281,16 @@ export default schemaMigrations({
         }),
       ],
     },
+    {
+      toVersion: 40,
+      steps: [
+        addColumns({
+          table: 'order_lines',
+          columns: [
+            { name: 'refund_type', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
   ],
 });

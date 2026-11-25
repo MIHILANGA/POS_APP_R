@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_pos_mobile_app_version"
+        name="Mobile App Releases"
+        parent="point_of_sale.menu_point_config_product"
+        action="action_pos_app_version"
+        sequence="80"/>
+</odoo>

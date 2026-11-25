@@ -22,6 +22,7 @@ import { Customer } from '../services/CustomerService';
 
 import { LocationButton } from './LocationButton';
 import NetworkGuard from './NetworkGuard';
+import MobileFeatureConfigService from '../services/MobileFeatureConfigService';
 
 interface CreateCustomerModalProps {
   visible: boolean;
@@ -232,6 +233,9 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
   }, [visible]);
 
   const handleSubmit = async () => {
+    const featConfig = MobileFeatureConfigService.getCachedConfig();
+    const isLocationMandatory = featConfig.app_enable_customer_creation_geolocation && featConfig.app_require_customer_creation_geolocation;
+
     const requiredFields = [
       { value: name.trim(), name: 'Customer name' },
       { value: addressCode.trim(), name: 'Address Code' },
@@ -239,7 +243,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
       { value: villageName.trim(), name: 'Village Name' },
       { value: city.trim(), name: 'City' },
       { value: phone.trim(), name: 'Phone Number' },
-      { value: googleLocation.trim(), name: 'Location (GPS)' },
+      ...(isLocationMandatory ? [{ value: googleLocation.trim(), name: 'Location (GPS)' }] : []),
       { value: shopPhoto, name: 'Shop Front Photo' },
     ];
 
@@ -248,7 +252,7 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
     if (missingFields.length > 0) {
       Alert.alert(
         'Required Fields Missing',
-        `Please fill in the following required fields:\n\n• ${missingFields.join('\n• ')}\n\nNote: Location and Shop Photo are mandatory for customer registration.`,
+        `Please fill in the following required fields:\n\n• ${missingFields.join('\n• ')}\n\nNote: ${isLocationMandatory ? 'Location and ' : ''}Shop Photo ${isLocationMandatory ? 'are' : 'is'} mandatory for customer registration.`,
         [{ text: 'OK' }]
       );
       return;
@@ -613,8 +617,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
 
               <View style={styles.inputGroup}>
                 <View style={styles.labelContainer}>
-                  <Text style={styles.label}>Google Location *</Text>
-                  <Text style={styles.requiredIndicator}>(Required - Must be accurate)</Text>
+                  <Text style={styles.label}>
+                    Google Location {MobileFeatureConfigService.getCachedConfig().app_require_customer_creation_geolocation ? '*' : ''}
+                  </Text>
+                  <Text style={styles.requiredIndicator}>
+                    {MobileFeatureConfigService.getCachedConfig().app_require_customer_creation_geolocation ? '(Required - Must be accurate)' : '(Optional)'}
+                  </Text>
                 </View>
                 <Text style={styles.locationWarning}>
                   ⚠️ Important: This location will be used to verify customer visits. Ensure you are at the customer's actual location before capturing coordinates.\n\n📡 Using A-GPS (GPS + WiFi + Cell towers) for high accuracy positioning.
@@ -624,12 +632,12 @@ const CreateCustomerModal = ({ visible, onClose, onCustomerCreated, existingCust
                     style={[
                       styles.input,
                       styles.locationInput,
-                      !googleLocation.trim() && styles.requiredField,
+                      MobileFeatureConfigService.getCachedConfig().app_require_customer_creation_geolocation && !googleLocation.trim() && styles.requiredField,
                     ]}
                     value={googleLocation}
                     onChangeText={setGoogleLocation}
                     placeholder="Tap GPS button to get accurate location"
-                    placeholderTextColor={!googleLocation.trim() ? '#e74c3c' : '#9CA3AF'}
+                    placeholderTextColor={MobileFeatureConfigService.getCachedConfig().app_require_customer_creation_geolocation && !googleLocation.trim() ? '#e74c3c' : '#9CA3AF'}
                     autoCapitalize="none"
                     editable={false}
                   />

@@ -32,11 +32,14 @@ const REFUND_REASONS: Array<{value: RefundReason, label: string, description: st
     label: 'Factory Damage',
     description: 'Product was damaged during manufacturing'
   },
+  // Good Return (Finished Good) - Uncomment below if needed in the future
+  /*
   {
     value: 'finished_good',
     label: 'Finished Good',
     description: 'Product is a finished good return'
   },
+  */
   {
     value: 'transport_damage',
     label: 'Transport Damage',

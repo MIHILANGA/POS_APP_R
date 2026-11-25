@@ -11,6 +11,7 @@ import {
   Platform,
   TextInput,
   Image,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,6 +24,7 @@ import LotNumberModal from '../components/LotNumberModal';
 import RefundReasonModal from '../components/RefundReasonModal';
 import DueOrdersModal from '../components/DueOrdersModal';
 import { POSDueOrder } from '../services/DirectPaymentService';
+import MobileFeatureConfigService, { MobileFeatureConfig, DEFAULT_FEATURE_CONFIG } from '../services/MobileFeatureConfigService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -37,6 +39,7 @@ import {
 import PricelistService from '../services/PricelistService';
 import database from '../database';
 import { Q } from '@nozbe/watermelondb';
+import { validateCustomerLocation, showLocationValidationAlert } from '../utils/LocationValidator';
 import FreeIssueService from '../services/FreeIssueService';
 import CustomerDiscountService, { CustomerDiscountRule } from '../services/CustomerDiscountService';
 import { findBestDiscountRule, hasDiscountApplied, updateOrderItemsWithDiscount, restoreOriginalPrices } from '../utils/discountUtils';
@@ -94,6 +97,7 @@ interface OrderItem {
   ruleId?: number;
   ruleDescription?: string;
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
+  refundType?: 'cash' | 'item' | null;
   refundGroupId?: string;
   isPromoFreeIssue?: boolean;
   isRefundFreeItem?: boolean;
@@ -153,7 +157,18 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const [showRefundReasonModal, setShowRefundReasonModal] = useState(false);
   const [currentRefundReason, setCurrentRefundReason] = useState<'expired' | 'factory_damage' | 'finished_good' | 'transport_damage' | null>(null);
   const [showRefundDueOrdersModal, setShowRefundDueOrdersModal] = useState(false);
+  const [featureConfig, setFeatureConfig] = useState<MobileFeatureConfig>(DEFAULT_FEATURE_CONFIG);
+
+  useEffect(() => {
+    const loadFeatureConfig = async () => {
+      const config = await MobileFeatureConfigService.getConfig();
+      setFeatureConfig(config);
+    };
+    loadFeatureConfig();
+  }, []);
   const [selectedRefundDueOrders, setSelectedRefundDueOrders] = useState<POSDueOrder[]>([]);
+  const [isValidatingLocation, setIsValidatingLocation] = useState(false);
+  const [gpsLoadingMessage, setGpsLoadingMessage] = useState('');
   const [showManualDiscountModal, setShowManualDiscountModal] = useState(false);
   const [manualDiscountType, setManualDiscountType] = useState<'percentage' | 'amount'>('percentage');
   const [manualDiscountValue, setManualDiscountValue] = useState<number>(0);
@@ -455,7 +470,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         }
 
         if (customerId && !isNaN(customerId)) {
-          database.get<Customer>('customers').find(customerId.toString()).then(c => {
+          database.get<any>('customers').find(customerId.toString()).then((c: any) => {
             if (c) {
               setSelectedCustomer({
                 id: c.odooId || customerId,
@@ -625,16 +640,16 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
         const updatedItems = newQuantity === 0
           ? currentItems.filter((_, index) => index !== targetIndex)
           : currentItems.map((prevItem, index) => {
-              if (index === targetIndex) {
-                return {
-                  ...prevItem,
-                  quantity: newQuantity,
-                  total: newQuantity * prevItem.lst_price,
-                  hasCustomerPricing: true,
-                };
-              }
-              return prevItem;
-            });
+            if (index === targetIndex) {
+              return {
+                ...prevItem,
+                quantity: newQuantity,
+                total: newQuantity * prevItem.lst_price,
+                hasCustomerPricing: true,
+              };
+            }
+            return prevItem;
+          });
 
         dispatch(setCurrentItems(updatedItems));
         if (newQuantity === 0) setSelectedItemKey(null);
@@ -1257,11 +1272,57 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       Alert.alert('Error', 'Missing register or session information');
       return;
     }
+
+    // 📍 Customer Location Validation before payment
+    let customerLoc: string | undefined = undefined;
+    if (selectedCustomer) {
+      customerLoc = (selectedCustomer as any)?.google_location || (selectedCustomer as any)?.googleLocation;
+      if (!customerLoc && selectedCustomer.id) {
+        try {
+          const dbCustomer = await database.get<any>('customers').find(selectedCustomer.id.toString());
+          customerLoc = dbCustomer?.googleLocation || dbCustomer?.google_location;
+        } catch (e) {
+          console.warn('⚠️ Could not fetch customer from DB for location check:', e);
+        }
+      }
+
+      setIsValidatingLocation(true);
+      setGpsLoadingMessage('🛰️ Acquiring live GPS satellites...');
+      const msgTimer1 = setTimeout(() => { setGpsLoadingMessage('📡 Connecting GPS + Cell Towers...'); }, 1500);
+      const msgTimer2 = setTimeout(() => { setGpsLoadingMessage('📍 Calculating current distance...'); }, 3500);
+
+      try {
+        console.log('📍 Validating live customer location before payment for:', selectedCustomer.name, 'Loc:', customerLoc);
+        const maxDist = featureConfig.app_max_customer_distance_meters || 50;
+        const locValidation = await validateCustomerLocation(customerLoc, maxDist);
+        clearTimeout(msgTimer1);
+        clearTimeout(msgTimer2);
+
+        if (!locValidation.isValid) {
+          console.warn('❌ Payment blocked - Location validation failed:', locValidation.error);
+          showLocationValidationAlert(locValidation, selectedCustomer.name, () => handlePayment());
+          return;
+        }
+        console.log('✅ Payment allowed - Location verified within distance:', locValidation.distance, 'm');
+      } catch (locErr) {
+        clearTimeout(msgTimer1);
+        clearTimeout(msgTimer2);
+        console.error('❌ Error validating customer location on payment:', locErr);
+        Alert.alert('Location Error', 'Unable to verify location. Please check your GPS and try again.');
+        return;
+      } finally {
+        clearTimeout(msgTimer1);
+        clearTimeout(msgTimer2);
+        setIsValidatingLocation(false);
+      }
+    }
+
     const customerData = selectedCustomer ? {
       id: selectedCustomer.id,
       name: selectedCustomer.name,
       address: selectedCustomer.address,
       total_due: selectedCustomer.total_due || 0,
+      google_location: customerLoc,
     } : null;
     console.log('🧾 OrderLineScreen - Selected customer raw data:', selectedCustomer);
     console.log('🧾 OrderLineScreen - Customer data being passed to ValidationScreen:', customerData);
@@ -1274,6 +1335,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       priceUnit: item.lst_price,
       isFreeItem: item.isFreeItem || false,
       refundReason: item.refundReason || null,
+      refundType: item.refundType || null,
     }));
 
     console.log('🔍 Items with lot info for payment:', itemsForPayment.map(item => ({
@@ -1857,6 +1919,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           quantity: quantity,
         }] : undefined,
         refundReason: refundReason,
+        refundType: refundType,
         refundGroupId: refundGroupId,
       };
 
@@ -1956,38 +2019,10 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       });
 
       if (refundReason === 'finished_good') {
-        try {
-          console.log('🔄 Refund reason is "finished_good" - updating local inventory:', {
-            productId: product.odoo_id,
-            productName: product.name,
-            quantityToAdd: quantity,
-            lotNumber: lotNumber || 'N/A',
-          });
-
-          const updatedProduct = await updateProductQuantityByOdooId(
-            product.odoo_id,
-            quantity,
-            lotNumber
-          );
-
-          if (updatedProduct) {
-            console.log('✅ Local inventory updated successfully:', {
-              productId: updatedProduct.odoo_id,
-              productName: updatedProduct.name,
-              newQuantity: updatedProduct.qty_available,
-              lotNumber: lotNumber || 'N/A',
-            });
-            if (lotNumber) {
-              alertMessage += `\n\n📦 Local inventory updated: +${quantity} ${product.name} (Lot: ${lotNumber})`;
-            } else {
-              alertMessage += `\n\n📦 Local inventory updated: +${quantity} ${product.name}`;
-            }
-          } else {
-            console.warn('⚠️ Product not found in local inventory - quantity not updated');
-          }
-        } catch (error) {
-          console.error('❌ Error updating local inventory:', error);
-          alertMessage += `\n\n⚠️ Note: Local inventory update failed. Will sync with server.`;
+        if (lotNumber) {
+          alertMessage += `\n\n📦 Finished good return: +${quantity} ${product.name} (Lot: ${lotNumber}) will be added to stock on order completion`;
+        } else {
+          alertMessage += `\n\n📦 Finished good return: +${quantity} ${product.name} will be added to stock on order completion`;
         }
       }
 
@@ -2287,28 +2322,30 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[
-              styles.actionButtonContainer,
-              styles.smallButton,
-              hasFreeItems && styles.selectedActionButton,
-              !selectedCustomer && styles.disabledActionButton,
-            ]}
-            onPress={selectedCustomer ? handleFreeIssueButton : undefined}
-            disabled={!selectedCustomer}
-          >
-            <GiftIcon width={20} height={20} color={
-              !selectedCustomer ? '#D0C6CC' :
-                hasFreeItems ? '#fff' : '#875A7B'
-            } />
-            <Text style={[
-              styles.actionButtonTextSmall,
-              hasFreeItems && styles.selectedActionButtonText,
-              !selectedCustomer && styles.disabledActionButtonText,
-            ]}>
-              {hasFreeItems ? '✓' : ''}
-            </Text>
-          </TouchableOpacity>
+          {featureConfig.app_allow_free_issue && (
+            <TouchableOpacity
+              style={[
+                styles.actionButtonContainer,
+                styles.smallButton,
+                hasFreeItems && styles.selectedActionButton,
+                !selectedCustomer && styles.disabledActionButton,
+              ]}
+              onPress={selectedCustomer ? handleFreeIssueButton : undefined}
+              disabled={!selectedCustomer}
+            >
+              <GiftIcon width={20} height={20} color={
+                !selectedCustomer ? '#D0C6CC' :
+                  hasFreeItems ? '#fff' : '#875A7B'
+              } />
+              <Text style={[
+                styles.actionButtonTextSmall,
+                hasFreeItems && styles.selectedActionButtonText,
+                !selectedCustomer && styles.disabledActionButtonText,
+              ]}>
+                {hasFreeItems ? '✓' : ''}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/*
           <TouchableOpacity
@@ -2330,17 +2367,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             </Text>
           </TouchableOpacity>
           */}
-          <TouchableOpacity
-            style={[
-              styles.actionButtonContainer,
-              styles.smallButton,
-              showMoreDropdown && styles.selectedActionButton,
-            ]}
-            onPress={handleMoreButtonPress}
-          >
-            <MenuIcon width={20} height={20} color={showMoreDropdown ? '#fff' : '#875A7B'} />
-          </TouchableOpacity>
+          {(featureConfig.app_allow_item_refund || featureConfig.app_allow_cash_refund) && (
+            <TouchableOpacity
+              style={[
+                styles.actionButtonContainer,
+                styles.smallButton,
+                showMoreDropdown && styles.selectedActionButton,
+              ]}
+              onPress={handleMoreButtonPress}
+            >
+              <MenuIcon width={20} height={20} color={showMoreDropdown ? '#fff' : '#875A7B'} />
+            </TouchableOpacity>
+          )}
 
+          {/* Hidden/Commented out numpad minimize button
           <TouchableOpacity
             style={[
               styles.actionButtonContainer,
@@ -2352,6 +2392,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
               {isKeypadMinimized ? '▲' : '▼'}
             </Text>
           </TouchableOpacity>
+          */}
         </View>
 
         {/* Link refund to customer due orders - visible when cash refund items exist */}
@@ -2386,148 +2427,93 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
         {showMoreDropdown && (
           <View style={styles.dropdownContainer}>
-            <TouchableOpacity
-              style={styles.dropdownItem}
-              onPress={handleItemRefundOnly}
-            >
-              <Text style={styles.dropdownItemText}>
-                Item Refund
-              </Text>
-            </TouchableOpacity>
+            {featureConfig.app_allow_item_refund && (
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                onPress={handleItemRefundOnly}
+              >
+                <Text style={styles.dropdownItemText}>
+                  Item Refund
+                </Text>
+              </TouchableOpacity>
+            )}
 
-            <TouchableOpacity
-              style={styles.dropdownItem}
-              onPress={handleCashRefund}
-            >
-              <Text style={styles.dropdownItemText}>
-                Cash Refund
-              </Text>
-            </TouchableOpacity>
+            {featureConfig.app_allow_cash_refund && (
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                onPress={handleCashRefund}
+              >
+                <Text style={styles.dropdownItemText}>
+                  Cash Refund
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
         <View style={styles.keypadContainer}>
+          {/* Numpad number grid hidden/commented out
           {!isKeypadMinimized && (
-            <View style={styles.keypadGrid}>
-              <View style={styles.numbersSection}>
-                {keypadNumbers.map((num) => (
-                  <View key={num} style={styles.keypadCell}>
-                    {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
-                  </View>
-                ))}
-                <View style={styles.keypadCell}>
-                  {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
+            <View style={styles.numbersSection}>
+              {keypadNumbers.map((num) => (
+                <View key={num} style={styles.keypadCell}>
+                  {renderKeypadButton(num.toString(), () => handleKeyPress(num.toString()))}
                 </View>
-                <View style={styles.keypadCell}>
-                  {renderKeypadButton('.', () => handleKeyPress('.'), inputMode === 'qty')}
-                </View>
+              ))}
+              <View style={styles.keypadCell}>
+                {renderKeypadButton('+/-', () => handleKeyPress('+/-'))}
               </View>
-
-              <View style={styles.rightColumnButtons}>
-                {(() => {
-                  const selectedItem = selectedItemKey ? memoizedOrderItems.find(item => item.itemKey === selectedItemKey) : null;
-                  const isSelectedItemFree = selectedItem?.isFreeItem || false;
-
-                  return (
-                    <>
-                      {/* <TouchableOpacity
-                        style={[
-                          styles.modeButton,
-                          inputMode === 'qty' && styles.activeModeButton,
-                        ]}
-                        onPress={() => handleModeChange('qty')}
-                      >
-                        <TagIcon width={20} height={20} color={
-                          isSelectedItemFree ? '#D0C6CC' : (inputMode === 'qty' ? '#fff' : '#875A7B')
-                        } />
-                        <Text style={[
-                          styles.modeButtonText,
-                          inputMode === 'qty' && styles.activeModeButtonText,
-                        ]}>
-                          Qty
-                        </Text>
-                      </TouchableOpacity> */}
-                      {/*
-                    <TouchableOpacity
-                      style={[
-                        styles.modeButton,
-                        inputMode === 'disc' && styles.activeModeButton,
-                        isSelectedItemFree && styles.disabledModeButton,
-                      ]}
-                      onPress={() => handleModeChange('disc')}
-                      disabled={isSelectedItemFree}
-                    >
-                      <PercentIcon width={20} height={20} color={
-                        isSelectedItemFree ? '#D0C6CC' : (inputMode === 'disc' ? '#fff' : '#875A7B')
-                      } />
-                      <Text style={[
-                        styles.modeButtonText,
-                        inputMode === 'disc' && styles.activeModeButtonText,
-                        isSelectedItemFree && styles.disabledModeButtonText,
-                      ]}>
-                        Disc
-                      </Text>
-                    </TouchableOpacity>
-                    */}
-                      {/*
-                      <TouchableOpacity
-                        style={[
-                          styles.modeButton,
-                          inputMode === 'price' && styles.activeModeButton,
-                          isSelectedItemFree && styles.disabledModeButton,
-                        ]}
-                        onPress={() => handleModeChange('price')}
-                        disabled={isSelectedItemFree}
-                      >
-                        <DollarSignIcon width={20} height={20} color={
-                          isSelectedItemFree ? '#D0C6CC' : (inputMode === 'price' ? '#fff' : '#875A7B')
-                        } />
-                        <Text style={[
-                          styles.modeButtonText,
-                          inputMode === 'price' && styles.activeModeButtonText,
-                          isSelectedItemFree && styles.disabledModeButtonText,
-                        ]}>
-                          Price
-                        </Text>
-                      </TouchableOpacity>
-                      */}
-                    </>
-                  );
-                })()}
-                <TouchableOpacity
-                  style={styles.clearButton}
-                  onPress={() => handleKeyPress('clear')}
-                >
-                  <Text style={styles.clearButtonText}>Clear</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.removeButton, !selectedItemKey && styles.removeButtonDisabled]}
-                  onPress={handleRemoveItem}
-                  disabled={!selectedItemKey}
-                >
-                  <TrashIcon width={20} height={20} color={selectedItemKey ? '#fff' : '#D0C6CC'} />
-                  <Text style={styles.removeButtonText}>Remove</Text>
-                </TouchableOpacity>
+              <View style={styles.keypadCell}>
+                {renderKeypadButton('.', () => handleKeyPress('.'), inputMode === 'qty')}
               </View>
             </View>
           )}
+          */}
+
+          <View style={{ marginBottom: 8 }}>
+            {/* Clear button hidden/commented out
+            <TouchableOpacity
+              style={styles.clearButton}
+              onPress={() => handleKeyPress('clear')}
+            >
+              <Text style={styles.clearButtonText}>Clear</Text>
+            </TouchableOpacity>
+            */}
+            {featureConfig.app_allow_remove_item && (
+              <TouchableOpacity
+                style={[styles.removeButton, !selectedItemKey && styles.removeButtonDisabled]}
+                onPress={handleRemoveItem}
+                disabled={!selectedItemKey}
+              >
+                <TrashIcon width={20} height={20} color={selectedItemKey ? '#c0392b' : '#D0C6CC'} />
+                <Text style={[styles.removeButtonText, !selectedItemKey && { color: '#D0C6CC' }]}>Remove</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
           <TouchableOpacity
             style={[
               styles.payButton,
-              !isPaymentEnabled && styles.payButtonDisabled,
+              (!isPaymentEnabled || isValidatingLocation) && styles.payButtonDisabled,
             ]}
             onPress={handlePayment}
-            disabled={!isPaymentEnabled}
+            disabled={!isPaymentEnabled || isValidatingLocation}
           >
-            <Text style={styles.payButtonText}>
-              {!selectedCustomer
-                ? 'Select Customer to Pay'
-                : orderItems.length === 0
-                  ? 'Add Items to Pay'
-                  : 'Payment'
-              }
-            </Text>
+            {isValidatingLocation ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
+                <Text style={styles.payButtonText}>Checking Location...</Text>
+              </View>
+            ) : (
+              <Text style={styles.payButtonText}>
+                {!selectedCustomer
+                  ? 'Select Customer to Pay'
+                  : orderItems.length === 0
+                    ? 'Add Items to Pay'
+                    : 'Payment'
+                }
+              </Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -2715,6 +2701,20 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           </View>
         </View>
       )}
+
+      {/* GPS Loading Overlay for Payment */}
+      {isValidatingLocation && (
+        <View style={styles.gpsLoadingOverlay}>
+          <View style={styles.gpsLoadingModal}>
+            <ActivityIndicator size="large" color="#875A7B" style={{ marginBottom: 16 }} />
+            <Text style={styles.gpsLoadingTitle}>🎯 Validating Live GPS Location</Text>
+            <Text style={styles.gpsLoadingMessage}>{gpsLoadingMessage}</Text>
+            <Text style={styles.gpsLoadingSubtitle}>
+              Checking live distance to {selectedCustomer?.name || 'customer'} (within 50m)...
+            </Text>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -2723,6 +2723,49 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F7F5F8',
+  },
+  gpsLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(32, 18, 28, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  gpsLoadingModal: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    width: '85%',
+    maxWidth: 340,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  gpsLoadingTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  gpsLoadingMessage: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#875A7B',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  gpsLoadingSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
   },
   header: {
     flexDirection: 'row',

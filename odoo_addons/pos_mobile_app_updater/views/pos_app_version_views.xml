@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- List View -->
+    <record id="view_pos_app_version_list" model="ir.ui.view">
+        <field name="name">pos.app.version.list</field>
+        <field name="model">pos.app.version</field>
+        <field name="arch" type="xml">
+            <list string="Mobile App Releases" decoration-muted="not is_active" decoration-danger="is_mandatory">
+                <field name="version_code"/>
+                <field name="version_name"/>
+                <field name="name"/>
+                <field name="apk_filename"/>
+                <field name="apk_file_size" string="Size (MB)"/>
+                <field name="download_count"/>
+                <field name="published_date"/>
+                <field name="is_mandatory" widget="boolean_toggle"/>
+                <field name="is_active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Form View -->
+    <record id="view_pos_app_version_form" model="ir.ui.view">
+        <field name="name">pos.app.version.form</field>
+        <field name="model">pos.app.version</field>
+        <field name="arch" type="xml">
+            <form string="Mobile App Release">
+                <header>
+                    <button name="action_download_apk"
+                            type="object"
+                            string="Download APK"
+                            class="oe_highlight"
+                            icon="fa-download"
+                            invisible="not apk_file"/>
+                    <button name="action_recompute_file_size"
+                            type="object"
+                            string="Refresh File Size"
+                            class="btn-secondary"
+                            icon="fa-refresh"
+                            invisible="not apk_file"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Inactive" bg_color="text-bg-warning" invisible="is_active"/>
+                    <widget name="web_ribbon" title="Mandatory" bg_color="text-bg-danger" invisible="not is_mandatory"/>
+                    <div class="oe_title">
+                        <label for="name" string="Release Title"/>
+                        <h1>
+                            <field name="name" placeholder="e.g. v8.1.0 - Performance &amp; Payment Updates"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Version Details">
+                            <field name="version_name" placeholder="e.g. 8.1.0"/>
+                            <field name="version_code" placeholder="e.g. 12"/>
+                            <field name="published_date"/>
+                        </group>
+                        <group string="APK Package">
+                            <field name="apk_file" filename="apk_filename" widget="binary"/>
+                            <field name="apk_filename" invisible="1"/>
+                            <field name="apk_file_size" readonly="1"/>
+                            <field name="download_count"/>
+                        </group>
+                    </group>
+                    <group string="Update Rules">
+                        <group>
+                            <field name="is_active" widget="boolean_toggle"/>
+                            <field name="is_mandatory" widget="boolean_toggle"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Release Notes" name="release_notes">
+                            <field name="release_notes" placeholder="Describe the fixes, features, or improvements in this release..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Search View -->
+    <record id="view_pos_app_version_search" model="ir.ui.view">
+        <field name="name">pos.app.version.search</field>
+        <field name="model">pos.app.version</field>
+        <field name="arch" type="xml">
+            <search string="Search Releases">
+                <field name="name"/>
+                <field name="version_name"/>
+                <field name="version_code"/>
+                <filter string="Active Releases" name="active_releases" domain="[('is_active', '=', True)]"/>
+                <filter string="Mandatory Releases" name="mandatory_releases" domain="[('is_mandatory', '=', True)]"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- Window Action -->
+    <record id="action_pos_app_version" model="ir.actions.act_window">
+        <field name="name">Mobile App Releases</field>
+        <field name="res_model">pos.app.version</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_pos_app_version_search"/>
+        <field name="context">{'search_default_active_releases': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Upload your first POS Mobile App APK Release!
+            </p>
+            <p>
+                Mobile devices running the POS application will automatically detect new releases upon startup/login.
+            </p>
+        </field>
+    </record>
+</odoo>

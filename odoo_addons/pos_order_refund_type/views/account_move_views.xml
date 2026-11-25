@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Account Move (Invoice) Form View Inheritance -->
+    <record id="view_move_form_inherit_refund_type" model="ir.ui.view">
+        <field name="name">account.move.form.refund.type</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <!-- Header display for invoice refund type -->
+            <xpath expr="//group[@id='header_right_group']" position="inside">
+                <field name="refund_type" invisible="not refund_type" readonly="1" widget="badge" 
+                       decoration-info="refund_type == 'item'" 
+                       decoration-warning="refund_type == 'cash'" 
+                       decoration-danger="refund_type == 'mixed'"/>
+            </xpath>
+            <!-- Invoice lines tree/list view: add refund_type -->
+            <xpath expr="//field[@name='invoice_line_ids']/list//field[@name='product_id']" position="after">
+                <field name="refund_type" optional="show" widget="badge"
+                       decoration-info="refund_type == 'item'" 
+                       decoration-warning="refund_type == 'cash'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Account Move (Invoice) List / Tree View Inheritance -->
+    <record id="view_invoice_tree_inherit_refund_type" model="ir.ui.view">
+        <field name="name">account.invoice.tree.refund.type</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='status_in_payment']" position="after">
+                <field name="refund_type" optional="show" widget="badge"
+                       decoration-info="refund_type == 'item'" 
+                       decoration-warning="refund_type == 'cash'" 
+                       decoration-danger="refund_type == 'mixed'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Account Move (Invoice) Search / Filter View Inheritance -->
+    <record id="view_account_invoice_filter_inherit_refund_type" model="ir.ui.view">
+        <field name="name">account.invoice.filter.refund.type</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='cancel']" position="after">
+                <separator/>
+                <filter string="Cash Refund" name="filter_cash_refund" domain="[('invoice_line_ids.refund_type', '=', 'cash')]"/>
+                <filter string="Item Refund" name="filter_item_refund" domain="[('invoice_line_ids.refund_type', '=', 'item')]"/>
+                <filter string="Has Refund" name="filter_has_refund" domain="[('has_refund', '=', True)]"/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter string="Refund Type" name="group_by_refund_type" domain="[]" context="{'group_by': 'refund_type'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

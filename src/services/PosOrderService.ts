@@ -275,6 +275,7 @@ export class PosOrderService {
               ruleId: item.ruleId,
               ruleDescription: item.ruleDescription,
               refund_reason: item.refund_reason,
+              refund_type: item.refund_type,
             },
           );
 
@@ -311,6 +312,7 @@ export class PosOrderService {
               line.ruleId = item.ruleId || null;
               line.ruleDescription = item.ruleDescription || null;
               line.refundReason = item.refund_reason || null;
+              line.refundType = item.refund_type || null;
               line.refundedOrderlineId = item.refunded_orderline_id || null; // 🔄 Store refunded order line ID
             });
 
@@ -331,6 +333,7 @@ export class PosOrderService {
             ruleId: orderLine.ruleId,
             ruleDescription: orderLine.ruleDescription,
             refundReason: orderLine.refundReason,
+            refundType: orderLine.refundType,
           });
         }
         const paymentLines = [];
@@ -389,6 +392,11 @@ export class PosOrderService {
           needsSync: newOrder.needsSync,
           isSynced: newOrder.isSynced,
         });
+
+        try {
+          const { PerformanceService } = require('./PerformanceService');
+          PerformanceService.getInstance().clearCache();
+        } catch (cacheErr) {}
 
         return newOrder;
       });

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_pos_config_form_mobile_features" model="ir.ui.view">
+        <field name="name">pos.config.form.mobile.features</field>
+        <field name="model">pos.config</field>
+        <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//setting[@id='other_devices']" position="after">
+                <setting id="mobile_app_feature_config" string="Mobile POS App Feature Controls" help="Configure feature access and visibility on the Mobile POS App for this POS station.">
+                    <div class="content-group mt16">
+                        <!-- Product Screen Controls -->
+                        <div class="row">
+                            <div class="col-12">
+                                <h4 class="text-primary font-weight-bold mb-2">📱 Product Screen Controls</h4>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_sales_target"/>
+                                <label for="app_show_sales_target" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Show Sales Target &amp; Achievement icon (🎯)</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_basic_stock_report"/>
+                                <label for="app_show_basic_stock_report" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Show Print Stock Report (Bluetooth) in Close Register modal</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_advanced_stock_report"/>
+                                <label for="app_show_advanced_stock_report" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Show Print Advanced Report (Bluetooth) in Close Register modal</div>
+                            </div>
+                        </div>
+
+                        <hr class="my-3"/>
+
+                        <!-- Session Closing Time Controls -->
+                        <div class="row">
+                            <div class="col-12">
+                                <h4 class="text-primary font-weight-bold mb-2">⏰ Register Closing Time Setup</h4>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_enable_close_time_restriction"/>
+                                <label for="app_enable_close_time_restriction" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Prevent cashier from closing register before earliest time</div>
+                            </div>
+                            <div class="col-lg-6 mb-2" invisible="not app_enable_close_time_restriction">
+                                <label for="app_earliest_close_time" class="font-weight-bold"/>
+                                <field name="app_earliest_close_time" widget="float_time"/>
+                                <div class="text-muted small">Earliest allowed closing time (e.g. 17:00 / 5:00 PM)</div>
+                            </div>
+                        </div>
+
+                        <hr class="my-3"/>
+
+                        <!-- Cart & Order Line Controls -->
+                        <div class="row">
+                            <div class="col-12">
+                                <h4 class="text-primary font-weight-bold mb-2">🛒 Cart &amp; Order Line Controls</h4>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_allow_free_issue"/>
+                                <label for="app_allow_free_issue" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Enable Free Issue promotion button in cart</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_allow_item_refund"/>
+                                <label for="app_allow_item_refund" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Allow Item Refund in more options</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_allow_cash_refund"/>
+                                <label for="app_allow_cash_refund" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Allow Cash Refund in more options</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_allow_remove_item"/>
+                                <label for="app_allow_remove_item" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Allow removing / deleting item lines from cart</div>
+                            </div>
+                        </div>
+
+                        <hr class="my-3"/>
+
+                        <!-- Action Menu Items -->
+                        <div class="row">
+                            <div class="col-12">
+                                <h4 class="text-primary font-weight-bold mb-2">📋 Action Menu Options</h4>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_payments_preview"/>
+                                <label for="app_show_payments_preview" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_orders_list"/>
+                                <label for="app_show_orders_list" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_direct_payment"/>
+                                <label for="app_show_direct_payment" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_payment_history"/>
+                                <label for="app_show_payment_history" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_cheque_payments"/>
+                                <label for="app_show_cheque_payments" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_customer_outstanding"/>
+                                <label for="app_show_customer_outstanding" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_customer_not_visit"/>
+                                <label for="app_show_customer_not_visit" class="font-weight-bold ml-1"/>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_show_update_customer"/>
+                                <label for="app_show_update_customer" class="font-weight-bold ml-1"/>
+                            </div>
+                        </div>
+
+                        <hr class="my-3"/>
+
+                        <!-- Customer Creation & Geolocation Controls -->
+                        <div class="row">
+                            <div class="col-12">
+                                <h4 class="text-primary font-weight-bold mb-2">📍 Customer Creation &amp; Geolocation Controls</h4>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_allow_create_customer"/>
+                                <label for="app_allow_create_customer" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Show "+ Create" customer button in Customer List</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_enable_customer_creation_geolocation"/>
+                                <label for="app_enable_customer_creation_geolocation" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Capture GPS coordinates when creating a new customer</div>
+                            </div>
+                            <div class="col-lg-6 mb-2" invisible="not app_enable_customer_creation_geolocation">
+                                <field name="app_require_customer_creation_geolocation"/>
+                                <label for="app_require_customer_creation_geolocation" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Mandatory GPS: Cannot create customer without location</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_check_customer_selection_geolocation"/>
+                                <label for="app_check_customer_selection_geolocation" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Verify &amp; record GPS location when selecting customer for orders</div>
+                            </div>
+                            <div class="col-lg-6 mb-2">
+                                <field name="app_validate_customer_distance"/>
+                                <label for="app_validate_customer_distance" class="font-weight-bold ml-1"/>
+                                <div class="text-muted small">Check if current device location matches customer registered location</div>
+                            </div>
+                            <div class="col-lg-6 mb-2" invisible="not app_validate_customer_distance">
+                                <label for="app_max_customer_distance_meters" class="font-weight-bold"/>
+                                <field name="app_max_customer_distance_meters"/>
+                                <div class="text-muted small">Maximum allowed distance radius in meters (default: 50m)</div>
+                            </div>
+                        </div>
+                    </div>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

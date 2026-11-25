@@ -3,6 +3,10 @@ import NetInfo from '@react-native-community/netinfo';
 import { replaceAllProducts } from '../database/repo/ProductRepo';
 import { replaceAllProductLots } from '../database/repo/ProductLotRepo';
 import PerformanceService from './PerformanceService';
+import database from '../database';
+import { Q } from '@nozbe/watermelondb';
+import { PosOrderService } from './PosOrderService';
+import OrderLine from '../database/models/OrderLine';
 
 export interface OdooProduct {
   id: number;
@@ -285,17 +289,80 @@ class ProductService {
                 quantities: Object.keys(quantities).length,
               });
 
-              const productsWithQty = products.map(product => ({
+              let productsWithQty = products.map(product => ({
                 ...product,
                 qty_available: quantities[product.id] || 0,
               }));
+
+              let adjustedLots = [...lots];
+
+              // 🛡️ PROTECTION AGAINST OVERWRITING LOCAL OFFLINE DEDUCTIONS WITH STALE SERVER STOCK:
+              // If there are unsynced offline orders in WatermelonDB, subtract their pending sold quantities
+              // from server stock BEFORE replacing local database tables!
+              try {
+                const unsyncedOrders = await PosOrderService.getUnsyncedOrders();
+                if (unsyncedOrders.length > 0) {
+                  console.log(`🛡️ Found ${unsyncedOrders.length} unsynced orders during product sync. Adjusting server stock to preserve local offline deductions...`);
+                  
+                  const pendingProductQtyMap = new Map<number, number>();
+                  const pendingLotQtyMap = new Map<string, number>();
+
+                  for (const order of unsyncedOrders) {
+                    const lines = await database.get<OrderLine>('order_lines').query(Q.where('order_id', order.id)).fetch();
+                    for (const line of lines) {
+                      const isDamaged = line.refundReason === 'expired' || 
+                                        line.refundReason === 'factory_damage' || 
+                                        line.refundReason === 'transport_damage';
+                      const soldQty = Number(line.qty || 0);
+                      const pId = Number(line.productId);
+
+                      if (!isDamaged && pId && soldQty !== 0) {
+                        pendingProductQtyMap.set(pId, (pendingProductQtyMap.get(pId) || 0) + soldQty);
+
+                        const lotName = line.lotName;
+                        if (lotName) {
+                          const lotKey = `${pId}_${lotName}`;
+                          pendingLotQtyMap.set(lotKey, (pendingLotQtyMap.get(lotKey) || 0) + soldQty);
+                        }
+                      }
+                    }
+                  }
+
+                  productsWithQty = productsWithQty.map(p => {
+                    const pendingQty = pendingProductQtyMap.get(p.id) || 0;
+                    const effectiveQty = Math.max(0, (p.qty_available || 0) - pendingQty);
+                    if (pendingQty > 0) {
+                      console.log(`🛡️ Preserving offline stock deduction for product ${p.name}: Server ${p.qty_available} - Unsynced ${pendingQty} = ${effectiveQty}`);
+                    }
+                    return {
+                      ...p,
+                      qty_available: effectiveQty,
+                    };
+                  });
+
+                  adjustedLots = adjustedLots.map((l: any) => {
+                    const lotKey = `${l.product_id}_${l.name}`;
+                    const pendingQty = pendingLotQtyMap.get(lotKey) || 0;
+                    const effectiveLotQty = Math.max(0, (l.quantity || 0) - pendingQty);
+                    if (pendingQty > 0) {
+                      console.log(`🛡️ Preserving offline lot stock deduction for lot ${l.name}: Server ${l.quantity} - Unsynced ${pendingQty} = ${effectiveLotQty}`);
+                    }
+                    return {
+                      ...l,
+                      quantity: effectiveLotQty,
+                    };
+                  });
+                }
+              } catch (unsyncedErr) {
+                console.error('❌ Error adjusting server stock for unsynced orders:', unsyncedErr);
+              }
 
               await Promise.all([
                 this.performanceService.measurePerformance('storeProducts', () =>
                   replaceAllProducts(productsWithQty)
                 ),
                 this.performanceService.measurePerformance('storeLots', () =>
-                  replaceAllProductLots(lots)
+                  replaceAllProductLots(adjustedLots)
                 ),
                 this.performanceService.measurePerformance('storeCategories', () =>
                   this.saveLocalCategories(categories)

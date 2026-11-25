@@ -56,6 +56,7 @@ export class OrderRepository {
       rule_id?: number;
       rule_description?: string;
       refund_reason?: string;
+      refund_type?: string;
     }>;
     paymentLines: Array<{
       id?: number;
@@ -185,6 +186,7 @@ export class OrderRepository {
           record.ruleId = lineData.rule_id || null;
           record.ruleDescription = lineData.rule_description || null;
           record.refundReason = lineData.refund_reason || null;
+          record.refundType = lineData.refund_type || null;
         });
         orderLines.push(orderLine);
       }

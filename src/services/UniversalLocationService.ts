@@ -177,13 +177,14 @@ class UniversalLocationService {
   ): boolean {
     const fixTime = this.getFixTimestampMs(position);
     if (fixTime == null) {
-      return true;
+      return false;
     }
     const ageMs = Date.now() - fixTime;
 
-    // Support clock drift/skew up to 30 seconds:
-    const producedThisSession = fixTime >= captureStartedAt - 30000;
-    return Math.abs(ageMs) <= 30000 && producedThisSession;
+    // Must be produced AFTER this capture started (allowing at most 1 second clock drift):
+    const producedThisSession = fixTime >= captureStartedAt - 1000;
+    // Reject any fix older than 3 seconds or from a prior action:
+    return ageMs >= -1000 && ageMs <= 3000 && producedThisSession;
   }
 
   private async captureLocation(
