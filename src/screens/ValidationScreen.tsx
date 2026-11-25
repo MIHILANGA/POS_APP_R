@@ -296,6 +296,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           const displayMethods = createDisplayMethodsFromStored(storedMethods);
           setPaymentMethods(displayMethods);
           setBackupStatus({ isHealthy: false });
+          await detectChequePaymentMethods(displayMethods);
           initializePaymentAmounts(displayMethods);
           return;
         }
@@ -306,6 +307,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           console.log('💳 Using fallback methods from database:', fallbackMethods.length);
           setPaymentMethods(fallbackMethods);
           setBackupStatus({ isHealthy: false });
+          await detectChequePaymentMethods(fallbackMethods);
           initializePaymentAmounts(fallbackMethods);
           await savePaymentMethodsToStorage(fallbackMethods);
           return;
@@ -477,33 +479,60 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     }
   }, [paymentMethods.length, sessionId, loadPaymentMethodsFromStorage, initializePaymentAmounts, savePaymentMethodsToStorage]);
 
-  // Detect which payment methods are cheque-type by looking up their journal names
+  // Detect which payment methods are cheque-type by checking method name, type, and journal names
   const detectChequePaymentMethods = useCallback(async (methods: PaymentMethod[]) => {
     try {
-      const journalIds = [...new Set(methods.map(m => m.journalId).filter(id => id > 0))];
-      if (journalIds.length === 0) return;
-
-      const journals = await database.get<Journal>('journals')
-        .query(Q.where('odoo_id', Q.oneOf(journalIds)))
-        .fetch();
-
-      const chequeJournalIds = new Set<number>();
-      journals.forEach(journal => {
-        const name = journal.name.toLowerCase();
-        const code = journal.code.toLowerCase();
-        if (name.includes('cheque') || name.includes('check') ||
-          code.includes('cheque') || code.includes('check')) {
-          chequeJournalIds.add(journal.odooId);
-        }
-      });
-
       const chequeIds = new Set<number>();
+
+      // 1. Primary check: Method's own name or type (e.g. "Cheque", "Cheques", "Check", etc.)
       methods.forEach(method => {
-        if (chequeJournalIds.has(method.journalId)) {
+        const name = (method.name || '').toLowerCase();
+        const type = ((method as any).type || '').toLowerCase();
+        if (
+          name.includes('cheq') ||
+          name.includes('check') ||
+          name.includes('චෙක්') ||
+          type.includes('cheq') ||
+          type.includes('check')
+        ) {
           chequeIds.add(method.odooId);
-          console.log(`🏦 Cheque payment method detected: ${method.name} (ID: ${method.odooId}, Journal: ${method.journalId})`);
+          console.log(`🏦 Cheque payment method detected by name/type: "${method.name}" (ID: ${method.odooId})`);
         }
       });
+
+      // 2. Secondary check: Also check associated journals in WatermelonDB
+      const journalIds = [...new Set(methods.map(m => m.journalId).filter(id => id > 0))];
+      if (journalIds.length > 0) {
+        try {
+          const journals = await database.get<Journal>('journals')
+            .query(Q.where('odoo_id', Q.oneOf(journalIds)))
+            .fetch();
+
+          const chequeJournalIds = new Set<number>();
+          journals.forEach(journal => {
+            const name = (journal.name || '').toLowerCase();
+            const code = (journal.code || '').toLowerCase();
+            if (
+              name.includes('cheq') ||
+              name.includes('check') ||
+              name.includes('චෙක්') ||
+              code.includes('cheq') ||
+              code.includes('check')
+            ) {
+              chequeJournalIds.add(journal.odooId);
+            }
+          });
+
+          methods.forEach(method => {
+            if (chequeJournalIds.has(method.journalId)) {
+              chequeIds.add(method.odooId);
+              console.log(`🏦 Cheque payment method detected by journal: "${method.name}" (ID: ${method.odooId}, Journal: ${method.journalId})`);
+            }
+          });
+        } catch (journalErr) {
+          console.warn('⚠️ Error querying journals for cheque detection:', journalErr);
+        }
+      }
 
       setChequeMethodIds(chequeIds);
       console.log(`🏦 Total cheque payment methods found: ${chequeIds.size}`);
@@ -513,8 +542,23 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
   }, []);
 
   const isChequeMethod = useCallback((methodId: number): boolean => {
-    return chequeMethodIds.has(methodId);
-  }, [chequeMethodIds]);
+    if (chequeMethodIds.has(methodId)) return true;
+    const method = paymentMethods.find(m => m.odooId === methodId);
+    if (method) {
+      const name = (method.name || '').toLowerCase();
+      const type = ((method as any).type || '').toLowerCase();
+      if (
+        name.includes('cheq') ||
+        name.includes('check') ||
+        name.includes('චෙක්') ||
+        type.includes('cheq') ||
+        type.includes('check')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }, [chequeMethodIds, paymentMethods]);
 
   const updateChequeDetail = useCallback((methodId: number, field: keyof ChequeDetails, value: any) => {
     setChequeDetails(prev => ({
@@ -1189,7 +1233,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     const isSelected = selectedMethod === methodId;
     const isCheque = isChequeMethod(methodId);
     const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
-    const showChequeFields = isCheque && amountNum !== 0;
+    const showChequeFields = isCheque && (amountNum !== 0 || isSelected);
     const details = chequeDetails[methodId] || { chequeNumber: '', chequeDate: null, chequeImage: null, chequeImageUri: null };
 
     return (
