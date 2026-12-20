@@ -179,9 +179,9 @@ export const CustomerOutstandingModal: React.FC<CustomerOutstandingModalProps> =
         <SafeAreaView style={styles.modalContainer}>
           {/* Header */}
           <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>Customer Outstandings</Text>
-              <Text style={styles.headerSubtitle}>
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+              <Text style={styles.headerTitle} numberOfLines={1}>Customer Outstandings</Text>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
                 Route: <Text style={styles.routeHighlight}>{routeName}</Text>
               </Text>
             </View>

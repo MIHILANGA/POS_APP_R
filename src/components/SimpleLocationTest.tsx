@@ -16,15 +16,16 @@ export const SimpleLocationTest: React.FC = () => {
     setIsGettingLocation(true);
     setLastLocation('Testing...');
 
-    if (!navigator.geolocation) {
+    const geo = (globalThis as any).navigator?.geolocation;
+    if (!geo) {
       Alert.alert('Error', 'Geolocation not supported on this device');
       setIsGettingLocation(false);
       setLastLocation('Error: Geolocation not supported');
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
+    geo.getCurrentPosition(
+      (position: any) => {
         const { latitude, longitude } = position.coords;
         const locationText = `Lat: ${latitude.toFixed(6)}, Lng: ${longitude.toFixed(6)}`;
         
@@ -37,7 +38,7 @@ export const SimpleLocationTest: React.FC = () => {
           [{ text: 'OK' }]
         );
       },
-      (error) => {
+      (error: any) => {
         console.error('Location error:', error);
         let errorMsg = 'Unknown error';
         

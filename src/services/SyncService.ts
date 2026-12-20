@@ -967,7 +967,7 @@ export class OdooSyncService {
     sessionId: string,
   ): Promise<Order> {
     // STEP 1: Handle orders still pointing to temporary customer IDs
-    if (isTemporaryId(order.partnerId)) {
+    if (order.partnerId !== null && isTemporaryId(order.partnerId)) {
       console.log(`⚠️ Order ${order.posReference} entered sync loop with temporary customer ID: ${order.partnerId}`);
 
       // Attempt a "last chance" individual sync for this customer
@@ -1789,18 +1789,9 @@ export class OdooSyncService {
         uuid: `line_${line.id}_${Math.floor(Math.random() * 10000)}`,
         pack_lot_ids: packLotIds,
         tax_ids: [[6, false, []]],
-        // 🔄 Only include refund fields if set
+        // 🔄 Only include refund fields supported by Odoo pos.order.line
         ...(line.refundedOrderlineId ? { refunded_orderline_id: line.refundedOrderlineId } : {}),
         ...(line.refundReason ? { refund_reason: line.refundReason } : {}),
-        ...((() => {
-          let rType = line.refundType;
-          if (!rType && (line.productName || line.fullProductName)) {
-            const n = line.fullProductName || line.productName;
-            if (n.includes('[CASH-REFUND]')) rType = 'cash';
-            else if (n.includes('[ITEM-REFUND]')) rType = 'item';
-          }
-          return rType ? { refund_type: rType } : {};
-        })()),
       };
 
       console.log(`📋 FINAL LINE DATA for product ${line.productId} (${line.productName}):`, {
@@ -4307,6 +4298,13 @@ export class OdooSyncService {
     } catch (error) {
       console.error('❌ Error clearing persistent sync lock:', error);
     }
+  }
+
+  static async forceResetSyncLock(): Promise<void> {
+    this.isSyncing = false;
+    this.isSyncingCustomers = false;
+    await this.clearPersistentSyncLock();
+    console.log('🔓 Sync locks forcefully reset');
   }
 
   private static async isOrderBeingSynced(orderId: string): Promise<boolean> {

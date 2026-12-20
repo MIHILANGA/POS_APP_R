@@ -40,9 +40,10 @@ export interface OrderItem {
   ruleDescription?: string;
 
   refundReason?: 'expired' | 'factory_damage' | 'finished_good' | 'transport_damage';
-  refundType?: 'cash' | 'item';
+  refundType?: 'cash' | 'item' | null;
   refundGroupId?: string;
   has_lot?: boolean;
+  hasCustomerPricing?: boolean;
 }
 
 interface CustomerDiscount {
@@ -131,6 +132,8 @@ export const selectOrderMetadata = createSelector(
   })
 );
 
+let saveCurrentOrderItemsTimer: ReturnType<typeof setTimeout> | null = null;
+
 export const orderSlice = createSlice({
   name: 'order',
   initialState,
@@ -149,7 +152,11 @@ export const orderSlice = createSlice({
         };
       });
 
-      setTimeout(() => {
+      if (saveCurrentOrderItemsTimer) {
+        clearTimeout(saveCurrentOrderItemsTimer);
+      }
+      saveCurrentOrderItemsTimer = setTimeout(() => {
+        saveCurrentOrderItemsTimer = null;
         AsyncStorage.setItem('currentOrderItems', JSON.stringify(itemsToSave))
           .then(() => {
           })
@@ -242,6 +249,10 @@ export const orderSlice = createSlice({
     },
     clearOrder: state => {
       console.log('🧹 Redux - Clearing order state');
+      if (saveCurrentOrderItemsTimer) {
+        clearTimeout(saveCurrentOrderItemsTimer);
+        saveCurrentOrderItemsTimer = null;
+      }
       state.currentItems = [];
       state.sessionId = null;
       state.register = null;

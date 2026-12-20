@@ -361,7 +361,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
             style={styles.printButton}
             onPress={() => navigation.navigate('PaySlip', { paymentId: item.id })}
           >
-            <PrintIcon width={16} height={16} color="#875A7B" />
+            <PrintIcon width={16} height={16} color="#7E4A75" />
             <Text style={styles.printButtonText}>Print</Text>
           </TouchableOpacity>
         </View>
@@ -415,13 +415,13 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
       {/* Date filter bar */}
       <View style={styles.dateFilterBar}>
         <TouchableOpacity style={styles.dateNavBtn} onPress={() => shiftDay(-1)}>
-          <ArrowLeftIcon width={20} height={20} color="#875A7B" />
+          <ArrowLeftIcon width={20} height={20} color="#7E4A75" />
         </TouchableOpacity>
         <TouchableOpacity style={styles.datePickerBtn} onPress={() => {
           setCalendarMonth(new Date(filterDate));
           setShowDateFilterModal(true);
         }}>
-          <CalendarIcon width={16} height={16} color="#875A7B" />
+          <CalendarIcon width={16} height={16} color="#7E4A75" />
           <Text style={styles.datePickerText}>{formatFilterDate(filterDate)}</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -429,7 +429,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
           onPress={() => !isToday && shiftDay(1)}
           disabled={isToday}
         >
-          <ArrowRightIcon width={20} height={20} color={isToday ? '#D0C6CC' : '#875A7B'} />
+          <ArrowRightIcon width={20} height={20} color={isToday ? '#D0C6CC' : '#7E4A75'} />
         </TouchableOpacity>
         {!isToday && (
           <TouchableOpacity style={styles.todayBtn} onPress={() => {
@@ -457,7 +457,7 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#875A7B']}
+              colors={['#7E4A75']}
             />
           }
         />
@@ -578,12 +578,14 @@ export const PaymentListScreen: React.FC<PaymentListScreenProps> = ({ navigation
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F5F8',
+    backgroundColor: '#F5F4FA',
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     padding: 15,
     paddingTop: 40,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -640,7 +642,7 @@ const styles = StyleSheet.create({
   },
   appPaymentId: {
     fontSize: 11,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '600',
     marginTop: 2,
   },
@@ -726,7 +728,7 @@ const styles = StyleSheet.create({
   },
   printButtonText: {
     fontSize: 12,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '500',
   },
   emptyContainer: {
@@ -749,7 +751,7 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   createFirstButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 30,
     paddingVertical: 12,
     borderRadius: 25,
@@ -799,13 +801,13 @@ const styles = StyleSheet.create({
   datePickerText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   todayBtn: {
     marginLeft: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     borderRadius: 18,
   },
   todayBtnText: {
@@ -841,7 +843,7 @@ const styles = StyleSheet.create({
   },
   monthButtonText: {
     fontSize: 24,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   monthTitle: {
@@ -878,7 +880,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   selectedCell: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     borderRadius: 14,
   },
   todayCell: {
@@ -898,7 +900,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   todayDayText: {
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   pastDayText: {
@@ -927,7 +929,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 12,
     borderLeftWidth: 4,
-    borderLeftColor: '#875A7B',
+    borderLeftColor: '#7E4A75',
   },
   summaryHeader: {
     flexDirection: 'row',
@@ -942,7 +944,7 @@ const styles = StyleSheet.create({
   },
   summaryCount: {
     fontSize: 13,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '600',
     backgroundColor: '#f3eaf6',
     paddingHorizontal: 8,
@@ -980,7 +982,7 @@ const styles = StyleSheet.create({
   },
   summaryTotalAmount: {
     fontSize: moderateScale(16),
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
     minWidth: scale(80),
     textAlign: 'right',
@@ -992,7 +994,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 6,

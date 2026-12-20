@@ -37,7 +37,7 @@ export const DEFAULT_FEATURE_CONFIG: MobileFeatureConfig = {
   app_show_sales_target: true,
   app_show_basic_stock_report: false,
   app_show_advanced_stock_report: false,
-  app_enable_close_time_restriction: false,
+  app_enable_close_time_restriction: true,
   app_earliest_close_time: 17.0,
   app_allow_free_issue: true,
   app_allow_item_refund: true,

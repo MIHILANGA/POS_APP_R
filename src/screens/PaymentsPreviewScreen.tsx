@@ -146,12 +146,14 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
           name: p.name,
           default_code: p.default_code,
           qty_available: p.qty_available,
+          load_quantity: p.load_quantity ?? 0,
           sold_quantity: p.sold_quantity,
           returned_quantity: p.returned_quantity,
+          good_returned_quantity: p.good_returned_quantity ?? 0,
           free_issue_quantity: p.free_issue_quantity,
         })),
         salesRepName,
-        totalOnHand,
+        totalAvailable: totalOnHand,
         totalReturned,
         totalFreeIssue,
         billCount,
@@ -572,9 +574,9 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#875A7B" />
+        <StatusBar barStyle="light-content" backgroundColor="#7E4A75" />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#875A7B" />
+          <ActivityIndicator size="large" color="#7E4A75" />
           <Text style={styles.loadingText}>Loading payments...</Text>
         </View>
       </SafeAreaView>
@@ -583,7 +585,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#875A7B" />
+      <StatusBar barStyle="light-content" backgroundColor="#7E4A75" />
 
       <View
         style={[
@@ -623,7 +625,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
 
       <View style={styles.summaryContainer}>
         <View style={styles.summaryCard}>
-          <DollarSignIcon width={28} height={28} color="#875A7B" />
+          <DollarSignIcon width={28} height={28} color="#7E4A75" />
           <View style={styles.summaryInfo}>
             <Text style={styles.summaryLabel}>POS Total</Text>
             <Text style={styles.summaryValue}>{formatCurrency(totalAmount)}</Text>
@@ -631,7 +633,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
         </View>
 
         <View style={styles.summaryCard}>
-          <CreditCardIcon width={28} height={28} color="#875A7B" />
+          <CreditCardIcon width={28} height={28} color="#7E4A75" />
           <View style={styles.summaryInfo}>
             <Text style={styles.summaryLabel}>Direct Total</Text>
             <Text style={styles.summaryValue}>{formatCurrency(totalDirectAmount)}</Text>
@@ -641,7 +643,7 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
 
 
         <View style={styles.summaryCard}>
-          <CalendarIcon width={28} height={28} color="#875A7B" />
+          <CalendarIcon width={28} height={28} color="#7E4A75" />
           <View style={styles.summaryInfo}>
             <Text style={styles.summaryLabel}>Orders</Text>
             <Text style={styles.summaryValue}>{totalOrders}</Text>
@@ -681,8 +683,8 @@ const PaymentsPreviewScreen: React.FC<PaymentsPreviewScreenProps> = ({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#875A7B']}
-              tintColor="#875A7B"
+              colors={['#7E4A75']}
+              tintColor="#7E4A75"
             />
           }
         />
@@ -707,17 +709,19 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 20,
     paddingBottom: 20,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 60,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
+    elevation: 4,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
   },
   backButton: {
     marginRight: 15,
@@ -835,20 +839,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 14,
+    minWidth: 0,
+    marginRight: 8,
+    gap: 12,
   },
   paymentIcon: {
-    fontSize: 36,
+    fontSize: 32,
   },
   paymentInfo: {
     flex: 1,
+    minWidth: 0,
   },
   paymentMethodName: {
     fontSize: moderateScale(15),
     fontWeight: '700',
     color: '#1F2937',
-    marginBottom: 5,
-    letterSpacing: 0.3,
+    marginBottom: 4,
+    letterSpacing: 0.2,
     flexShrink: 1,
   },
   paymentCount: {
@@ -858,20 +865,20 @@ const styles = StyleSheet.create({
   },
   paymentHeaderRight: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     alignItems: 'center',
+    flexShrink: 0,
   },
   paymentAmount: {
-    fontSize: moderateScale(18),
+    fontSize: moderateScale(16),
     fontWeight: '800',
-    color: '#875A7B',
-    letterSpacing: 0.3,
-    minWidth: scale(100),
+    color: '#7E4A75',
+    letterSpacing: 0.2,
     textAlign: 'right',
   },
   expandIcon: {
     fontSize: 14,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   ordersContainer: {
@@ -884,7 +891,7 @@ const styles = StyleSheet.create({
   ordersHeader: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#875A7B',
+    color: '#7E4A75',
     marginBottom: 14,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -899,7 +906,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 8,
     borderLeftWidth: 3,
-    borderLeftColor: '#875A7B',
+    borderLeftColor: '#7E4A75',
     elevation: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -930,7 +937,7 @@ const styles = StyleSheet.create({
   orderAmount: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#875A7B',
+    color: '#7E4A75',
     marginLeft: 12,
     letterSpacing: 0.3,
   },

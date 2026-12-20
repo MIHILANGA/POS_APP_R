@@ -59,7 +59,7 @@ export const PaymentReceiptScreen: React.FC<PaymentReceiptScreenProps> = ({
     <SafeAreaView style={styles.container}>
       <StatusBar 
         barStyle="light-content" 
-        backgroundColor="#875A7B" 
+        backgroundColor="#7E4A75" 
         translucent={false}
       />
       <View style={[styles.header, {
@@ -178,12 +178,14 @@ const getStatusColor = (status: string): string => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F5F8',
+    backgroundColor: '#F5F4FA',
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 15,
     paddingVertical: 15,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 60,
@@ -309,7 +311,7 @@ const styles = StyleSheet.create({
   totalAmount: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   receiptFooter: {
     marginTop: 30,
@@ -326,7 +328,7 @@ const styles = StyleSheet.create({
     gap: 15,
   },
   actionButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -335,7 +337,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   shareButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   actionButtonText: {
     color: '#fff',

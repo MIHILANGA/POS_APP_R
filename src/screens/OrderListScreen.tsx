@@ -173,27 +173,36 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                 const allCustomers = await customerCollection.query().fetch();
                 const customerNameMap = new Map<number | string, string>();
                 allCustomers.forEach((c: Customer) => {
-                    if (c.odooId) {
-                        customerNameMap.set(c.odooId, c.name);
+                    if (c.odoo_id) {
+                        customerNameMap.set(c.odoo_id, c.name || 'Unknown');
                     }
                     if (c.id) {
-                        customerNameMap.set(c.id, c.name);
+                        customerNameMap.set(c.id, c.name || 'Unknown');
                     }
                 });
 
-                const unsyncedOrdersQuery = configId
+                const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+                const localOrdersQuery = configId
                     ? await database.collections.get<Order>('orders')
                         .query(
                             Q.where('config_id', configId),
-                            Q.where('is_synced', false)
+                            Q.or(
+                                Q.where('is_synced', false),
+                                Q.where('date_order', Q.gte(sevenDaysAgoMs))
+                            )
                         )
                         .fetch()
                     : await database.collections.get<Order>('orders')
-                        .query(Q.where('is_synced', false))
+                        .query(
+                            Q.or(
+                                Q.where('is_synced', false),
+                                Q.where('date_order', Q.gte(sevenDaysAgoMs))
+                            )
+                        )
                         .fetch();
 
                 const orderLinesCollection = database.collections.get<OrderLine>('order_lines');
-                return Promise.all(unsyncedOrdersQuery.map(async (order: Order) => {
+                return Promise.all(localOrdersQuery.map(async (order: Order) => {
                     let orderId = 0;
                     if (order.odooId) {
                         orderId = order.odooId;
@@ -253,11 +262,11 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                         note: order.note,
                         lines: mappedLines,
                         statement_ids: [],
-                        _isUnsynced: true,
+                        _isUnsynced: !order.isSynced,
                         _needsSync: order.needsSync,
                         _watermelonId: order.id,
                         _localOdooId: order.odooId || 0,
-                        _canSync: order.needsSync && (!order.odooId || order.odooId === 0),
+                        _canSync: !order.isSynced && order.needsSync && (!order.odooId || order.odooId === 0),
                     } as POSOrder & {
                         _isUnsynced?: boolean;
                         _needsSync?: boolean;
@@ -306,10 +315,13 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     }, [loadOrders]);
 
     const onRefresh = async () => {
-        console.log('🔄 Triggering explicit refresh to fetch unfiltered orders...');
+        console.log('🔄 Triggering explicit refresh to fetch orders...');
         setRefreshing(true);
         try {
-            await OrderService.getInstance().syncWithServer();
+            const configId = await getCurrentConfigId();
+            if (!configId) {
+                await OrderService.getInstance().syncWithServer();
+            }
             await loadOrders();
         } catch (error) {
             console.error('Error refreshing orders:', error);
@@ -704,8 +716,8 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar
-                barStyle="dark-content"
-                backgroundColor="#fff"
+                barStyle="light-content"
+                backgroundColor="#7E4A75"
                 translucent={false}
             />
             <View style={[styles.header, {
@@ -715,7 +727,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <ArrowLeftIcon width={24} height={24} color="#875A7B" />
+                    <ArrowLeftIcon width={24} height={24} color="#FFFFFF" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>
                     {currentConfigId ? 'POS Orders' : 'Order History'}
@@ -728,7 +740,7 @@ const OrderListScreen: React.FC<Props> = ({ navigation }) => {
                     <RefreshIcon
                         width={24}
                         height={24}
-                        color={refreshing ? '#D0C6CC' : '#875A7B'}
+                        color={refreshing ? 'rgba(255,255,255,0.4)' : '#FFFFFF'}
                     />
                 </TouchableOpacity>
             </View>
@@ -990,32 +1002,37 @@ const getStatusColor = (status: string): string => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingBottom: 12,
-        backgroundColor: '#fff',
-        borderBottomWidth: 1,
-        borderBottomColor: '#E3DCE1',
-        elevation: 8,
-        minHeight: 60,
+        paddingBottom: 14,
+        backgroundColor: '#7E4A75',
+        borderBottomLeftRadius: 22,
+        borderBottomRightRadius: 22,
+        elevation: 4,
+        minHeight: 62,
     },
     backButton: {
         padding: 8,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255,255,255,0.12)',
     },
     headerTitle: {
         fontSize: 18,
-        fontWeight: 'bold',
-        color: '#212529',
+        fontWeight: '800',
+        color: '#FFFFFF',
         flex: 1,
         textAlign: 'center',
+        letterSpacing: 0.3,
     },
     refreshButton: {
         padding: 8,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255,255,255,0.12)',
     },
     searchContainer: {
         paddingHorizontal: 16,
@@ -1025,12 +1042,12 @@ const styles = StyleSheet.create({
     searchBar: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
         borderRadius: 14,
         paddingHorizontal: 12,
         paddingVertical: 10,
         borderWidth: 1,
-        borderColor: '#E3DCE1',
+        borderColor: '#E6E1F0',
     },
     searchInput: {
         flex: 1,
@@ -1245,16 +1262,20 @@ const styles = StyleSheet.create({
         paddingBottom: 20,
     },
     orderCard: {
-        backgroundColor: '#fff',
-        marginHorizontal: 16,
+        backgroundColor: '#FFFFFF',
+        marginHorizontal: 14,
         marginVertical: 6,
         borderRadius: 18,
         padding: 16,
-        elevation: 8,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.12,
-        shadowRadius: 2,
+        borderWidth: 1,
+        borderColor: '#E6E1F0',
+        borderTopWidth: 3,
+        borderTopColor: '#7E4A75',
+        elevation: 2,
+        shadowColor: '#1E1B4B',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
     },
     orderHeader: {
         flexDirection: 'row',
@@ -1264,12 +1285,15 @@ const styles = StyleSheet.create({
     },
     orderInfo: {
         flex: 1,
+        minWidth: 0,
+        marginRight: 10,
     },
     orderReference: {
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: 'bold',
         color: '#212529',
         marginBottom: 4,
+        flexShrink: 1,
     },
     appOrderId: {
         fontSize: 11,
@@ -1283,6 +1307,7 @@ const styles = StyleSheet.create({
     },
     orderAmount: {
         alignItems: 'flex-end',
+        flexShrink: 0,
     },
     amountText: {
         fontSize: 18,

@@ -21,11 +21,11 @@ export class StatsService {
   private filterOrdersByDate(orders: POSOrder[], startDate: string, endDate: string): POSOrder[] {
     return orders.filter(order => {
       const orderDate = order.date_order.split(' ')[0];
-      const isValidState = [
+      const isValidState = ([
         ORDER_STATES.PAID,
         ORDER_STATES.DONE,
         ORDER_STATES.INVOICED,
-      ].includes(order.state);
+      ] as string[]).includes(order.state);
       return orderDate >= startDate && orderDate <= endDate && isValidState;
     });
   }

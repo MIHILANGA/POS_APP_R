@@ -231,11 +231,11 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
             <SafeAreaView style={styles.container}>
                 <StatusBar
                     barStyle="light-content"
-                    backgroundColor="#875A7B"
+                    backgroundColor="#7E4A75"
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#875A7B" />
+                    <ActivityIndicator size="large" color="#7E4A75" />
                     <Text style={styles.loadingText}>Loading...</Text>
                 </View>
             </SafeAreaView>
@@ -246,7 +246,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
         <SafeAreaView style={styles.container}>
             <StatusBar
                 barStyle="light-content"
-                backgroundColor="#875A7B"
+                backgroundColor="#7E4A75"
                 translucent={false}
             />
             <ScrollView
@@ -256,7 +256,7 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
                 }}
             >
                 <View style={[styles.header, {
-                    paddingTop: Math.max(insets.top, 15),
+                    paddingTop: Math.max(insets.top + 10, 44),
                 }]}>
                     <TouchableOpacity
                         style={styles.backButton}
@@ -457,15 +457,17 @@ export const CreateDirectPaymentScreen: React.FC<CreateDirectPaymentScreenProps>
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F7F5F8',
+        backgroundColor: '#F5F4FA',
     },
     scrollView: {
         flex: 1,
     },
     header: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingHorizontal: 15,
         paddingBottom: 15,
+        borderBottomLeftRadius: 22,
+        borderBottomRightRadius: 22,
         flexDirection: 'row',
         alignItems: 'center',
         minHeight: 60,
@@ -533,7 +535,7 @@ const styles = StyleSheet.create({
         color: '#2F2F2F',
     },
     createButton: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',

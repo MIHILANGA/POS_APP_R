@@ -20,6 +20,7 @@ import {
   CreditCardIcon,
 } from '../components/common/SvgIcons';
 import { replaceAllCustomers } from '../database/repo/CustomerRepo';
+import database from '../database';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import ProductService from '../services/ProductService';
 import { OrderReferenceService } from '../services/OrderReferenceService';
@@ -493,6 +494,16 @@ const DashboardScreen = ({ navigation }: any) => {
         }
       }
 
+      const verifiedOpen = await ensureBackendSessionOpened(serverAddress, session_id, sessionId);
+      if (!verifiedOpen.ok) {
+        Alert.alert(
+          'Session Not Started',
+          verifiedOpen.error || 'Could not confirm the session started in Odoo (missing start date). Please try again.'
+        );
+        setActioning(null);
+        return;
+      }
+
       console.log('?? Storing session ID in AsyncStorage:', sessionId);
 
       try {
@@ -641,6 +652,17 @@ const DashboardScreen = ({ navigation }: any) => {
         setPendingSession(null);
         return;
       }
+
+      const verifiedOpen = await ensureBackendSessionOpened(serverAddress, session_id, sessionId);
+      if (!verifiedOpen.ok) {
+        Alert.alert(
+          'Session Not Started',
+          verifiedOpen.error || 'Could not confirm the session started in Odoo (missing start date). Please try again.'
+        );
+        setActioning(null);
+        setPendingSession(null);
+        return;
+      }
       console.log('?? Storing session ID in AsyncStorage:', sessionId);
 
       try {
@@ -682,6 +704,89 @@ const DashboardScreen = ({ navigation }: any) => {
       Alert.alert('Error', 'Failed to open register.');
       setActioning(null);
       setPendingSession(null);
+    }
+  };
+
+  const ensureBackendSessionOpened = async (
+    serverAddress: string | null,
+    session_id: string | null,
+    sessionId: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!serverAddress || !session_id) {
+      return { ok: false, error: 'Missing server address or session cookie.' };
+    }
+    const readSession = async () => {
+      const res = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.session',
+            method: 'read',
+            args: [[sessionId]],
+            kwargs: { fields: ['id', 'state', 'start_at'] },
+          },
+          id: new Date().getTime(),
+        }),
+        credentials: 'include',
+      });
+      const data = await res.json();
+      return data?.result?.[0] || null;
+    };
+
+    try {
+      let sessionRecord = await readSession();
+      if (sessionRecord && sessionRecord.state === 'opened' && sessionRecord.start_at) {
+        return { ok: true };
+      }
+
+      // Retry action_pos_session_open if state is not 'opened' or start_at is missing
+      const openRes = await fetch(`${serverAddress}/web/dataset/call_kw/pos.session/action_pos_session_open`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': `session_id=${session_id}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model: 'pos.session',
+            method: 'action_pos_session_open',
+            args: [[sessionId]],
+            kwargs: {},
+          },
+          id: new Date().getTime(),
+        }),
+        credentials: 'include',
+      });
+      const openData = await openRes.json();
+      if (openData?.error) {
+        return {
+          ok: false,
+          error: openData.error?.data?.message || 'Backend failed to open POS session.',
+        };
+      }
+
+      sessionRecord = await readSession();
+      if (sessionRecord && sessionRecord.state === 'opened' && sessionRecord.start_at) {
+        return { ok: true };
+      }
+
+      return {
+        ok: false,
+        error: `Backend session state is "${sessionRecord?.state || 'unknown'}" without a start date.`,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.message || 'Network error while verifying session start in Odoo.',
+      };
     }
   };
 
@@ -1088,6 +1193,32 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const handleLogout = async () => {
     try {
+      const { Q } = await import('@nozbe/watermelondb');
+      const [unsyncedOrdersCount, unsyncedPaymentsCount] = await Promise.all([
+        database.collections.get('orders').query(Q.where('is_synced', false)).fetchCount(),
+        database.collections.get('customer_payments').query(Q.where('is_synced', false)).fetchCount(),
+      ]);
+
+      if (unsyncedOrdersCount > 0 || unsyncedPaymentsCount > 0) {
+        Alert.alert(
+          'Unsynced Data Warning',
+          `You have ${unsyncedOrdersCount} unsynced order(s) and ${unsyncedPaymentsCount} unsynced payment(s) on this device.\n\nLogging out is not recommended until you sync them.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Logout Anyway', style: 'destructive', onPress: () => performLogout() },
+          ]
+        );
+        return;
+      }
+    } catch (checkError) {
+      console.warn('Could not check unsynced data before logout:', checkError);
+    }
+
+    await performLogout();
+  };
+
+  const performLogout = async () => {
+    try {
       setLoading(true);
       setLoadingMessage('Clearing cached data...');
 
@@ -1289,8 +1420,7 @@ const DashboardScreen = ({ navigation }: any) => {
 
   const renderRegisterCard = (register: POSRegister) => {
     const hasActiveSession = register.current_session_id &&
-      (register.current_session_state === 'opened' ||
-        register.current_session_state === 'opening_control');
+      register.current_session_state === 'opened';
 
     const lastBalance = register.last_session_closing_cash !== undefined
       ? `Last balance: LKR ${register.last_session_closing_cash.toFixed(2)}`
@@ -1535,27 +1665,29 @@ const DashboardScreen = ({ navigation }: any) => {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <TouchableOpacity style={styles.menuButton}>
-              <UserIcon width={28} height={28} color="#fff" />
-            </TouchableOpacity>
+            <View style={styles.avatarPill}>
+              <UserIcon width={20} height={20} color="#fff" />
+            </View>
           </View>
-          <Text style={styles.headerTitle}>hi, {username}</Text>
+          <View style={styles.headerCenter}>
+            <Text style={styles.headerMicroLabel}>RICHI POS TERMINAL</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>hi, {username}</Text>
+          </View>
           <View style={styles.headerRight}>
-            {!isOnline && (
-              <View style={styles.offlineIndicator}>
-                <WifiOffIcon width={16} height={16} color="#fff" />
-                <Text style={styles.offlineText}>Offline</Text>
-              </View>
-            )}
+            <View style={[styles.statusPill, { backgroundColor: isOnline ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.28)' }]}>
+              <View style={[styles.statusDot, { backgroundColor: isOnline ? '#34D399' : '#F87171' }]} />
+              <Text style={styles.statusPillText}>{isOnline ? 'LIVE' : 'OFFLINE'}</Text>
+            </View>
 
             <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-              <LogOutIcon width={30} height={30} color="#fff" />
+              <LogOutIcon width={20} height={20} color="#fff" />
             </TouchableOpacity>
           </View>
         </View>
 
         <ScrollView
           style={styles.scrollContent}
+          contentContainerStyle={{ paddingBottom: currentItems.length > 0 ? 100 : 28 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -1579,17 +1711,23 @@ const DashboardScreen = ({ navigation }: any) => {
             )}
           </View>
           <View style={styles.statsContainer}>
-            <View style={styles.statsCard}>
+            <View style={[styles.statsCard, styles.statsCardPrimary]}>
+              <View style={[styles.statsAccentBar, { backgroundColor: appColors.primary }]} />
               <Text style={styles.statsTitle}>Today's Orders</Text>
               <Text style={styles.statsValue}>{stats.today.orderCount}</Text>
               <Text style={styles.statsSubtitle}>Total Sales</Text>
-              <Text style={styles.statsAmount}>{stats.today.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+              <View style={styles.statsAmountPill}>
+                <Text style={styles.statsAmount}>{stats.today.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+              </View>
             </View>
-            <View style={styles.statsCard}>
+            <View style={[styles.statsCard, styles.statsCardSecondary]}>
+              <View style={[styles.statsAccentBar, { backgroundColor: appColors.secondary }]} />
               <Text style={styles.statsTitle}>Monthly Orders</Text>
               <Text style={styles.statsValue}>{stats.monthly.orderCount}</Text>
               <Text style={styles.statsSubtitle}>Total Sales</Text>
-              <Text style={styles.statsAmount}>{stats.monthly.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+              <View style={[styles.statsAmountPill, { backgroundColor: 'rgba(109, 40, 217, 0.08)' }]}>
+                <Text style={[styles.statsAmount, { color: appColors.secondary }]}>{stats.monthly.totalSales.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Rs</Text>
+              </View>
             </View>
           </View>
 
@@ -1791,43 +1929,89 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    backgroundColor: appColors.primary,
-    paddingTop: appSpacing.lg,
-    paddingBottom: appSpacing.xl,
+    backgroundColor: '#7E4A75',
+    paddingTop: appSpacing.md,
+    paddingBottom: appSpacing.lg,
     paddingHorizontal: appSpacing.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderBottomLeftRadius: appRadii.xl,
-    borderBottomRightRadius: appRadii.xl,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     ...appShadows.premium,
   },
   headerLeft: {
-    width: scale(60),
+    width: scale(46),
     alignItems: 'flex-start',
   },
+  avatarPill: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  headerMicroLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.75)',
+    letterSpacing: 1.4,
+    marginBottom: 2,
+  },
   headerRight: {
-    minWidth: scale(120),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
+    gap: 8,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: appRadii.round,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 5,
+  },
+  statusPillText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
   headerTitle: {
     fontSize: appTypography.section,
     color: appColors.surface,
     fontWeight: '800',
     textAlign: 'center',
-    flex: 1,
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   dateContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: appSpacing.lg,
+    marginHorizontal: appSpacing.lg,
+    marginTop: appSpacing.md,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.sm,
     backgroundColor: appColors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: appColors.border,
+    borderRadius: appRadii.lg,
+    borderWidth: 1,
+    borderColor: appColors.border,
   },
   dateLeft: {
     flexDirection: 'row',
@@ -1865,36 +2049,60 @@ const styles = StyleSheet.create({
   statsCard: {
     flex: 1,
     backgroundColor: appColors.surface,
-    borderRadius: appRadii.lg,
+    borderRadius: 18,
     padding: appSpacing.md,
     marginHorizontal: appSpacing.xxs,
     borderWidth: 1,
     borderColor: appColors.border,
+    overflow: 'hidden',
     ...appShadows.card,
+  },
+  statsCardPrimary: {
+    backgroundColor: '#FFFFFF',
+  },
+  statsCardSecondary: {
+    backgroundColor: '#FFFFFF',
+  },
+  statsAccentBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3.5,
   },
   statsTitle: {
     fontSize: appTypography.caption,
     fontWeight: '700',
     color: appColors.textMuted,
+    marginTop: 4,
     marginBottom: appSpacing.xxs,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   statsValue: {
-    fontSize: moderateScale(22),
+    fontSize: moderateScale(24),
     fontWeight: '800',
     color: appColors.text,
     marginBottom: appSpacing.xs,
+    fontVariant: ['tabular-nums'],
   },
   statsSubtitle: {
     fontSize: appTypography.caption,
     color: appColors.textSoft,
-    marginBottom: 2,
+    marginBottom: 4,
+  },
+  statsAmountPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(126, 74, 117, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   statsAmount: {
-    fontSize: appTypography.body,
-    fontWeight: '700',
-    color: appColors.secondary,
+    fontSize: moderateScale(13),
+    fontWeight: '800',
+    color: appColors.primary,
+    fontVariant: ['tabular-nums'],
   },
   registerCard: {
     backgroundColor: appColors.surface,
@@ -1951,6 +2159,8 @@ const styles = StyleSheet.create({
     fontSize: appTypography.body,
     color: appColors.text,
     fontWeight: '600',
+    flex: 1,
+    flexShrink: 1,
   },
   noRouteText: {
     color: appColors.danger,
@@ -2026,18 +2236,19 @@ const styles = StyleSheet.create({
   },
   continueButton: {
     position: 'absolute',
-    bottom: appSpacing.lg,
+    bottom: 16,
     left: appSpacing.lg,
     right: appSpacing.lg,
-    backgroundColor: appColors.secondary,
+    backgroundColor: '#6D28D9',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: appSpacing.lg,
-    borderRadius: appRadii.lg,
-    shadowColor: appColors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
+    paddingVertical: 14,
+    paddingHorizontal: appSpacing.lg,
+    borderRadius: 18,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
     shadowRadius: 12,
     elevation: 6,
   },

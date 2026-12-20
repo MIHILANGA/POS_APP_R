@@ -30,6 +30,7 @@ import { OdooSyncService } from './src/services/SyncService';
 import { OfflineManager } from './src/services/OfflineManager';
 import { AppThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
 import NetworkGuard from './src/components/NetworkGuard';
+import ErrorBoundary from './src/components/ErrorBoundary';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -260,7 +261,9 @@ const App = () => {
   return (
     <Provider store={store}>
       <AppThemeProvider>
-        <ThemedAppShell />
+        <ErrorBoundary>
+          <ThemedAppShell />
+        </ErrorBoundary>
       </AppThemeProvider>
     </Provider>
   );

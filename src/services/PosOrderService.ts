@@ -288,7 +288,10 @@ export class PosOrderService {
               line.productUomId = item.product_uom_id || 1;
               line.qty = item.quantity;
               const unitPrice = item.price || item.lst_price || 0;
-              const isRefundExchangeItem = item.isFreeItem && item.quantity > 0;
+              const isRefundExchangeItem = Boolean(
+                item.isRefundFreeItem ||
+                (typeof item.name === 'string' && item.name.includes('[FREE-REFUND]'))
+              );
               const subtotal = isRefundExchangeItem
                 ? item.quantity * unitPrice
                 : (item.isFreeItem ? 0 : (item.total != null ? item.total : item.quantity * unitPrice));

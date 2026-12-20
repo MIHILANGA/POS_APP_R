@@ -22,6 +22,7 @@ import ProductReportService from '../services/ProductReportService';
 import { CompanyService } from '../services/CompanyService';
 import SalesTargetService, { SalesAchievement, ComprehensiveAchievement } from '../services/SalesTargetService';
 import DirectPaymentService from '../services/DirectPaymentService';
+import PaymentService from '../services/PaymentService';
 import { PaymentMethodService } from '../services/PaymentMethodService';
 import MobileFeatureConfigService, { MobileFeatureConfig, DEFAULT_FEATURE_CONFIG } from '../services/MobileFeatureConfigService';
 import {
@@ -58,6 +59,7 @@ import {
   appTypography,
 } from '../theme/appTheme';
 import { scale, moderateScale, verticalScale } from '../utils/responsive';
+import MemoryOptimizer from '../utils/MemoryOptimizer';
 
 interface OrderItem extends OdooProduct {
   quantity: number;
@@ -115,8 +117,16 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [downloadingReport, setDownloadingReport] = useState(false);
   const [closingBalance, setClosingBalance] = useState('0.00');
   const [posCashBalance, setPosCashBalance] = useState('0.00');
+  const [posChequeBalance, setPosChequeBalance] = useState('0.00');
   const [directPaymentCashBalance, setDirectPaymentCashBalance] = useState('0.00');
+  const [directPaymentChequeBalance, setDirectPaymentChequeBalance] = useState('0.00');
   const [calculatingClosingBalance, setCalculatingClosingBalance] = useState(false);
+
+  const formatLKR = useCallback((val: string | number) => {
+    const num = typeof val === 'string' ? parseFloat(val) : val;
+    if (isNaN(num)) return '0.00';
+    return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }, []);
   const [products, setProducts] = useState<OdooProduct[]>([]);
   const [quantities, setQuantities] = useState<{ [id: number]: number }>({});
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -161,6 +171,7 @@ const ProductScreen = ({ route, navigation }: any) => {
   const [autoSyncToast, setAutoSyncToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const hasPreloadedRef = React.useRef(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [showCustomerListModalForUpdate, setShowCustomerListModalForUpdate] = useState(false);
   const [showCustomerOutstandingModal, setShowCustomerOutstandingModal] = useState(false);
@@ -386,7 +397,6 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     const initializeMemoryOptimization = async () => {
       try {
-        const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
         memoryOptimizer = MemoryOptimizer.getInstance();
         const unsubscribe = memoryOptimizer.onMemoryPressure(() => {
           if (isComponentMounted) {
@@ -454,29 +464,30 @@ const ProductScreen = ({ route, navigation }: any) => {
   }, [showActionModal, updatePendingCount]);
 
   useEffect(() => {
+    if (currentItems.length === 0) {
+      setQuantities(prev => (Object.keys(prev).length === 0 ? prev : {}));
+      return;
+    }
+
     const timeoutId = setTimeout(() => {
-      console.log('🔄 Syncing quantities from currentItems:', currentItems.length);
       const calculatedQuantities: { [id: number]: number } = {};
       currentItems.forEach(item => {
         calculatedQuantities[item.id] = (calculatedQuantities[item.id] || 0) + item.quantity;
       });
 
-      console.log('📊 Calculated quantities:', calculatedQuantities);
-      React.startTransition(() => {
-        setQuantities(prev => {
-          const hasChanges = Object.keys(calculatedQuantities).some(id =>
-            calculatedQuantities[parseInt(id)] !== (prev[parseInt(id)] || 0)
-          ) || Object.keys(prev).some(id =>
-            (prev[parseInt(id)] || 0) !== (calculatedQuantities[parseInt(id)] || 0)
-          );
+      setQuantities(prev => {
+        const hasChanges = Object.keys(calculatedQuantities).some(id =>
+          calculatedQuantities[parseInt(id, 10)] !== (prev[parseInt(id, 10)] || 0)
+        ) || Object.keys(prev).some(id =>
+          (prev[parseInt(id, 10)] || 0) !== (calculatedQuantities[parseInt(id, 10)] || 0)
+        );
 
-          return hasChanges ? calculatedQuantities : prev;
-        });
+        return hasChanges ? calculatedQuantities : prev;
       });
-    }, 500);
+    }, 100);
 
     return () => clearTimeout(timeoutId);
-  }, [currentItems.length]);
+  }, [currentItems]);
 
   const totalAmount = useMemo(() => {
     let sum = 0;
@@ -500,25 +511,9 @@ const ProductScreen = ({ route, navigation }: any) => {
 
           if (productId && lotQuantity > 0) {
             productQuantityMap[productId] = (productQuantityMap[productId] || 0) + lotQuantity;
-            console.log(`🏷️ Lot for Product ${productId}: +${lotQuantity} (Total: ${productQuantityMap[productId]})`);
           }
         }
 
-        console.log('📊 Product quantity map from lots:', Object.keys(productQuantityMap).length, 'products with stock');
-        try {
-          await AsyncStorage.setItem('debug_quantity_map', JSON.stringify({
-            totalProductsWithStock: Object.keys(productQuantityMap).length,
-            totalLots: allLots.length,
-            sampleQuantities: Object.entries(productQuantityMap).slice(0, 10)
-              .map(([productId, qty]) => ({ productId, qty })),
-            timestamp: new Date().toISOString()
-          }));
-        } catch (debugError) {
-          console.warn('Failed to store debug info:', debugError);
-        }
-
-        const debugProducts = Object.entries(productQuantityMap).slice(0, 5);
-        console.log('🔍 Sample product quantities from lots:', debugProducts.map(([productId, qty]) => `Product ${productId}: ${qty}`).join(', '));
         const convertedProducts = dbProducts
           .map((p: any) => {
             const productId = p._raw.odoo_id || p._raw.id;
@@ -598,7 +593,6 @@ const ProductScreen = ({ route, navigation }: any) => {
 
       let memoryOptimizer: any = null;
       try {
-        const { default: MemoryOptimizer } = await import('../utils/MemoryOptimizer');
         memoryOptimizer = MemoryOptimizer.getInstance();
         const memoryStats = memoryOptimizer.getMemoryStats();
 
@@ -682,21 +676,24 @@ const ProductScreen = ({ route, navigation }: any) => {
         }, 1000);
       }
 
-      setTimeout(() => {
-        console.log('🚀 Starting background preload of customers and payment methods...');
+      if (!hasPreloadedRef.current) {
+        hasPreloadedRef.current = true;
+        setTimeout(() => {
+          console.log('🚀 Starting background preload of customers and payment methods...');
 
-        preloadCustomers().catch(error => {
-          console.warn('⚠️ Customer preload failed (non-critical):', error);
-        });
+          preloadCustomers().catch(error => {
+            console.warn('⚠️ Customer preload failed (non-critical):', error);
+          });
 
-        preloadPaymentMethods().catch(error => {
-          console.warn('⚠️ Payment method preload failed (non-critical):', error);
-        });
+          preloadPaymentMethods().catch(error => {
+            console.warn('⚠️ Payment method preload failed (non-critical):', error);
+          });
 
-        testNotVisitReasonsService().catch(error => {
-          console.warn('⚠️ NotVisitReasonsService test failed (non-critical):', error);
-        });
-      }, 500);
+          testNotVisitReasonsService().catch(error => {
+            console.warn('⚠️ NotVisitReasonsService test failed (non-critical):', error);
+          });
+        }, 500);
+      }
 
     } catch (error) {
       handleError(error, 'Loading local data');
@@ -1340,6 +1337,53 @@ const ProductScreen = ({ route, navigation }: any) => {
     setQuantities(prev => ({ ...prev, [itemId]: newTotal }));
   }, [currentItems, dispatch]);
 
+  const handleClearCache = useCallback(() => {
+    Alert.alert(
+      'Clear App Cache',
+      'This will clear temporary cache and any unsaved cart items.\n\nYour pending offline orders, payments, and login session will NOT be deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear Cache',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setShowActionModal(false);
+              const cfgId =
+                register?.id ||
+                (Array.isArray(register?.config_id) ? register.config_id[0] : register?.config_id);
+
+              const cacheKeys = [
+                'currentOrderItems',
+                'orderLineData',
+                'pendingChanges',
+                'freeItemSelection',
+                'pos_categories',
+                'last_sync_timestamp',
+                'product_sync_timestamp',
+                'customer_sync_timestamp',
+                'order_sync_timestamp',
+                ...(cfgId ? [`config_orders_${cfgId}`] : []),
+              ];
+
+              await AsyncStorage.multiRemove(cacheKeys);
+              dispatch(clearOrder());
+              if (sessionId && register) {
+                dispatch(setSessionInfo({ sessionId, register }));
+              }
+              setQuantities({});
+              await loadData();
+              Alert.alert('Cache Cleared', 'Temporary cache and cart were cleared successfully.');
+            } catch (error) {
+              console.error('❌ Error clearing cache:', error);
+              Alert.alert('Error', 'Failed to clear app cache. Please try again.');
+            }
+          },
+        },
+      ]
+    );
+  }, [dispatch, loadData, register, sessionId]);
+
   const getSessionInfo = async (): Promise<{ serverAddress: string; session_id: string }> => {
     const serverAddress = await AsyncStorage.getItem('lastServerAddress');
     const session_id = await AsyncStorage.getItem('session_id');
@@ -1830,21 +1874,76 @@ const ProductScreen = ({ route, navigation }: any) => {
 
   const handleCloseRegister = async () => {
     const now = new Date();
-    if (featureConfig.app_enable_close_time_restriction) {
-      const earliestHour = featureConfig.app_earliest_close_time ?? 17.0;
-      const currentHourDecimal = now.getHours() + (now.getMinutes() / 60);
-      if (currentHourDecimal < earliestHour) {
-        const h = Math.floor(earliestHour);
-        const m = Math.round((earliestHour - h) * 60);
-        const timeStr = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-        Alert.alert(
-          'Session Closing Restricted',
-          `You cannot close the session before ${timeStr}.`,
-          [{ text: 'OK' }]
-        );
-        setClosing(false);
-        return;
-      }
+    const earliestHour = featureConfig.app_earliest_close_time ?? 17.0;
+    const currentHourDecimal = now.getHours() + (now.getMinutes() / 60);
+    if (currentHourDecimal < earliestHour) {
+      const h = Math.floor(earliestHour);
+      const m = Math.round((earliestHour - h) * 60);
+      const timeStr = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+      Alert.alert(
+        'Session Closing Restricted',
+        `You cannot close the session before ${timeStr} (5:00 PM).`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    if (calculatingClosingBalance) {
+      Alert.alert('Calculating Balances', 'Please wait until session balances are fully calculated before closing.');
+      return;
+    }
+
+    const enteredCash = parseFloat(cashCount);
+    const expectedCash = parseFloat(closingBalance);
+
+    if (isNaN(enteredCash)) {
+      Alert.alert('Invalid Cash Count', 'Please enter a valid cash count before closing.');
+      return;
+    }
+
+    if (enteredCash < expectedCash) {
+      Alert.alert(
+        'Cash Shortage Warning',
+        `Counted cash (LKR ${enteredCash.toFixed(2)}) is less than the expected closing cash (LKR ${expectedCash.toFixed(2)}).\n\nDifference: LKR ${(enteredCash - expectedCash).toFixed(2)}\n\nYou cannot close the register with a cash shortage. Please recount and verify.`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // Confirmation alert before closing
+    Alert.alert(
+      'Confirm Close Register',
+      `Are you sure you want to close this session?\n\n` +
+      `Expected Cash: LKR ${expectedCash.toFixed(2)}\n` +
+      `Counted Cash: LKR ${enteredCash.toFixed(2)}\n` +
+      `Difference: LKR ${(enteredCash - expectedCash).toFixed(2)}\n\n` +
+      `This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes, Close Register',
+          style: 'destructive',
+          onPress: () => executeCloseRegister(),
+        },
+      ]
+    );
+  };
+
+  const executeCloseRegister = async () => {
+    const now = new Date();
+    const earliestHour = featureConfig.app_earliest_close_time ?? 17.0;
+    const currentHourDecimal = now.getHours() + (now.getMinutes() / 60);
+    if (currentHourDecimal < earliestHour) {
+      const h = Math.floor(earliestHour);
+      const m = Math.round((earliestHour - h) * 60);
+      const timeStr = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+      Alert.alert(
+        'Session Closing Restricted',
+        `You cannot close the session before ${timeStr} (5:00 PM).`,
+        [{ text: 'OK' }]
+      );
+      setClosing(false);
+      return;
     }
     setClosing(true);
     try {
@@ -2605,9 +2704,11 @@ const ProductScreen = ({ route, navigation }: any) => {
 
     const hasLotTracking = productToProcess.tracking === 'lot' || productToProcess.tracking === 'serial';
     const existingItemIndex = currentItems.findIndex(item =>
-      lotToProcess
+      !item.isFreeItem &&
+      item.quantity > 0 &&
+      (lotToProcess
         ? (item.id === productToProcess.id && item.lot_id === lotToProcess.id)
-        : (item.id === productToProcess.id && !item.lot_id)
+        : (item.id === productToProcess.id && !item.lot_id))
     );
 
     if (existingItemIndex !== -1) {
@@ -2667,7 +2768,79 @@ const ProductScreen = ({ route, navigation }: any) => {
   const calculateClosingBalance = useCallback(async () => {
     setCalculatingClosingBalance(true);
 
-    const getDirectPaymentCashTotal = async (sessionStartMs: number): Promise<number> => {
+    const getPosChequeTotal = async (): Promise<number> => {
+      try {
+        const netInfo = await NetInfo.fetch();
+        if (netInfo.isConnected) {
+          try {
+            const odooPosPayments = await PaymentService.fetchSessionPayments(sessionId);
+            if (odooPosPayments && odooPosPayments.length > 0) {
+              const chq = odooPosPayments.reduce((sum, p) => {
+                const methodName = Array.isArray(p.payment_method_id) ? p.payment_method_id[1] : '';
+                const nameLower = (methodName || '').toLowerCase();
+                return (nameLower.includes('cheque') || nameLower.includes('check') || nameLower.includes('චෙක්'))
+                  ? sum + (p.amount || 0)
+                  : sum;
+              }, 0);
+              console.log('🌐 Fetched POS cheques online:', chq);
+              return chq;
+            }
+          } catch (err) {
+            console.warn('⚠️ Could not fetch POS payments online for cheque, checking cache/local:', err);
+          }
+        }
+
+        // Try cache
+        const cacheKey = `odoo_payments_cache_${sessionId}`;
+        const cachedDataRaw = await AsyncStorage.getItem(cacheKey);
+        if (cachedDataRaw) {
+          try {
+            const cachedData = JSON.parse(cachedDataRaw);
+            if (cachedData.summaries && Array.isArray(cachedData.summaries)) {
+              const cacheCheque = cachedData.summaries.reduce((sum: number, item: any) => {
+                const nameLower = (item.paymentMethodName || '').toLowerCase();
+                const typeLower = (item.paymentMethodType || '').toLowerCase();
+                const isCheque = typeLower === 'cheque' || nameLower.includes('cheque') || nameLower.includes('check') || nameLower.includes('චෙක්');
+                return isCheque ? sum + (item.totalAmount || 0) : sum;
+              }, 0);
+              if (cacheCheque > 0) {
+                console.log('💾 Found POS cheque in cache:', cacheCheque);
+                return cacheCheque;
+              }
+            }
+          } catch (err) {
+            console.warn('Error reading POS cheque cache:', err);
+          }
+        }
+
+        // Fallback to local WatermelonDB
+        let localCheque = 0;
+        const orders = await database.collections.get('orders').query(
+          Q.where('session_id', sessionId),
+          Q.where('state', Q.oneOf(['paid', 'done', 'invoiced']))
+        ).fetch();
+        for (const ord of orders) {
+          const pLines = await database.collections.get('payment_lines').query(
+            Q.where('order_id', ord.id)
+          ).fetch();
+          for (const pl of pLines) {
+            const raw = pl._raw as any;
+            const name = (raw.payment_method_name || '').toLowerCase();
+            const type = (raw.payment_method_type || '').toLowerCase();
+            if (name.includes('cheque') || name.includes('check') || type === 'cheque' || name.includes('චෙක්')) {
+              localCheque += (raw.amount || 0);
+            }
+          }
+        }
+        console.log('📱 Fetched local POS cheque:', localCheque);
+        return localCheque;
+      } catch (e) {
+        console.error('❌ Error getting POS cheque total:', e);
+        return 0;
+      }
+    };
+
+    const getDirectPaymentTotals = async (sessionStartMs: number): Promise<{ cash: number; cheque: number }> => {
       try {
         let directPayments: Array<{ amount: number; journalName: string }> = [];
 
@@ -2689,14 +2862,21 @@ const ProductScreen = ({ route, navigation }: any) => {
             try {
               const cachedData = JSON.parse(cachedDataRaw);
               if (cachedData.directSummaries && Array.isArray(cachedData.directSummaries)) {
-                const cacheCash = cachedData.directSummaries.reduce((sum: number, item: any) => {
-                  const isCash = (item.paymentMethodType === 'cash') ||
-                    (item.paymentMethodName && item.paymentMethodName.toLowerCase().includes('cash'));
-                  return isCash ? sum + (item.totalAmount || 0) : sum;
-                }, 0);
-                if (cacheCash > 0) {
-                  console.log('💾 Found direct payment cash in cache:', cacheCash);
-                  return cacheCash;
+                let cacheCash = 0;
+                let cacheCheque = 0;
+                for (const item of cachedData.directSummaries) {
+                  const nameLower = (item.paymentMethodName || '').toLowerCase();
+                  const typeLower = (item.paymentMethodType || '').toLowerCase();
+                  const amt = Number(item.totalAmount) || 0;
+                  if (typeLower === 'cash' || nameLower.includes('cash')) {
+                    cacheCash += amt;
+                  } else if (typeLower === 'cheque' || nameLower.includes('cheque') || nameLower.includes('check') || nameLower.includes('චෙක්')) {
+                    cacheCheque += amt;
+                  }
+                }
+                if (cacheCash > 0 || cacheCheque > 0) {
+                  console.log('💾 Found direct payment cash & cheque in cache:', { cacheCash, cacheCheque });
+                  return { cash: cacheCash, cheque: cacheCheque };
                 }
               }
             } catch (err) {
@@ -2709,17 +2889,23 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.log('📱 Fetched local direct payments from WatermelonDB:', directPayments.length);
         }
 
-        // Sum up all direct payments that are cash
-        const cashTotal = directPayments.reduce((sum, p) => {
-          const isCash = p.journalName && p.journalName.toLowerCase().includes('cash');
-          return isCash ? sum + (p.amount || 0) : sum;
-        }, 0);
+        let cashTotal = 0;
+        let chequeTotal = 0;
+        for (const p of directPayments) {
+          const jName = (p.journalName || '').toLowerCase();
+          const amt = Number(p.amount) || 0;
+          if (jName.includes('cash')) {
+            cashTotal += amt;
+          } else if (jName.includes('cheque') || jName.includes('check') || jName.includes('චෙක්')) {
+            chequeTotal += amt;
+          }
+        }
 
-        console.log('💵 Direct payment cash total for closing balance:', cashTotal);
-        return cashTotal;
+        console.log('💵 Direct payment totals for closing balance:', { cashTotal, chequeTotal });
+        return { cash: cashTotal, cheque: chequeTotal };
       } catch (err) {
-        console.error('❌ Error getting direct payment cash total:', err);
-        return 0;
+        console.error('❌ Error getting direct payment totals:', err);
+        return { cash: 0, cheque: 0 };
       }
     };
 
@@ -2727,7 +2913,9 @@ const ProductScreen = ({ route, navigation }: any) => {
       serverAddress: string,
       session_id: string,
       startBalance: number,
-      sessionStartMs: number
+      sessionStartMs: number,
+      posCheque: number,
+      directTotals: { cash: number; cheque: number }
     ) => {
       try {
         console.log('💰 Calculating from cash statement lines...');
@@ -2760,10 +2948,11 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         if (statementsData.error) {
           console.error('❌ Error fetching statement lines:', statementsData.error);
-          const directCash = await getDirectPaymentCashTotal(sessionStartMs);
-          const expectedClosingBalance = startBalance + directCash;
+          const expectedClosingBalance = startBalance + directTotals.cash;
           setPosCashBalance(startBalance.toFixed(2));
-          setDirectPaymentCashBalance(directCash.toFixed(2));
+          setPosChequeBalance(posCheque.toFixed(2));
+          setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+          setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
           setClosingBalance(expectedClosingBalance.toFixed(2));
           return;
         }
@@ -2773,27 +2962,30 @@ const ProductScreen = ({ route, navigation }: any) => {
         }, 0) || 0;
 
         const posCash = startBalance + totalCashMovements;
-        const directCash = await getDirectPaymentCashTotal(sessionStartMs);
-        const expectedClosingBalance = posCash + directCash;
+        const expectedClosingBalance = posCash + directTotals.cash;
 
         setPosCashBalance(posCash.toFixed(2));
-        setDirectPaymentCashBalance(directCash.toFixed(2));
+        setPosChequeBalance(posCheque.toFixed(2));
+        setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+        setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
         setClosingBalance(expectedClosingBalance.toFixed(2));
         console.log('💰 Calculated closing balance from statements + direct payments:', {
           startBalance,
           totalCashMovements,
           posCash,
-          directCash,
+          posCheque,
+          directTotals,
           expectedClosingBalance,
           statementLinesCount: statementsData.result?.length || 0,
         });
 
       } catch (error) {
         console.error('❌ Error calculating from cash statements:', error);
-        const directCash = await getDirectPaymentCashTotal(sessionStartMs);
-        const expectedClosingBalance = startBalance + directCash;
+        const expectedClosingBalance = startBalance + directTotals.cash;
         setPosCashBalance(startBalance.toFixed(2));
-        setDirectPaymentCashBalance(directCash.toFixed(2));
+        setPosChequeBalance(posCheque.toFixed(2));
+        setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+        setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
         setClosingBalance(expectedClosingBalance.toFixed(2));
       }
     };
@@ -2801,6 +2993,11 @@ const ProductScreen = ({ route, navigation }: any) => {
     try {
       console.log('💰 Fetching closing balance from Odoo...');
       const sessionStartMs = await DirectPaymentService.getSessionStartTime(sessionId);
+      const [posCheque, directTotals] = await Promise.all([
+        getPosChequeTotal(),
+        getDirectPaymentTotals(sessionStartMs),
+      ]);
+
       const { serverAddress, session_id } = await getSessionInfo();
       const sessionDetailsPayload = {
         jsonrpc: '2.0',
@@ -2836,32 +3033,38 @@ const ProductScreen = ({ route, navigation }: any) => {
         const startBalance = sessionData.cash_register_balance_start || 0;
         const endBalance = sessionData.cash_register_balance_end || 0;
         if (endBalance && endBalance !== 0) {
-          const directCash = await getDirectPaymentCashTotal(sessionStartMs);
-          const totalClosing = endBalance + directCash;
+          const totalClosing = endBalance + directTotals.cash;
           setPosCashBalance(endBalance.toFixed(2));
-          setDirectPaymentCashBalance(directCash.toFixed(2));
+          setPosChequeBalance(posCheque.toFixed(2));
+          setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+          setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
           setClosingBalance(totalClosing.toFixed(2));
           console.log('💰 Using pre-calculated end balance from Odoo + direct payments cash:', {
             posEndBalance: endBalance,
-            directCash,
+            posCheque,
+            directTotals,
             totalClosing,
           });
         } else {
-          await calculateFromCashStatements(serverAddress, session_id, startBalance, sessionStartMs);
+          await calculateFromCashStatements(serverAddress, session_id, startBalance, sessionStartMs, posCheque, directTotals);
         }
       } else {
         console.warn('⚠️ No session data returned from Odoo');
-        const directCash = await getDirectPaymentCashTotal(sessionStartMs);
         setPosCashBalance('0.00');
-        setDirectPaymentCashBalance(directCash.toFixed(2));
-        setClosingBalance(directCash.toFixed(2));
+        setPosChequeBalance(posCheque.toFixed(2));
+        setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+        setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
+        setClosingBalance(directTotals.cash.toFixed(2));
       }
     } catch (error) {
       console.error('❌ Error fetching closing balance from Odoo:', error);
       try {
         console.log('🔄 Falling back to local calculation...');
         const sessionStartMs = await DirectPaymentService.getSessionStartTime(sessionId);
-        const directCash = await getDirectPaymentCashTotal(sessionStartMs);
+        const [posCheque, directTotals] = await Promise.all([
+          getPosChequeTotal(),
+          getDirectPaymentTotals(sessionStartMs),
+        ]);
 
         let localPosCash = 0;
         try {
@@ -2886,15 +3089,19 @@ const ProductScreen = ({ route, navigation }: any) => {
           console.warn('Could not read local pos cash orders:', dbErr);
         }
 
-        const totalFallback = localPosCash + directCash;
+        const totalFallback = localPosCash + directTotals.cash;
         setPosCashBalance(localPosCash.toFixed(2));
-        setDirectPaymentCashBalance(directCash.toFixed(2));
+        setPosChequeBalance(posCheque.toFixed(2));
+        setDirectPaymentCashBalance(directTotals.cash.toFixed(2));
+        setDirectPaymentChequeBalance(directTotals.cheque.toFixed(2));
         setClosingBalance(totalFallback.toFixed(2));
         console.log('💰 Fallback closing balance set to:', totalFallback.toFixed(2));
       } catch (fallbackError) {
         console.error('❌ Fallback calculation also failed:', fallbackError);
         setPosCashBalance('0.00');
+        setPosChequeBalance('0.00');
         setDirectPaymentCashBalance('0.00');
+        setDirectPaymentChequeBalance('0.00');
         setClosingBalance('0.00');
       }
     } finally {
@@ -3069,7 +3276,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               onPress={() => setShowActionModal(true)}
               activeOpacity={0.8}
             >
-              <MenuIcon width={isSmallScreen ? 20 : 24} height={isSmallScreen ? 20 : 24} color="#875A7B" />
+              <MenuIcon width={isSmallScreen ? 20 : 24} height={isSmallScreen ? 20 : 24} color="#7E4A75" />
             </TouchableOpacity>
           </View>
         </View>
@@ -3090,7 +3297,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <SearchIcon
                 width={isSmallScreen ? 18 : 20}
                 height={isSmallScreen ? 18 : 20}
-                color="#875A7B"
+                color="#7E4A75"
               />
             </TouchableOpacity>
             <TouchableOpacity
@@ -3101,7 +3308,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <PrintIcon
                 width={isSmallScreen ? 18 : 20}
                 height={isSmallScreen ? 18 : 20}
-                color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'}
+                color={printerStatus.isConnected ? '#4F9D69' : '#7E4A75'}
               />
               {printerStatus.isConnected && (
                 <View style={styles.printerConnectedDot} />
@@ -3192,7 +3399,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
         {loadingProducts ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#875A7B" />
+            <ActivityIndicator size="large" color="#7E4A75" />
             <Text style={styles.loadingText}>Loading products...</Text>
           </View>
         ) : !products || products.length === 0 ? (
@@ -3200,7 +3407,7 @@ const ProductScreen = ({ route, navigation }: any) => {
             <PackageIcon width={48} height={48} color="#D0C6CC" />
             <Text style={styles.noProductsText}>No products found</Text>
             <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-              <RefreshIcon width={20} height={20} color="#875A7B" />
+              <RefreshIcon width={20} height={20} color="#7E4A75" />
               <Text style={styles.retryText}>Retry</Text>
             </TouchableOpacity>
           </View>
@@ -3211,14 +3418,13 @@ const ProductScreen = ({ route, navigation }: any) => {
             numColumns={numColumns}
             key={`${numColumns}-${screenWidth}`}
             contentContainerStyle={{
-              paddingBottom: 100,
+              paddingBottom: 115,
               paddingHorizontal: 8,
               paddingTop: 8
             }}
             initialNumToRender={numColumns * 4}
             maxToRenderPerBatch={numColumns * 2}
             windowSize={10}
-            removeClippedSubviews={true}
             getItemLayout={(data, index) => ({
               length: 190,
               offset: 190 * Math.floor(index / numColumns),
@@ -3228,7 +3434,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={onRefresh}
-                colors={['#875A7B']}
+                colors={['#7E4A75']}
               />
             }
             renderItem={renderProduct}
@@ -3309,7 +3515,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                                 )}
                               </View>
                               {selectedLot?.id === lot.id && (
-                                <CheckIcon width={20} height={20} color="#875A7B" />
+                                <CheckIcon width={20} height={20} color="#7E4A75" />
                               )}
                             </TouchableOpacity>
                           );
@@ -3440,7 +3646,6 @@ const ProductScreen = ({ route, navigation }: any) => {
                   initialNumToRender={10}
                   maxToRenderPerBatch={10}
                   windowSize={5}
-                  removeClippedSubviews={Platform.OS === 'android'}
                 />
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Total:</Text>
@@ -3466,30 +3671,105 @@ const ProductScreen = ({ route, navigation }: any) => {
           onRequestClose={() => setShowCloseModal(false)}
         >
           <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
+            <View style={[styles.modalContent, { maxHeight: '90%' }]}>
+              <ScrollView
+                style={{ width: '100%' }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
               <Text style={styles.modalTitle}>Closing Register</Text>
-              <View style={styles.balanceContainer}>
-                <Text style={styles.balanceLabel}>Expected Closing Balance:</Text>
-                {calculatingClosingBalance ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-                    <ActivityIndicator size="small" color="#4F9D69" />
-                    <Text style={{ fontSize: 13, color: '#64748b', marginLeft: 8 }}>Calculating balance...</Text>
+              {/* Compact Breakdown Summary Box */}
+              <View style={styles.closingSummaryBox}>
+                <View style={styles.closingSummaryHeader}>
+                  <Text style={styles.closingSummaryHeaderText}>Session Payments Breakdown</Text>
+                  {calculatingClosingBalance && (
+                    <ActivityIndicator size="small" color="#4F9D69" style={{ marginLeft: 6 }} />
+                  )}
+                </View>
+
+                {/* POS Orders */}
+                <View style={styles.closingSection}>
+                  <View style={styles.closingSectionHeader}>
+                    <Text style={styles.closingSectionTitle}>🛒 POS Orders</Text>
                   </View>
-                ) : (
-                  <Text style={styles.balanceAmount}>LKR {closingBalance}</Text>
-                )}
-                {!calculatingClosingBalance && parseFloat(directPaymentCashBalance) > 0 && (
-                  <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.08)' }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
-                      <Text style={{ fontSize: 12, color: '#64748b' }}>POS Orders Cash:</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>LKR {posCashBalance}</Text>
+                  <View style={styles.closingGrid}>
+                    <View style={styles.closingColBox}>
+                      <Text style={styles.closingColLabel}>💵 Cash</Text>
+                      <Text 
+                        style={styles.closingColValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={true}
+                        minimumFontScale={0.7}
+                      >
+                        LKR {formatLKR(posCashBalance)}
+                      </Text>
                     </View>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#64748b' }}>Direct Payments Cash:</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#16a34a' }}>+ LKR {directPaymentCashBalance}</Text>
+                    <View style={styles.closingGridDivider} />
+                    <View style={styles.closingColBox}>
+                      <Text style={styles.closingColLabel}>📑 Cheque</Text>
+                      <Text 
+                        style={styles.closingColValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={true}
+                        minimumFontScale={0.7}
+                      >
+                        LKR {formatLKR(posChequeBalance)}
+                      </Text>
                     </View>
                   </View>
-                )}
+                </View>
+
+                {/* Collections (Direct Payments) */}
+                <View style={styles.closingSection}>
+                  <View style={styles.closingSectionHeader}>
+                    <Text style={styles.closingSectionTitle}>📥 Collections (Direct Payments)</Text>
+                  </View>
+                  <View style={styles.closingGrid}>
+                    <View style={styles.closingColBox}>
+                      <Text style={styles.closingColLabel}>💵 Cash</Text>
+                      <Text 
+                        style={styles.closingColValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={true}
+                        minimumFontScale={0.7}
+                      >
+                        LKR {formatLKR(directPaymentCashBalance)}
+                      </Text>
+                    </View>
+                    <View style={styles.closingGridDivider} />
+                    <View style={styles.closingColBox}>
+                      <Text style={styles.closingColLabel}>📑 Cheque</Text>
+                      <Text 
+                        style={styles.closingColValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={true}
+                        minimumFontScale={0.7}
+                      >
+                        LKR {formatLKR(directPaymentChequeBalance)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Total Cash to Handover */}
+                <View style={styles.closingTotalSection}>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={styles.closingTotalLabel}>Total Cash to Handover:</Text>
+                    <Text style={styles.closingTotalSubLabel}>(POS Cash + Collection Cash)</Text>
+                  </View>
+                  {calculatingClosingBalance ? (
+                    <ActivityIndicator size="small" color="#166534" />
+                  ) : (
+                    <Text 
+                      style={styles.closingTotalValue}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit={true}
+                      minimumFontScale={0.7}
+                    >
+                      LKR {formatLKR(closingBalance)}
+                    </Text>
+                  )}
+                </View>
               </View>
 
               <Text style={styles.modalLabel}>Cash Count</Text>
@@ -3503,10 +3783,45 @@ const ProductScreen = ({ route, navigation }: any) => {
               />
 
               {cashCount && !isNaN(parseFloat(cashCount)) && (
-                <View style={styles.differenceContainer}>
-                  <Text style={styles.differenceLabel}>
-                    Difference: LKR {(parseFloat(cashCount) - parseFloat(closingBalance)).toFixed(2)}
-                  </Text>
+                <View style={[
+                  styles.differenceContainer,
+                  !calculatingClosingBalance && parseFloat(cashCount) < parseFloat(closingBalance) && {
+                    backgroundColor: '#fee2e2',
+                    borderColor: '#f87171',
+                    borderWidth: 1,
+                  }
+                ]}>
+                  {calculatingClosingBalance ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <ActivityIndicator size="small" color="#64748b" style={{ marginRight: 6 }} />
+                      <Text style={[styles.differenceLabel, { color: '#64748b' }]}>
+                        Calculating expected balance...
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Text 
+                        style={[
+                          styles.differenceLabel,
+                          parseFloat(cashCount) < parseFloat(closingBalance) && {
+                            color: '#b91c1c',
+                            fontWeight: '700',
+                          }
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit={true}
+                        minimumFontScale={0.75}
+                      >
+                        Difference: LKR {formatLKR(parseFloat(cashCount) - parseFloat(closingBalance))}
+                        {parseFloat(cashCount) < parseFloat(closingBalance) ? ' (Shortage - Not Allowed)' : ''}
+                      </Text>
+                      {parseFloat(cashCount) < parseFloat(closingBalance) && (
+                        <Text style={{ fontSize: 11, color: '#dc2626', textAlign: 'center', marginTop: 2 }}>
+                          ⚠️ Counted cash cannot be less than expected closing balance.
+                        </Text>
+                      )}
+                    </>
+                  )}
                 </View>
               )}
 
@@ -3557,11 +3872,22 @@ const ProductScreen = ({ route, navigation }: any) => {
 
               <View style={styles.modalButtonRow}>
                 <TouchableOpacity
-                  style={[styles.closeButton, { flex: 1, marginRight: 8 }]}
+                  style={[
+                    styles.closeButton,
+                    { flex: 1, marginRight: 8 },
+                    (closing || calculatingClosingBalance || isNaN(parseFloat(cashCount)) || parseFloat(cashCount) < parseFloat(closingBalance)) && styles.disabledButton,
+                  ]}
                   onPress={handleCloseRegister}
-                  disabled={closing || isNaN(parseFloat(cashCount))}
+                  disabled={closing || calculatingClosingBalance || isNaN(parseFloat(cashCount)) || parseFloat(cashCount) < parseFloat(closingBalance)}
                 >
-                  <Text style={styles.closeButtonText}>{closing ? 'Closing...' : 'Close Register'}</Text>
+                  {calculatingClosingBalance ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                      <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 6 }} />
+                      <Text style={styles.closeButtonText}>Calculating...</Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.closeButtonText}>{closing ? 'Closing...' : 'Close Register'}</Text>
+                  )}
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.cancelButton, { flex: 1 }]}
@@ -3571,6 +3897,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
               </View>
+              </ScrollView>
             </View>
           </View>
         </Modal>
@@ -3587,7 +3914,7 @@ const ProductScreen = ({ route, navigation }: any) => {
               activeOpacity={1}
               onPress={() => setShowActionModal(false)}
             />
-            <View style={[styles.actionSheetContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <View style={[styles.actionSheetContainer, { height: Math.round(screenData.height * 0.80), paddingBottom: Math.max(insets.bottom, 16) }]}>
               {/* Drag Handle */}
               <View style={styles.actionSheetHandle} />
 
@@ -3597,8 +3924,8 @@ const ProductScreen = ({ route, navigation }: any) => {
                   <View style={styles.actionSheetIconBadge}>
                     <Text style={{ fontSize: 18 }}>⚡</Text>
                   </View>
-                  <View style={{ marginLeft: 12 }}>
-                    <Text style={styles.actionSheetTitle}>POS Operations Menu</Text>
+                  <View style={{ marginLeft: 12, flex: 1, minWidth: 0 }}>
+                    <Text style={styles.actionSheetTitle} numberOfLines={1}>POS Operations Menu</Text>
                     <Text style={styles.actionSheetSubtitle} numberOfLines={1}>
                       {register?.name || 'POS Register'} • Session #{sessionId}
                     </Text>
@@ -3758,6 +4085,18 @@ const ProductScreen = ({ route, navigation }: any) => {
                   </TouchableOpacity>
                 )}
 
+                <TouchableOpacity
+                  style={styles.actionCard}
+                  activeOpacity={0.7}
+                  onPress={handleClearCache}
+                >
+                  <View style={[styles.actionCardIconBox, { backgroundColor: '#FEF2F2' }]}>
+                    <Text style={{ fontSize: 22 }}>🧹</Text>
+                  </View>
+                  <Text style={styles.actionCardTitle}>Clear Cache</Text>
+                  <Text style={styles.actionCardSubtitle}>Reset cart & temp cache</Text>
+                </TouchableOpacity>
+
                 {/* Update Customer action card disabled as requested - Uncomment to re-enable
                 {featureConfig.app_show_update_customer && (
                   <TouchableOpacity
@@ -3829,7 +4168,7 @@ const ProductScreen = ({ route, navigation }: any) => {
 
               {loadingTargets ? (
                 <View style={styles.loadingTargetsContainer}>
-                  <ActivityIndicator size="large" color="#875A7B" />
+                  <ActivityIndicator size="large" color="#7E4A75" />
                   <Text style={styles.loadingTargetsText}>Loading targets...</Text>
                 </View>
               ) : targetsError ? (
@@ -3948,7 +4287,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                                     style={{
                                       width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_daily, 100)}%`,
                                       height: 10,
-                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B',
+                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_daily >= 100 ? '#4F9D69' : '#7E4A75',
                                       borderRadius: 5
                                     }}
                                   />
@@ -3977,7 +4316,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                                     style={{
                                       width: `${Math.min(comprehensiveAchievement.sales_achievement_percentage_monthly, 100)}%`,
                                       height: 10,
-                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B',
+                                      backgroundColor: comprehensiveAchievement.sales_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#7E4A75',
                                       borderRadius: 5
                                     }}
                                   />
@@ -4032,7 +4371,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                                     style={{
                                       width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_daily, 100)}%`,
                                       height: 10,
-                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#875A7B',
+                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_daily >= 100 ? '#4F9D69' : '#7E4A75',
                                       borderRadius: 5
                                     }}
                                   />
@@ -4061,7 +4400,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                                     style={{
                                       width: `${Math.min(comprehensiveAchievement.bill_achievement_percentage_monthly, 100)}%`,
                                       height: 10,
-                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#875A7B',
+                                      backgroundColor: comprehensiveAchievement.bill_achievement_percentage_monthly >= 100 ? '#4F9D69' : '#7E4A75',
                                       borderRadius: 5
                                     }}
                                   />
@@ -4296,7 +4635,7 @@ const ProductScreen = ({ route, navigation }: any) => {
                           <Text style={styles.printerItemAddress}>{printer.address}</Text>
                         </View>
                         {connectingPrinter ? (
-                          <ActivityIndicator size="small" color="#875A7B" />
+                          <ActivityIndicator size="small" color="#7E4A75" />
                         ) : (
                           <Text style={styles.connectText}>Connect →</Text>
                         )}
@@ -4356,7 +4695,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF9FB',
   },
   activeTargetTab: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   targetTabText: {
     fontSize: 12,
@@ -4379,16 +4718,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: appSpacing.lg,
-    paddingVertical: appSpacing.md,
-    backgroundColor: appColors.surface,
+    paddingHorizontal: appSpacing.md,
+    paddingVertical: appSpacing.sm,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: appColors.border,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    borderBottomColor: '#E6E1F0',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    elevation: 3,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
     zIndex: 10,
   },
   headerLeft: {
@@ -4403,15 +4744,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   closeSessionButton: {
-    backgroundColor: '#C0394A',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 14,
+    backgroundColor: '#EF4444',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
-    elevation: 6,
-    shadowColor: '#C0394A',
-    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+    shadowColor: '#EF4444',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.14,
     shadowRadius: 2,
   },
@@ -4430,7 +4771,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginLeft: 8,
     borderWidth: 1,
-    borderColor: '#875A7B',
+    borderColor: '#7E4A75',
   },
   syncButtonSmall: {
     paddingVertical: 6,
@@ -4446,7 +4787,7 @@ const styles = StyleSheet.create({
   },
   syncButtonText: {
     fontSize: 14,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '600',
   },
   syncButtonTextSmall: {
@@ -4464,7 +4805,7 @@ const styles = StyleSheet.create({
   },
   cashierNameBold: {
     fontWeight: '700',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   menuIcon: {
     padding: 9,
@@ -4473,10 +4814,6 @@ const styles = StyleSheet.create({
     borderColor: '#D8B4FE',
     borderRadius: 14,
     elevation: 3,
-    shadowColor: '#875A7B',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
   },
   userInfoContainer: {
     flex: 1,
@@ -4565,11 +4902,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3EEF2',
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 10,
+    marginTop: 8,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    elevation: 2,
   },
   headerRightSection: {
     flexDirection: 'row',
@@ -4709,13 +5050,14 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   selectedCategory: {
-    backgroundColor: '#875A7B',
-    borderColor: '#875A7B',
+    backgroundColor: '#7E4A75',
+    borderColor: '#7E4A75',
+    borderWidth: 1.5,
     elevation: 4,
-    shadowColor: '#875A7B',
+    shadowColor: '#7E4A75',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
   },
   categoryText: {
     fontSize: moderateScale(14),
@@ -4730,12 +5072,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
     elevation: 8,
-    shadowColor: '#875A7B',
+    shadowColor: '#7E4A75',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.14,
     shadowRadius: 3,
@@ -4778,7 +5120,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#875A7B',
+    color: '#7E4A75',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -4801,7 +5143,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   closeButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     padding: 15,
     borderRadius: 16,
     alignItems: 'center',
@@ -4839,15 +5181,19 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: appSpacing.xxs,
-    backgroundColor: appColors.surface,
-    borderRadius: 18,
+    margin: 5,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     alignItems: 'center',
     padding: appSpacing.sm,
-    ...appShadows.card,
     minHeight: verticalScale(185),
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E6E1F0',
+    elevation: 2,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   productImageContainer: {
     position: 'relative',
@@ -4898,7 +5244,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -2,
     right: -2,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     borderRadius: 18,
     width: 12,
     height: 12,
@@ -4919,10 +5265,15 @@ const styles = StyleSheet.create({
     color: appColors.text,
   },
   productPrice: {
-    color: appColors.primary,
+    color: '#6D28D9',
+    backgroundColor: '#F3EDF7',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
     marginBottom: appSpacing.sm,
-    fontSize: moderateScale(14),
+    fontSize: moderateScale(13),
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   qtyRow: {
     flexDirection: 'row',
@@ -4930,7 +5281,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   qtyButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -4943,11 +5294,11 @@ const styles = StyleSheet.create({
   },
   selectedProduct: {
     backgroundColor: '#F3EEF2',
-    borderColor: '#875A7B',
+    borderColor: '#7E4A75',
     borderWidth: 2,
   },
   selectedBadge: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -4967,25 +5318,34 @@ const styles = StyleSheet.create({
   },
   bottomNav: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    bottom: 12,
+    left: 14,
+    right: 14,
     flexDirection: 'row',
-    height: verticalScale(65),
-    backgroundColor: appColors.surface,
-    ...appShadows.elevated,
-    borderTopWidth: 1,
-    borderTopColor: appColors.border,
+    height: verticalScale(64),
+    padding: 6,
+    gap: 8,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    elevation: 6,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
   },
   reviewButton: {
     flex: 1,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
   },
   paymentButton: {
     flex: 1,
-    backgroundColor: '#2F2F2F',
+    backgroundColor: '#5B2D56',
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
@@ -5080,7 +5440,7 @@ const styles = StyleSheet.create({
   totalAmount: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   quantityModalContent: {
     backgroundColor: 'white',
@@ -5112,7 +5472,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 5,
   },
   confirmButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   confirmButtonText: {
     color: '#fff',
@@ -5150,11 +5510,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: '#875A7B',
+    borderColor: '#7E4A75',
   },
   retryText: {
     marginLeft: 8,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontSize: 14,
     fontWeight: '500',
   },
@@ -5249,7 +5609,7 @@ const styles = StyleSheet.create({
   },
   selectedLotText: {
     fontWeight: 'bold',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   lotInfoText: {
     fontSize: 12,
@@ -5342,6 +5702,114 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#4F9D69',
   },
+  closingSummaryBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 10,
+    marginBottom: 14,
+  },
+  closingSummaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    paddingBottom: 6,
+    marginBottom: 8,
+  },
+  closingSummaryHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  closingSection: {
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    padding: 8,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  closingSectionHeader: {
+    marginBottom: 4,
+  },
+  closingSectionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  closingGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  closingColBox: {
+    flex: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  closingColLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  closingColValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e293b',
+  },
+  closingGridItem: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  closingGridDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#e2e8f0',
+    marginHorizontal: 6,
+  },
+  closingGridLabel: {
+    fontSize: 11,
+    color: '#64748b',
+  },
+  closingGridValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1e293b',
+  },
+  closingTotalSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#f0fdf4',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  closingTotalLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  closingTotalSubLabel: {
+    fontSize: 10,
+    color: '#15803d',
+  },
+  closingTotalValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#15803d',
+    textAlign: 'right',
+  },
   differenceContainer: {
     backgroundColor: '#fff3cd',
     padding: 8,
@@ -5416,7 +5884,7 @@ const styles = StyleSheet.create({
   printerModalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   closeModalButton: {
     fontSize: 28,
@@ -5471,7 +5939,7 @@ const styles = StyleSheet.create({
   },
   testPrintButton: {
     flex: 1,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     padding: 10,
     borderRadius: 18,
     alignItems: 'center',
@@ -5503,7 +5971,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   scanButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 18,
@@ -5550,7 +6018,7 @@ const styles = StyleSheet.create({
   },
   connectText: {
     fontSize: 14,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '600',
   },
   instructionsSection: {
@@ -5599,7 +6067,7 @@ const styles = StyleSheet.create({
   },
   modalSyncButtonText: {
     fontSize: 18,
-    color: '#875A7B',
+    color: '#7E4A75',
     textAlign: 'center',
   },
   modalSyncButtonTextDisabled: {
@@ -5623,13 +6091,15 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
   },
   actionSheetContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F5F4FA',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '85%',
-    shadowColor: '#000',
+    overflow: 'hidden',
+    borderTopWidth: 1,
+    borderColor: '#E6E1F0',
+    shadowColor: '#1E1B4B',
     shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 24,
   },
@@ -5637,7 +6107,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: '#94A3B8',
     alignSelf: 'center',
     marginTop: 10,
     marginBottom: 6,
@@ -5649,8 +6119,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 14,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#E6E1F0',
   },
   actionSheetTitleBox: {
     flexDirection: 'row',
@@ -5662,16 +6133,16 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: '#FAF5FF',
+    backgroundColor: '#F5F4FA',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#E9D5FF',
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
   },
   actionSheetTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#1E293B',
+    color: '#14111B',
     letterSpacing: -0.2,
   },
   actionSheetSubtitle: {
@@ -5708,36 +6179,39 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionSheetScroll: {
-    paddingHorizontal: 16,
+    flex: 1,
+    paddingHorizontal: 14,
     paddingTop: 12,
   },
   actionGridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingBottom: 16,
+    paddingBottom: 24,
   },
   actionCard: {
     width: '48%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 12,
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    borderColor: '#E6E1F0',
+    borderLeftWidth: 3.5,
+    borderLeftColor: '#7E4A75',
+    shadowColor: '#1E1B4B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 2,
   },
   actionCardIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
     position: 'relative',
   },
   actionCardBadge: {
@@ -5799,12 +6273,12 @@ const styles = StyleSheet.create({
   actionSyncButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 14,
     elevation: 3,
-    shadowColor: '#875A7B',
+    shadowColor: '#7E4A75',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
@@ -5842,7 +6316,7 @@ const getTrackingColor = (tracking: string): string => {
     case 'none':
       return '#6c757d';
     case 'lot':
-      return '#875A7B';
+      return '#7E4A75';
     case 'serial':
       return '#4F9D69';
     default:

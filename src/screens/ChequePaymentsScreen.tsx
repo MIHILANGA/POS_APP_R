@@ -415,7 +415,7 @@ export const ChequePaymentsScreen: React.FC<ChequePaymentsScreenProps> = ({ navi
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#875A7B" />
+      <StatusBar barStyle="light-content" backgroundColor="#7E4A75" />
 
       {/* Screen Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
@@ -444,7 +444,7 @@ export const ChequePaymentsScreen: React.FC<ChequePaymentsScreenProps> = ({ navi
             style={styles.customerSelector}
             onPress={() => setShowCustomerModal(true)}
           >
-            <UserIcon width={20} height={20} color="#875A7B" />
+            <UserIcon width={20} height={20} color="#7E4A75" />
             <Text style={[styles.customerSelectorText, !selectedCustomer && styles.placeholderText]} numberOfLines={1}>
               {selectedCustomer ? selectedCustomer.name : 'All Customers (Select to filter)'}
             </Text>
@@ -537,7 +537,7 @@ export const ChequePaymentsScreen: React.FC<ChequePaymentsScreenProps> = ({ navi
       {/* Content List */}
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#875A7B" />
+          <ActivityIndicator size="large" color="#7E4A75" />
           <Text style={styles.loadingText}>Loading cheque payments...</Text>
         </View>
       ) : (
@@ -604,12 +604,14 @@ export const ChequePaymentsScreen: React.FC<ChequePaymentsScreenProps> = ({ navi
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F5F8',
+    backgroundColor: '#F5F4FA',
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 16,
-    paddingBottom: 14,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -683,11 +685,11 @@ const styles = StyleSheet.create({
   clearCustomerText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   summaryBanner: {
     flexDirection: 'row',
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     marginHorizontal: 16,
     marginTop: 12,
     marginBottom: 10,
@@ -755,7 +757,7 @@ const styles = StyleSheet.create({
     color: '#6B7280',
   },
   activeTabText: {
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '700',
   },
   searchContainer: {

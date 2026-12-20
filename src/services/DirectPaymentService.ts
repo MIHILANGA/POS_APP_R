@@ -1589,7 +1589,6 @@ export class DirectPaymentService {
     journalName: string;
   }>> {
     try {
-      const { default: database } = await import('../database');
       const userId = await AsyncStorage.getItem('user_id');
       const currentUserId = userId ? parseInt(userId, 10) : null;
       const nowMs = Date.now();

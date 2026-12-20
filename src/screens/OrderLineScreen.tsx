@@ -239,7 +239,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     try {
       const itemsNeedingPricing = orderItems.filter((item, index) => {
         const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
+        const isRefundItem =
+          item.quantity < 0 ||
+          item.name?.startsWith('[CASH-REFUND]') ||
+          item.name?.startsWith('[ITEM-REFUND]');
         return !item.isFreeItem &&
+          !isRefundItem &&
           !(item as any).hasCustomerPricing &&
           !manuallyEditedItemsRef.current.has(itemKey);
       });
@@ -284,7 +289,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
             return item;
           }
           if (item.name.startsWith('[CASH-REFUND]') || item.name.startsWith('[ITEM-REFUND]') || item.quantity < 0) {
-            return item;
+            return (item as any).hasCustomerPricing ? item : { ...item, hasCustomerPricing: true };
           }
           if ((item as any).hasCustomerPricing) {
             return item;
@@ -578,7 +583,12 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
     if (pricelistId && orderItems.length > 0) {
       const hasUnpricedItems = orderItems.some((item, index) => {
         const itemKey = item.lot_id ? `${item.id}-lot-${item.lot_id}-${index}` : `${item.id}-nolot-${index}`;
+        const isRefundItem =
+          item.quantity < 0 ||
+          item.name?.startsWith('[CASH-REFUND]') ||
+          item.name?.startsWith('[ITEM-REFUND]');
         return !item.isFreeItem &&
+          !isRefundItem &&
           !(item as any).hasCustomerPricing &&
           !manuallyEditedItemsRef.current.has(itemKey);
       });
@@ -769,7 +779,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       const cappedQty = lotAvailable;
 
       // Cap the current item at its lot's max
-      let updatedItems = currentItems.map((prevItem, index) => {
+      let updatedItems: OrderItem[] = currentItems.map((prevItem, index) => {
         const prevItemKey = getItemKey(prevItem, index);
         if (prevItemKey === itemKey) {
           return {
@@ -1179,74 +1189,96 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
 
   const handleFreeItemsApply = useCallback((freeItems: FreeIssueItem[], replaceExisting = false) => {
     console.log('🎁 Processing free items:', freeItems.length, 'items, replace:', replaceExisting);
-    React.startTransition(() => {
-      const currentItems = [...orderItems];
+    const currentItems = [...orderItems];
 
-      if (replaceExisting) {
-        const newRuleIds = new Set(freeItems.map(item => item.ruleId).filter(id => id !== undefined));
-        const filteredItems = currentItems.filter(item =>
-          item.isRefundFreeItem || item.name?.includes('[FREE-REFUND]') || !item.isPromoFreeIssue || !newRuleIds.has(item.ruleId || -1)
-        );
+    if (replaceExisting) {
+      const newRuleIds = new Set(freeItems.map(item => item.ruleId).filter(id => id !== undefined));
+      const filteredItems = currentItems.filter(item =>
+        item.isRefundFreeItem || item.name?.includes('[FREE-REFUND]') || !item.isPromoFreeIssue || !newRuleIds.has(item.ruleId || -1)
+      );
 
-        const newOrderItems = freeItems.map(newFreeItem => ({
-          ...newFreeItem,
-          lst_price: 0,
-          total: 0,
-          isFreeItem: true,
-          isPromoFreeIssue: true,
-          isRefundFreeItem: false,
-          ruleId: newFreeItem.ruleId,
-          ruleDescription: newFreeItem.ruleDescription,
-        } as OrderItem));
+      const newOrderItems = freeItems.map(newFreeItem => ({
+        ...newFreeItem,
+        lst_price: 0,
+        total: 0,
+        isFreeItem: true,
+        isPromoFreeIssue: true,
+        isRefundFreeItem: false,
+        ruleId: newFreeItem.ruleId,
+        ruleDescription: newFreeItem.ruleDescription,
+      } as OrderItem));
 
-        const finalItems = [...filteredItems, ...newOrderItems];
-        React.startTransition(() => {
-          dispatch(setCurrentItems(finalItems));
-        });
-      } else {
-        const itemsMap = new Map();
-        currentItems.forEach((item, index) => {
-          if ((item.isPromoFreeIssue || item.ruleId) && !item.isRefundFreeItem && !item.name?.includes('[FREE-REFUND]')) {
-            const key = `${item.id}_${item.ruleId}_${item.lot_id}`;
-            itemsMap.set(key, { item, index });
-          }
-        });
+      const finalItems = [...filteredItems, ...newOrderItems];
+      dispatch(setCurrentItems(finalItems));
+    } else {
+      const itemsMap = new Map();
+      currentItems.forEach((item, index) => {
+        if ((item.isPromoFreeIssue || item.ruleId) && !item.isRefundFreeItem && !item.name?.includes('[FREE-REFUND]')) {
+          const key = `${item.id}_${item.ruleId}_${item.lot_id}`;
+          itemsMap.set(key, { item, index });
+        }
+      });
 
-        const updatedItems = [...currentItems];
+      const updatedItems = [...currentItems];
 
-        freeItems.forEach(newFreeItem => {
-          const itemKey = `${newFreeItem.id}_${newFreeItem.ruleId}_${newFreeItem.lot_id || 'null'}`;
-          const existing = itemsMap.get(itemKey);
+      freeItems.forEach(newFreeItem => {
+        const itemKey = `${newFreeItem.id}_${newFreeItem.ruleId}_${newFreeItem.lot_id || 'null'}`;
+        const existing = itemsMap.get(itemKey);
 
-          if (existing && (existing.item.isPromoFreeIssue || existing.item.ruleId)) {
-            updatedItems[existing.index] = {
-              ...existing.item,
-              quantity: existing.item.quantity + newFreeItem.quantity,
-              pack_lot_ids: newFreeItem.pack_lot_ids || existing.item.pack_lot_ids,
-            };
-          } else {
-            const newOrderItem: OrderItem = {
-              ...newFreeItem,
-              lst_price: 0,
-              total: 0,
-              isFreeItem: true,
-              isPromoFreeIssue: true,
-              isRefundFreeItem: false,
-              ruleId: newFreeItem.ruleId,
-              ruleDescription: newFreeItem.ruleDescription,
-            };
-            updatedItems.push(newOrderItem);
-          }
-        });
+        if (existing && (existing.item.isPromoFreeIssue || existing.item.ruleId)) {
+          updatedItems[existing.index] = {
+            ...existing.item,
+            quantity: existing.item.quantity + newFreeItem.quantity,
+            pack_lot_ids: newFreeItem.pack_lot_ids || existing.item.pack_lot_ids,
+          };
+        } else {
+          const newOrderItem: OrderItem = {
+            ...newFreeItem,
+            lst_price: 0,
+            total: 0,
+            isFreeItem: true,
+            isPromoFreeIssue: true,
+            isRefundFreeItem: false,
+            ruleId: newFreeItem.ruleId,
+            ruleDescription: newFreeItem.ruleDescription,
+          };
+          updatedItems.push(newOrderItem);
+        }
+      });
 
-        dispatch(setCurrentItems(updatedItems));
-      }
+      dispatch(setCurrentItems(updatedItems));
+    }
 
-      setHasFreeItems(true);
-    });
+    setHasFreeItems(true);
   }, [orderItems, dispatch]);
 
   const handlePayment = async () => {
+    if (!Number.isFinite(totalAmount)) {
+      Alert.alert(
+        'Invalid Order Total',
+        'Order total calculation produced an invalid number. Please check item quantities or discounts.'
+      );
+      return;
+    }
+
+    const missingLotItems = orderItems.filter(item => {
+      const isRefund =
+        item.quantity < 0 ||
+        item.name?.startsWith('[CASH-REFUND]') ||
+        item.name?.startsWith('[ITEM-REFUND]');
+      const requiresLot = item.tracking === 'lot' || item.tracking === 'serial';
+      return !isRefund && requiresLot && !item.lot_id;
+    });
+
+    if (missingLotItems.length > 0) {
+      const names = missingLotItems.map(i => `• ${i.name}`).join('\n');
+      Alert.alert(
+        'Lot / Batch Required',
+        `Please select a lot/batch number for the following tracked items before payment:\n\n${names}`
+      );
+      return;
+    }
+
     console.log('🔍 Validating order quantities before payment (excluding returns only)...');
     const validation = await validateOrderQuantities();
 
@@ -2091,7 +2123,7 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
       discountAmount = (subtotal * manualDiscountValue) / 100;
     } else {
       discountAmount = manualDiscountValue;
-      discountPercentage = (manualDiscountValue / subtotal) * 100;
+      discountPercentage = subtotal > 0 ? (manualDiscountValue / subtotal) * 100 : 0;
     }
 
     setManualDiscountPercentage(discountPercentage);
@@ -2243,10 +2275,17 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
   const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={styles.safeAreaContainer}>
-      <StatusBar hidden={true} />
+    <SafeAreaView style={[styles.safeAreaContainer, {
+      paddingTop: Platform.OS === 'android' ? insets.top : 0,
+      paddingBottom: Platform.OS === 'android' ? insets.bottom : 0,
+    }]}>
+      <StatusBar hidden={false} backgroundColor="#7E4A75" barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={{ padding: 6, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)' }}
+        >
           <ArrowLeftIcon width={28} height={28} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>hi, {route.params?.cashierName || 'Cashier'}</Text>
@@ -2262,15 +2301,9 @@ const OrderLineScreen: React.FC<OrderLineScreenProps> = ({ route, navigation }) 
           renderItem={renderOrderItem}
           extraData={selectedItemKey}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={true}
           maxToRenderPerBatch={8}
           windowSize={11}
           initialNumToRender={8}
-          getItemLayout={(data, index) => ({
-            length: 80,
-            offset: 80 * index,
-            index,
-          })}
         />
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Subtotal</Text>
@@ -2771,27 +2804,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: '#875A7B',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#7E4A75',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerTitle: {
     color: '#fff',
-    fontSize: 18,
-    fontWeight: '500',
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   orderSection: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#F5F4FA',
   },
   orderItem: {
     flexDirection: 'row',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
+    padding: 14,
+    marginHorizontal: 10,
+    marginTop: 8,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#7E4A75',
     alignItems: 'center',
   },
   selectedOrderItem: {
-    backgroundColor: '#F3EEF2',
+    backgroundColor: '#F3EDF7',
+    borderColor: '#7E4A75',
   },
   productImage: {
     width: 50,
@@ -2830,19 +2874,22 @@ const styles = StyleSheet.create({
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 5,
-    borderTopWidth: 2,
-    borderTopColor: '#E3DCE1',
-    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E6E1F0',
+    backgroundColor: '#FFFFFF',
   },
   totalLabel: {
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '600',
+    color: '#5E6472',
   },
   totalAmount: {
     fontSize: 15,
-    fontWeight: 'bold',
-    color: '#875A7B',
+    fontWeight: '700',
+    color: '#7E4A75',
+    fontVariant: ['tabular-nums'],
   },
   discountRow: {
     flexDirection: 'row',
@@ -2864,47 +2911,52 @@ const styles = StyleSheet.create({
     color: '#856404',
   },
   finalTotalRow: {
-    borderTopWidth: 3,
-    borderTopColor: '#875A7B',
-    backgroundColor: '#FAF9FB',
+    borderTopWidth: 2,
+    borderTopColor: '#7E4A75',
+    backgroundColor: '#F3EDF7',
+    paddingVertical: 10,
   },
   finalTotalLabel: {
-    fontSize: 20,
-    color: '#875A7B',
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#7E4A75',
   },
   finalTotalAmount: {
     fontSize: 20,
-    color: '#875A7B',
+    fontWeight: '800',
+    color: '#7E4A75',
+    fontVariant: ['tabular-nums'],
   },
   bottomSection: {
-    backgroundColor: '#fff',
-    paddingBottom: 5,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
+    borderTopColor: '#E6E1F0',
+    paddingBottom: 6,
+    elevation: 4,
   },
   actionButtons: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 8,
+    padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
+    borderBottomColor: '#E6E1F0',
     gap: 8,
   },
   actionButtonContainer: {
-    backgroundColor: '#FAF9FB',
+    backgroundColor: '#F5F4FA',
     paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E3DCE1',
+    borderColor: '#E6E1F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    shadowColor: '#20121C',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    minHeight: 46,
+    elevation: 1,
   },
   customerButton: {
     flex: 2,

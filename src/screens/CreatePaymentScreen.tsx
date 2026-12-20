@@ -251,15 +251,17 @@ export const CreatePaymentScreen: React.FC<CreatePaymentScreenProps> = ({ naviga
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F5F8',
+    backgroundColor: '#F5F4FA',
   },
   scrollView: {
     flex: 1,
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     padding: 20,
     paddingTop: 40,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   title: {
     fontSize: 24,
@@ -313,8 +315,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   paymentMethodButtonSelected: {
-    backgroundColor: '#875A7B',
-    borderColor: '#875A7B',
+    backgroundColor: '#7E4A75',
+    borderColor: '#7E4A75',
   },
   paymentMethodText: {
     fontSize: 14,
@@ -393,7 +395,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   createButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   createButtonText: {
     fontSize: 16,

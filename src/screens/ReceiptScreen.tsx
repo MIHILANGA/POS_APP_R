@@ -15,7 +15,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { useDispatch } from 'react-redux';
-import { clearOrder } from '../store/orderSlice';
+import { clearOrder, setSessionInfo } from '../store/orderSlice';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import {
@@ -29,7 +29,7 @@ import {
   AlertCircleIcon,
   WifiOffIcon,
 } from '../components/common/SvgIcons';
-import { StackActions, useFocusEffect } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PosOrderService } from '../services/PosOrderService';
 import Order from '../database/models/Order';
@@ -1859,7 +1859,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <StatusBar hidden={true} />
+        <StatusBar hidden={false} backgroundColor="#FAF9FB" barStyle="dark-content" />
         <ActivityIndicator size="large" color="#875A7B" />
         <Text style={styles.loadingText}>Loading order details...</Text>
       </SafeAreaView>
@@ -1868,12 +1868,13 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handleNewOrder = () => {
     dispatch(clearOrder());
-    navigation.dispatch(
-      StackActions.replace('Product', {
-        register,
-        sessionId,
-      })
-    );
+    if (sessionId && register) {
+      dispatch(setSessionInfo({ sessionId, register }));
+    }
+    navigation.navigate('Product', {
+      register,
+      sessionId,
+    });
   };
 
   return (
@@ -1881,7 +1882,7 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       paddingTop: Platform.OS === 'android' ? insets.top : 0,
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
-      <StatusBar hidden={true} />
+      <StatusBar hidden={false} backgroundColor="#FAF9FB" barStyle="dark-content" />
       <View style={styles.successContainer}>
         <CheckCircleIcon width={32} height={32} color="#4F9D69" />
         <Text style={styles.successText}>Payment Successful</Text>
@@ -2149,40 +2150,43 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
       )}
 
       <View style={styles.actions}>
-        <TouchableOpacity
-          style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
-          onPress={handleBluetoothPrint}
-          disabled={bluetoothPrinting}
-        >
-          {bluetoothPrinting ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <PrintIcon width={20} height={20} color="#fff" />
-          )}
-          <Text style={styles.buttonText}>
-            {bluetoothPrinting ? 'Printing...' : '🔵 Bluetooth Print'}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.printRow}>
+          <TouchableOpacity
+            style={[styles.bluetoothPrintButton, bluetoothPrinting && styles.disabledButton]}
+            onPress={handleBluetoothPrint}
+            disabled={bluetoothPrinting}
+          >
+            {bluetoothPrinting ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <PrintIcon width={18} height={18} color="#fff" />
+            )}
+            <Text style={styles.compactButtonText} numberOfLines={1}>
+              {bluetoothPrinting ? 'Printing...' : 'BT Print'}
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.printButton, printing && styles.disabledButton]}
-          onPress={handlePrintReceipt}
-          disabled={printing}
-        >
-          {printing ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <PrintIcon width={20} height={20} color="#fff" />
-          )}
-          <Text style={styles.buttonText}>
-            {printing ? 'Printing...' : 'Print Receipt'}
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.printButton, printing && styles.disabledButton]}
+            onPress={handlePrintReceipt}
+            disabled={printing}
+          >
+            {printing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <PrintIcon width={18} height={18} color="#fff" />
+            )}
+            <Text style={styles.compactButtonText} numberOfLines={1}>
+              {printing ? 'Printing...' : 'Print PDF'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.emailContainer}>
           <TextInput
             style={styles.emailInput}
-            placeholder="Enter email address"
+            placeholder="Enter customer email..."
+            placeholderTextColor="#94A3B8"
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -2194,26 +2198,28 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
             disabled={sending}
           >
             {sending ? (
-              <LoaderIcon width={20} height={20} color="#fff" />
+              <LoaderIcon width={18} height={18} color="#fff" />
             ) : (
-              <MailIcon width={20} height={20} color="#fff" />
+              <MailIcon width={18} height={18} color="#fff" />
             )}
           </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={styles.printerSettingsButton}
-          onPress={() => setShowPrinterModal(true)}
-        >
-          <Text style={styles.buttonText}>⚙️ Printer Settings</Text>
-          {printerStatus.isConnected && (
-            <Text style={styles.printerStatusText}>✅ Connected</Text>
-          )}
-        </TouchableOpacity>
 
-        <TouchableOpacity style={styles.newOrderButton} onPress={handleNewOrder}>
-          <ShoppingCartIcon width={20} height={20} color="#fff" />
-          <Text style={styles.buttonText}>New Order</Text>
-        </TouchableOpacity>
+        <View style={styles.bottomActionRow}>
+          <TouchableOpacity
+            style={styles.printerSettingsButton}
+            onPress={() => setShowPrinterModal(true)}
+          >
+            <Text style={styles.printerSettingsText} numberOfLines={1}>
+              ⚙️ {printerStatus.isConnected ? 'Printer ✓' : 'Printer'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.newOrderButton} onPress={handleNewOrder}>
+            <ShoppingCartIcon width={18} height={18} color="#fff" />
+            <Text style={styles.buttonText}>New Order</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {showPrinterModal && (
@@ -2302,49 +2308,55 @@ const ReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF9FB',
+    backgroundColor: '#F5F4FA',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FAF9FB',
+    backgroundColor: '#F5F4FA',
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#6B7280',
+    color: '#64748B',
   },
   successContainer: {
-    backgroundColor: '#F3EEF2',
-    padding: 16,
+    backgroundColor: '#F3EDF7',
+    borderWidth: 1,
+    borderColor: '#D8B4FE',
+    padding: 18,
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 20,
     margin: 16,
     marginBottom: 8,
+    elevation: 2,
   },
   successText: {
-    color: '#4F9D69',
-    fontSize: 18,
-    fontWeight: '600',
+    color: '#7E4A75',
+    fontSize: 17,
+    fontWeight: '800',
     marginTop: 8,
   },
   amountText: {
-    color: '#4F9D69',
-    fontSize: 24,
-    fontWeight: 'bold',
+    color: '#10B981',
+    fontSize: 26,
+    fontWeight: '800',
     marginTop: 4,
+    fontVariant: ['tabular-nums'],
   },
   receiptContainer: {
     flex: 1,
     margin: 16,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    elevation: 8,
-    shadowColor: '#000',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    elevation: 2,
+    shadowColor: '#1E1B4B',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
   },
   receiptWrapper: {
     borderRadius: 14,
@@ -2614,63 +2626,86 @@ const styles = StyleSheet.create({
   },
 
   actions: {
-    padding: 16,
-    paddingBottom: Platform.OS === 'android' ? 20 : 16,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'android' ? 16 : 14,
     borderTopWidth: 1,
-    borderTopColor: '#E3DCE1',
-    backgroundColor: '#fff',
+    borderTopColor: '#E6E1F0',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: '#FFFFFF',
+    elevation: 6,
+  },
+  printRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
   },
   printButton: {
-    backgroundColor: '#875A7B',
+    flex: 1,
+    backgroundColor: '#7E4A75',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderRadius: 14,
-    marginBottom: 12,
+  },
+  compactButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 6,
   },
   testSyncButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    padding: 14,
     borderRadius: 14,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   emailContainer: {
     flexDirection: 'row',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   emailInput: {
     flex: 1,
-    backgroundColor: '#FAF9FB',
+    backgroundColor: '#F5F4FA',
     borderWidth: 1,
-    borderColor: '#E3DCE1',
+    borderColor: '#E6E1F0',
     borderRadius: 14,
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     marginRight: 8,
+    color: '#14111B',
   },
   sendButton: {
-    backgroundColor: '#875A7B',
-    width: 50,
+    backgroundColor: '#7E4A75',
+    width: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
   },
+  bottomActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   newOrderButton: {
-    backgroundColor: '#4F9D69',
+    flex: 2,
+    backgroundColor: '#10B981',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    paddingVertical: 14,
     borderRadius: 14,
-    marginTop: 4,
+    elevation: 2,
   },
   buttonText: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     marginLeft: 8,
   },
   centerDivider: {
@@ -2764,20 +2799,30 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bluetoothPrintButton: {
-    backgroundColor: '#2196f3',
+    flex: 1,
+    backgroundColor: '#6D28D9',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderRadius: 14,
-    marginBottom: 12,
   },
   printerSettingsButton: {
-    backgroundColor: '#6c757d',
-    padding: 16,
+    flex: 1,
+    backgroundColor: '#F3EDF7',
+    borderWidth: 1,
+    borderColor: '#D8B4FE',
+    paddingVertical: 14,
+    paddingHorizontal: 10,
     borderRadius: 14,
-    marginBottom: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  printerSettingsText: {
+    color: '#7E4A75',
+    fontSize: 13,
+    fontWeight: '700',
   },
   printerStatusText: {
     color: '#fff',

@@ -321,7 +321,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 
                 return { order: orderData, lines: fetchedOrderLines, payments: paymentData };
             } catch (error) {
-                console.error('Error fetching order details:', error);
+                console.warn('Order details not fetched from server (using local):', error);
                 throw error;
             }
         };
@@ -1026,7 +1026,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             margin-bottom: 1px;
                         }
                         .divider {
-                            border-top: 1px solid #E3DCE1;
+                            border-top: 1px solid #E6E1F0;
                             margin: 6px 0;
                         }
                         .info-row {
@@ -1066,7 +1066,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                             font-weight: bold;
                         }
                         .double-divider {
-                            border-top: 1px solid #E3DCE1;
+                            border-top: 1px solid #E6E1F0;
                             margin: 6px 0 2px 0;
                         }
                         .payment-section {
@@ -1092,7 +1092,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         .sub-divider {
                             display: inline-block;
                             width: 30%;
-                            border-top: 1px solid #E3DCE1;
+                            border-top: 1px solid #E6E1F0;
                         }
                     </style>
                 </head>
@@ -1156,7 +1156,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     </div>
 
                     <div class="double-divider"></div>
-                    <div style="border-top: 1px solid #E3DCE1; margin-top: 2px;"></div>
+                    <div style="border-top: 1px solid #E6E1F0; margin-top: 2px;"></div>
 
                     <!-- Payments -->
                     <div class="payment-section">
@@ -1322,7 +1322,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#875A7B" />
+                    <ActivityIndicator size="large" color="#7E4A75" />
                     <Text style={styles.loadingText}>Loading receipt...</Text>
                 </View>
             </SafeAreaView>
@@ -1343,7 +1343,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <ArrowLeftIcon width={24} height={24} color="#875A7B" />
+                    <ArrowLeftIcon width={24} height={24} color="#7E4A75" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Receipt Reprint</Text>
                 <View style={styles.headerActions}>
@@ -1354,7 +1354,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         <PrintIcon
                             width={20}
                             height={20}
-                            color={printerStatus.isConnected ? '#4F9D69' : '#875A7B'}
+                            color={printerStatus.isConnected ? '#4F9D69' : '#7E4A75'}
                         />
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -1362,13 +1362,13 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                         onPress={handlePrint}
                         disabled={printing}
                     >
-                        <PrintIcon width={20} height={20} color={printing ? '#D0C6CC' : '#875A7B'} />
+                        <PrintIcon width={20} height={20} color={printing ? '#D0C6CC' : '#7E4A75'} />
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.actionButton}
                         onPress={handleShare}
                     >
-                        <ShareIcon width={20} height={20} color="#875A7B" />
+                        <ShareIcon width={20} height={20} color="#7E4A75" />
                     </TouchableOpacity>
                 </View>
             </View>
@@ -1648,7 +1648,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
                                                 <Text style={styles.printerItemAddress}>{printer.address}</Text>
                                             </View>
                                             {connectingPrinter ? (
-                                                <ActivityIndicator size="small" color="#875A7B" />
+                                                <ActivityIndicator size="small" color="#7E4A75" />
                                             ) : (
                                                 <Text style={styles.connectText}>Connect →</Text>
                                             )}
@@ -1739,7 +1739,7 @@ const ReprintReceiptScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
     },
     loadingContainer: {
         flex: 1,
@@ -1756,20 +1756,24 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingBottom: 12,
-        backgroundColor: '#fff',
+        paddingBottom: 14,
+        backgroundColor: '#FFFFFF',
         borderBottomWidth: 1,
-        borderBottomColor: '#E3DCE1',
-        elevation: 8,
+        borderBottomColor: '#E6E1F0',
+        borderBottomLeftRadius: 20,
+        borderBottomRightRadius: 20,
+        elevation: 3,
         minHeight: 60,
     },
     backButton: {
         padding: 8,
+        borderRadius: 12,
+        backgroundColor: '#F5F4FA',
     },
     headerTitle: {
         fontSize: 18,
-        fontWeight: 'bold',
-        color: '#212529',
+        fontWeight: '800',
+        color: '#14111B',
         flex: 1,
         textAlign: 'center',
     },
@@ -1841,12 +1845,12 @@ const styles = StyleSheet.create({
     },
     divider: {
         height: 1,
-        backgroundColor: '#E3DCE1',
+        backgroundColor: '#E6E1F0',
         marginVertical: 6,
     },
     dividerSpaced: {
         height: 1,
-        backgroundColor: '#E3DCE1',
+        backgroundColor: '#E6E1F0',
         marginTop: 1,
     },
     infoRow: {
@@ -1972,7 +1976,7 @@ const styles = StyleSheet.create({
         marginTop: 8,
         paddingTop: 6,
         borderTopWidth: 1,
-        borderTopColor: '#E3DCE1',
+        borderTopColor: '#E6E1F0',
     },
     footerText: {
         fontSize: 9,
@@ -1988,7 +1992,7 @@ const styles = StyleSheet.create({
     subDivider: {
         width: 40,
         height: 1,
-        backgroundColor: '#E3DCE1',
+        backgroundColor: '#E6E1F0',
     },
     emailSection: {
         margin: 16,
@@ -2007,10 +2011,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#E3DCE1',
+        borderColor: '#E6E1F0',
         borderRadius: 14,
         paddingHorizontal: 12,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
     },
     emailInput: {
         flex: 1,
@@ -2020,7 +2024,7 @@ const styles = StyleSheet.create({
         color: '#212529',
     },
     sendButton: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingHorizontal: 16,
         paddingVertical: 8,
         borderRadius: 18,
@@ -2035,13 +2039,13 @@ const styles = StyleSheet.create({
         padding: 16,
         backgroundColor: '#fff',
         borderTopWidth: 1,
-        borderTopColor: '#E3DCE1',
+        borderTopColor: '#E6E1F0',
         flexDirection: 'row',
         gap: 10,
     },
     printButton: {
         flex: 1,
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -2133,13 +2137,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#E3DCE1',
+        borderBottomColor: '#E6E1F0',
         paddingBottom: 12,
     },
     printerModalTitle: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#875A7B',
+        color: '#7E4A75',
     },
     closeModalButton: {
         fontSize: 28,
@@ -2150,7 +2154,7 @@ const styles = StyleSheet.create({
     printerStatusSection: {
         marginBottom: 20,
         padding: 12,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
         borderRadius: 14,
     },
     printerSectionTitle: {
@@ -2194,7 +2198,7 @@ const styles = StyleSheet.create({
     },
     testPrintButton: {
         flex: 1,
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         padding: 10,
         borderRadius: 18,
         alignItems: 'center',
@@ -2226,7 +2230,7 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     scanButton: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingVertical: 8,
         paddingHorizontal: 16,
         borderRadius: 18,
@@ -2239,7 +2243,7 @@ const styles = StyleSheet.create({
     printerList: {
         maxHeight: 200,
         borderWidth: 1,
-        borderColor: '#E3DCE1',
+        borderColor: '#E6E1F0',
         borderRadius: 18,
         padding: 8,
     },
@@ -2256,10 +2260,10 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 12,
         marginBottom: 8,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
         borderRadius: 18,
         borderWidth: 1,
-        borderColor: '#E3DCE1',
+        borderColor: '#E6E1F0',
     },
     printerItemName: {
         fontSize: 15,
@@ -2273,7 +2277,7 @@ const styles = StyleSheet.create({
     },
     connectText: {
         fontSize: 14,
-        color: '#875A7B',
+        color: '#7E4A75',
         fontWeight: '600',
     },
     instructionsSection: {
@@ -2312,7 +2316,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         padding: 20,
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
     },
     refundModalTitle: {
         fontSize: 18,
@@ -2328,10 +2332,10 @@ const styles = StyleSheet.create({
     },
     refundTypeButton: {
         padding: 20,
-        backgroundColor: '#FAF9FB',
+        backgroundColor: '#F5F4FA',
         borderRadius: 14,
         borderWidth: 2,
-        borderColor: '#E3DCE1',
+        borderColor: '#E6E1F0',
     },
     refundTypeButtonText: {
         fontSize: 18,

@@ -318,9 +318,10 @@ export class ProductUpdateService {
 
               console.log(`📦 Lot ${lotUpdate.lotId} quantity calculation: ${oldQuantity} - ${lotUpdate.quantity} = ${newQuantity} (clamped to 0)`);
 
+              const lotName = lot.name;
               await lot.update(record => {
                 record.quantity = newQuantity;
-                console.log(`📦 ✅ SUCCESSFULLY updated lot "${lot.name}" quantity from ${oldQuantity} to ${newQuantity}`);
+                console.log(`📦 ✅ SUCCESSFULLY updated lot "${lotName}" quantity from ${oldQuantity} to ${newQuantity}`);
               });
 
               console.log(`✅ COMPLETED lot quantity update: ${lot.name} from ${oldQuantity} to ${newQuantity}`);

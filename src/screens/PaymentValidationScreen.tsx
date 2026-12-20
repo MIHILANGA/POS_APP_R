@@ -401,11 +401,11 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
       <SafeAreaView style={styles.container}>
         <StatusBar
           barStyle="light-content"
-          backgroundColor="#875A7B"
+          backgroundColor="#7E4A75"
           translucent={false}
         />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#875A7B" />
+          <ActivityIndicator size="large" color="#7E4A75" />
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
       </SafeAreaView>
@@ -416,7 +416,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
     <SafeAreaView style={styles.container}>
       <StatusBar
         barStyle="light-content"
-        backgroundColor="#875A7B"
+        backgroundColor="#7E4A75"
         translucent={false}
       />
       <ScrollView
@@ -470,7 +470,7 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
                 style={styles.dueOrdersButton}
                 onPress={() => setShowDueOrdersModal(true)}
               >
-                <PlusIcon width={20} height={20} color="#875A7B" />
+                <PlusIcon width={20} height={20} color="#7E4A75" />
                 <Text style={styles.dueOrdersButtonText}>
                   {selectedDueOrders.length > 0
                     ? `${selectedDueOrders.length} order(s) selected`
@@ -871,15 +871,17 @@ export const PaymentValidationScreen: React.FC<PaymentValidationScreenProps> = (
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F5F8',
+    backgroundColor: '#F5F4FA',
   },
   scrollView: {
     flex: 1,
   },
   header: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 15,
     paddingBottom: 15,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 60,
@@ -972,7 +974,7 @@ const styles = StyleSheet.create({
   },
   amountValue: {
     fontSize: 20,
-    color: '#875A7B',
+    color: '#7E4A75',
   },
   actionsCard: {
     backgroundColor: '#fff',
@@ -1004,13 +1006,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   validateButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   cancelButton: {
     backgroundColor: '#F44336',
   },
   printButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   actionButtonText: {
     color: '#fff',
@@ -1091,7 +1093,7 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
   },
   createButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     padding: 15,
     borderRadius: 14,
     alignItems: 'center',
@@ -1249,7 +1251,7 @@ const styles = StyleSheet.create({
   },
   monthButtonText: {
     fontSize: 28,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   monthTitle: {
@@ -1286,7 +1288,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   selectedCell: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     borderRadius: 14,
   },
   todayCell: {
@@ -1310,7 +1312,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   todayDayText: {
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   pastDayText: {
@@ -1328,7 +1330,7 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
   },
   calendarFooter: {
     padding: 16,
@@ -1343,7 +1345,7 @@ const styles = StyleSheet.create({
   },
   dueOrdersButton: {
     borderWidth: 1,
-    borderColor: '#875A7B',
+    borderColor: '#7E4A75',
     borderRadius: 14,
     padding: 12,
     backgroundColor: '#fff',
@@ -1354,7 +1356,7 @@ const styles = StyleSheet.create({
   },
   dueOrdersButtonText: {
     fontSize: 16,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: '600',
   },
   selectedOrdersContainer: {
@@ -1382,7 +1384,7 @@ const styles = StyleSheet.create({
   },
   selectedOrderAmount: {
     fontSize: 14,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   removeOrderButton: {
@@ -1406,14 +1408,14 @@ const styles = StyleSheet.create({
   },
   totalSelectedAmount: {
     fontSize: 18,
-    color: '#875A7B',
+    color: '#7E4A75',
     fontWeight: 'bold',
   },
   scrollContent: {
     paddingBottom: 20, // Simplified, using insets at container level if needed or keeping static
   },
   headerContainer: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 20,
     paddingBottom: 20,
     paddingTop: 15, // Simplified

@@ -562,11 +562,11 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             <SafeAreaView style={styles.container}>
                 <StatusBar
                     barStyle="light-content"
-                    backgroundColor="#875A7B"
+                    backgroundColor="#7E4A75"
                     translucent={false}
                 />
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#875A7B" />
+                    <ActivityIndicator size="large" color="#7E4A75" />
                     <Text style={styles.loadingText}>Loading pay slip...</Text>
                 </View>
             </SafeAreaView>
@@ -578,7 +578,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
             <SafeAreaView style={styles.container}>
                 <StatusBar
                     barStyle="light-content"
-                    backgroundColor="#875A7B"
+                    backgroundColor="#7E4A75"
                     translucent={false}
                 />
                 <View style={styles.errorContainer}>
@@ -595,7 +595,7 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
         <SafeAreaView style={styles.container}>
             <StatusBar
                 barStyle="light-content"
-                backgroundColor="#875A7B"
+                backgroundColor="#7E4A75"
                 translucent={false}
             />
             <View style={[styles.header, {
@@ -866,20 +866,22 @@ const PaySlipScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F7F5F8',
+        backgroundColor: '#F5F4FA',
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingHorizontal: 15,
-        paddingBottom: 12,
-        elevation: 8,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
+        paddingBottom: 14,
+        borderBottomLeftRadius: 22,
+        borderBottomRightRadius: 22,
+        elevation: 4,
+        shadowColor: '#1E1B4B',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.15,
+        shadowRadius: 8,
         minHeight: 60,
     },
     headerButton: {
@@ -935,7 +937,7 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     backButton: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingHorizontal: 20,
         paddingVertical: 10,
         borderRadius: 16,
@@ -1082,7 +1084,7 @@ const styles = StyleSheet.create({
     },
     orderItemValue: {
         fontSize: 13,
-        color: '#875A7B',
+        color: '#7E4A75',
         fontWeight: 'bold',
     },
     amountSection: {
@@ -1103,7 +1105,7 @@ const styles = StyleSheet.create({
     amountValue: {
         fontSize: 24,
         fontWeight: 'bold',
-        color: '#875A7B',
+        color: '#7E4A75',
     },
     footer: {
         marginTop: 20,
@@ -1135,7 +1137,7 @@ const styles = StyleSheet.create({
     },
     printButton: {
         flex: 1,
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1197,7 +1199,7 @@ const styles = StyleSheet.create({
     printerModalTitle: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#875A7B',
+        color: '#7E4A75',
     },
     closeModalButton: {
         fontSize: 28,
@@ -1248,7 +1250,7 @@ const styles = StyleSheet.create({
     },
     testPrintButton: {
         flex: 1,
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         padding: 10,
         borderRadius: 18,
         alignItems: 'center',
@@ -1280,7 +1282,7 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     scanButton: {
-        backgroundColor: '#875A7B',
+        backgroundColor: '#7E4A75',
         paddingVertical: 8,
         paddingHorizontal: 16,
         borderRadius: 18,
@@ -1327,7 +1329,7 @@ const styles = StyleSheet.create({
     },
     connectText: {
         fontSize: 14,
-        color: '#875A7B',
+        color: '#7E4A75',
         fontWeight: '600',
     },
     instructionsSection: {

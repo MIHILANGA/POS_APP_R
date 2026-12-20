@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -560,6 +560,20 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     return false;
   }, [chequeMethodIds, paymentMethods]);
 
+  const hasIncompleteCheque = useMemo(() => {
+    for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
+      const methodId = parseInt(methodIdStr, 10);
+      const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+      if (amountNum !== 0 && isChequeMethod(methodId)) {
+        const details = chequeDetails[methodId];
+        if (!details?.chequeNumber || !details.chequeNumber.trim() || !details?.chequeDate || !details?.chequeImage) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [paymentAmounts, chequeDetails, isChequeMethod]);
+
   const updateChequeDetail = useCallback((methodId: number, field: keyof ChequeDetails, value: any) => {
     setChequeDetails(prev => ({
       ...prev,
@@ -788,25 +802,25 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
     const isPaymentComplete = Math.abs(remainingAmount) <= 0.01;
 
     // Validate cheque details are filled for cheque payment methods
-    if (isPaymentComplete) {
-      for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
-        const methodId = parseInt(methodIdStr, 10);
-        const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+    for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
+      const methodId = parseInt(methodIdStr, 10);
+      const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
 
-        if (amountNum !== 0 && isChequeMethod(methodId)) {
-          const details = chequeDetails[methodId];
-          if (!details?.chequeNumber || !details.chequeNumber.trim()) {
-            Alert.alert('Cheque Details Required', 'Please enter a cheque number for the cheque payment.');
-            return;
-          }
-          if (!details?.chequeDate) {
-            Alert.alert('Cheque Details Required', 'Please select a cheque date for the cheque payment.');
-            return;
-          }
-          if (!details?.chequeImage) {
-            Alert.alert('Cheque Details Required', 'Please capture or select a cheque image for the cheque payment.');
-            return;
-          }
+      if (amountNum !== 0 && isChequeMethod(methodId)) {
+        const details = chequeDetails[methodId];
+        const method = paymentMethods.find(m => m.odooId === methodId);
+        const methodName = method?.name || 'Cheque';
+        if (!details?.chequeNumber || !details.chequeNumber.trim()) {
+          Alert.alert('Cheque Details Required', `Please enter the cheque number for ${methodName}.`);
+          return;
+        }
+        if (!details?.chequeDate) {
+          Alert.alert('Cheque Details Required', `Please select the cheque date for ${methodName}.`);
+          return;
+        }
+        if (!details?.chequeImage) {
+          Alert.alert('Cheque Details Required', `Please take or select a photo of the cheque for ${methodName}.`);
+          return;
         }
       }
     }
@@ -874,6 +888,19 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           if (!locValidation.isValid) {
             console.warn('❌ Payment completion blocked - outside customer location');
             showLocationValidationAlert(locValidation, customer.name);
+            return;
+          }
+        }
+      }
+
+      // Hard check: Ensure all cheque payments have required details before proceeding
+      for (const [methodIdStr, amount] of Object.entries(paymentAmounts)) {
+        const methodId = parseInt(methodIdStr, 10);
+        const amountNum = parseFloat(amount.replace(/[^0-9.-]/g, '') || '0');
+        if (amountNum !== 0 && isChequeMethod(methodId)) {
+          const details = chequeDetails[methodId];
+          if (!details?.chequeNumber?.trim() || !details?.chequeDate || !details?.chequeImage) {
+            Alert.alert('Cheque Details Required', 'Cannot process payment without complete cheque details (Number, Date, and Photo).');
             return;
           }
         }
@@ -1274,9 +1301,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
             {/* Cheque Number */}
             <View style={styles.chequeInputGroup}>
-              <Text style={styles.chequeLabel}>Cheque Number</Text>
+              <Text style={styles.chequeLabel}>
+                Cheque Number <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
               <TextInput
-                style={styles.chequeInput}
+                style={[
+                  styles.chequeInput,
+                  (!details.chequeNumber || !details.chequeNumber.trim()) && amountNum !== 0 && { borderColor: '#FCA5A5' }
+                ]}
                 placeholder="Enter cheque number"
                 value={details.chequeNumber}
                 onChangeText={(value) => updateChequeDetail(methodId, 'chequeNumber', value)}
@@ -1286,9 +1318,14 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
             {/* Cheque Date */}
             <View style={styles.chequeInputGroup}>
-              <Text style={styles.chequeLabel}>Cheque Date</Text>
+              <Text style={styles.chequeLabel}>
+                Cheque Date <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
               <TouchableOpacity
-                style={styles.chequeDateSelector}
+                style={[
+                  styles.chequeDateSelector,
+                  !details.chequeDate && amountNum !== 0 && { borderColor: '#FCA5A5' }
+                ]}
                 onPress={() => {
                   setChequeDatePickerMethodId(methodId);
                   setChequeCalendarMonth(details.chequeDate ? new Date(details.chequeDate) : new Date());
@@ -1304,7 +1341,9 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 
             {/* Cheque Image */}
             <View style={styles.chequeInputGroup}>
-              <Text style={styles.chequeLabel}>Cheque Image</Text>
+              <Text style={styles.chequeLabel}>
+                Cheque Image (Photo) <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
               {details.chequeImageUri ? (
                 <View style={styles.chequeImageContainer}>
                   <Image source={{ uri: details.chequeImageUri }} style={styles.chequeImagePreview} />
@@ -1320,7 +1359,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
                 </View>
               ) : (
                 <TouchableOpacity
-                  style={styles.chequeImageSelector}
+                  style={[
+                    styles.chequeImageSelector,
+                    amountNum !== 0 && { borderColor: '#FCA5A5' }
+                  ]}
                   onPress={() => {
                     setChequeImagePickerMethodId(methodId);
                     setShowChequeImagePicker(true);
@@ -1352,13 +1394,13 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
       paddingTop: Platform.OS === 'android' ? insets.top : 0,
       paddingBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 20) : 0,
     }]}>
-      <StatusBar hidden={true} />
+      <StatusBar hidden={false} backgroundColor="#7E4A75" barStyle="light-content" />
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <ArrowLeftIcon width={24} height={24} color="#2F2F2F" />
+          <ArrowLeftIcon width={24} height={24} color="#FFFFFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Payment Validation</Text>
         <View style={styles.headerSpacer} />
@@ -1524,10 +1566,10 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           style={[
             styles.validateButton,
             processing && styles.validateButtonProcessing,
-            (Math.abs(remainingAmount) > 0.01 || processing) && !processing && styles.validateButtonDisabled,
+            (Math.abs(remainingAmount) > 0.01 || processing || hasIncompleteCheque) && !processing && styles.validateButtonDisabled,
           ]}
           onPress={handleValidate}
-          disabled={Math.abs(remainingAmount) > 0.01 || processing}
+          disabled={Math.abs(remainingAmount) > 0.01 || processing || hasIncompleteCheque}
         >
           {processing ? (
             <ActivityIndicator size="small" color="#fff" />
@@ -1537,9 +1579,11 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
           <Text style={styles.validateButtonText}>
             {processing ?
               'Processing Payment...' :
-              Math.abs(remainingAmount) > 0.01 ?
-                `Remaining: LKR ${remainingAmount.toFixed(2)}` :
-                'Validate Payment'
+              hasIncompleteCheque ?
+                '⚠️ Enter Cheque Details to Validate' :
+                Math.abs(remainingAmount) > 0.01 ?
+                  `Remaining: LKR ${remainingAmount.toFixed(2)}` :
+                  'Validate Payment'
             }
           </Text>
         </TouchableOpacity>
@@ -1657,7 +1701,7 @@ const ValidationScreen: React.FC<ValidationScreenProps> = ({ route, navigation }
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#F5F4FA',
   },
   keyboardAvoidingView: {
     flex: 1,
@@ -1667,19 +1711,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
-    backgroundColor: '#fff',
+    paddingVertical: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    backgroundColor: '#7E4A75',
+    elevation: 4,
   },
   backButton: {
     padding: 8,
-    borderRadius: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#2F2F2F',
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
   },
   headerSpacer: {
     width: 40,
@@ -1739,28 +1786,32 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   methodRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#FAF9FB',
-    marginBottom: 1,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    padding: 14,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 10,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    elevation: 1,
   },
   selectedMethodRow: {
-    backgroundColor: '#F3EEF2',
+    backgroundColor: '#F3EDF7',
+    borderColor: '#7E4A75',
     borderLeftWidth: 4,
-    borderLeftColor: '#875A7B',
+    borderLeftColor: '#7E4A75',
   },
   methodLabelContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    marginBottom: 10,
   },
   methodLabel: {
-    fontSize: 16,
-    color: '#6B7280',
-    marginLeft: 8,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#14111B',
+    marginLeft: 10,
     flex: 1,
   },
   cashBadge: {
@@ -1774,16 +1825,18 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   amountInput: {
-    fontSize: 16,
-    color: '#4F9D69',
-    fontWeight: '500',
+    fontSize: 18,
+    color: '#10B981',
+    fontWeight: '700',
     textAlign: 'right',
-    minWidth: 100,
-    padding: 8,
-    backgroundColor: '#fff',
-    borderRadius: 16,
+    width: '100%',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#F5F4FA',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E3DCE1',
+    borderColor: '#E6E1F0',
+    fontVariant: ['tabular-nums'],
   },
   noMethodsContainer: {
     padding: 20,
@@ -1795,20 +1848,22 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   retryButton: {
-    backgroundColor: '#875A7B',
+    backgroundColor: '#7E4A75',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 16,
+    paddingVertical: 10,
+    borderRadius: 14,
   },
   retryButtonText: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   summarySection: {
-    backgroundColor: '#FAF9FB',
+    backgroundColor: '#F5F4FA',
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
     marginTop: 8,
   },
   summaryRow: {

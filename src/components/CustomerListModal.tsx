@@ -771,14 +771,14 @@ const CustomerListModal = ({
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-              <ArrowLeftIcon width={24} height={24} color="#000" />
+              <ArrowLeftIcon width={22} height={22} color="#FFFFFF" />
             </TouchableOpacity>
-            <View style={styles.headerTitleContainer}>
+            <View style={[styles.headerTitleContainer, { flex: 1, minWidth: 0, marginRight: 8 }]}>
               <View style={styles.iconContainer}>
-                <UserIcon width={24} height={24} color="#875A7B" />
+                <UserIcon width={20} height={20} color="#FFFFFF" />
               </View>
-              <View>
-                <Text style={styles.title}>Customers ({customerCount})</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>Customers ({customerCount})</Text>
               </View>
             </View>
             {featureConfig.app_allow_create_customer && (
@@ -936,38 +936,45 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: 'white',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    height: '90%',
+    backgroundColor: '#F5F4FA',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    height: '92%',
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#7E4A75',
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   closeButton: {
     padding: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.16)',
   },
   title: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '800',
     marginLeft: 8,
-    color: '#2F2F2F',
+    color: '#FFFFFF',
   },
   refreshButton: {
     padding: 8,
     marginRight: 8,
   },
   createButton: {
-    backgroundColor: '#875A7B',
-    paddingHorizontal: 16,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: 14,
+    flexShrink: 0,
   },
   createButtonText: {
     color: 'white',
@@ -991,17 +998,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   listContainer: {
-    paddingTop: 8,
+    paddingTop: 10,
+    paddingBottom: 24,
+    backgroundColor: '#F5F4FA',
   },
   customerItem: {
-    backgroundColor: 'white',
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E3DCE1',
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 12,
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E6E1F0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#7E4A75',
+    elevation: 2,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
     position: 'relative',
   },
   customerItemWithImage: {
-    paddingRight: 144,
+    paddingRight: 138,
   },
   nameContainer: {
     flex: 1,
@@ -1035,15 +1054,15 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   customerThumb: {
-    width: 120,
-    height: 100,
-    borderRadius: 18,
+    width: 112,
+    height: 96,
+    borderRadius: 16,
     position: 'absolute',
-    top: 12,
+    top: 14,
     right: 12,
     borderWidth: 1,
-    borderColor: '#E3DCE1',
-    backgroundColor: '#FAF9FB',
+    borderColor: '#E6E1F0',
+    backgroundColor: '#F5F4FA',
   },
   routeContainer: {
     flexDirection: 'row',
